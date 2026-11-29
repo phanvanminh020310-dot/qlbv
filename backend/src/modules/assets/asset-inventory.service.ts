@@ -30,15 +30,14 @@ import {
   departments,
   notifications,
   permissions,
-  printTemplates,
   rolePermissions,
   userRoles,
   users,
   type InventoryMember,
   type InventoryScope,
-  type PrintDocument,
 } from '../../db/schema';
 import { renderPrintDocument } from '../../infra/rendering/pdf-renderer';
+import { pickTemplate } from '../printing/template-pick';
 import { SettingsService } from '../settings/settings.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { normalizeVN } from '../hsba/hsba.service';
@@ -1101,17 +1100,7 @@ export class AssetInventoryService {
   }
 
   /* ------------------------------------------------------------ In biên bản kiểm kê */
-  private async template(): Promise<PrintDocument> {
-    const list = await this.db.db
-      .select({ document: printTemplates.document, isDefault: printTemplates.isDefault })
-      .from(printTemplates)
-      .where(and(eq(printTemplates.docType, INVENTORY_TEMPLATE_CODE), eq(printTemplates.active, true)))
-      .orderBy(asc(printTemplates.name));
-    const t = list.find((x) => x.isDefault) ?? list[0];
-    return (t?.document as PrintDocument) ?? defaultInventoryDocument();
-  }
-
-  async render(id: number, opts: { onlyDiff?: boolean }, user: AccessContext) {
+  async render(id: number, opts: { onlyDiff?: boolean; templateId?: number | null }, user: AccessContext) {
     const d = await this.detail(id, user);
     if (!d.can.seeExpected) throw new ForbiddenException('Kiểm kê mù — chỉ người điều hành được in biên bản');
     const { items } = await this.items(id, { all: true, ...(opts.onlyDiff ? { result: 'THIEU,THUA,KHONG_RO,SAI_VI_TRI,SAI_TINH_TRANG' } : {}) }, user);
@@ -1177,7 +1166,8 @@ export class AssetInventoryService {
       approverName: d.approvedByName || director,
       items: rows,
     };
-    const { buffer } = await renderPrintDocument(await this.template(), { data, fileName: `${d.code}.pdf` });
+    const tpl = await pickTemplate(this.db, INVENTORY_TEMPLATE_CODE, { templateId: opts.templateId, fallback: defaultInventoryDocument });
+    const { buffer } = await renderPrintDocument(tpl!.document, { data, fileName: `${d.code}.pdf` });
     return { buffer, fileName: `bien-ban-kiem-ke-${d.code}.pdf` };
   }
 }

@@ -9,7 +9,6 @@ import {
   FileSpreadsheet,
   FileText,
   Lock,
-  Printer,
   RefreshCw,
   ShieldCheck,
   Unlock,
@@ -22,6 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
 import { ReportTable } from '@/components/bao-cao/report-table';
+import { PrintButton, screenPrintOption } from '@/components/printing/print-button';
 import { apiFetch, downloadFile } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cn, formatDateTime, formatNumber, todayISO } from '@/lib/utils';
@@ -223,9 +223,22 @@ export default function ReportViewPage() {
                 <ShieldCheck /> Chốt số liệu kỳ này
               </Button>
             ) : null}
-            <Button onClick={() => window.print()}>
-              <Printer /> In báo cáo
-            </Button>
+            <PrintButton
+              docType="BAO_CAO_KHOA"
+              moduleCode="REPORT"
+              label="In báo cáo"
+              title={data ? `${data.template.name} — ${data.period.label}` : 'Báo cáo khoa'}
+              size="default"
+              variant="default"
+              disabled={!data}
+              params={data ? { tu_ngay: data.period.from, den_ngay: data.period.to, mau_bao_cao: activeTemplateId } : {}}
+              systemOptions={[
+                ...(can('report.export.excel') ? [{ key: 'pdf', label: 'PDF theo bố cục báo cáo', description: 'Dùng mẫu in đã gắn cho mẫu báo cáo (nếu có), không thì tự dàn trang', pdfPath: () => `/reports/export/pdf?${query}` }] : []),
+                screenPrintOption('In nhanh bảng đang xem'),
+              ]}
+              templatePath={can('report.export.excel') ? (templateId) => `/reports/export/pdf?${query}${templateId ? `&printTemplate=${templateId}` : '&printTemplate=auto'}` : undefined}
+              fileName={data ? `${data.template.name} - ${data.period.label}`.replace(/[\\/:*?"<>|]/g, '-') : 'bao-cao'}
+            />
           </>
         }
       />

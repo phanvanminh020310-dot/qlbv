@@ -138,6 +138,8 @@ interface DesignerProps {
   templateId?: number | null;
   /** Phân hệ của mẫu — chỉ dùng để gợi ý trường riêng của phân hệ có dữ liệu truyền sẵn (HSBA) */
   module?: string | null;
+  /** Loại chứng từ — máy chủ trả thêm trường dữ liệu mà màn hình in truyền sẵn (PRINT_POINTS) */
+  docType?: string | null;
 }
 
 type LeftTab = 'tools' | 'fields' | 'layers' | 'pages' | 'sql' | 'json';
@@ -214,6 +216,7 @@ export function PrintDesigner({
   extraDirty = false,
   templateId = null,
   module = null,
+  docType = null,
 }: DesignerProps) {
   const [doc, setDocState] = useState<PrintDocument>(() => normalizeDocument(initial));
   const docRef = useRef(doc);
@@ -798,8 +801,8 @@ export function PrintDesigner({
   const curSize = st.fontSize ?? 12;
   // Trường dữ liệu theo nguồn của chính mẫu này (SQL/chọn bảng, tham số, biến, trường đang dùng) — không gắn cứng HSBA
   const sqlSourceNow = readSqlSource(doc);
-  const serverFields = usePrintFields(templateId, canAuthorSql ? sqlSourceNow : templateId ? { saved: true } : null, !!sqlSourceNow);
-  const fieldsData = sqlSourceNow ? serverFields.data : undefined;
+  const serverFields = usePrintFields(templateId, canAuthorSql ? sqlSourceNow : templateId ? { saved: true } : null, true, docType);
+  const fieldsData = sqlSourceNow || (docType && docType !== 'GENERIC') ? serverFields.data : undefined;
   const fieldCatalog = useMemo(() => buildFieldCatalog(doc, module, fieldsData), [doc, module, fieldsData]);
   const listGroups: ServerFieldGroup[] = useMemo(() => (fieldsData?.groups ?? []).filter((g) => g.kind === 'list'), [fieldsData]);
   const listSources = useMemo(

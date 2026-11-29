@@ -81,7 +81,8 @@ export function usedPaths(doc: PrintDocument): string[] {
 }
 
 /** Gọi máy chủ lấy trường theo nguồn SQL (bản nháp hoặc đã lưu). Có debounce để gõ không gọi liên tục. */
-export function usePrintFields(templateId: number | null | undefined, sqlSource: unknown, enabled = true) {
+export function usePrintFields(templateId: number | null | undefined, sqlSource: unknown, enabled = true, docType?: string | null) {
+  const dt = docType && docType !== 'GENERIC' ? docType : null;
   const raw = JSON.stringify(sqlSource ?? null);
   const [key, setKey] = useState(raw);
   useEffect(() => {
@@ -89,11 +90,12 @@ export function usePrintFields(templateId: number | null | undefined, sqlSource:
     return () => clearTimeout(t);
   }, [raw]);
   return useQuery({
-    queryKey: ['print', 'fields', templateId ?? null, key],
-    enabled: enabled && key !== 'null',
+    queryKey: ['print', 'fields', templateId ?? null, key, dt],
+    // Có nguồn SQL, hoặc có loại chứng từ của màn hình (trường dữ liệu màn hình truyền sẵn — không cần SQL)
+    enabled: enabled && (key !== 'null' || !!dt),
     staleTime: 60_000,
     queryFn: () =>
-      apiFetch<ServerFields>('/print/fields', { method: 'POST', body: { templateId: templateId ?? null, sqlSource: JSON.parse(key) } }),
+      apiFetch<ServerFields>('/print/fields', { method: 'POST', body: { templateId: templateId ?? null, sqlSource: JSON.parse(key), ...(dt ? { docType: dt } : {}) } }),
   });
 }
 

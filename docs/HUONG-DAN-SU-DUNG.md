@@ -97,6 +97,17 @@ danh sách khoa chưa nhập số liệu trong kỳ.
 
 ## 8. Quản trị hệ thống (vai trò `ADMIN`)
 
+Menu **Quản trị hệ thống** gom thành 5 nhóm con bấm để mở/đóng (nhớ trạng thái):
+**Tổ chức & danh mục** (Khoa phòng, Chức danh, Chức vụ) · **Người dùng & phân quyền** (Người
+dùng, Vai trò, Nhật ký) · **Biểu mẫu & tiện ích** (Mẫu in, Tiện ích) · **Vận hành hệ thống**
+(Cấu hình, Tác vụ, Sao lưu, Kiosk khẩn cấp) · **Công cụ dữ liệu** (Sơ đồ quan hệ CSDL, SQL Console).
+
+**Sơ đồ quan hệ CSDL** (chỉ `ADMIN`/`SUPER_ADMIN`): sơ đồ ERD toàn bộ bảng, đường nối là khoá
+ngoại, màu theo nhóm nghiệp vụ. Lăn chuột/chụm 2 ngón để phóng to, kéo nền để di chuyển, kéo
+thẻ bảng để sắp xếp (tự nhớ), **F** = vừa màn hình. Bấm một bảng để làm nổi các bảng liên quan
+và xem chi tiết cột (nhãn tiếng Việt), liên kết đi/đến; ô tìm bảng, “Chỉ bảng liên quan”,
+“Hiện mọi cột”, toàn màn hình, “Xếp lại”.
+
 | Việc | Đường dẫn |
 |---|---|
 | Người dùng: thêm, sửa, gán vai trò, đặt lại mật khẩu, khoá tài khoản (thư điện tử, điện thoại, ghi chú không bắt buộc) | **Quản trị → Người dùng** |
@@ -238,9 +249,21 @@ thay đổi chưa lưu, hệ thống sẽ hỏi lại.
    trường “dòng đầu” vào trang, hoặc bấm **Chèn bảng** ở nhóm “danh sách”; chọn bảng trên
    trang rồi nhấp đúp một cột để thêm cột. Mẫu không phải HSBA không còn hiện trường của
    phiếu HSBA.
-4. Lưu và **ban hành** mẫu. Mẫu tự lấy dữ liệu sẽ có ngay trong **Tổng quan → In ấn & báo
-   cáo** (lọc theo phân hệ, hỏi tham số rồi mở PDF) và ở nút *In* của màn hình nghiệp vụ dùng
-   cùng *loại chứng từ*.
+4. Lưu và **ban hành** mẫu. Mẫu sẽ có ngay trong danh sách ▾ của nút *In* ở màn hình nghiệp
+   vụ dùng cùng *loại chứng từ* (không còn menu “In ấn & báo cáo” riêng).
+
+**In tại từng màn hình (nút In ▾):** mọi chỗ in (phiếu giao việc, báo cáo công việc, phiếu sửa
+HSBA, biên bản tài sản/kiểm kê, báo cáo tài sản, báo cáo khoa, tổng hợp toàn viện, bảng chấm
+công, lịch khám…) đều có nút **In** kèm mũi tên ▾:
+
+- Bấm phần chữ **In** → in ngay bằng mẫu đang chọn (một số màn hình có phím tắt **F9**).
+- Bấm **▾** → chọn **mẫu in** (mẫu mặc định/của khoa được đánh dấu *Đề xuất*), chọn **In ngay**
+  hoặc **Xem trước**, **số bản**, tuỳ chọn riêng (vd *Chỉ liệt kê tài sản chênh lệch*), tick
+  **Nhớ lựa chọn** để lần sau tự dùng đúng mẫu đó trên máy này.
+- Người có quyền quản lý mẫu in thấy thêm **Sửa mẫu này** và **Tạo mẫu mới** — mở thẳng trình
+  thiết kế với phân hệ/loại chứng từ điền sẵn (mẫu mới sao chép bố cục mẫu đang dùng). Tab
+  **Trường** liệt kê sẵn các trường mà màn hình đó truyền vào, không cần viết SQL.
+- Mục **Bố cục dựng sẵn / In nhanh nội dung đang xem** luôn có để in khi chưa thiết kế mẫu.
 
 Mẫu cũ (viết SQL, HSBA, tem tài sản…) giữ nguyên, không cần sửa.
 

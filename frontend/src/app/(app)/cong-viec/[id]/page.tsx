@@ -17,7 +17,6 @@ import {
   Paperclip,
   Pencil,
   Plus,
-  Printer,
   Repeat,
   Send,
   Trash2,
@@ -39,15 +38,14 @@ import { Tabs } from '@/components/ui/tabs';
 import { downloadFile, openFileUrl } from '@/lib/api';
 import { useRealtimeInvalidate } from '@/lib/realtime';
 import { cn } from '@/lib/utils';
+import { PrintButton } from '@/components/printing/print-button';
 import {
   ACTION_META,
-  TASK_PRINT_DOCS,
   filesToPayload,
   fmtDate,
   fmtDateTime,
   fmtShort,
   formatBytes,
-  printTaskDocument,
   taskKeys,
   tasksApi,
   todayVN,
@@ -122,9 +120,7 @@ export default function TaskDetailPage() {
               {v.isWatching ? <><BellOff /> Bỏ theo dõi</> : <><Bell /> Theo dõi</>}
             </Button>
             {canPrint ? (
-              <Button variant="outline" size="sm" onClick={() => printTaskDocument(TASK_PRINT_DOCS.slip, { cong_viec_id: t.id }, t.departmentId).catch((e: Error) => toast.error(e.message))}>
-                <Printer /> In phiếu giao việc
-              </Button>
+              <PrintButton docType="CV_PHIEU_GIAO_VIEC" moduleCode="TASK" label="In phiếu giao việc" title="Phiếu giao việc" params={{ cong_viec_id: t.id }} departmentId={t.departmentId} fileName={`phieu-giao-viec-${t.code ?? t.id}`} hotkey="F9" />
             ) : null}
             {v.canEdit ? <Button variant="outline" size="sm" onClick={() => setEditing(true)}><Pencil /> Sửa</Button> : null}
             {v.canDelete ? <Button variant="ghost" size="sm" className="text-red-600" onClick={() => setConfirmDelete(true)}><Trash2 /> Xoá</Button> : null}

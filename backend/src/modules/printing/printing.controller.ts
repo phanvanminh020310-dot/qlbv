@@ -21,6 +21,7 @@ import { AdvancedQueryDto } from '../../common/dto/query.dto';
 import type { AccessContext, ClientMeta } from '../../common/types/access-context';
 import type { PrintDocument } from '../../db/schema/printing';
 import { PrintingService } from './printing.service';
+import { applyCopies, parseCopies } from './pdf-copies';
 import { AUTO_PARAMS, PRINT_SQL_PERMISSION, PrintSqlService, buildSqlExport, normalizeSqlSource } from './print-sql-source';
 import {
   DEFAULT_FONT_FAMILY,
@@ -38,6 +39,8 @@ interface RenderBody {
   document?: PrintDocument;
   /** Giá trị tham số cho nguồn dữ liệu SQL của mẫu */
   params?: Record<string, unknown>;
+  /** Số bản in (ghép vào một PDF) */
+  copies?: number;
 }
 
 @ApiTags('Thiết kế bản in')
@@ -222,6 +225,7 @@ export class PrintingController {
     @Param('id', ParseIntPipe) id: number,
     @Body() body: RenderBody,
     @Query('download') download: string | undefined,
+    @Query('copies') copiesQuery: string | undefined,
     @CurrentUser() user: AccessContext,
     @ClientInfo() client: ClientMeta,
     @Res({ passthrough: true }) res: Response,
@@ -232,12 +236,13 @@ export class PrintingController {
       body.rows ?? [],
       { user, params: body.params, meta: client },
     );
+    const copies = parseCopies(body.copies ?? copiesQuery);
     res.set({
       'Content-Type': 'application/pdf',
       'Content-Disposition': `${download === '1' ? 'attachment' : 'inline'}; filename="${encodeURIComponent(template.code)}.pdf"`,
-      'X-Print-Pages': String(result.pages),
+      'X-Print-Pages': String(result.pages * copies),
     });
-    return new StreamableFile(result.buffer);
+    return new StreamableFile(await applyCopies(result.buffer, copies));
   }
 
   /* ------------------------------------------------------ Nguồn dữ liệu SQL */
@@ -298,7 +303,7 @@ export class PrintingController {
   @Post('fields')
   @RequirePermissions('print.template.view')
   @ApiOperation({ summary: 'Trường dữ liệu của mẫu theo nguồn SQL/chọn bảng (tên cột, kiểu, nhãn tiếng Việt) — không đọc dữ liệu' })
-  fields(@Body() body: { templateId?: number | null; sqlSource?: unknown }, @CurrentUser() user: AccessContext) {
+  fields(@Body() body: { templateId?: number | null; sqlSource?: unknown; docType?: string | null }, @CurrentUser() user: AccessContext) {
     return this.service.fields(user, body ?? {});
   }
 
@@ -307,6 +312,20 @@ export class PrintingController {
   @ApiOperation({ summary: 'Mẫu in tự lấy dữ liệu (nguồn SQL) dùng được — lọc theo phân hệ' })
   available(@Query('module') module: string | undefined, @CurrentUser() user: AccessContext) {
     return this.service.available(user, module || null).then((items) => ({ items }));
+  }
+
+  /** Mẫu in chọn được tại nút In của màn hình nghiệp vụ (theo loại chứng từ) */
+  @Get('choices')
+  @RequirePermissions('print.render.view')
+  @ApiOperation({ summary: 'Danh sách mẫu in theo loại chứng từ cho nút In (kèm mẫu đề xuất, tham số, có nguồn SQL hay không)' })
+  choices(
+    @Query('docType') docType: string | string[] | undefined,
+    @Query('departmentId') departmentId: string | undefined,
+    @CurrentUser() user: AccessContext,
+  ) {
+    const types = (Array.isArray(docType) ? docType : String(docType ?? '').split(',')).map((x) => x.trim()).filter(Boolean);
+    const dept = departmentId ? Number(departmentId) : null;
+    return this.service.choices(user, types, Number.isInteger(dept) && dept! > 0 ? dept : null);
   }
 
   /** Mẫu in mặc định theo loại chứng từ — dùng cho các nút "In" ở phân hệ khác */

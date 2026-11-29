@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { AlarmClock, CheckCircle2, Download, FileSpreadsheet, FileText, ListChecks, Printer, Timer, TrendingUp, Undo2 } from 'lucide-react';
+import { AlarmClock, CheckCircle2, Download, FileSpreadsheet, FileText, ListChecks, Timer, TrendingUp, Undo2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, ComposedChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { toast } from 'sonner';
@@ -12,8 +12,9 @@ import { Card, CardBody, CardHeader, EmptyState, Skeleton } from '@/components/u
 import { Input, Select } from '@/components/ui/input';
 import { Tabs } from '@/components/ui/tabs';
 import { downloadFile } from '@/lib/api';
+import { PrintButton } from '@/components/printing/print-button';
 import { cn } from '@/lib/utils';
-import { STATUS_COLOR, TASK_PRINT_DOCS, printTaskDocument, taskKeys, tasksApi, todayVN, type PerfRow, type ReportQuery } from '@/lib/tasks';
+import { STATUS_COLOR, taskKeys, tasksApi, todayVN, type PerfRow, type ReportQuery } from '@/lib/tasks';
 
 const PRIORITY_COLOR: Record<string, string> = { LOW: '#94a3b8', NORMAL: '#0ea5e9', HIGH: '#f59e0b', URGENT: '#dc2626' };
 const pct = (v: number | null) => (v === null ? '—' : `${Math.round(v * 1000) / 10}%`);
@@ -60,7 +61,7 @@ export default function TaskReportPage() {
   const exportAs = (format: 'xlsx' | 'csv' | 'docx') =>
     downloadFile(tasksApi.reportExportPath(q, format), `bao-cao-cong-viec_${q.from}_${q.to}.${format}`).catch((e: Error) => toast.error(e.message));
   const printParams = { tu_ngay: q.from, den_ngay: q.to, khoa: q.departmentId ? Number(q.departmentId) : null };
-  const print = (doc: string) => printTaskDocument(doc, printParams, q.departmentId ? Number(q.departmentId) : null).catch((e: Error) => toast.error(e.message));
+  const printDept = q.departmentId ? Number(q.departmentId) : null;
 
   const statusData = useMemo(() => (overview.data?.byStatus ?? []).filter((s) => s.count > 0), [overview.data]);
 
@@ -83,8 +84,8 @@ export default function TaskReportPage() {
           <>
             {perms?.canPrint ? (
               <>
-                <Button variant="outline" size="sm" onClick={() => print(TASK_PRINT_DOCS.situation)}><Printer /> In tình hình</Button>
-                <Button variant="outline" size="sm" onClick={() => print(TASK_PRINT_DOCS.performance)}><Printer /> In hiệu suất</Button>
+                <PrintButton docType="CV_BAO_CAO_TINH_HINH" moduleCode="TASK" label="In tình hình" title="Báo cáo tình hình thực hiện công việc" params={printParams} departmentId={printDept} fileName={`bao-cao-tinh-hinh_${q.from}_${q.to}`} />
+                <PrintButton docType="CV_HIEU_SUAT_NHAN_VIEN" moduleCode="TASK" label="In hiệu suất" title="Báo cáo hiệu suất nhân viên" params={printParams} departmentId={printDept} fileName={`bao-cao-hieu-suat_${q.from}_${q.to}`} />
               </>
             ) : null}
             {perms?.canExport ? (

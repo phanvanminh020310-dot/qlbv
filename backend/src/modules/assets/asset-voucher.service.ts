@@ -3,11 +3,10 @@
  * từ mẫu in BIEN_BAN_TAI_SAN (sửa được trong Trình thiết kế bản in), mặc định dùng mẫu dựng sẵn.
  */
 import { Injectable } from '@nestjs/common';
-import { and, asc, eq } from 'drizzle-orm';
 import type { AccessContext } from '../../common/types/access-context';
 import { DbService } from '../../db/db.service';
-import { printTemplates, type PrintDocument } from '../../db/schema';
 import { renderPrintDocument } from '../../infra/rendering/pdf-renderer';
+import { pickTemplate } from '../printing/template-pick';
 import { SettingsService } from '../settings/settings.service';
 import { ASSET_CONDITION } from './asset-constants';
 import { AssetTransactionsService } from './asset-transactions.service';
@@ -23,17 +22,7 @@ export class AssetVoucherService {
     private readonly txService: AssetTransactionsService,
   ) {}
 
-  private async template(): Promise<PrintDocument> {
-    const list = await this.db.db
-      .select({ document: printTemplates.document, isDefault: printTemplates.isDefault })
-      .from(printTemplates)
-      .where(and(eq(printTemplates.docType, VOUCHER_TEMPLATE_CODE), eq(printTemplates.active, true)))
-      .orderBy(asc(printTemplates.name));
-    const t = list.find((x) => x.isDefault) ?? list[0];
-    return (t?.document as PrintDocument) ?? defaultAssetVoucherDocument();
-  }
-
-  async render(id: number, user: AccessContext) {
+  async render(id: number, user: AccessContext, opts: { templateId?: number | null } = {}) {
     const t = await this.txService.detail(id, user);
     const [hospitalName, parentOrgName, place, director] = await Promise.all([
       this.settings.get('hospital.name', ''),
@@ -72,7 +61,8 @@ export class AssetVoucherService {
         conditionText: [i.condition ? ASSET_CONDITION[i.condition] ?? i.condition : '', i.note].filter(Boolean).join('; '),
       })),
     };
-    const { buffer } = await renderPrintDocument(await this.template(), { data, fileName: `${t.code}.pdf` });
+    const tpl = await pickTemplate(this.db, VOUCHER_TEMPLATE_CODE, { templateId: opts.templateId, fallback: defaultAssetVoucherDocument });
+    const { buffer } = await renderPrintDocument(tpl!.document, { data, fileName: `${t.code}.pdf` });
     return { buffer, fileName: `bien-ban-${t.code}.pdf` };
   }
 }

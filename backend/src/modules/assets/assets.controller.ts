@@ -1,4 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Put, Query, Req, Res, StreamableFile } from '@nestjs/common';
+import { applyCopies } from '../printing/pdf-copies';
+import { parseTemplateId } from '../printing/template-pick';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { Audit, CurrentUser, RequirePermissions } from '../../common/decorators';
@@ -197,10 +199,10 @@ export class AssetTransactionsController {
   @Get(':id/print')
   @RequirePermissions('asset.transaction.view')
   @ApiOperation({ summary: 'In biên bản chứng từ (PDF) theo mẫu BIEN_BAN_TAI_SAN' })
-  async print(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AccessContext, @Res({ passthrough: true }) res: Response) {
-    const r = await this.voucher.render(id, user);
+  async print(@Param('id', ParseIntPipe) id: number, @Query() q: { templateId?: string; copies?: string }, @CurrentUser() user: AccessContext, @Res({ passthrough: true }) res: Response) {
+    const r = await this.voucher.render(id, user, { templateId: parseTemplateId(q.templateId) });
     res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${encodeURIComponent(r.fileName)}"` });
-    return new StreamableFile(r.buffer);
+    return new StreamableFile(await applyCopies(r.buffer, q.copies));
   }
 
   @Get(':id')

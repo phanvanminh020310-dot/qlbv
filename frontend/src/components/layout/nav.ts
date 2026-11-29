@@ -39,6 +39,8 @@ import {
   ListChecks,
   Copy,
   Gauge,
+  Database,
+  LayoutTemplate,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -83,7 +85,6 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: '/dashboard', label: 'Bảng điều khiển', icon: LayoutDashboard, permission: 'dashboard.view' },
       { href: '/thong-bao', label: 'Thông báo', icon: Bell },
-      { href: '/in-an', label: 'In ấn & báo cáo', icon: Printer, permission: 'print.render.export' },
     ],
   },
   {
@@ -160,9 +161,14 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Quản trị hệ thống',
     icon: ShieldCheck,
+    /*
+     * Gom theo nhóm chức năng — bấm tên nhóm để mở menu con (mỗi lúc mở một nhóm cho gọn).
+     * Thêm chức năng quản trị mới: đặt vào nhóm phù hợp (hoặc thêm một nhóm `children` mới);
+     * nhóm tự ẩn khi người dùng không có quyền xem mục con nào.
+     */
     items: [
       {
-        label: 'Danh mục',
+        label: 'Tổ chức & danh mục',
         icon: FolderTree,
         children: [
           { href: '/quan-tri/khoa-phong', label: 'Khoa phòng', icon: Building2, permission: 'department.view' },
@@ -170,17 +176,41 @@ export const NAV_GROUPS: NavGroup[] = [
           { href: '/quan-tri/chuc-vu', label: 'Chức vụ kiêm nhiệm', icon: BadgeCheck, permission: 'management_position.view' },
         ],
       },
-      { href: '/quan-tri/nguoi-dung', label: 'Người dùng', icon: Users, permission: 'user.view' },
-      { href: '/quan-tri/vai-tro', label: 'Vai trò & quyền', icon: ShieldCheck, permission: 'role.view' },
-      { href: '/quan-tri/mau-in', label: 'Thiết kế bản in', icon: Printer, permission: 'print.template.view' },
-      { href: '/quan-tri/tien-ich', label: 'Tiện ích', icon: SlidersHorizontal, permission: 'utility.view' },
-      { href: '/quan-tri/tac-vu', label: 'Tác vụ định kỳ', icon: CalendarClock, permission: 'job.view' },
-      { href: '/quan-tri/sao-luu', label: 'Sao lưu & phục hồi', icon: DatabaseBackup, permission: 'backup.view' },
-      { href: '/quan-tri/truy-van-sql', label: 'SQL Console', icon: Terminal, adminOnly: true },
-      { href: '/quan-tri/so-do-csdl', label: 'Sơ đồ quan hệ CSDL', icon: Network, adminOnly: true },
-      { href: '/quan-tri/kiosk-khan-cap', label: 'Mở khẩn cấp Kiosk', icon: Unlock, adminOnly: true },
-      { href: '/quan-tri/cau-hinh', label: 'Cấu hình hệ thống', icon: Settings2, permission: 'setting.view' },
-      { href: '/quan-tri/nhat-ky', label: 'Nhật ký kiểm toán', icon: History, permission: 'audit.log.view' },
+      {
+        label: 'Người dùng & phân quyền',
+        icon: Users,
+        children: [
+          { href: '/quan-tri/nguoi-dung', label: 'Người dùng', icon: Users, permission: 'user.view' },
+          { href: '/quan-tri/vai-tro', label: 'Vai trò & quyền', icon: ShieldCheck, permission: 'role.view' },
+          { href: '/quan-tri/nhat-ky', label: 'Nhật ký kiểm toán', icon: History, permission: 'audit.log.view' },
+        ],
+      },
+      {
+        label: 'Biểu mẫu & tiện ích',
+        icon: LayoutTemplate,
+        children: [
+          { href: '/quan-tri/mau-in', label: 'Thiết kế bản in', icon: Printer, permission: 'print.template.view' },
+          { href: '/quan-tri/tien-ich', label: 'Tiện ích', icon: SlidersHorizontal, permission: 'utility.view' },
+        ],
+      },
+      {
+        label: 'Vận hành hệ thống',
+        icon: Settings2,
+        children: [
+          { href: '/quan-tri/cau-hinh', label: 'Cấu hình hệ thống', icon: Settings2, permission: 'setting.view' },
+          { href: '/quan-tri/tac-vu', label: 'Tác vụ định kỳ', icon: CalendarClock, permission: 'job.view' },
+          { href: '/quan-tri/sao-luu', label: 'Sao lưu & phục hồi', icon: DatabaseBackup, permission: 'backup.view' },
+          { href: '/quan-tri/kiosk-khan-cap', label: 'Mở khẩn cấp Kiosk', icon: Unlock, adminOnly: true },
+        ],
+      },
+      {
+        label: 'Công cụ dữ liệu',
+        icon: Database,
+        children: [
+          { href: '/quan-tri/so-do-csdl', label: 'Sơ đồ quan hệ CSDL', icon: Network, adminOnly: true },
+          { href: '/quan-tri/truy-van-sql', label: 'SQL Console', icon: Terminal, adminOnly: true },
+        ],
+      },
     ],
   },
 ];

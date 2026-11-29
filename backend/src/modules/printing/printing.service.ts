@@ -9,10 +9,11 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException, 
 import { PrintSqlService, normalizeSqlSource, scopeDepartments, type PrintSqlSource } from './print-sql-source';
 import { columnLabel, referencedTables, sqlTypeToFieldType, tableLabel } from './print-query-builder';
 import { PRINT_MODULE_CATALOG, moduleLabel, normalizeModuleCode } from './print-modules';
+import { PRINT_POINTS, printPoint, printPointFieldGroups } from './print-points';
 import { TABLE_COMMENTS } from '../../db/schema-comments';
-import { and, asc, desc, eq, ilike, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { DbService } from '../../db/db.service';
-import { printTemplateVersions, printTemplates } from '../../db/schema';
+import { departments, printTemplateVersions, printTemplates } from '../../db/schema';
 import type { PrintDocument } from '../../db/schema/printing';
 import type { PrintModule } from '../../db/schema/types';
 import { buildPage, type AdvancedQueryDto, type Paginated, parseFilters } from '../../common/dto/query.dto';
@@ -418,6 +419,7 @@ export class PrintingService {
       .groupBy(printTemplates.module, printTemplates.docType);
     const map = new Map<string, { code: string; label: string; docTypes: Set<string>; templates: number }>();
     for (const m of PRINT_MODULE_CATALOG) map.set(m.code, { code: m.code, label: m.label, docTypes: new Set(), templates: 0 });
+    for (const p of PRINT_POINTS) map.get(p.module)?.docTypes.add(p.docType);
     for (const r of res) {
       const cur = map.get(r.module) ?? { code: r.module, label: moduleLabel(r.module), docTypes: new Set<string>(), templates: 0 };
       if (r.docType) cur.docTypes.add(r.docType);
@@ -433,12 +435,14 @@ export class PrintingService {
    * tham số người in (`params.<tên>`). Không đọc dữ liệu (chạy `limit 0`).
    * Người không có quyền soạn SQL chỉ xem được trường của SQL đã lưu trong mẫu.
    */
-  async fields(user: AccessContext, input: { templateId?: number | null; sqlSource?: unknown }): Promise<PrintFieldsResult> {
+  async fields(user: AccessContext, input: { templateId?: number | null; sqlSource?: unknown; docType?: string | null }): Promise<PrintFieldsResult> {
     let source: PrintSqlSource | null = null;
     const errors: string[] = [];
+    let docType = typeof input.docType === 'string' ? input.docType.trim() : '';
     const fromSaved = async () => {
       if (!input.templateId) return null;
       const tpl = await this.findOne(Number(input.templateId));
+      if (!docType) docType = tpl.docType;
       try {
         return normalizeSqlSource((tpl.document as { sqlSource?: unknown }).sqlSource);
       } catch (err) {
@@ -498,7 +502,73 @@ export class PrintingService {
         });
       }
     }
+    if (!docType && input.templateId) docType = (await this.findOne(Number(input.templateId)).catch(() => null))?.docType ?? '';
+    // Dữ liệu màn hình nghiệp vụ tự gửi sang + tham số màn hình truyền sẵn (theo điểm in của loại chứng từ)
+    groups.push(...printPointFieldGroups(docType));
     return { groups, errors, hasSql: !!source, scope: scopeDepartments(user) === null ? 'ALL' : 'LIMITED' };
+  }
+
+  /**
+   * Mẫu in chọn được tại một nút In (theo loại chứng từ): mọi mẫu đang ban hành áp dụng toàn viện
+   * hoặc cho khoa trong phạm vi của người in. `recommendedId` = mẫu tự chọn khi người dùng chưa chọn
+   * (mẫu riêng của khoa → mẫu mặc định → mẫu toàn viện → mẫu đầu tiên).
+   */
+  async choices(user: AccessContext, docTypes: string[], departmentId?: number | null) {
+    const types = [...new Set(docTypes.map((d) => String(d ?? '').trim()).filter(Boolean))].slice(0, 20);
+    if (!types.length) throw new BadRequestException('Thiếu loại chứng từ (docType)');
+    const rows = await this.db.db
+      .select({
+        id: printTemplates.id,
+        code: printTemplates.code,
+        name: printTemplates.name,
+        description: printTemplates.description,
+        module: printTemplates.module,
+        docType: printTemplates.docType,
+        departmentId: printTemplates.departmentId,
+        departmentName: departments.name,
+        paperSize: printTemplates.paperSize,
+        orientation: printTemplates.orientation,
+        version: printTemplates.version,
+        isDefault: printTemplates.isDefault,
+        updatedAt: printTemplates.updatedAt,
+        document: printTemplates.document,
+      })
+      .from(printTemplates)
+      .leftJoin(departments, eq(departments.id, printTemplates.departmentId))
+      .where(and(eq(printTemplates.active, true), inArray(printTemplates.docType, types)))
+      .orderBy(asc(printTemplates.name));
+    const scope = scopeDepartments(user);
+    const items = rows
+      .filter((r) => r.departmentId === null || scope === null || scope.includes(r.departmentId) || r.departmentId === user.departmentId)
+      .map(({ document, ...r }) => {
+        let params: PrintSqlSource['params'] = [];
+        let hasSql = false;
+        try {
+          const src = normalizeSqlSource((document as { sqlSource?: unknown }).sqlSource);
+          hasSql = !!src;
+          params = src?.params ?? [];
+        } catch {
+          hasSql = false;
+        }
+        return { ...r, moduleLabel: moduleLabel(r.module), hasSql, params };
+      });
+    const dept = departmentId ?? user.departmentId ?? null;
+    const pick = (list: typeof items) =>
+      (dept ? list.find((x) => x.departmentId === dept) : undefined) ??
+      list.find((x) => x.isDefault && x.departmentId === null) ??
+      list.find((x) => x.isDefault) ??
+      list.find((x) => x.departmentId === null) ??
+      list[0];
+    const recommended: Record<string, number | null> = {};
+    for (const t of types) recommended[t] = pick(items.filter((x) => x.docType === t))?.id ?? null;
+    return {
+      items,
+      recommended,
+      points: types.map((t) => {
+        const p = printPoint(t);
+        return { docType: t, module: p?.module ?? null, label: p?.label ?? t, screen: p?.screen ?? '', builtin: !!p?.builtin };
+      }),
+    };
   }
 
   /**

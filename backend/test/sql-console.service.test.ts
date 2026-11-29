@@ -82,4 +82,7 @@ test('schema trả PK/FK theo từng cột để trợ giúp SQL và vẽ sơ đ
   assert.deepEqual(users?.primaryKey, ['id']);
   assert.equal(users?.columns.find((column) => column.name === 'id')?.primaryKey, true);
   assert.deepEqual(users?.foreignKeys, [{ name: 'users_department_id_departments_id_fk', column: 'department_id', referencedTable: 'departments', referencedColumn: 'id', onUpdate: 'CASCADE', onDelete: 'SET NULL' }]);
+  // Nhãn tiếng Việt cho sơ đồ quan hệ (từ điển dữ liệu); bảng/cột chưa có nhãn → chuỗi rỗng
+  assert.match(schema.tables.find((table) => table.name === 'departments')!.comment, /đơn vị/i);
+  assert.equal(typeof users?.columns.find((column) => column.name === 'department_id')?.comment, 'string');
 });

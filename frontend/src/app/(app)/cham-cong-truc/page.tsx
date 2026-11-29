@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, ChevronLeft, ChevronRight, Download, Eye, EyeOff, FileText, FileSpreadsheet, Loader2, LockKeyhole, Maximize2, MessageSquare, Minimize2, Printer, RefreshCw, Settings2, Users } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Download, Eye, EyeOff, FileText, FileSpreadsheet, Loader2, LockKeyhole, Maximize2, MessageSquare, Minimize2, RefreshCw, Settings2, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -12,6 +12,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/input';
 import { useAuth } from '@/lib/auth';
 import { downloadFile } from '@/lib/api';
+import { PrintButton, screenPrintOption } from '@/components/printing/print-button';
 import { attendanceForeground, attendanceGroupPath, attendanceKeys, buildAttendanceHeader, dutyAttendanceApi, type AttendanceColumn, type AttendanceDate, type AttendanceMonth, type AttendanceSection, type AttendanceStaff } from '@/lib/duty-attendance';
 
 const bangkokMonth = (date = new Date()) => {
@@ -177,6 +178,13 @@ function DesktopAttendanceGrid({ data, canUpdate, saving, manualDrafts, manualVi
   </Card>;
 }
 
+/** Ngày cuối tháng 'YYYY-MM' → 'YYYY-MM-DD' (tham số in) */
+function monthLastDay(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  if (!y || !m) return '';
+  return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
+}
+
 export default function ChamCongTrucPage() {
   const can = useAuth((state) => state.can); const currentUser = useAuth((state) => state.user); const client = useQueryClient();
   const [month, setMonth] = useState(currentMonth); const [selectedDepartmentId, setSelectedDepartmentId] = useState<number>(); const [selectedDepartmentUserId, setSelectedDepartmentUserId] = useState<number>(); const [exportDepartmentIds, setExportDepartmentIds] = useState<number[]>([]); const [exportFormat, setExportFormat] = useState<'xlsx' | 'docx' | 'pdf'>(); const [includeDailyNotes, setIncludeDailyNotes] = useState(false); const [isBoardFullScreen, setIsBoardFullScreen] = useState(false); const [mobileDate, setMobileDate] = useState(''); const [manualDrafts, setManualDrafts] = useState<Record<string, string>>({});
@@ -262,7 +270,7 @@ export default function ChamCongTrucPage() {
       {departmentScope.data?.canSelect && <DepartmentPicker items={departmentScope.data.items} value={selectedDepartmentId} onChange={(id) => { setSelectedDepartmentUserId(userId); setSelectedDepartmentId(id); }} />}
       {canExport && <><Button variant="outline" size="sm" onClick={() => openExport('xlsx')}><FileSpreadsheet className="h-4 w-4" /> <span className="hidden sm:inline">Excel</span></Button><Button variant="outline" size="sm" onClick={() => departmentScope.data?.canSelect ? openExport('docx') : void doExport('docx')}><FileText className="h-4 w-4" /> <span className="hidden sm:inline">Word</span></Button><Button variant="outline" size="sm" onClick={() => departmentScope.data?.canSelect ? openExport('pdf') : void doExport('pdf')}><Download className="h-4 w-4" /> PDF</Button></>}
       {canCatalog && <Link href="/cham-cong-truc/danh-muc"><Button variant="outline" size="sm"><Settings2 className="h-4 w-4" /> <span className="hidden sm:inline">Khai báo bảng</span></Button></Link>}
-      <Button variant="outline" size="sm" onClick={() => void refreshBoard()} disabled={departmentScope.isFetching || query.isFetching} title="Làm mới dữ liệu bảng chấm công"><RefreshCw className={`h-4 w-4 ${(departmentScope.isFetching || query.isFetching) ? 'animate-spin' : ''}`} /><span className="hidden sm:inline"> Làm mới</span></Button><Button variant="outline" size="sm" onClick={() => window.print()}><Printer className="h-4 w-4" /><span className="hidden sm:inline"> In</span></Button>
+      <Button variant="outline" size="sm" onClick={() => void refreshBoard()} disabled={departmentScope.isFetching || query.isFetching} title="Làm mới dữ liệu bảng chấm công"><RefreshCw className={`h-4 w-4 ${(departmentScope.isFetching || query.isFetching) ? 'animate-spin' : ''}`} /><span className="hidden sm:inline"> Làm mới</span></Button><PrintButton docType="BANG_CHAM_CONG" moduleCode="DUTY_ATTENDANCE" label="In" title={`Bảng chấm công tháng ${month}`} params={{ thang: month, tu_ngay: `${month}-01`, den_ngay: monthLastDay(month), khoa: departmentIds[0] ?? null }} departmentId={departmentIds[0] ?? null} systemOptions={[...(canExport && departmentIds.length ? [{ key: 'pdf', label: 'Bảng chấm công PDF (bố cục chuẩn)', description: 'Đủ tiêu đề nhiều tầng, ký hiệu, tổng hợp, chữ ký — theo khoa đang xem', pdfPath: () => dutyAttendanceApi.exportPath('pdf', month, departmentIds) }] : []), screenPrintOption('In nhanh bảng đang xem')]} fileName={`BANG_CHAM_CONG_${month}`} />
     </div>} />
 
     <Card className="mb-4 border-sky-100 bg-gradient-to-br from-sky-50 via-white to-white shadow-sm"><CardBody className="py-3.5"><div className="flex items-center gap-2 text-sm font-semibold text-slate-700"><Users className="h-4 w-4 text-sky-700" /> {data.staff.length} nhân viên</div><p className="mt-1 text-xs text-slate-600">Thứ tự: {data.staffOrderMode === 'MANAGEMENT_THEN_PROFESSIONAL' ? 'chức vụ kiêm nhiệm, rồi chức danh chuyên môn' : 'chức danh chuyên môn'}.</p><div className="mt-3 flex flex-wrap gap-2">{data.codes.map((code) => <span key={code.id} title={code.name} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs shadow-sm"><b className="font-mono text-slate-900">{code.code}</b><span className="text-slate-600">{code.name}</span></span>)}</div></CardBody></Card>

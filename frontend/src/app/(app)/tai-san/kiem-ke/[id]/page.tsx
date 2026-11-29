@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowLeft, CheckCircle2, ClipboardList, EyeOff, FileSpreadsheet, FileText, LockOpen, Pencil, Play, Printer, RotateCcw, ScanLine, Send, Trash2, Users,
+  ArrowLeft, CheckCircle2, ClipboardList, EyeOff, FileSpreadsheet, FileText, LockOpen, Pencil, Play, RotateCcw, ScanLine, Send, Trash2, Users,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -16,7 +16,8 @@ import { PageHeader } from '@/components/shared/page-header';
 import { ConfirmDialog, DiffDiffDialog, FinishDialog, ResolveDialog } from '@/components/assets/inventory-actions';
 import { Button } from '@/components/ui/button';
 import { Card, Skeleton } from '@/components/ui/card';
-import { apiFetch, downloadFile, openFileUrl } from '@/lib/api';
+import { apiFetch, downloadFile } from '@/lib/api';
+import { PrintButton } from '@/components/printing/print-button';
 import { money } from '@/lib/assets';
 import { INVENTORY_STATUS, type InventoryRow } from '@/lib/inventory';
 import { cn, formatDate, formatDateTime } from '@/lib/utils';
@@ -44,6 +45,7 @@ export default function InventoryDetailPage() {
   const [fmtEdit, setFmtEdit] = useState(false);
   const [showFinish, setShowFinish] = useState(false);
   const [showResolve, setShowResolve] = useState(false);
+  const [printOnlyDiff, setPrintOnlyDiff] = useState(false);
   const [confirm, setConfirm] = useState<{ title: string; message: string; action: () => Promise<void> } | null>(null);
   const [conclusion, setConclusion] = useState<string>('');
 
@@ -142,9 +144,16 @@ export default function InventoryDetailPage() {
                     <ClipboardList className="size-3.5" /> Xử lý chênh lệch {s.unresolved > 0 && <span className="rounded-full bg-purple-600 px-1.5 text-[10px] font-bold text-white">{s.unresolved}</span>}
                   </Button>
                 )}
-                <Button variant="outline" size="sm" onClick={() => void openFileUrl(`/asset-inventories/${id}/print`)}>
-                  <Printer className="size-3.5" /> In biên bản
-                </Button>
+                <PrintButton
+                  docType="BIEN_BAN_KIEM_KE"
+                  moduleCode="ASSET"
+                  label="In biên bản"
+                  title={`Biên bản kiểm kê ${d.code}`}
+                  builtinLabel="Biên bản kiểm kê dựng sẵn"
+                  templatePath={(templateId) => `/asset-inventories/${id}/print?onlyDiff=${printOnlyDiff ? 1 : 0}${templateId ? `&templateId=${templateId}` : ''}`}
+                  options={[{ key: 'onlyDiff', label: 'Chỉ liệt kê tài sản chênh lệch', checked: printOnlyDiff, onChange: setPrintOnlyDiff }]}
+                  fileName={`bien-ban-kiem-ke-${d.code}`}
+                />
                 <Button variant="outline" size="sm" onClick={() => void downloadFile(`/asset-inventories/${id}/export`, `kiem-ke-${d.code}.xlsx`)}>
                   <FileSpreadsheet className="size-3.5" /> Excel
                 </Button>

@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/com
 import * as ExcelJS from 'exceljs';
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
+import { COLUMN_COMMENTS, COLUMN_COMMENTS_COMMON, TABLE_COMMENTS } from '../../db/schema-comments';
 import type { AccessContext, ClientMeta } from '../../common/types/access-context';
 import { AuditService } from '../audit/audit.service';
 import { limitReadQuery, validateSql, type SqlOperation } from './sql-console.policy';
@@ -183,6 +184,8 @@ export class SqlConsoleService {
         nullable: String(column.is_nullable ?? '') === 'YES',
         default: column.column_default ? String(column.column_default) : null,
         primaryKey: primaryByTable.get(table)?.has(String(column.column_name ?? '')) ?? false,
+        // Nhãn tiếng Việt từ từ điển dữ liệu (dùng cho sơ đồ quan hệ, gợi ý SQL)
+        comment: COLUMN_COMMENTS[table]?.[String(column.column_name ?? '')] ?? COLUMN_COMMENTS_COMMON[String(column.column_name ?? '')] ?? '',
       });
       byTable.set(table, list);
     }
@@ -191,6 +194,7 @@ export class SqlConsoleService {
         const name = String(table.name ?? '');
         return {
           name,
+          comment: TABLE_COMMENTS[name] ?? '',
           columns: byTable.get(name) ?? [],
           primaryKey: [...(primaryByTable.get(name) ?? [])],
           foreignKeys: foreignByTable.get(name) ?? [],

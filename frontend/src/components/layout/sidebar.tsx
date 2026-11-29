@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -158,6 +158,52 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
     (g) => g.collapsible !== false && g.label !== activeGroup && open[groupKey(g.label)],
   );
 
+  /**
+   * Menu nhiều cấp (mục cha có `children` lồng nhau bao nhiêu cấp cũng được). Bấm mục cha để mở/thu
+   * menu con; trong cùng một cấp chỉ mở một mục cha (accordion) cho gọn. Mục cha chứa trang đang mở
+   * tự mở và được tô đậm khi đang thu gọn. Trạng thái nhớ trong localStorage theo đường dẫn cha.
+   */
+  const subKey = (parent: string, label: string) => `sub:${parent}/${label}`;
+  const renderItems = (items: NavItem[], parent: string): ReactNode =>
+    items.map((item) => {
+      const Icon = item.icon;
+      if (item.children) {
+        const key = subKey(parent, item.label);
+        const childActive = navHrefs(item.children).some((h) => isActive(pathname, h));
+        const expanded = !!q || (open[key] ?? open[item.label] ?? childActive);
+        const count = navHrefs(item.children).length;
+        const siblings = items.filter((x) => x.children && x.label !== item.label).map((x) => subKey(parent, x.label));
+        return (
+          <div key={key}>
+            <button
+              type="button"
+              onClick={() => setMany(expanded ? { [key]: false } : { [key]: true, ...Object.fromEntries(siblings.map((k) => [k, false])) })}
+              aria-expanded={expanded}
+              className={cn(
+                'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors hover:bg-[var(--muted)]',
+                childActive && !expanded ? 'bg-[var(--accent)]/60 font-semibold text-[var(--primary)]' : 'text-[var(--foreground)]',
+                expanded && 'font-medium',
+              )}
+            >
+              <Icon className="size-4 shrink-0" />
+              <span className="truncate">{item.label}</span>
+              <span className="ml-auto flex items-center gap-1">
+                {!expanded ? <span className="rounded-full bg-[var(--muted)] px-1.5 text-[10px] tabular-nums text-[var(--muted-foreground)]">{count}</span> : null}
+                <ChevronRight className={cn('size-4 shrink-0 transition-transform', expanded && 'rotate-90')} />
+              </span>
+            </button>
+            {expanded ? <div className="ml-4 mt-1 space-y-1 border-l pl-2">{renderItems(item.children, `${parent}/${item.label}`)}</div> : null}
+          </div>
+        );
+      }
+      return (
+        <Link key={item.href} href={item.href ?? '#'} onClick={onNavigate} className={linkClass(isActive(pathname, item.href))}>
+          <Icon className="size-4 shrink-0" />
+          <span className="truncate">{item.label}</span>
+        </Link>
+      );
+    });
+
   const groupHeader = (label: string, Icon: NavGroup['icon'], expanded: boolean, count: number, active: boolean) => (
     <button
       type="button"
@@ -253,63 +299,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
               )}
               {!expanded ? null : (
                 <div className={cn('space-y-1', group.collapsible !== false && 'ml-3 border-l pl-2')}>
-                  {items.map((item) => {
-                    const Icon = item.icon;
-                    if (item.children) {
-                      const childActive = item.children.some((c) => isActive(pathname, c.href));
-                      const expanded = !!q || (open[item.label] ?? childActive);
-                      return (
-                        <div key={item.label}>
-                          <button
-                            type="button"
-                            onClick={() => toggle(item.label, !expanded)}
-                            aria-expanded={expanded}
-                            className={cn(
-                              'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors hover:bg-[var(--muted)]',
-                              childActive && !expanded
-                                ? 'font-semibold text-[var(--primary)]'
-                                : 'text-[var(--foreground)]',
-                            )}
-                          >
-                            <Icon className="size-4 shrink-0" />
-                            <span className="truncate">{item.label}</span>
-                            <ChevronRight
-                              className={cn('ml-auto size-4 shrink-0 transition-transform', expanded && 'rotate-90')}
-                            />
-                          </button>
-                          {expanded ? (
-                            <div className="ml-4 mt-1 space-y-1 border-l pl-2">
-                              {item.children.map((child) => {
-                                const ChildIcon = child.icon;
-                                return (
-                                  <Link
-                                    key={child.href}
-                                    href={child.href ?? '#'}
-                                    onClick={onNavigate}
-                                    className={linkClass(isActive(pathname, child.href))}
-                                  >
-                                    <ChildIcon className="size-4 shrink-0" />
-                                    <span className="truncate">{child.label}</span>
-                                  </Link>
-                                );
-                              })}
-                            </div>
-                          ) : null}
-                        </div>
-                      );
-                    }
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href ?? '#'}
-                        onClick={onNavigate}
-                        className={linkClass(isActive(pathname, item.href))}
-                      >
-                        <Icon className="size-4 shrink-0" />
-                        <span className="truncate">{item.label}</span>
-                      </Link>
-                    );
-                  })}
+                  {renderItems(items, group.label)}
                 </div>
               )}
             </div>

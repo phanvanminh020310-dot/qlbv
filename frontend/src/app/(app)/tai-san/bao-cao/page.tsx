@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import {
-  ArrowUpDown, BookOpen, Building2, CalendarClock, ClipboardList, FileSpreadsheet, Hourglass, LineChart, Printer, RefreshCw, Trash2, Wrench,
+  ArrowUpDown, BookOpen, Building2, CalendarClock, ClipboardList, FileSpreadsheet, Hourglass, LineChart, RefreshCw, Trash2, Wrench,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import Link from 'next/link';
@@ -13,7 +13,8 @@ import { AssetSubnav, Kpi, Pill } from '@/components/assets/asset-ui';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { Card, Skeleton } from '@/components/ui/card';
-import { apiFetch, downloadFile, openFileUrl } from '@/lib/api';
+import { PrintButton } from '@/components/printing/print-button';
+import { apiFetch, downloadFile } from '@/lib/api';
 import { ASSET_STATUS, GROUP_COLORS, money, moneyShort, treeLabel, useAssetCatalog, useAssetOptions } from '@/lib/assets';
 import { useAuth } from '@/lib/auth';
 import { cn, formatDate } from '@/lib/utils';
@@ -160,9 +161,15 @@ function ReportShell() {
               <Button variant="outline" size="sm" onClick={() => void downloadFile(`/asset-reports/${key}/export?${qs}`, `bao-cao-${key}.xlsx`)}>
                 <FileSpreadsheet className="size-3.5" /> Excel
               </Button>
-              <Button variant="outline" size="sm" onClick={() => void openFileUrl(`/asset-reports/${key}/print?${qs}`)}>
-                <Printer className="size-3.5" /> In PDF
-              </Button>
+              <PrintButton
+                docType="BAO_CAO_TAI_SAN"
+                moduleCode="ASSET"
+                label="In PDF"
+                title={def.title}
+                systemOptions={[{ key: 'chuan', label: 'Bố cục chuẩn của báo cáo', description: 'Tự dàn cột theo báo cáo đang xem, có chữ ký người lập / kế toán / thủ trưởng', pdfPath: () => `/asset-reports/${key}/print?${qs}` }]}
+                templatePath={(templateId) => `/asset-reports/${key}/print?${qs}${templateId ? `&templateId=${templateId}` : ''}`}
+                fileName={`bao-cao-${key}`}
+              />
             </div>
           </div>
         </Card>

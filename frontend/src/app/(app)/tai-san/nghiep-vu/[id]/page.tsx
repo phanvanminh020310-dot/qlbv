@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, CheckCircle2, FileText, Pencil, Send, XCircle } from 'lucide-react';
+import { Ban, CheckCircle2, Pencil, Send, XCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -12,7 +12,8 @@ import { Button } from '@/components/ui/button';
 import { Card, EmptyState, Skeleton } from '@/components/ui/card';
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/input';
-import { apiFetch, openFileUrl } from '@/lib/api';
+import { PrintButton } from '@/components/printing/print-button';
+import { apiFetch } from '@/lib/api';
 import { ASSET_CONDITION, ASSET_STATUS, money, type TxTypeMeta } from '@/lib/assets';
 import { cn, formatDate, formatDateTime } from '@/lib/utils';
 
@@ -105,9 +106,17 @@ export default function TxDetailPage() {
         description={t.typeMeta?.description}
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => openFileUrl(`/api/asset-transactions/${t.id}/print`)}>
-              <FileText className="size-4" /> In biên bản
-            </Button>
+            <PrintButton
+              docType="BIEN_BAN_TAI_SAN"
+              moduleCode="ASSET"
+              label="In biên bản"
+              title={`Biên bản ${t.typeLabel ?? ''} ${t.code}`}
+              size="default"
+              builtinLabel="Biên bản dựng sẵn"
+              templatePath={(templateId) => `/asset-transactions/${t.id}/print${templateId ? `?templateId=${templateId}` : ''}`}
+              fileName={`bien-ban-${t.code}`}
+              hotkey="F9"
+            />
             {t.can.edit ? (
               <Button variant="outline" onClick={() => router.push(`/tai-san/nghiep-vu/tao-moi?edit=${t.id}`)}>
                 <Pencil className="size-4" /> Sửa

@@ -2,7 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, History, Plus, Printer, Trash2, Upload } from 'lucide-react';
-import { useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/page-header';
 import { PrintDesigner } from '@/components/printing/print-designer';
@@ -74,7 +75,30 @@ const EMPTY_FORM: TemplateForm = {
   departmentId: null,
 };
 
+/**
+ * Liên kết sâu từ nút in ở từng màn hình (PrintButton):
+ *  - ?edit=<id>                                  → mở trình thiết kế mẫu
+ *  - ?new=1&docType=&module=&from=<id>&name=     → tạo mẫu mới (sao chép thiết kế từ mẫu `from` nếu có)
+ *  - ?docType=<X>                                → lọc danh sách theo loại chứng từ
+ */
 export default function PrintTemplatesPage() {
+  return (
+    <Suspense fallback={<Skeleton className="h-64" />}>
+      <PrintTemplatesInner />
+    </Suspense>
+  );
+}
+
+/** Sinh mã mẫu gợi ý không trùng: <DOCTYPE>_<yyMMddHHmm> */
+function suggestCode(docType: string): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${(docType || 'MAU').slice(0, 40)}_${String(d.getFullYear()).slice(2)}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}`;
+}
+
+function PrintTemplatesInner() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
   const can = useAuth((s) => s.can);
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<number | 'new' | null>(null);
@@ -115,6 +139,7 @@ export default function PrintTemplatesPage() {
   const moduleOptions = modules.data ?? [];
   const moduleLabel = (code: string) => moduleOptions.find((m) => m.code === code)?.label ?? code;
   const [moduleFilter, setModuleFilter] = useState<string>('');
+  const [docTypeFilter, setDocTypeFilter] = useState<string>(() => (searchParams.get('new') ? '' : searchParams.get('docType') ?? ''));
 
   const departments = useQuery({
     queryKey: ['departments-options'],
@@ -153,6 +178,61 @@ export default function PrintTemplatesPage() {
       setLoadingDetail(false);
     }
   };
+
+  /** Mẫu mới từ nút in: điền sẵn phân hệ / loại chứng từ, sao chép bố cục từ mẫu đang dùng (nếu có) */
+  const openNewFrom = async (opts: { docType: string; moduleCode: string; name: string; fromId: number | null }): Promise<void> => {
+    let doc = emptyDocument();
+    let base: PrintTemplateDetail | null = null;
+    if (opts.fromId) {
+      try {
+        base = await apiFetch<PrintTemplateDetail>(`/print/templates/${opts.fromId}`);
+        if (base.document) doc = base.document;
+      } catch {
+        /* không có quyền / mẫu đã xoá → bắt đầu từ trang trắng */
+      }
+    }
+    const f: TemplateForm = {
+      code: suggestCode(opts.docType),
+      name: opts.name ? `${opts.name}${base ? ' (bản sao)' : ''}` : base ? `${base.name} (bản sao)` : '',
+      description: base ? `Sao chép từ ${base.code}` : '',
+      module: opts.moduleCode || base?.module || 'GENERIC',
+      docType: opts.docType || base?.docType || 'GENERIC',
+      departmentId: null,
+    };
+    setForm(f);
+    setSavedForm(EMPTY_FORM);
+    setDocument(doc);
+    setInfoOpen(true);
+    setEditing('new');
+  };
+
+  const deepLinkDone = useRef(false);
+  useEffect(() => {
+    if (deepLinkDone.current) return;
+    const editId = Number(searchParams.get('edit'));
+    const isNew = searchParams.get('new') === '1';
+    if (!editId && !isNew) return;
+    if (editId && !data) return; // chờ danh sách để lấy thông tin mẫu
+    deepLinkDone.current = true;
+    if (isNew) {
+      if (!can('print.template.create')) {
+        toast.error('Bạn không có quyền tạo mẫu in');
+        return;
+      }
+      const fromId = Number(searchParams.get('from')) || null;
+      void openNewFrom({ docType: toCode(searchParams.get('docType') ?? ''), moduleCode: toCode(searchParams.get('module') ?? ''), name: searchParams.get('name') ?? '', fromId });
+    } else {
+      const row = data?.items.find((r) => r.id === editId);
+      if (row) void openEdit(row);
+      else
+        void apiFetch<PrintTemplateDetail>(`/print/templates/${editId}`)
+          .then((detail) => openEdit(detail))
+          .catch((e: Error) => toast.error(`Không mở được mẫu in #${editId}: ${e.message}`));
+    }
+    // Xoá tham số để F5 / đóng trình thiết kế không mở lại
+    router.replace('/quan-tri/mau-in' + (searchParams.get('docType') && !isNew ? `?docType=${encodeURIComponent(searchParams.get('docType') ?? '')}` : ''));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, searchParams]);
 
   const save = useMutation({
     mutationFn: async (nextDocument: PrintDocument) => {
@@ -332,6 +412,7 @@ export default function PrintTemplatesPage() {
         setInfoOpen={setInfoOpen}
         canManageFonts={can('print.template.update') || can('print.template.create')}
         templateId={editing === 'new' ? null : editing}
+        docType={form.docType}
         module={form.module}
         onClose={() => {
           setEditing(null);
@@ -364,6 +445,15 @@ export default function PrintTemplatesPage() {
             value={deepFilters}
             onChange={setDeepFilters}
           />
+          {docTypeFilter ? (
+            <div className="mt-2 flex items-center gap-2 text-xs">
+              <span className="text-[var(--muted-foreground)]">Đang lọc theo loại chứng từ:</span>
+              <span className="rounded-full border border-[var(--primary)] bg-[var(--primary)]/10 px-2.5 py-0.5 font-mono">{docTypeFilter}</span>
+              <button type="button" className="text-[var(--primary)] hover:underline" onClick={() => setDocTypeFilter('')}>
+                Bỏ lọc
+              </button>
+            </div>
+          ) : null}
           {moduleOptions.some((m) => m.templates > 0) ? (
             <div className="mt-2 flex flex-wrap gap-1 text-xs">
               {[{ code: '', label: 'Tất cả', templates: data?.items.length ?? 0 }, ...moduleOptions.filter((m) => m.templates > 0)].map((m) => (
@@ -409,7 +499,7 @@ export default function PrintTemplatesPage() {
               </tr>
             </thead>
             <tbody>
-              {data.items.filter((row) => !moduleFilter || row.module === moduleFilter).map((row) => (
+              {data.items.filter((row) => (!moduleFilter || row.module === moduleFilter) && (!docTypeFilter || row.docType === docTypeFilter)).map((row) => (
                 <Tr key={row.id}>
                   <Td>
                     <div className="flex items-center gap-2">

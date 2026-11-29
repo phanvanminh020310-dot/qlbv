@@ -12,6 +12,8 @@ import {
   Res,
   StreamableFile,
 } from '@nestjs/common';
+import { applyCopies, parseCopies } from '../printing/pdf-copies';
+import { parseTemplateId } from '../printing/template-pick';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { Audit, CurrentUser, RequirePermissions } from '../../common/decorators';
@@ -135,14 +137,20 @@ export class ReportViewController {
     @Query() query: ReportQueryDto,
     @CurrentUser() user: AccessContext,
     @Res({ passthrough: true }) res: Response,
+    @Query('printTemplate') printTemplate?: string,
+    @Query('copies') copies?: string,
   ) {
     const report = await this.service.buildReport(query, user);
     const result =
       format === 'word'
         ? await this.exporter.exportWord(report)
         : format === 'pdf'
-          ? await this.exporter.exportPdf(report)
+          ? await this.exporter.exportPdf(report, { printTemplate: printTemplate === 'auto' ? 'auto' : parseTemplateId(printTemplate) })
           : await this.exporter.exportExcel(report);
+    if (format === 'pdf' && parseCopies(copies) > 1) {
+      result.buffer = await applyCopies(result.buffer, copies);
+      result.pages = (result.pages ?? 0) * parseCopies(copies);
+    }
     res.set({
       'Content-Type': result.mime,
       'Content-Disposition': `attachment; filename="${encodeURIComponent(result.fileName)}"`,

@@ -1,4 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Put, Query, Res, StreamableFile } from '@nestjs/common';
+import { applyCopies } from '../printing/pdf-copies';
+import { parseTemplateId } from '../printing/template-pick';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { Audit, CurrentUser, RequirePermissions } from '../../common/decorators';
@@ -67,10 +69,10 @@ export class AssetInventoryController {
 
   @Get(':id/print')
   @RequirePermissions(['asset.inventory.view', 'asset.inventory.manage'], 'any')
-  async print(@Param('id', ParseIntPipe) id: number, @Query('onlyDiff') onlyDiff: string, @CurrentUser() user: AccessContext, @Res({ passthrough: true }) res: Response) {
-    const r = await this.service.render(id, { onlyDiff: onlyDiff === 'true' || onlyDiff === '1' }, user);
+  async print(@Param('id', ParseIntPipe) id: number, @Query() q: { onlyDiff?: string; templateId?: string; copies?: string }, @CurrentUser() user: AccessContext, @Res({ passthrough: true }) res: Response) {
+    const r = await this.service.render(id, { onlyDiff: q.onlyDiff === 'true' || q.onlyDiff === '1', templateId: parseTemplateId(q.templateId) }, user);
     file(res, 'application/pdf', r.fileName, true);
-    return new StreamableFile(r.buffer);
+    return new StreamableFile(await applyCopies(r.buffer, q.copies));
   }
 
   @Post()
@@ -208,8 +210,9 @@ export class AssetReportsController {
   @Get(':key/print')
   @RequirePermissions('asset.report.view')
   async print(@Param('key') key: string, @Query() q: Record<string, unknown>, @CurrentUser() user: AccessContext, @Res({ passthrough: true }) res: Response) {
-    const r = await this.service.print(key, q, user);
+    const { templateId, copies, ...params } = q;
+    const r = await this.service.print(key, params, user, { templateId: parseTemplateId(templateId) });
     file(res, 'application/pdf', r.fileName, true);
-    return new StreamableFile(r.buffer);
+    return new StreamableFile(await applyCopies(r.buffer, copies));
   }
 }

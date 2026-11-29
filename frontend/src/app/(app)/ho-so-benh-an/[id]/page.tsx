@@ -6,10 +6,8 @@ import {
   Ban,
   CheckCircle2,
   Clock,
-  FileDown,
   History,
   PenLine,
-  Printer,
   Send,
   ShieldAlert,
   ShieldCheck,
@@ -31,7 +29,8 @@ import {
   type UserOption,
   type WorkflowOption,
 } from '@/components/hsba/request-form';
-import { apiFetch, ensureFileSession, openFileUrl } from '@/lib/api';
+import { PrintButton } from '@/components/printing/print-button';
+import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cn, formatDate, formatDateTime, toList } from '@/lib/utils';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -115,7 +114,6 @@ export default function HsbaDetailPage() {
   const [returnTarget, setReturnTarget] = useState<TimelineStep | null>(null);
   const [returnReason, setReturnReason] = useState('');
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const [showPdf, setShowPdf] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [editForm, setEditForm] = useState<RequestFormValue>({});
 
@@ -239,21 +237,17 @@ export default function HsbaDetailPage() {
         <div className="flex flex-wrap items-center gap-2">
           {can('hsba.request.print') ? (
             <>
-              <Button variant="outline" onClick={() => void ensureFileSession().then(() => setShowPdf(true))}>
-                <Printer /> Xem bản in
-              </Button>
-              <a
-                href={`/api/hsba/requests/${data.id}/pdf`}
-                target="_blank"
-                rel="noreferrer"
-                onClick={(e) => {
-                  e.preventDefault();
-                  void openFileUrl(`/api/hsba/requests/${data.id}/pdf`);
-                }}
-                className="inline-flex h-9.5 items-center gap-2 rounded-lg border bg-[var(--card)] px-4 text-sm font-medium hover:bg-[var(--accent)]"
-              >
-                <FileDown className="size-4" /> Tải PDF
-              </a>
+              <PrintButton
+                docType="PHIEU_SUA_HSBA"
+                moduleCode="HSBA"
+                label="In phiếu"
+                title={`Phiếu đề nghị sửa HSBA ${data.code ?? ''}`}
+                size="default"
+                departmentId={data.departmentId}
+                templatePath={(templateId) => `/hsba/requests/${data.id}/pdf${templateId ? `?template=${templateId}` : ''}`}
+                fileName={`phieu-sua-hsba-${data.code ?? data.id}`}
+                hotkey="F9"
+              />
             </>
           ) : null}
           {data.status === 'TRA_LAI' && can('hsba.request.update') ? (
@@ -649,10 +643,6 @@ export default function HsbaDetailPage() {
         />
       </Dialog>
 
-      {/* Xem trước bản in */}
-      <Dialog open={showPdf} onClose={() => setShowPdf(false)} size="xl" title={`Bản in: ${data.code}`} description="Kết xuất từ mẫu in đang ban hành">
-        <iframe title="Bản in phiếu" src={`/api/hsba/requests/${data.id}/pdf#toolbar=1`} className="h-[70vh] w-full rounded-lg border" />
-      </Dialog>
     </div>
   );
 }

@@ -26,6 +26,7 @@ import {
   type PrintElement,
 } from '../../db/schema';
 import { renderPrintDocument } from '../../infra/rendering/pdf-renderer';
+import { pickTemplate } from '../printing/template-pick';
 import { SettingsService } from '../settings/settings.service';
 import { ACTIVE_STATUSES, ASSET_CONDITION, ASSET_GROUP, ASSET_KIND, ASSET_STATUS, INVENTORY_STATUS, TX_TYPES } from './asset-constants';
 import { addMonthsISO, AssetsService, todayISO } from './assets.service';
@@ -834,7 +835,7 @@ export class AssetReportsService {
   }
 
   /* ------------------------------------------------------------ In PDF (dựng mẫu động) */
-  async print(key: string, params: Record<string, unknown>, user: AccessContext) {
+  async print(key: string, params: Record<string, unknown>, user: AccessContext, opts: { templateId?: number | null } = {}) {
     const r = await this.run(key, params, user);
     const [hospitalName, parentOrgName, place, director] = await Promise.all([
       this.settings.get('hospital.name', ''),
@@ -857,6 +858,23 @@ export class AssetReportsService {
       if (row._kind === 'total') o.__style = { bold: true, backgroundColor: '#e2e8f0' };
       return o;
     });
+    // Mẫu do người dùng thiết kế (loại chứng từ BAO_CAO_TAI_SAN) — nhận dữ liệu báo cáo + dòng theo mã cột
+    if (opts.templateId) {
+      const tpl = await pickTemplate(this.db, 'BAO_CAO_TAI_SAN', { templateId: opts.templateId });
+      const data = {
+        reportKey: key,
+        title: r.title,
+        subtitle: r.subtitle,
+        hospitalName,
+        parentOrgName,
+        placeDateText: `${place ? `${place}, ngày` : 'Ngày'} ${d} tháng ${m} năm ${y}`,
+        creatorName: user.fullName,
+        director,
+        columns: r.columns.map((c) => ({ key: c.key, title: c.title })),
+      };
+      const { buffer } = await renderPrintDocument(tpl!.document, { data: { ...data, rows }, rows, fileName: `${key}.pdf` });
+      return { buffer, fileName: `bao-cao-${key}-${todayISO()}.pdf` };
+    }
     const sigW = W / 3;
     const doc = {
       paperSize: 'A4',

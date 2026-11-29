@@ -5,6 +5,8 @@ export interface SqlSchemaColumn {
   nullable: boolean;
   default: string | null;
   primaryKey: boolean;
+  /** Nhãn tiếng Việt từ từ điển dữ liệu (có thể rỗng) */
+  comment?: string;
 }
 
 export interface SqlSchemaForeignKey {
@@ -18,6 +20,8 @@ export interface SqlSchemaForeignKey {
 
 export interface SqlSchemaTable {
   name: string;
+  /** Mô tả tiếng Việt của bảng (có thể rỗng) */
+  comment?: string;
   columns: SqlSchemaColumn[];
   primaryKey: string[];
   foreignKeys: SqlSchemaForeignKey[];

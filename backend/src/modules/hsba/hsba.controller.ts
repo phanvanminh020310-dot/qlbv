@@ -12,6 +12,7 @@ import {
   Query,
   Res,
 } from '@nestjs/common';
+import { applyCopies, parseCopies } from '../printing/pdf-copies';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { Audit, ClientInfo, CurrentUser, RequirePermissions } from '../../common/decorators';
@@ -143,15 +144,16 @@ export class HsbaRequestController {
     @CurrentUser() user: AccessContext,
     @Res({ passthrough: true }) res: Response,
     @Query('template') template?: string,
+    @Query('copies') copies?: string,
   ) {
     const result = await this.service.exportPdf(id, user, template);
     res.set({
       'Content-Type': 'application/pdf',
       'Content-Disposition': `inline; filename="${encodeURIComponent(result.fileName)}"`,
       'X-Print-Template': result.templateCode,
-      'X-Print-Pages': String(result.pages),
+      'X-Print-Pages': String(result.pages * parseCopies(copies)),
     });
-    return new StreamableFile(result.buffer);
+    return new StreamableFile(await applyCopies(result.buffer, copies));
   }
 
   @Post()

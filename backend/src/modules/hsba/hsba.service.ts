@@ -1499,8 +1499,11 @@ export class HsbaService {
   /** Xem trước / xuất PDF phiếu theo mẫu in cấu hình được */
   async exportPdf(id: number, user: AccessContext, templateIdOrCode?: string | number) {
     const { detail, data } = await this.buildPrintData(id, user);
-    let template = templateIdOrCode
-      ? await this.printing.renderTemplate(templateIdOrCode, data, [])
+    // Mẫu chọn ở nút In: ?template=<id> hoặc mã mẫu; mẫu có nguồn SQL nhận sẵn tham số :phieu_id
+    const sqlContext = { user, params: { phieu_id: id } };
+    const chosen = typeof templateIdOrCode === 'string' && /^\d+$/.test(templateIdOrCode.trim()) ? Number(templateIdOrCode) : templateIdOrCode;
+    let template = chosen
+      ? await this.printing.renderTemplate(chosen, data, [], sqlContext)
       : null;
     if (!template) {
       const found = await this.printing.resolveFor('PHIEU_SUA_HSBA', detail.departmentId);
@@ -1509,7 +1512,7 @@ export class HsbaService {
           'Chưa có mẫu in cho phiếu sửa HSBA — hãy tạo mẫu in với loại chứng từ PHIEU_SUA_HSBA',
         );
       }
-      template = await this.printing.renderTemplate(found.id, data, []);
+      template = await this.printing.renderTemplate(found.id, data, [], sqlContext);
     }
     return {
       fileName: `${detail.code ?? 'phieu'}_${(detail.patientName ?? '').replace(/\s+/g, '_')}.pdf`,

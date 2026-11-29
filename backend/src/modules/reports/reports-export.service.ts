@@ -5,6 +5,7 @@
  * khớp với bản in cấu hình được; nếu mẫu báo cáo có gắn `printTemplateId` thì
  * dùng luôn thiết kế người dùng đã vẽ.
  */
+import { pickTemplate } from '../printing/template-pick';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import * as ExcelJS from 'exceljs';
 import {
@@ -534,13 +535,23 @@ export class ReportsExportService {
     }));
   }
 
-  async exportPdf(report: ReportBuildResult): Promise<ExportResult> {
+  /**
+   * @param opts.printTemplate  chọn ở nút In: `auto` = bố cục tự động; số = mẫu loại BAO_CAO_KHOA;
+   *                            bỏ trống = mẫu đã gắn cho mẫu báo cáo (nếu có), không thì tự động.
+   */
+  async exportPdf(report: ReportBuildResult, opts: { printTemplate?: number | 'auto' | null } = {}): Promise<ExportResult> {
     const rows = this.buildPrintRows(report);
     let document = this.buildPrintDocument(report);
     let templateCode = 'AUTO';
 
-    // Ưu tiên mẫu in đã gắn cho mẫu báo cáo
-    if (report.template.printTemplateId) {
+    if (typeof opts.printTemplate === 'number') {
+      const tpl = await pickTemplate(this.db, 'BAO_CAO_KHOA', { templateId: opts.printTemplate });
+      document = tpl!.document;
+      templateCode = tpl!.code;
+    } else if (opts.printTemplate === 'auto') {
+      // giữ bố cục tự động
+    } else if (report.template.printTemplateId) {
+      // Ưu tiên mẫu in đã gắn cho mẫu báo cáo
       const [tpl] = await this.db.db
         .select({ code: printTemplates.code, document: printTemplates.document })
         .from(printTemplates)

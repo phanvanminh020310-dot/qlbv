@@ -1,4 +1,3 @@
-import { askPrintParams, missingParams, type PrintParamField } from '@/components/printing/print-params-dialog';
 import { apiFetch } from '@/lib/api';
 
 /* ================================================================ Kiểu dữ liệu */
@@ -553,33 +552,4 @@ export const TASK_PRINT_DOCS = {
   performance: 'CV_HIEU_SUAT_NHAN_VIEN',
 } as const;
 
-/** Tìm mẫu in đang áp dụng theo loại chứng từ rồi kết xuất PDF ở tab mới.
- *  Nếu mẫu (đã được quản trị sửa) khai báo thêm tham số bắt buộc chưa có giá trị → hỏi người dùng trước khi in. */
-export async function printTaskDocument(docType: string, params: Record<string, unknown>, departmentId?: number | null): Promise<void> {
-  let win = typeof window !== 'undefined' ? window.open('about:blank', '_blank') : null;
-  try {
-    const found = await apiFetch<{ found: boolean; id?: number; name?: string; params?: PrintParamField[] }>(
-      `/print/resolve/${encodeURIComponent(docType)}${departmentId ? `?departmentId=${departmentId}` : ''}`,
-    );
-    if (!found.found || !found.id) throw new Error('Chưa có mẫu in đang áp dụng cho loại chứng từ này (Quản trị → Thiết kế bản in)');
-    let values = params;
-    if (missingParams(found.params ?? [], params).length) {
-      win?.close();
-      win = null;
-      const asked = await askPrintParams(found.name ?? docType, found.params ?? [], params);
-      if (!asked) return;
-      values = asked;
-      win = window.open('about:blank', '_blank');
-    }
-    const res = await apiFetch<Response>(`/print/templates/${found.id}/render`, { method: 'POST', body: { params: values }, raw: true });
-    const blob = await res.blob();
-    if (blob.type && !blob.type.includes('pdf')) throw new Error(await blob.text());
-    const url = URL.createObjectURL(blob);
-    if (win) win.location.href = url;
-    else window.open(url, '_blank');
-    setTimeout(() => URL.revokeObjectURL(url), 120_000);
-  } catch (err) {
-    win?.close();
-    throw err;
-  }
-}
+/* In ấn: dùng <PrintButton docType={TASK_PRINT_DOCS.x} params={...}/> (components/printing/print-button) — không in trực tiếp ở đây. */

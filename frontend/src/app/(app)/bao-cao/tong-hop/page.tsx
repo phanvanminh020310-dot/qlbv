@@ -1,13 +1,14 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Building2, Download, Printer } from 'lucide-react';
+import { AlertTriangle, Building2, Download } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader, StatCard } from '@/components/shared/page-header';
 import { Badge, Card, EmptyState, Skeleton } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { TableWrap, Td, Th, Tr } from '@/components/ui/table';
+import { PrintButton, screenPrintOption } from '@/components/printing/print-button';
 import { apiFetch, downloadFile } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cn, formatNumber, todayISO } from '@/lib/utils';
@@ -70,9 +71,20 @@ export default function SummaryPage() {
             <Button variant="outline" onClick={() => exportSummary('excel')} disabled={!can('report.export.excel')}>
               <Download /> Excel
             </Button>
-            <Button onClick={() => window.print()}>
-              <Printer /> In bảng tổng hợp
-            </Button>
+            <PrintButton
+              docType="BAO_CAO_KHOA"
+              moduleCode="REPORT"
+              label="In bảng tổng hợp"
+              title="Tổng hợp toàn viện"
+              size="default"
+              variant="default"
+              params={data ? { tu_ngay: data.period.from, den_ngay: data.period.to } : {}}
+              systemOptions={[
+                screenPrintOption('In nhanh bảng tổng hợp đang xem'),
+                ...(can('report.export.excel') ? [{ key: 'pdf', label: 'PDF bảng tổng hợp', description: 'Kết xuất PDF tự dàn trang', pdfPath: () => `/reports/export/pdf?${query}&summary=1` }] : []),
+              ]}
+              fileName="Tong-hop-toan-vien"
+            />
           </>
         }
       />

@@ -7,6 +7,7 @@ import { SESSION_EXPIRED_EVENT, tokenStore } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { RealtimeProvider } from '@/lib/realtime';
 import { NotificationToaster } from '@/components/notification-toast';
+import { PrintParamsHost } from '@/components/printing/print-params-dialog';
 
 /**
  * Khu vực yêu cầu đăng nhập: kiểm tra token rồi nạp thông tin ngườ dùng,
@@ -105,6 +106,8 @@ export default function ProtectedLayout({ children }: { children: React.ReactNod
     <RealtimeProvider>
       <AppShell>{children}</AppShell>
       <NotificationToaster />
+      {/* Hộp thoại hỏi tham số in dùng chung cho mọi nút In */}
+      <PrintParamsHost />
     </RealtimeProvider>
   );
 }
