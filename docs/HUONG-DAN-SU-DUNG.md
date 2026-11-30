@@ -420,8 +420,12 @@ Khi máy tính phòng khám gặp sự cố, kỹ thuật viên có thể dùng 
 Trực Thứ Bảy/Chủ nhật → *Nghỉ bù trực ngày nghỉ* (`[SYS_NGHI_BU_TRUC_NGAY_NGHI]`). Ngày lễ luôn ưu
 tiên hơn cuối tuần; ngày làm bù được tính như ngày thường.
 
-**Làm nổi bật dòng đang chấm:** rê chuột (hoặc đang thao tác) vào một dòng nhân viên, cả dòng được tô nền xanh nhạt,
-kẻ viền trên/dưới và có vạch nhấn ở đầu dòng; chữ và ký hiệu giữ nguyên độ rõ. Hoạt động cả khi bấm *Toàn màn hình*.
+**Làm nổi bật ô đang chấm (giao điểm nhân viên × ngày):** rê chuột (hoặc đang thao tác) vào một ô thì
+- cả **dòng nhân viên** được tô nền xanh nhạt, có vạch nhấn ở **đầu (trái) và cuối (phải)** dòng;
+- cả **cột ngày** được tô nền xanh nhạt, có vạch nhấn ở **tiêu đề ngày (trên) và dòng cuối (dưới)**;
+- **ô giao nhau** có khung xanh và nền đậm hơn, để không nhập nhầm sang người hoặc ngày khác.
+
+Chữ và ký hiệu giữ nguyên độ rõ. Hoạt động cả khi bấm *Toàn màn hình*.
 
 Dữ liệu cũ nhập trước quy tắc này (không liền sau ngày Trực, hoặc rơi vào ngày nghỉ/lễ) vẫn được giữ nguyên, hiện ở khung
 **Cần kiểm tra nghỉ bù** và cột *Nghỉ bù không đúng quy tắc* (`[SYS_NGHI_BU_CHUA_GAN]`) để rà soát.

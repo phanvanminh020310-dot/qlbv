@@ -46,16 +46,53 @@ export function restEntryState(day: RestDayInfo, dutyDates: readonly string[] | 
   return { allowed: true, dutyBefore, reason: null, message: `Ngày ${shortDay(dutyBefore)} có ca Trực → ngày này được nhập nghỉ bù trực (NB / NB2), tính theo loại ngày của ca Trực.` };
 }
 
-/**
- * Làm nổi bật cả dòng nhân viên khi rê chuột (hoặc đang thao tác bằng bàn phím) — áp cho TỪNG ô vì các ô
- * có nền riêng (cột dính, ngày nghỉ/lễ…). Dùng bóng đổ “inset”: vẽ trên nền nhưng DƯỚI nội dung, nên chỉ phủ
- * một lớp xanh rất nhạt và kẻ viền trên/dưới; chữ, ký hiệu và màu ô giữ nguyên, không bị mờ/chìm.
- * Chạy y hệt ở chế độ toàn màn hình (bảng nằm trong phần tử toàn màn hình).
- */
-export const ATTENDANCE_ROW_HOVER_CELL =
-  'group-hover/row:shadow-[inset_0_2px_0_0_#0ea5e9,inset_0_-2px_0_0_#0ea5e9,inset_0_0_0_9999px_#0ea5e91f] group-focus-within/row:shadow-[inset_0_2px_0_0_#0ea5e9,inset_0_-2px_0_0_#0ea5e9,inset_0_0_0_9999px_#0ea5e91f]';
-/** Ô đầu dòng có thêm vạch nhấn bên trái để mắt dễ bám theo dòng đang chấm. */
-export const ATTENDANCE_ROW_HOVER_FIRST_CELL =
-  'group-hover/row:shadow-[inset_4px_0_0_0_#0284c7,inset_0_2px_0_0_#0ea5e9,inset_0_-2px_0_0_#0ea5e9,inset_0_0_0_9999px_#0ea5e91f] group-focus-within/row:shadow-[inset_4px_0_0_0_#0284c7,inset_0_2px_0_0_#0ea5e9,inset_0_-2px_0_0_#0ea5e9,inset_0_0_0_9999px_#0ea5e91f]';
-/** Tên nhân viên đậm màu hơn khi dòng được làm nổi bật. */
-export const ATTENDANCE_ROW_HOVER_NAME = 'group-hover/row:text-sky-900 group-focus-within/row:text-sky-900';
+/* ------------------------------------------------------------------------------------------------
+ * Làm nổi bật GIAO ĐIỂM nhân viên × ngày khi rê chuột (hoặc đang thao tác bằng bàn phím) trên bảng chấm công:
+ *   - DÒNG nhân viên: phủ nền xanh nhạt + vạch nhấn bên TRÁI (ô đầu dòng) và bên PHẢI (ô cuối dòng); không kẻ trên/dưới.
+ *   - CỘT ngày: phủ nền xanh nhạt + vạch nhấn TRÊN (ô tiêu đề ngày) và DƯỚI (ô dòng cuối); không kẻ trái/phải.
+ *   - Ô giao nhau (ô đang nhập): nền đậm hơn + khung xanh 2px → biết chắc đang chấm đúng người, đúng ngày.
+ * Dùng bóng đổ “inset” (vẽ trên nền, DƯỚI nội dung) nên chữ/ký hiệu/màu ô giữ nguyên, không bị mờ.
+ * Cột được đánh dấu bằng thuộc tính `data-hcol` trên <table> (đặt trực tiếp qua DOM, không render lại bảng);
+ * mỗi ô ngày (th/td) mang `data-col="YYYY-MM-DD"`. Chạy y hệt trong chế độ toàn màn hình.
+ * ---------------------------------------------------------------------------------------------- */
+export const ATTENDANCE_BOARD_CLASS = 'att-board';
+const ACCENT = '#0284c7';
+const TINT = 'rgb(14 165 233 / 0.11)';
+const TINT_STRONG = 'rgb(14 165 233 / 0.22)';
+const fill = (color: string) => `inset 0 0 0 9999px ${color}`;
+
+/** CSS làm nổi bật dòng + cột; `dates` là các ngày đang hiển thị trên bảng. */
+export function attendanceHoverCss(dates: readonly string[]): string {
+  const b = `.${ATTENDANCE_BOARD_CLASS}`;
+  const row = `${b} tbody tr:is(:hover,:focus-within)`;
+  const rules = [
+    `${row} > td{box-shadow:${fill(TINT)}}`,
+    `${row} > td:first-child{box-shadow:inset 4px 0 0 0 ${ACCENT},${fill(TINT)}}`,
+    `${row} > td:last-child{box-shadow:inset -4px 0 0 0 ${ACCENT},${fill(TINT)}}`,
+  ];
+  for (const date of new Set(dates)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    const col = `${b}[data-hcol="${date}"]`;
+    const cell = `[data-col="${date}"]`;
+    rules.push(
+      `${col} ${cell}{box-shadow:${fill(TINT)}}`,
+      `${col} thead ${cell}[data-col-top]{box-shadow:inset 0 4px 0 0 ${ACCENT},${fill(TINT)}}`,
+      `${col} tbody tr:last-child > ${cell}{box-shadow:inset 0 -4px 0 0 ${ACCENT},${fill(TINT)}}`,
+      `${col} tbody tr:is(:hover,:focus-within) > ${cell}{box-shadow:inset 0 0 0 2px ${ACCENT},${fill(TINT_STRONG)}}`,
+    );
+  }
+  return rules.join('\n');
+}
+
+/** Ngày (cột) mà con trỏ / tiêu điểm đang ở trong bảng, hoặc null nếu ở cột không phải ngày. */
+export function attendanceHoverColumn(target: EventTarget | null, table: Element): string | null {
+  const element = target && typeof (target as Element).closest === 'function' ? (target as Element).closest('[data-col]') : null;
+  return element && table.contains(element) ? element.getAttribute('data-col') : null;
+}
+
+/** Đặt/bỏ cột đang làm nổi bật trên <table> (chỉ đổi khi khác, không render lại React). */
+export function setAttendanceHoverColumn(table: HTMLElement | null, date: string | null): void {
+  if (!table) return;
+  if (date) { if (table.dataset.hcol !== date) table.dataset.hcol = date; }
+  else if (table.dataset.hcol !== undefined) delete table.dataset.hcol;
+}
