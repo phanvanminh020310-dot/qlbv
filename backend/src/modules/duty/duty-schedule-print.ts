@@ -7,7 +7,8 @@
  *   - 1. Lịch Bác sĩ ngồi khám bệnh: Phòng × các ngày trong kỳ (lặp tiêu đề khi sang trang).
  *        Ô có nhiều ca khác người → “S: … / C: …” theo mã ca; cùng người cả ngày → chỉ ghi tên.
  *   - 2. Lịch học cán bộ nhân viên: STT | Đơn vị | Lịch học của Bác sĩ, Điều dưỡng, Kỹ thuật y… (Thứ Hai–Thứ Sáu;
- *        Thứ Bảy/Chủ nhật chỉ hiện khi có người đăng ký) | Ghi chú.
+ *        Thứ Bảy/Chủ nhật chỉ hiện khi có người đăng ký) | Ghi chú. Ghi chú lúc nhập lịch học in trong ngoặc sau tên:
+ *        “Lê Duy Giáp (Học buổi sáng)”.
  * Chỉ đọc dữ liệu — không ghi gì vào cơ sở dữ liệu.
  */
 import { fontRegistry, DEFAULT_FONT_FAMILY, type FontVariant } from '../../infra/rendering/font-registry';
@@ -71,6 +72,12 @@ export function weekChunks<T extends { date: string }>(days: T[]): T[][] {
     else last.push(day);
   }
   return chunks;
+}
+
+/** Một người trong ô lịch học: ghi chú khi nhập lịch học (nếu có) đặt trong ngoặc — “Lê Duy Giáp (Học buổi sáng)”. */
+export function learnerText(person: { fullName: string; note?: string | null }): string {
+  const note = (person.note ?? '').trim().replace(/\s+/g, ' ');
+  return note ? `${person.fullName} (${note})` : person.fullName;
 }
 
 const cell = (text: string, extra: Record<string, unknown> = {}) => ({ text, ...extra });
@@ -140,12 +147,11 @@ export function buildSchedulePrintDoc(input: SchedulePrintInput) {
       const head2 = [{}, {}, ...cols.map((day) => headCell(`${WEEKDAY_FULL[isoWeekday(day.date)]}\n${dm(day.date)}`)), {}];
       const body = departments.length
         ? departments.map((department, row) => {
-          const notes = week.flatMap((day) => (learning.entries[`${department.id}:${day.date}`] ?? []).filter((person) => person.note).map((person) => `${person.fullName} (${dm(day.date)}): ${person.note}`));
           return [
             cell(String(row + 1), { alignment: 'center' }),
             cell(department.shortName || department.name, { alignment: 'center' }),
-            ...cols.map((day) => cell((learning.entries[`${department.id}:${day.date}`] ?? []).map((person) => person.fullName).join('\n'), { alignment: 'center' })),
-            cell(notes.join('\n'), { fontSize: 9 }),
+            ...cols.map((day) => cell((learning.entries[`${department.id}:${day.date}`] ?? []).map(learnerText).join('\n'), { alignment: 'center' })),
+            cell(''),
           ];
         })
         : [[cell('Không có cán bộ đăng ký lịch học trong tuần', { colSpan: cols.length + 3, alignment: 'center', italics: true }), ...Array.from({ length: cols.length + 2 }, () => ({}))]];

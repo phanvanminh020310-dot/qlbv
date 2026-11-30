@@ -11,7 +11,7 @@ import type { AccessContext } from '../src/common/types/access-context';
 import { DbService } from '../src/db/db.service';
 import * as schema from '../src/db/schema';
 import { DutyController } from '../src/modules/duty/duty.controller';
-import { buildSchedulePrintDoc, renderSchedulePrintPdf, scheduleCellText, weekChunks, type SchedulePrintInput, type SchedulePrintSlot } from '../src/modules/duty/duty-schedule-print';
+import { buildSchedulePrintDoc, learnerText, renderSchedulePrintPdf, scheduleCellText, weekChunks, type SchedulePrintInput, type SchedulePrintSlot } from '../src/modules/duty/duty-schedule-print';
 import { DutySchedulePrintService } from '../src/modules/duty/duty-schedule-print.service';
 import type { DutyService } from '../src/modules/duty/duty.service';
 import { StaffLearningService } from '../src/modules/staff-learning/staff-learning.service';
@@ -33,6 +33,13 @@ test('ô Phòng × Ngày: cùng người cả ngày chỉ ghi tên; khác ngư�
   assert.equal(scheduleCellText([slot(1, ['Mai Hữu Thọ'])]), 'Mai Hữu Thọ', 'ca hành chính duy nhất');
   assert.equal(scheduleCellText([slot(1, []), slot(2, [])]), '');
   assert.equal(scheduleCellText([]), '');
+});
+
+test('người trong ô lịch học: “Tên (ghi chú)”, không có ghi chú chỉ ghi tên', () => {
+  assert.equal(learnerText({ fullName: 'Lê Duy Giáp', note: 'Học buổi sáng' }), 'Lê Duy Giáp (Học buổi sáng)');
+  assert.equal(learnerText({ fullName: 'Trần Đức Thắng', note: '  Học cả ngày(  Trực Chợ Rẫy) ' }), 'Trần Đức Thắng (Học cả ngày( Trực Chợ Rẫy))');
+  assert.equal(learnerText({ fullName: 'Ngô Thị Hà Giang', note: '' }), 'Ngô Thị Hà Giang');
+  assert.equal(learnerText({ fullName: 'Ngô Thị Hà Giang', note: '   ' }), 'Ngô Thị Hà Giang');
 });
 
 test('chia kỳ theo tuần Thứ Hai → Chủ nhật', () => {
@@ -62,7 +69,7 @@ test('bố cục văn bản: quốc hiệu, đơn vị, số, tiêu đề, kho�
   }));
   assert.equal(doc.pageOrientation, 'landscape');
   const text = flat(doc.content);
-  for (const expected of ['CỤC HẬU CẦN - KỸ THUẬT QĐ34', 'BỆNH VIỆN QUÂN Y 4', 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', 'Độc lập - Tự do - Hạnh phúc', '/DS-BV4', 'Thành phố Hồ Chí Minh, ngày        tháng 11 năm 2026', 'DANH SÁCH', '(Từ ngày 23/11/2026 đến ngày 29/11/2026)', '1. Lịch Bác sĩ ngồi khám bệnh:', '2. Lịch học cán bộ nhân viên:', 'Lịch học của Bác sĩ, Điều dưỡng, Kỹ thuật y.....', 'Nguyễn Minh Thiện (29/11): chỉ học buổi sáng']) {
+  for (const expected of ['CỤC HẬU CẦN - KỸ THUẬT QĐ34', 'BỆNH VIỆN QUÂN Y 4', 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', 'Độc lập - Tự do - Hạnh phúc', '/DS-BV4', 'Thành phố Hồ Chí Minh, ngày        tháng 11 năm 2026', 'DANH SÁCH', '(Từ ngày 23/11/2026 đến ngày 29/11/2026)', '1. Lịch Bác sĩ ngồi khám bệnh:', '2. Lịch học cán bộ nhân viên:', 'Lịch học của Bác sĩ, Điều dưỡng, Kỹ thuật y.....', 'Nguyễn Minh Thiện (chỉ học buổi sáng)']) {
     assert.ok(text.includes(expected), expected);
   }
   const tables = (doc.content as Array<{ table?: { body: Array<Array<{ text?: string }>> } }>).filter((item) => item.table);
@@ -74,6 +81,9 @@ test('bố cục văn bản: quốc hiệu, đơn vị, số, tiêu đề, kho�
   // Lịch học: Thứ Hai–Sáu, Chủ nhật hiện vì có người đăng ký, Thứ Bảy không; chỉ khoa có người học.
   assert.deepEqual(learning![1]!.filter((c) => c.text).map((c) => c.text), ['Thứ Hai\n23/11', 'Thứ Ba\n24/11', 'Thứ Tư\n25/11', 'Thứ Năm\n26/11', 'Thứ Sáu\n27/11', 'Chủ nhật\n29/11']);
   assert.deepEqual(learning!.slice(2).map((row) => [row[0]!.text, row[1]!.text]), [['1', 'A1'], ['2', 'Khoa C1']]);
+  assert.equal(learning![3]![7]!.text, 'Nguyễn Minh Thiện (chỉ học buổi sáng)', 'ghi chú in trong ngoặc ngay trong ô ngày');
+  assert.equal(learning![2]![2]!.text, 'Dương Thanh Minh', 'không có ghi chú thì chỉ ghi tên');
+  assert.equal(learning![3]![8]!.text, '', 'ghi chú không còn lặp ở cột Ghi chú');
 });
 
 test('không có quyền xem lịch học → bản in bỏ hẳn phần 2; kỳ nhiều tuần in từng tuần', () => {

@@ -339,7 +339,8 @@ Nút **In** ở màn hình *Lịch bác sĩ khám* in văn bản **“DANH SÁCH
    người chỉ ghi tên; sáng và chiều khác người thì ghi `S: …` / `C: …` theo mã ca; nhiều người cách nhau dấu phẩy.
    Kỳ dài hơn một tuần được in thành từng tuần.
 2. **Lịch học cán bộ nhân viên:** STT | Đơn vị | lịch học Thứ Hai–Thứ Sáu (Thứ Bảy/Chủ nhật chỉ hiện khi có người
-   đăng ký) | Ghi chú. Chỉ liệt kê khoa có người đi học và theo phạm vi được xem lịch học. Tài khoản không có quyền
+   đăng ký) | Ghi chú. Ghi chú nhập kèm lịch học được in trong ngoặc ngay sau tên, ví dụ *Lê Duy Giáp (Học buổi sáng)*.
+   Chỉ liệt kê khoa có người đi học và theo phạm vi được xem lịch học. Tài khoản không có quyền
    xem lịch học thì bản in chỉ có phần 1.
 
 Tên cơ quan cấp trên, tên bệnh viện và địa danh lấy từ **Quản trị → Cấu hình hệ thống → Thông tin bệnh viện**. Ký hiệu
