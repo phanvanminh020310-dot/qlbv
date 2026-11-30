@@ -30,7 +30,7 @@ import { renderPrintDocument } from '../../infra/rendering/pdf-renderer';
 import { SettingsService } from '../settings/settings.service';
 import { bangkokToday } from '../duty/duty-rules';
 import { booleanExpression, evaluateExpression, expressionReferences, numericExpression } from './attendance-expression';
-import { ATTENDANCE_SYSTEM_METRICS, ATTENDANCE_SYSTEM_METRIC_KEYS, attendanceRestBalance, calculateAttendanceMetrics } from './attendance-metrics';
+import { ATTENDANCE_SYSTEM_METRICS, ATTENDANCE_SYSTEM_METRIC_KEYS, calculateAttendanceMetrics, nextDate, pairAttendanceRest, previousDate } from './attendance-metrics';
 import { MAX_COLUMN_GROUP_DEPTH, buildHeaderCells, groupPath, orderColumnsByTree, replaceFormulaReferences, applyReplacements, visibleGroupIds, type HeaderCell } from './attendance-layout';
 import { defaultNationalHolidayPlan, nationalHolidayProposal, type NationalHolidayPlanConfig } from './national-holiday-plan';
 import type {
@@ -306,7 +306,7 @@ export class DutyAttendanceService {
     }];
     if (formula) {
       this.validateReferences(formula, codes, virtualColumns);
-      numericExpression(formula, Object.fromEntries([...ATTENDANCE_SYSTEM_METRICS.map((item) => [item.key, 0]), ...codes.map((item) => [item.code, 0]), ...virtualColumns.map((item) => [item.key, 0]) ]));
+      numericExpression(formula, Object.fromEntries([...[...ATTENDANCE_SYSTEM_METRIC_KEYS].map((key) => [key, 0]), ...codes.map((item) => [item.code, 0]), ...virtualColumns.map((item) => [item.key, 0]) ]));
     }
     this.assertFormulaGraph(virtualColumns.map((column) => ({ key: column.key, columnType: column.columnType, formula: column.formula, active: column.active })));
     return { section, key, formula };
@@ -315,7 +315,7 @@ export class DutyAttendanceService {
   private async assertValidationConfig(expression: string) {
     const [codes, columns] = await Promise.all([this.db.db.select({ code: dutyAttendanceCodes.code }).from(dutyAttendanceCodes), this.db.db.select({ key: dutyAttendanceColumns.key }).from(dutyAttendanceColumns)]);
     this.validateReferences(expression, codes, columns);
-    if (typeof evaluateExpression(expression, Object.fromEntries([...ATTENDANCE_SYSTEM_METRICS.map((item) => [item.key, 0]), ...codes.map((item) => [item.code, 0]), ...columns.map((item) => [item.key, 0])])) !== 'boolean') throw new BadRequestException('Ràng buộc phải là phép so sánh, ví dụ: [A] + [B] == [TONG]');
+    if (typeof evaluateExpression(expression, Object.fromEntries([...[...ATTENDANCE_SYSTEM_METRIC_KEYS].map((key) => [key, 0]), ...codes.map((item) => [item.code, 0]), ...columns.map((item) => [item.key, 0])])) !== 'boolean') throw new BadRequestException('Ràng buộc phải là phép so sánh, ví dụ: [A] + [B] == [TONG]');
   }
 
   /** Xây dựng bảng của một khoa, bao gồm mốc chuyển khoa và dữ liệu lịch sử đã ghi. */
@@ -445,6 +445,10 @@ export class DutyAttendanceService {
     const rowValues: Record<string, Record<string, string | number>> = {};
     const manualValues: Record<string, string> = {};
     const calculationWarnings: Record<string, string[]> = {};
+    const dutyDates: Record<string, string[]> = {};
+    const memberDays: Record<string, string[]> = {};
+    const dutyFrom = previousDate(from);
+    const dutyCodeKeys = new Set(allCodes.filter((code) => code.calculationRole === 'DUTY').map((code) => code.code.toUpperCase()));
     for (const person of staff) {
       const values: Record<string, string | number> = Object.fromEntries(codes.map((code) => [code.code.toUpperCase(), 0]));
       for (const date of dates) {
@@ -455,10 +459,20 @@ export class DutyAttendanceService {
           if (code) values[code.code.toUpperCase()] = codeCount(values[code.code.toUpperCase()]) + codeCount(code.countValue);
         }
       }
+      // Ngày công chỉ tính những ngày nhân viên thuộc khoa này (chuyển khoa giữa tháng → mỗi khoa
+      // một phần). Chưa có lịch sử chuyển khoa thì giữ cách tính cả tháng như trước.
+      const personAssignments = assignmentsByUser.get(person.id) ?? [];
+      const memberDates = personAssignments.length
+        ? dates.map((date) => date.date).filter((date) => this.departmentAtDate(personAssignments, person.departmentId, date) === departmentId)
+        : undefined;
+      const personHistory = historyByUser.get(person.id) ?? [];
       const metrics = calculateAttendanceMetrics({
-        monthDates: dates.map((date) => date.date), holidayDates, workdayDates, codes: allCodes,
-        entries: historyByUser.get(person.id) ?? [],
+        monthDates: dates.map((date) => date.date), holidayDates, workdayDates, memberDates, codes: allCodes,
+        entries: personHistory,
       });
+      // Ngày có ca Trực (mọi khoa) từ ngày cuối tháng trước → giao diện biết ngày nào được nhập nghỉ bù.
+      dutyDates[String(person.id)] = [...new Set(personHistory.filter((item) => item.date >= dutyFrom && item.date < to && dutyCodeKeys.has(item.code.toUpperCase())).map((item) => item.date))].sort();
+      if (memberDates && memberDates.length < dates.length) memberDays[String(person.id)] = memberDates;
       Object.assign(values, metrics.values);
       if (metrics.warnings.length) calculationWarnings[String(person.id)] = metrics.warnings;
       for (const column of manualColumns) {
@@ -499,7 +513,7 @@ export class DutyAttendanceService {
       dates, codes, sections: layout.sections, columns: layout.columns, validations: layout.validations,
       systemMetrics: ATTENDANCE_SYSTEM_METRICS, columnGroups: layout.groups,
       staff: staff.map((person, index) => ({ stt: index + 1, id: person.id, fullName: person.fullName, title: person.title, titleSortOrder: person.titleSortOrder, managementPosition: person.managementPosition, managementPositionSortOrder: person.managementPositionSortOrder, managementPositions: person.managementPositions, manv: person.manv, username: person.username, key: String(person.id), departmentId, departmentName: currentDepartment.name })),
-      entries, manualValues, manualViolations, calculationWarnings, rowValues, holidays, workdayOverrides,
+      entries, manualValues, manualViolations, calculationWarnings, rowValues, holidays, workdayOverrides, dutyDates, memberDays,
     };
   }
 
@@ -514,6 +528,8 @@ export class DutyAttendanceService {
     const manualViolations: Record<string, string[]> = {};
     const calculationWarnings: Record<string, string[]> = {};
     const rowValues: Record<string, Record<string, string | number>> = {};
+    const dutyDates: Record<string, string[]> = {};
+    const memberDays: Record<string, string[]> = {};
     const mergedStaff = boards.flatMap((board) => board.staff.map((person) => ({ ...person, key: `${board.department.id}:${person.id}`, departmentId: board.department.id, departmentName: board.department.name })));
     for (const board of boards) {
       const prefix = `${board.department.id}:`;
@@ -522,13 +538,15 @@ export class DutyAttendanceService {
       for (const [key, value] of Object.entries(board.manualViolations)) manualViolations[`${prefix}${key}`] = value;
       for (const [key, value] of Object.entries(board.calculationWarnings)) calculationWarnings[`${prefix}${key}`] = value;
       for (const [key, value] of Object.entries(board.rowValues)) rowValues[`${prefix}${key}`] = value;
+      for (const [key, value] of Object.entries(board.dutyDates)) dutyDates[`${prefix}${key}`] = value;
+      for (const [key, value] of Object.entries(board.memberDays)) memberDays[`${prefix}${key}`] = value;
     }
     const staff = mergedStaff.sort((a, b) => compareByAttendanceStaffOrder(a, b, first.staffOrderMode) || a.departmentId - b.departmentId).map((person, index) => ({ ...person, stt: index + 1 }));
     return {
       ...first,
       department: { id: 0, name: `${boards.length} khoa/phòng đã chọn`, hospital: first.department.hospital },
       departments: boards.map((board) => ({ id: board.department.id, name: board.department.name })), multiDepartment: true,
-      staff, entries, manualValues, manualViolations, calculationWarnings, rowValues,
+      staff, entries, manualValues, manualViolations, calculationWarnings, rowValues, dutyDates, memberDays,
     };
   }
 
@@ -553,7 +571,7 @@ export class DutyAttendanceService {
     }
     const personIds = [...new Set(dto.entries.map((entry) => entry.userId))];
     const [people, allStoredCodes, existingEntries, existingEntryCodes, existingNotes, assignmentRows] = await Promise.all([
-      this.db.db.select({ id: users.id, departmentId: users.departmentId, active: users.active, deletedAt: users.deletedAt }).from(users).where(inArray(users.id, personIds)),
+      this.db.db.select({ id: users.id, fullName: users.fullName, departmentId: users.departmentId, active: users.active, deletedAt: users.deletedAt }).from(users).where(inArray(users.id, personIds)),
       // Mã ngừng dùng vẫn cần nhận diện để người dùng có thể giữ/bỏ đúng ký hiệu lịch sử đã có,
       // nhưng tuyệt đối không được chọn mới cho một ô chưa từng có mã đó.
       this.db.db.select({ id: dutyAttendanceCodes.id, code: dutyAttendanceCodes.code, active: dutyAttendanceCodes.active, countValue: dutyAttendanceCodes.countValue, calculationRole: dutyAttendanceCodes.calculationRole, deductsWorkday: dutyAttendanceCodes.deductsWorkday, restSource: dutyAttendanceCodes.restSource, sortOrder: dutyAttendanceCodes.sortOrder }).from(dutyAttendanceCodes),
@@ -610,20 +628,21 @@ export class DutyAttendanceService {
     }
 
     await this.db.transaction(async (tx) => {
-      // Nghỉ bù tính theo số lượng tích lũy: tổng nghỉ bù (NB = 1, NB2 = 0,5…) của
-      // một người, mọi khoa và mọi ngày, không được vượt tổng ca Trực. Kiểm tra nằm
-      // trong giao dịch, trên trạng thái sau khi áp dụng yêu cầu, nên thêm nghỉ bù hay
-      // bỏ/sửa một ca Trực cũ đều không thể làm số dư âm và không lưu dở một phần.
-      const balanceRole = (code: string) => { const role = byCode.get(code)?.calculationRole; return role === 'DUTY' || role === 'REST'; };
-      const touchesBalance = preparedEntries.some(({ entry, codeProvided, codes }) => {
+      // Quy tắc nghỉ bù trực: nghỉ bù (NB/NB2…) chỉ được nhập NGAY NGÀY LIỀN SAU một ca Trực của
+      // chính nhân viên đó (mọi khoa; ngày Trực có thể là ngày cuối tháng trước). Kiểm tra trong
+      // giao dịch, trên trạng thái sau khi áp dụng cả yêu cầu: thêm nghỉ bù sai ngày, hoặc bỏ/đổi
+      // ca Trực mà ngày hôm sau đang có nghỉ bù dựa vào, đều bị chặn và không lưu dở một phần.
+      // Dữ liệu cũ đã sai vẫn cho sửa ô khác; chỉ chặn khi làm phát sinh/tăng phần sai.
+      const pairingRole = (code: string) => { const role = byCode.get(code)?.calculationRole; return role === 'DUTY' || role === 'REST'; };
+      const touchesPairing = preparedEntries.some(({ entry, codeProvided, codes }) => {
         if (!codeProvided) return false;
         const cell = `${entry.userId}:${entry.workDate}`;
         const existingEntry = existingEntryByCell.get(cell);
         const existingIds = new Set([...(existingEntry ? [existingEntry.codeId] : []), ...(existingCodesByCell.get(cell) ?? []).map((row) => row.codeId)]);
         const before = allStoredCodes.filter((code) => existingIds.has(code.id)).map((code) => code.code.toUpperCase());
-        return [...before, ...(codes ?? [])].some(balanceRole);
+        return [...before, ...(codes ?? [])].some(pairingRole);
       });
-      if (touchesBalance) {
+      if (touchesPairing) {
         const before = await this.attendanceCodeHistory(tx, personIds, new Map(allStoredCodes.map((code) => [code.id, code.code.toUpperCase()])));
         const after = new Map(before);
         for (const { entry, codeProvided, codes } of preparedEntries) if (codeProvided) after.set(`${departmentId}:${entry.userId}:${entry.workDate}`, codes ?? []);
@@ -633,11 +652,20 @@ export class DutyAttendanceService {
         });
         const number = (value: number) => String(value).replace('.', ',');
         for (const personId of personIds) {
-          const previous = attendanceRestBalance({ codes: allStoredCodes, entries: entriesOf(before, personId) });
-          const next = attendanceRestBalance({ codes: allStoredCodes, entries: entriesOf(after, personId) });
-          // Dữ liệu cũ có thể đã âm: vẫn cho sửa ô khác hoặc bỏ bớt nghỉ bù, chỉ chặn khi làm âm thêm.
-          if (next.remaining < 0 && next.remaining < previous.remaining) {
-            throw new BadRequestException(`Không thể lưu: tổng nghỉ bù tích lũy (${number(next.rest)}) sẽ vượt tổng ca Trực tích lũy (${number(next.duty)}) của nhân viên. Hiện chỉ còn được nghỉ bù ${number(Math.max(0, previous.remaining))} ngày; hãy bỏ bớt nghỉ bù trước khi thêm nghỉ hoặc xóa/sửa ca Trực.`);
+          const previous = new Map(pairAttendanceRest({ codes: allStoredCodes, entries: entriesOf(before, personId) }).map((day) => [day.date, day]));
+          const touched = new Set(preparedEntries.filter((item) => item.codeProvided && item.entry.userId === personId).flatMap((item) => [item.entry.workDate, nextDate(item.entry.workDate)]));
+          for (const day of pairAttendanceRest({ codes: allStoredCodes, entries: entriesOf(after, personId) })) {
+            if (day.excess <= 0 || !touched.has(day.date)) continue;
+            const old = previous.get(day.date);
+            if (old && day.excess <= old.excess) continue;
+            const who = peopleById.get(personId)?.fullName ?? `#${personId}`;
+            if (day.duty <= 0 && old && old.duty > 0) {
+              throw new BadRequestException(`Không thể bỏ ca Trực ngày ${fmtDate(day.dutyDate)} của ${who}: ngày ${fmtDate(day.date)} đã nhập nghỉ bù cho ca Trực này. Hãy bỏ nghỉ bù ngày ${fmtDate(day.date)} trước.`);
+            }
+            if (day.duty <= 0) {
+              throw new BadRequestException(`Không thể nhập nghỉ bù ngày ${fmtDate(day.date)} cho ${who}: nghỉ bù trực chỉ được nhập ngay ngày liền sau ca Trực, nhưng ngày ${fmtDate(day.dutyDate)} không có ca Trực.`);
+            }
+            throw new BadRequestException(`Không thể lưu nghỉ bù ngày ${fmtDate(day.date)} cho ${who}: nghỉ bù ${number(day.rest)} vượt số ca Trực ngày ${fmtDate(day.dutyDate)} (${number(day.duty)}).`);
           }
         }
       }

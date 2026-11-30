@@ -52,12 +52,16 @@ export interface AttendanceMonth {
   manualValues: Record<string, string>;
   /** Thông điệp các ràng buộc chưa thỏa, theo ô tự nhập staffKey:columnId. */
   manualViolations: Record<string, string[]>;
-  /** Cảnh báo tổng hợp (VD: dữ liệu cũ có nghỉ bù vượt tổng Trực tích lũy), theo staffKey. */
+  /** Cảnh báo tổng hợp (VD: dữ liệu cũ có nghỉ bù không liền sau ca Trực), theo staffKey. */
   calculationWarnings: Record<string, string[]>;
   /** Cột ký hiệu, công thức và tự nhập theo mã cột, dùng khóa staffKey. */
   rowValues: Record<string, Record<string, string | number>>;
   holidays: AttendanceHoliday[];
   workdayOverrides: AttendanceWorkdayOverride[];
+  /** Ngày có ca Trực (mọi khoa) theo staffKey, từ ngày cuối tháng trước — nghỉ bù chỉ nhập được ngay ngày liền sau. */
+  dutyDates?: Record<string, string[]>;
+  /** Chỉ có khi nhân viên chuyển khoa trong tháng: những ngày thuộc khoa của dòng này (Ngày công tính theo đó). */
+  memberDays?: Record<string, string[]>;
 }
 type CodeGroupPayload = Omit<AttendanceCodeGroup, 'id'>;
 type CodePayload = Omit<AttendanceCode, 'id'>;

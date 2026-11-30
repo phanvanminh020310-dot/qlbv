@@ -18,7 +18,7 @@ const actor: AccessContext = {
 async function fixture() {
   const pg = await PGlite.create();
   await pg.exec(readFileSync(resolve(__dirname, '..', 'drizzle', '0000_init_khoi_tao.sql'), 'utf8'));
-  for (const file of ['0005_them_danh_muc_chuc_danh.sql', '0025_bang_cham_cong_truc.sql', '0029_cau_hinh_bo_cuc_bang_cham_cong.sql', '0030_nhom_ky_hieu_cham_cong.sql', '0031_cong_thuc_nghiep_vu_cham_cong.sql', '0032_lich_nghi_le_nha_nuoc_theo_nam.sql', '0033_ngay_lam_bu_va_dieu_chinh_lich_le.sql', '0034_ma_nhan_vien_lien_thong.sql', '0035_lich_su_chuyen_khoa_cham_cong.sql', '0037_danh_muc_chuc_vu_va_thu_tu_cham_cong.sql', '0039_ghi_chu_cham_cong_theo_ngay.sql', '0040_nhieu_ky_hieu_cham_cong_trong_ngay.sql', '0047_nhom_tieu_de_cot_cham_cong.sql', '0047_nhom_tieu_de_cot_cham_cong.sql']) {
+  for (const file of ['0005_them_danh_muc_chuc_danh.sql', '0025_bang_cham_cong_truc.sql', '0029_cau_hinh_bo_cuc_bang_cham_cong.sql', '0030_nhom_ky_hieu_cham_cong.sql', '0031_cong_thuc_nghiep_vu_cham_cong.sql', '0032_lich_nghi_le_nha_nuoc_theo_nam.sql', '0033_ngay_lam_bu_va_dieu_chinh_lich_le.sql', '0034_ma_nhan_vien_lien_thong.sql', '0035_lich_su_chuyen_khoa_cham_cong.sql', '0037_danh_muc_chuc_vu_va_thu_tu_cham_cong.sql', '0039_ghi_chu_cham_cong_theo_ngay.sql', '0040_nhieu_ky_hieu_cham_cong_trong_ngay.sql', '0047_nhom_tieu_de_cot_cham_cong.sql', '0047_nhom_tieu_de_cot_cham_cong.sql', '0048_nghi_bu_truc_ngay_lien_sau.sql', '0048_nghi_bu_truc_ngay_lien_sau.sql']) {
     await pg.exec(readFileSync(resolve(__dirname, '..', 'drizzle', file), 'utf8'));
   }
   await pg.exec(`
@@ -40,7 +40,17 @@ test('cột công thức nghiệp vụ mặc định và công thức cũ cùng 
   const report = (await service.layout()).sections.find((section) => section.code === 'REPORT');
   assert.ok(report);
   assert.equal((await service.layout()).columns.find((column) => column.key === 'NGAY_CONG')?.formula, '[SYS_NGAY_CONG]');
-  assert.ok((await service.layout()).systemMetrics.some((metric) => metric.key === 'SYS_NGHI_TANG_CUONG_NGAY_THUONG'));
+  const layout = await service.layout();
+  assert.equal(layout.systemMetrics.some((metric) => (metric.key as string) === 'SYS_NGHI_TANG_CUONG_NGAY_THUONG'), false, 'biến nghỉ tăng cường đã bỏ khỏi danh sách');
+  assert.ok(layout.systemMetrics.some((metric) => metric.key === 'SYS_NGHI_BU_TRUC_NGAY_THUONG'));
+  // Migration 0048 (chạy 2 lần vẫn an toàn): đổi tên biến trong cột mặc định, đổi tên cột, ẩn cột nghỉ tăng cường.
+  const restHoliday = layout.columns.find((column) => column.key === 'NGHI_TRUC_NGAY_LE');
+  assert.equal(restHoliday?.formula, '[SYS_NGHI_BU_TRUC_NGAY_LE]');
+  assert.equal(restHoliday?.name, 'Nghỉ bù trực ngày lễ');
+  assert.equal(layout.columns.find((column) => column.key === 'NGHI_TRUC_NGAY_THUONG')?.name, 'Nghỉ bù trực ngày thường');
+  assert.equal(layout.columns.find((column) => column.key === 'NGHI_TANG_CUONG_NGAY_LE')?.active, false);
+  assert.equal(layout.columns.find((column) => column.key === 'TANG_CUONG_NGAY_LE')?.active, true, 'cột Tăng cường giữ nguyên');
+  assert.equal(layout.columns.find((column) => column.key === 'NGHI_BU_CHUA_GAN')?.name, 'Nghỉ bù không đúng quy tắc');
 
   const rest = await service.createCode({ code: 'N', name: 'Nghỉ bù', group: 'OTHER', countValue: '1', calculationRole: 'REST', deductsWorkday: true, restSource: 'ANY_DUTY', sortOrder: 75, active: true });
   const oldFormula = await service.createColumn({ sectionId: report.id, key: 'CONG_CU', name: 'Công thức cũ', columnType: 'FORMULA', dataType: 'NUMBER', formula: '[T] + [TC]', sortOrder: 200, active: true });
@@ -50,18 +60,19 @@ test('cột công thức nghiệp vụ mặc định và công thức cũ cùng 
     { userId: 1, workDate: '2026-10-11', code: 'T' },
     { userId: 1, workDate: '2026-10-12', code: 'N' },
     { userId: 1, workDate: '2026-10-13', code: 'TC' },
-    // Nghỉ bù được đặt trước ca Trực ngày 15: chỉ cần tổng nghỉ ≤ tổng Trực.
-    { userId: 1, workDate: '2026-10-14', code: 'N' },
     { userId: 1, workDate: '2026-10-15', code: 'T' },
+    // Nghỉ bù ngay ngày liền sau ca Trực thứ Năm.
+    { userId: 1, workDate: '2026-10-16', code: 'N' },
   ] });
-  await assert.rejects(service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2026-10-16', code: 'N' }] }), /vượt tổng ca Trực tích lũy/, 'Tăng cường không được tính để nghỉ bù');
+  await assert.rejects(service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2026-10-14', code: 'N' }] }), /chỉ được nhập ngay ngày liền sau ca Trực/, 'Tăng cường không được tính để nghỉ bù');
 
   const beforeRetiringT = await service.month(actor, { departmentId: 10, month: '2026-10' });
   assert.equal(beforeRetiringT.rowValues['1']?.SYS_NGAY_CONG, 20, '22 ngày làm việc trong tháng, trừ hai ngày nghỉ bù');
   assert.equal(beforeRetiringT.rowValues['1']?.NGAY_CONG, 20, 'cột Ngày công mặc định dùng biến SYS_NGAY_CONG');
   assert.equal(beforeRetiringT.rowValues['1']?.SYS_TRUC_NGAY_LE, 1, 'lễ trùng Chủ nhật ưu tiên phân loại ngày lễ');
-  assert.equal(beforeRetiringT.rowValues['1']?.SYS_NGHI_TRUC_NGAY_LE, 1, 'nghỉ bù trừ vào ca Trực cũ nhất còn dư (ngày lễ)');
-  assert.equal(beforeRetiringT.rowValues['1']?.SYS_NGHI_TRUC_NGAY_THUONG, 1);
+  assert.equal(beforeRetiringT.rowValues['1']?.SYS_NGHI_BU_TRUC_NGAY_LE, 1, 'nghỉ bù thứ Hai sau ca Trực ngày lễ (Chủ nhật)');
+  assert.equal(beforeRetiringT.rowValues['1']?.SYS_NGHI_BU_TRUC_NGAY_THUONG, 1);
+  assert.equal(beforeRetiringT.rowValues['1']?.NGHI_TRUC_NGAY_LE, 1, 'cột mặc định đã đổi sang biến mới vẫn ra đúng số');
   assert.equal(beforeRetiringT.rowValues['1']?.SYS_CON_DUOC_BU, 0);
   assert.equal(beforeRetiringT.rowValues['1']?.SYS_TANG_CUONG_NGAY_THUONG, 1);
   assert.equal(beforeRetiringT.rowValues['1']?.SYS_NGHI_TANG_CUONG_NGAY_THUONG, 0);
@@ -81,7 +92,7 @@ test('cột công thức nghiệp vụ mặc định và công thức cũ cùng 
   const afterRetiringT = await service.month(actor, { departmentId: 10, month: '2026-10' });
   assert.equal(afterRetiringT.codes.some((code) => code.code === 'T'), false, 'mã ngừng dùng không còn là lựa chọn nhập mới');
   assert.equal(afterRetiringT.entries['1:2026-10-11']?.code, 'T', 'ký hiệu lịch sử không bị ghi đè hay xóa');
-  assert.equal(afterRetiringT.rowValues['1']?.SYS_NGHI_TRUC_NGAY_LE, 1, 'nghỉ bù vẫn trừ vào ca trực lịch sử đã ngừng dùng');
+  assert.equal(afterRetiringT.rowValues['1']?.SYS_NGHI_BU_TRUC_NGAY_LE, 1, 'nghỉ bù vẫn dựa vào ca trực lịch sử đã ngừng dùng');
   assert.equal(afterRetiringT.rowValues['1']?.SYS_CON_DUOC_BU, 0, 'mã ngừng dùng vẫn được tính vào số dư');
   assert.equal(rest.calculationRole, 'REST');
 });

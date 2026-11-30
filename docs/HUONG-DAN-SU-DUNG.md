@@ -381,3 +381,31 @@ Người có quyền điều phối mở **Lịch trực → Theo dõi xác th�
 Khi máy tính phòng khám gặp sự cố, kỹ thuật viên có thể dùng PIN IT đã được cấu hình để mở khẩn cấp trong phạm vi ca hiện hành. Hệ thống ghi bền vững sự kiện này tại đúng phòng, ca và người trực bị ảnh hưởng; trang theo dõi hiển thị nhãn **Mở khẩn cấp IT** cùng thời điểm và có bộ lọc riêng. Sự kiện PIN IT **không** được tính là xác thực khuôn mặt, không biến thành trạng thái “Đã xác thực”, và vẫn cần hoàn thành sinh trắc học khi điều kiện cho phép.
 
 Đăng ký hồ sơ khuôn mặt tại **Cá nhân**: bấm **Bật Camera và cấp quyền** rồi chấp thuận yêu cầu của trình duyệt. Trên iPhone, thao tác cấp quyền phải được bấm trực tiếp trong Safari và hệ thống phải được mở bằng địa chỉ **HTTPS**; nếu quyền từng bị từ chối, vào *Cài đặt → Safari → Camera* để cho phép rồi bấm thử lại. Có thể dùng mục tải ảnh chân dung khi camera thiết bị không khả dụng.
+
+## 12. Bảng chấm công trực — nghỉ bù trực và Ngày công
+
+**Quy tắc nhập nghỉ bù trực (NB = 1 ngày, NB2 = nửa ngày):**
+
+- Chỉ nhập được **ngay ngày liền sau ca Trực (T)** của chính nhân viên đó. Ví dụ Trực thứ Hai
+  thì nghỉ bù thứ Ba; để sang thứ Tư trở đi, hệ thống báo lỗi và **không cho lưu**. Trong hộp
+  chọn ký hiệu, NB/NB2 bị mờ ở những ngày không liền sau ngày Trực.
+- **Qua tháng vẫn được:** Trực thứ Hai 30/11 thì thứ Ba 01/12 (tháng mới) vẫn nhập được NB/NB2.
+  Nhân viên chuyển khoa cũng vậy: Trực ở khoa cũ ngày cuối, nghỉ bù ở khoa mới ngày đầu.
+- Tổng nghỉ bù trong ngày không vượt số ca Trực của ngày trước (VD không được NB + NB2 sau một ca T).
+- Muốn bỏ hoặc đổi ca Trực mà ngày hôm sau đã có nghỉ bù dựa vào nó: bỏ nghỉ bù trước.
+- Tăng cường (TC/TC2) **không** phát sinh nghỉ bù.
+
+**Phân loại tự động** theo loại ngày của **ca Trực**: Trực ngày thường → *Nghỉ bù trực ngày thường*
+(`[SYS_NGHI_BU_TRUC_NGAY_THUONG]`); Trực ngày lễ → *Nghỉ bù trực ngày lễ* (`[SYS_NGHI_BU_TRUC_NGAY_LE]`);
+Trực Thứ Bảy/Chủ nhật → *Nghỉ bù trực ngày nghỉ* (`[SYS_NGHI_BU_TRUC_NGAY_NGHI]`). Ngày lễ luôn ưu
+tiên hơn cuối tuần; ngày làm bù được tính như ngày thường.
+
+Dữ liệu cũ nhập trước quy tắc này mà không liền sau ngày Trực vẫn được giữ nguyên, hiện ở khung
+**Cần kiểm tra nghỉ bù** và cột *Nghỉ bù không đúng quy tắc* (`[SYS_NGHI_BU_CHUA_GAN]`) để rà soát.
+
+**Ngày công** (`[SYS_NGAY_CONG]`) chỉ tính những ngày nhân viên thuộc khoa/phòng của dòng đó. Chuyển
+khoa giữa tháng (VD khoa A từ 01–15/11, khoa B từ 16/11) thì bảng khoa A chỉ tính các ngày làm việc
+01–15/11, bảng khoa B tính 16–30/11; ô ngày không thuộc khoa hiển thị mờ có gạch chéo.
+
+Các biến cũ `[SYS_NGHI_TRUC_NGAY_…]` đã được đổi tên tự động trong cấu hình bảng;
+`[SYS_NGHI_TANG_CUONG_NGAY_…]` đã bỏ (công thức cũ còn dùng sẽ tính = 0, không lỗi).

@@ -2,7 +2,7 @@ import type { DutyAttendanceCalculationRole, DutyAttendanceRestSource } from '..
 
 export type AttendanceDayClass = 'WEEKDAY' | 'WEEKEND' | 'HOLIDAY';
 
-/** Cấu hình tối thiểu của ký hiệu dùng cho tổng hợp nghiệp vụ và số dư nghỉ bù. */
+/** Cấu hình tối thiểu của ký hiệu dùng cho tổng hợp nghiệp vụ và ghép nghỉ bù trực. */
 export type AttendancePairingCode = {
   code: string;
   countValue: string | number;
@@ -12,33 +12,42 @@ export type AttendancePairingCode = {
 };
 /**
  * Một ký hiệu trong dòng thời gian của một nhân viên. `current = false` là dữ liệu
- * ngoài bảng đang xem (khoa khác/tháng khác): chỉ dùng để tính số dư nghỉ bù tích lũy.
+ * ngoài bảng đang xem (khoa khác/tháng khác): dùng cho ca Trực ngày liền trước và số tích lũy.
  */
 export type AttendancePairingEntry = { date: string; code: string; current?: boolean };
 type MetricCode = AttendancePairingCode;
 type MetricEntry = AttendancePairingEntry;
 
 export const ATTENDANCE_SYSTEM_METRICS = [
-  { key: 'SYS_NGAY_CONG', label: 'Ngày công', description: 'Thứ Hai–Sáu, trừ ngày lễ và các ký hiệu được đánh dấu “trừ Ngày công”.' },
+  { key: 'SYS_NGAY_CONG', label: 'Ngày công', description: 'Thứ Hai–Sáu (và ngày làm bù) trong những ngày nhân viên thuộc khoa/phòng này, trừ ngày lễ và các ký hiệu được đánh dấu “trừ Ngày công”. Chuyển khoa giữa tháng thì mỗi khoa chỉ tính phần ngày của mình.' },
   { key: 'SYS_TRUC_NGAY_THUONG', label: 'Trực ngày thường', description: 'Ký hiệu vai trò Trực vào ngày làm việc.' },
   { key: 'SYS_TRUC_NGAY_NGHI', label: 'Trực ngày nghỉ', description: 'Ký hiệu vai trò Trực vào Thứ Bảy/Chủ nhật không phải ngày lễ.' },
   { key: 'SYS_TRUC_NGAY_LE', label: 'Trực ngày lễ', description: 'Ký hiệu vai trò Trực vào ngày lễ; ngày lễ luôn ưu tiên hơn cuối tuần.' },
-  { key: 'SYS_NGHI_TRUC_NGAY_THUONG', label: 'Nghỉ trực ngày thường', description: 'Phần nghỉ bù trong tháng được trừ vào ca Trực ngày thường (trừ dần ca Trực cũ nhất chưa nghỉ).' },
-  { key: 'SYS_NGHI_TRUC_NGAY_NGHI', label: 'Nghỉ trực ngày nghỉ', description: 'Phần nghỉ bù trong tháng được trừ vào ca Trực ngày nghỉ (trừ dần ca Trực cũ nhất chưa nghỉ).' },
-  { key: 'SYS_NGHI_TRUC_NGAY_LE', label: 'Nghỉ trực ngày lễ', description: 'Phần nghỉ bù trong tháng được trừ vào ca Trực ngày lễ (trừ dần ca Trực cũ nhất chưa nghỉ).' },
+  { key: 'SYS_NGHI_BU_TRUC_NGAY_THUONG', label: 'Nghỉ bù trực ngày thường', description: 'Nghỉ bù (NB = 1, NB2 = 0,5…) nhập ngay ngày liền sau một ca Trực ngày thường — kể cả ca Trực ngày cuối tháng trước.' },
+  { key: 'SYS_NGHI_BU_TRUC_NGAY_NGHI', label: 'Nghỉ bù trực ngày nghỉ', description: 'Nghỉ bù nhập ngay ngày liền sau một ca Trực ngày nghỉ (Thứ Bảy/Chủ nhật).' },
+  { key: 'SYS_NGHI_BU_TRUC_NGAY_LE', label: 'Nghỉ bù trực ngày lễ', description: 'Nghỉ bù nhập ngay ngày liền sau một ca Trực ngày lễ.' },
   { key: 'SYS_TANG_CUONG_NGAY_THUONG', label: 'Tăng cường ngày thường', description: 'Ký hiệu vai trò Tăng cường vào ngày làm việc.' },
   { key: 'SYS_TANG_CUONG_NGAY_NGHI', label: 'Tăng cường ngày nghỉ', description: 'Ký hiệu vai trò Tăng cường vào ngày nghỉ.' },
   { key: 'SYS_TANG_CUONG_NGAY_LE', label: 'Tăng cường ngày lễ', description: 'Ký hiệu vai trò Tăng cường vào ngày lễ.' },
-  { key: 'SYS_NGHI_TANG_CUONG_NGAY_THUONG', label: 'Nghỉ tăng cường ngày thường', description: 'Không còn phát sinh: Tăng cường không được tính để nghỉ bù. Giữ mã để công thức cũ không lỗi (luôn bằng 0).' },
-  { key: 'SYS_NGHI_TANG_CUONG_NGAY_NGHI', label: 'Nghỉ tăng cường ngày nghỉ', description: 'Không còn phát sinh: Tăng cường không được tính để nghỉ bù. Giữ mã để công thức cũ không lỗi (luôn bằng 0).' },
-  { key: 'SYS_NGHI_TANG_CUONG_NGAY_LE', label: 'Nghỉ tăng cường ngày lễ', description: 'Không còn phát sinh: Tăng cường không được tính để nghỉ bù. Giữ mã để công thức cũ không lỗi (luôn bằng 0).' },
-  { key: 'SYS_NGHI_BU_CHUA_GAN', label: 'Nghỉ bù vượt số trực', description: 'Phần nghỉ bù trong tháng vượt quá tổng ca Trực tích lũy (thường là dữ liệu cũ); cần rà soát.' },
-  { key: 'SYS_TRUC_TICH_LUY', label: 'Tổng Trực tích lũy', description: 'Tổng ca Trực (theo giá trị đếm) của nhân viên từ trước đến nay, mọi khoa/phòng.' },
-  { key: 'SYS_NGHI_BU_TICH_LUY', label: 'Tổng nghỉ bù tích lũy', description: 'Tổng nghỉ bù (NB = 1, NB2 = 0,5…) của nhân viên từ trước đến nay, mọi khoa/phòng.' },
-  { key: 'SYS_CON_DUOC_BU', label: 'Nghỉ bù trực còn lại', description: 'Tổng Trực tích lũy trừ tổng nghỉ bù tích lũy. Không được lưu thay đổi làm số này âm.' },
+  { key: 'SYS_NGHI_BU_CHUA_GAN', label: 'Nghỉ bù không đúng quy tắc', description: 'Nghỉ bù trong tháng mà ngày liền trước không có ca Trực (hoặc vượt số ca Trực ngày đó) — chỉ còn ở dữ liệu cũ; cần rà soát.' },
+  { key: 'SYS_TRUC_TICH_LUY', label: 'Tổng Trực tích lũy', description: 'Tổng ca Trực (theo giá trị đếm) của nhân viên từ trước đến nay, mọi khoa/phòng — chỉ để tham khảo.' },
+  { key: 'SYS_NGHI_BU_TICH_LUY', label: 'Tổng nghỉ bù tích lũy', description: 'Tổng nghỉ bù (NB = 1, NB2 = 0,5…) của nhân viên từ trước đến nay, mọi khoa/phòng — chỉ để tham khảo.' },
 ] as const;
 
-export const ATTENDANCE_SYSTEM_METRIC_KEYS = new Set<string>(ATTENDANCE_SYSTEM_METRICS.map((metric) => metric.key));
+/**
+ * Mã biến cũ không còn hiển thị nhưng vẫn được tính để công thức/ràng buộc đã lưu không lỗi:
+ * - SYS_NGHI_TRUC_NGAY_* là tên cũ của SYS_NGHI_BU_TRUC_NGAY_* (migration 0048 đã đổi trong cấu hình);
+ * - SYS_NGHI_TANG_CUONG_NGAY_* luôn bằng 0 (Tăng cường không phát sinh nghỉ bù);
+ * - SYS_CON_DUOC_BU = Trực tích lũy − nghỉ bù tích lũy (quy tắc số dư cũ, không còn dùng để chặn).
+ */
+export const ATTENDANCE_LEGACY_METRIC_KEYS = [
+  'SYS_NGHI_TRUC_NGAY_THUONG', 'SYS_NGHI_TRUC_NGAY_NGHI', 'SYS_NGHI_TRUC_NGAY_LE',
+  'SYS_NGHI_TANG_CUONG_NGAY_THUONG', 'SYS_NGHI_TANG_CUONG_NGAY_NGHI', 'SYS_NGHI_TANG_CUONG_NGAY_LE',
+  'SYS_CON_DUOC_BU',
+] as const;
+
+/** Mọi mã biến hệ thống được nhận trong công thức (đang hiển thị + mã cũ tương thích). */
+export const ATTENDANCE_SYSTEM_METRIC_KEYS = new Set<string>([...ATTENDANCE_SYSTEM_METRICS.map((metric) => metric.key), ...ATTENDANCE_LEGACY_METRIC_KEYS]);
 
 const rounded = (value: number) => Math.round(value * 1_000_000) / 1_000_000;
 const count = (value: string | number) => {
@@ -46,6 +55,20 @@ const count = (value: string | number) => {
   return Number.isFinite(number) && number >= 0 ? rounded(number) : 0;
 };
 const toDate = (value: string) => new Date(`${value}T00:00:00Z`);
+
+/** Ngày liền trước (YYYY-MM-DD, theo lịch, qua được ranh giới tháng/năm). */
+export function previousDate(date: string) {
+  const value = toDate(date);
+  value.setUTCDate(value.getUTCDate() - 1);
+  return value.toISOString().slice(0, 10);
+}
+
+/** Ngày liền sau (YYYY-MM-DD). */
+export function nextDate(date: string) {
+  const value = toDate(date);
+  value.setUTCDate(value.getUTCDate() + 1);
+  return value.toISOString().slice(0, 10);
+}
 
 /**
  * Ngày lễ ưu tiên hơn cuối tuần. Ngày làm bù/hoán đổi chỉ chuyển ngày cuối tuần thành
@@ -58,17 +81,12 @@ export function attendanceDayClass(date: string, holidayDates: Set<string>, work
   return weekday === 0 || weekday === 6 ? 'WEEKEND' : 'WEEKDAY';
 }
 
-const metricKey = (prefix: 'SYS_TRUC' | 'SYS_NGHI_TRUC' | 'SYS_TANG_CUONG' | 'SYS_NGHI_TANG_CUONG', dayClass: AttendanceDayClass) =>
+const metricKey = (prefix: 'SYS_TRUC' | 'SYS_NGHI_BU_TRUC' | 'SYS_TANG_CUONG', dayClass: AttendanceDayClass) =>
   `${prefix}_${dayClass === 'WEEKDAY' ? 'NGAY_THUONG' : dayClass === 'WEEKEND' ? 'NGAY_NGHI' : 'NGAY_LE'}`;
 
 export type AttendanceRestBalance = { duty: number; rest: number; remaining: number };
 
-/**
- * Số dư nghỉ bù theo số lượng: tổng giá trị đếm của ký hiệu vai trò Trực trừ tổng
- * giá trị đếm của ký hiệu vai trò Nghỉ bù. Tăng cường không được tính. Không xét ngày:
- * nghỉ bù có thể đặt ở bất kỳ ngày nào miễn tổng nghỉ không vượt tổng trực.
- * Đây là nguồn chân lý dùng chung cho bảng tổng hợp và kiểm tra trước khi lưu.
- */
+/** Tổng ca Trực và tổng nghỉ bù tích lũy (theo giá trị đếm) — chỉ để tham khảo/hiển thị. */
 export function attendanceRestBalance(input: { codes: AttendancePairingCode[]; entries: AttendancePairingEntry[] }): AttendanceRestBalance {
   const codes = new Map(input.codes.map((code) => [code.code.toUpperCase(), code]));
   let duty = 0; let rest = 0;
@@ -80,37 +98,51 @@ export function attendanceRestBalance(input: { codes: AttendancePairingCode[]; e
   return { duty: rounded(duty), rest: rounded(rest), remaining: rounded(duty - rest) };
 }
 
+export type AttendanceRestDay = {
+  /** Ngày nghỉ bù */
+  date: string;
+  /** Ngày ca Trực được bù (luôn là ngày liền trước) */
+  dutyDate: string;
+  /** Tổng giá trị nghỉ bù trong ngày (NB = 1, NB2 = 0,5…) */
+  rest: number;
+  /** Tổng giá trị ca Trực của ngày liền trước (mọi khoa) */
+  duty: number;
+  /** Phần nghỉ bù hợp lệ = min(rest, duty) */
+  paired: number;
+  /** Phần nghỉ bù không có ca Trực ngày liền trước để bù */
+  excess: number;
+};
+
 /**
- * Phân bổ nghỉ bù vào ca Trực chỉ để phân loại báo cáo (nghỉ trực ngày thường/nghỉ/lễ):
- * nghỉ bù theo thứ tự ngày lần lượt trừ dần ca Trực cũ nhất còn dư, cho phép tách lẻ
- * 0,5. Phần không còn ca Trực để trừ được trả về `unallocated`.
+ * Quy tắc nghỉ bù trực: nghỉ bù chỉ được nhập NGAY NGÀY LIỀN SAU một ca Trực (Trực thứ Hai →
+ * nghỉ bù thứ Ba; để sang thứ Tư là không hợp lệ). Ngày liền sau có thể thuộc tháng sau
+ * (Trực 30/11 → nghỉ bù 01/12) hoặc khoa khác (chuyển khoa). Tổng nghỉ bù trong ngày không
+ * vượt tổng ca Trực của ngày liền trước. Nghỉ bù được phân loại theo loại ngày của ca Trực.
+ * `entries` là toàn bộ ký hiệu của MỘT nhân viên; `restFilter` chọn ký hiệu nghỉ bù được xét
+ * (vd chỉ của khoa đang xem), còn ca Trực luôn lấy mọi khoa.
  */
-export function allocateAttendanceRest(input: { codes: AttendancePairingCode[]; entries: AttendancePairingEntry[] }) {
+export function pairAttendanceRest(input: { codes: AttendancePairingCode[]; entries: AttendancePairingEntry[]; restFilter?: (entry: AttendancePairingEntry) => boolean }): AttendanceRestDay[] {
   const codes = new Map(input.codes.map((code) => [code.code.toUpperCase(), code]));
-  const timeline = input.entries
-    .map((entry, index) => ({ entry, index, code: codes.get(entry.code.toUpperCase()) }))
-    .filter((item): item is { entry: AttendancePairingEntry; index: number; code: AttendancePairingCode } => !!item.code)
-    .sort((left, right) => left.entry.date.localeCompare(right.entry.date) || left.index - right.index);
-  const duties = timeline.filter((item) => item.code.calculationRole === 'DUTY').map((item) => ({ entry: item.entry, left: count(item.code.countValue) }));
-  let cursor = 0;
-  const allocations: Array<{ rest: AttendancePairingEntry; value: number; sources: Array<{ entry: AttendancePairingEntry; value: number }>; unallocated: number }> = [];
-  for (const item of timeline) {
-    if (item.code.calculationRole !== 'REST') continue;
-    const value = count(item.code.countValue);
-    let need = value;
-    const sources: Array<{ entry: AttendancePairingEntry; value: number }> = [];
-    while (need > 1e-9 && cursor < duties.length) {
-      const duty = duties[cursor]!;
-      const used = Math.min(need, duty.left);
-      if (used > 0) { sources.push({ entry: duty.entry, value: rounded(used) }); duty.left = rounded(duty.left - used); need = rounded(need - used); }
-      if (duty.left <= 1e-9) cursor += 1;
-    }
-    allocations.push({ rest: item.entry, value, sources, unallocated: rounded(Math.max(0, need)) });
+  const dutyByDate = new Map<string, number>();
+  const restByDate = new Map<string, number>();
+  for (const entry of input.entries) {
+    const code = codes.get(entry.code.toUpperCase());
+    if (code?.calculationRole === 'DUTY') dutyByDate.set(entry.date, rounded((dutyByDate.get(entry.date) ?? 0) + count(code.countValue)));
+    else if (code?.calculationRole === 'REST' && (!input.restFilter || input.restFilter(entry))) restByDate.set(entry.date, rounded((restByDate.get(entry.date) ?? 0) + count(code.countValue)));
   }
-  return { allocations };
+  return [...restByDate.entries()]
+    .filter(([, rest]) => rest > 0)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([date, rest]) => {
+      const dutyDate = previousDate(date);
+      const duty = dutyByDate.get(dutyDate) ?? 0;
+      const paired = rounded(Math.min(rest, duty));
+      return { date, dutyDate, rest, duty, paired, excess: rounded(rest - paired) };
+    });
 }
 
 const formatNumber = (value: number) => String(rounded(value)).replace('.', ',');
+const formatDay = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`;
 
 /**
  * Tính các biến nghiệp vụ theo từng người/tháng. Hàm thuần để có thể kiểm thử kế toán độc lập với CSDL/UI.
@@ -121,27 +153,35 @@ export function calculateAttendanceMetrics(input: {
   holidayDates: Iterable<string>;
   /** Ngày được quyết định là làm việc bù/hoán đổi, kể cả khi rơi vào cuối tuần. */
   workdayDates?: Iterable<string>;
+  /**
+   * Những ngày trong tháng nhân viên thuộc khoa/phòng đang tính (theo lịch sử chuyển khoa).
+   * Bỏ trống = cả tháng (dữ liệu chưa có lịch sử chuyển khoa).
+   */
+  memberDates?: Iterable<string>;
   codes: MetricCode[];
-  /** Toàn bộ ký hiệu của nhân viên (mọi tháng, mọi khoa) để tính số dư nghỉ bù tích lũy. */
+  /** Toàn bộ ký hiệu của nhân viên (mọi tháng, mọi khoa): cần cho ca Trực ngày liền trước và số tích lũy. */
   entries: MetricEntry[];
 }) {
   const holidaySet = new Set(input.holidayDates);
   const workdaySet = new Set(input.workdayDates ?? []);
-  const values: Record<string, number> = Object.fromEntries(ATTENDANCE_SYSTEM_METRICS.map((metric) => [metric.key, 0]));
+  const memberSet = input.memberDates ? new Set(input.memberDates) : null;
+  const values: Record<string, number> = Object.fromEntries([...ATTENDANCE_SYSTEM_METRICS.map((metric) => metric.key), ...ATTENDANCE_LEGACY_METRIC_KEYS].map((key) => [key, 0]));
   const warnings: string[] = [];
   const codes = new Map(input.codes.map((code) => [code.code.toUpperCase(), code]));
   const currentDates = new Set(input.monthDates);
-  const currentEntries = input.entries.filter((entry) => entry.current !== false && currentDates.has(entry.date));
+  const isCurrent = (entry: MetricEntry) => entry.current !== false && currentDates.has(entry.date);
+  const currentEntries = input.entries.filter(isCurrent);
 
   for (const date of input.monthDates) {
     const kind = attendanceDayClass(date, holidaySet, workdaySet);
-    if (kind === 'WEEKDAY') values.SYS_NGAY_CONG += 1;
+    const member = !memberSet || memberSet.has(date);
+    if (kind === 'WEEKDAY' && member) values.SYS_NGAY_CONG += 1;
     // Một ngày có thể có nhiều ký hiệu; từng ký hiệu vẫn được tính theo cấu hình riêng.
     for (const entry of currentEntries.filter((item) => item.date === date)) {
       const code = codes.get(entry.code.toUpperCase());
       if (!code) continue;
       const value = count(code.countValue);
-      if (kind === 'WEEKDAY' && code.deductsWorkday) values.SYS_NGAY_CONG -= value;
+      if (kind === 'WEEKDAY' && member && code.deductsWorkday) values.SYS_NGAY_CONG -= value;
       if (code.calculationRole === 'DUTY') values[metricKey('SYS_TRUC', kind)] += value;
       if (code.calculationRole === 'REINFORCEMENT') values[metricKey('SYS_TANG_CUONG', kind)] += value;
     }
@@ -152,12 +192,19 @@ export function calculateAttendanceMetrics(input: {
   values.SYS_TRUC_TICH_LUY = balance.duty;
   values.SYS_NGHI_BU_TICH_LUY = balance.rest;
   values.SYS_CON_DUOC_BU = balance.remaining;
-  for (const { rest, sources, unallocated } of allocateAttendanceRest({ codes: input.codes, entries: input.entries }).allocations) {
-    if (rest.current === false || !currentDates.has(rest.date)) continue;
-    values.SYS_NGHI_BU_CHUA_GAN += unallocated;
-    for (const source of sources) values[metricKey('SYS_NGHI_TRUC', attendanceDayClass(source.entry.date, holidaySet, workdaySet))] += source.value;
+  for (const day of pairAttendanceRest({ codes: input.codes, entries: input.entries, restFilter: isCurrent })) {
+    if (day.paired > 0) values[metricKey('SYS_NGHI_BU_TRUC', attendanceDayClass(day.dutyDate, holidaySet, workdaySet))] += day.paired;
+    if (day.excess > 0) {
+      values.SYS_NGHI_BU_CHUA_GAN += day.excess;
+      warnings.push(day.duty > 0
+        ? `Ngày ${formatDay(day.date)}: nghỉ bù ${formatNumber(day.rest)} vượt số ca Trực ngày ${formatDay(day.dutyDate)} (${formatNumber(day.duty)})`
+        : `Ngày ${formatDay(day.date)}: nghỉ bù nhưng ngày liền trước (${formatDay(day.dutyDate)}) không có ca Trực`);
+    }
   }
-  if (balance.remaining < 0) warnings.push(`Tổng nghỉ bù tích lũy (${formatNumber(balance.rest)}) đang vượt tổng ca Trực tích lũy (${formatNumber(balance.duty)}); cần bỏ bớt ${formatNumber(-balance.remaining)} ngày nghỉ bù`);
+  // Tên cũ của biến nghỉ bù trực — giữ đồng giá trị cho công thức đã lưu trước khi đổi tên.
+  values.SYS_NGHI_TRUC_NGAY_THUONG = values.SYS_NGHI_BU_TRUC_NGAY_THUONG;
+  values.SYS_NGHI_TRUC_NGAY_NGHI = values.SYS_NGHI_BU_TRUC_NGAY_NGHI;
+  values.SYS_NGHI_TRUC_NGAY_LE = values.SYS_NGHI_BU_TRUC_NGAY_LE;
 
   for (const key of Object.keys(values)) values[key] = rounded(values[key]);
   return { values, warnings };

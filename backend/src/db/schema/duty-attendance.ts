@@ -9,7 +9,7 @@ export type DutyAttendanceDataType = 'NUMBER' | 'TEXT';
 /** Vai trò nghiệp vụ của ký hiệu, dùng cho công thức chấm công theo ngày thay vì suy đoán từ mã T/N/TC. */
 export const DUTY_ATTENDANCE_CALCULATION_ROLES = ['NONE', 'DUTY', 'REINFORCEMENT', 'REST'] as const;
 export type DutyAttendanceCalculationRole = (typeof DUTY_ATTENDANCE_CALCULATION_ROLES)[number];
-/** Trường cũ của ký hiệu nghỉ bù, không còn dùng khi tính: nghỉ bù trừ theo số lượng vào tổng ca Trực tích lũy. */
+/** Trường cũ của ký hiệu nghỉ bù, không còn dùng khi tính: nghỉ bù trực luôn gắn với ca Trực của ngày liền trước. */
 export const DUTY_ATTENDANCE_REST_SOURCES = ['ANY_DUTY', 'DUTY', 'REINFORCEMENT'] as const;
 export type DutyAttendanceRestSource = (typeof DUTY_ATTENDANCE_REST_SOURCES)[number];
 
