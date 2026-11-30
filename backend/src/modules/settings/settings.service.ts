@@ -281,6 +281,8 @@ export function defaultSettings(): SettingItem[] {
     { key: 'print.defaultPaper', value: 'A4', group: 'print', label: 'Khổ giấy mặc định', isPublic: true },
     { key: 'print.defaultFont', value: 'Times New Roman', group: 'print', label: 'Phông chữ mặc định', isPublic: true },
     { key: 'print.defaultFontSize', value: 13, group: 'print', label: 'Cỡ chữ mặc định (pt)', valueType: 'number', isPublic: true },
+    { key: 'print.dutyScheduleDocNo', value: '/DS-BV4', group: 'print', label: 'Lịch bác sĩ khám — ký hiệu số văn bản', description: 'Phần sau “Số:” ở bản in Danh sách bác sĩ ngồi khám bệnh (vd /DS-BV4).', isPublic: true },
+    { key: 'print.dutyScheduleTitle', value: 'Bác sĩ ngồi khám bệnh tại khu vực phòng khám', group: 'print', label: 'Lịch bác sĩ khám — dòng tiêu đề dưới “DANH SÁCH”', isPublic: true },
 
     // Nhập / xuất
     { key: 'export.dateFormat', value: 'dd/MM/yyyy', group: 'export', label: 'Định dạng ngày khi xuất', isPublic: true },

@@ -176,6 +176,35 @@ export class StaffLearningService {
     };
   }
 
+  /**
+   * Dữ liệu lịch học cho bản in “Danh sách bác sĩ khám bệnh” (in kèm lịch khám): mọi ngày trong
+   * khoảng [from, to], chỉ khoa/phòng tài khoản được xem. Không có quyền xem lịch học → null
+   * (bản in bỏ hẳn phần lịch học, không lộ dữ liệu).
+   */
+  async printRange(user: AccessContext, from: string, to: string) {
+    if (!this.hasPermission(user, 'staff-learning.view')) return null;
+    if (!isCalendarDate(from) || !isCalendarDate(to) || from > to) throw new BadRequestException('Khoảng ngày lịch học không hợp lệ');
+    const visible = await this.visibleDepartments(user);
+    const departmentIds = visible.map((department) => department.id);
+    const rows = departmentIds.length
+      ? await this.db.db
+        .select({ departmentId: staffLearningRegistrations.departmentId, studyDate: staffLearningRegistrations.studyDate, note: staffLearningRegistrations.note, userId: users.id, fullName: users.fullName })
+        .from(staffLearningRegistrations)
+        .innerJoin(users, eq(users.id, staffLearningRegistrations.userId))
+        .where(and(inArray(staffLearningRegistrations.departmentId, departmentIds), gte(staffLearningRegistrations.studyDate, from), lte(staffLearningRegistrations.studyDate, to)))
+      : [];
+    const entries: Record<string, Array<{ userId: number; fullName: string; note: string }>> = {};
+    for (const row of rows) {
+      const key = `${row.departmentId}:${row.studyDate}`;
+      (entries[key] ??= []).push({ userId: row.userId, fullName: row.fullName, note: row.note });
+    }
+    for (const people of Object.values(entries)) people.sort((left, right) => left.fullName.localeCompare(right.fullName, 'vi') || left.userId - right.userId);
+    return {
+      departments: visible.map((department) => ({ id: department.id, code: department.code, name: department.name, shortName: department.shortName })),
+      entries,
+    };
+  }
+
   /** Người được gán vai trò nhập lịch đăng ký cho nhân viên thuộc đúng khoa/phòng trong phạm vi của mình. */
   async register(user: AccessContext, dto: StaffLearningRegistrationDto) {
     this.assertStudyDate(dto.studyDate);

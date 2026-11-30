@@ -22,6 +22,8 @@ import {
   UpdateSlotDto,
 } from './duty.dto';
 import { DutyService } from './duty.service';
+import { DutySchedulePrintService } from './duty-schedule-print.service';
+import { applyCopies, parseCopies } from '../printing/pdf-copies';
 
 const MANAGE_ANY = ['duty.manage', 'duty.manage-all'];
 // Danh bạ dùng trong các hộp đổi/thay bác sĩ: KHTH không cần quyền tự đăng ký ca
@@ -38,7 +40,10 @@ const STAFF_PICK_ANY = [
 @ApiBearerAuth()
 @Controller('duty')
 export class DutyController {
-  constructor(private readonly service: DutyService) {}
+  constructor(
+    private readonly service: DutyService,
+    private readonly schedulePrint: DutySchedulePrintService,
+  ) {}
 
   /* ---------------------------------------------------------------- Của tôi & nghỉ phép */
 
@@ -222,6 +227,19 @@ export class DutyController {
     return new StreamableFile(buffer, {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       disposition: `attachment; filename="${encodeURIComponent(fileName)}"`,
+      length: buffer.length,
+    });
+  }
+
+  @Get('periods/:id/print')
+  @RequirePermissions('duty.view')
+  @ApiOperation({ summary: 'Bản in PDF “Danh sách bác sĩ ngồi khám bệnh” của kỳ, kèm lịch học cán bộ nhân viên' })
+  async printPeriod(@CurrentUser() user: AccessContext, @Param('id', ParseIntPipe) id: number, @Query('copies') copies?: string) {
+    const result = await this.schedulePrint.render(user, id);
+    const buffer = parseCopies(copies) > 1 ? await applyCopies(result.buffer, copies) : result.buffer;
+    return new StreamableFile(buffer, {
+      type: 'application/pdf',
+      disposition: `inline; filename="${encodeURIComponent(result.fileName)}"`,
       length: buffer.length,
     });
   }

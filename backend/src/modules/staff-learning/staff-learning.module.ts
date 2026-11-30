@@ -5,5 +5,6 @@ import { StaffLearningService } from './staff-learning.service';
 @Module({
   controllers: [StaffLearningController],
   providers: [StaffLearningService],
+  exports: [StaffLearningService],
 })
 export class StaffLearningModule {}

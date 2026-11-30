@@ -330,6 +330,22 @@ Lịch trực lập theo **tuần** (Thứ 2 → Chủ nhật), theo phòng khá
 7. **Ngoại lệ sau chốt.** Yêu cầu ngoại lệ nằm ở **Yêu cầu đổi trực → Chờ tôi duyệt**; duyệt để gỡ người cũ và xếp người thay. Khi cần đổi gấp, dùng **Điều chỉnh trực tiếp** (bắt buộc ghi lý do; chỉ bỏ qua ràng buộc khi thật cần).
 8. **Xoá cả kỳ lịch** (*Kỳ lịch → Xoá kỳ lịch*). Phải ghi lý do (tối thiểu 5 ký tự) và gõ lại đúng tên kỳ. Không xoá được khi đã có ca trực đã diễn ra hoặc đang diễn ra, để giữ dữ liệu đối soát giờ trực. Nhân viên đã được xếp nhận thông báo huỷ ca; nhật ký vẫn được giữ.
 
+### 11.1b In lịch bác sĩ khám bệnh
+
+Nút **In** ở màn hình *Lịch bác sĩ khám* in văn bản **“DANH SÁCH Bác sĩ ngồi khám bệnh tại khu vực phòng khám”**
+(A4 ngang, Times New Roman) cho kỳ đang chọn, gồm cả hai phần trong cùng một bản in:
+
+1. **Lịch Bác sĩ ngồi khám bệnh:** Phòng × các ngày trong kỳ (lặp dòng tiêu đề khi sang trang). Ô cả ngày cùng một
+   người chỉ ghi tên; sáng và chiều khác người thì ghi `S: …` / `C: …` theo mã ca; nhiều người cách nhau dấu phẩy.
+   Kỳ dài hơn một tuần được in thành từng tuần.
+2. **Lịch học cán bộ nhân viên:** STT | Đơn vị | lịch học Thứ Hai–Thứ Sáu (Thứ Bảy/Chủ nhật chỉ hiện khi có người
+   đăng ký) | Ghi chú. Chỉ liệt kê khoa có người đi học và theo phạm vi được xem lịch học. Tài khoản không có quyền
+   xem lịch học thì bản in chỉ có phần 1.
+
+Tên cơ quan cấp trên, tên bệnh viện và địa danh lấy từ **Quản trị → Cấu hình hệ thống → Thông tin bệnh viện**. Ký hiệu
+số văn bản (`/DS-BV4`) và dòng tiêu đề sửa ở nhóm **Bản in**. Bấm ▾ để chọn *In ngay / Xem trước* và số bản.
+Bản in nhanh cũ (in đúng màn hình qua hộp thoại của trình duyệt) đã bỏ.
+
 ### 11.2 Người xếp lịch trực khoa (`NGUOI_XEP_LICH_TRUC_KHOA`)
 
 - Xem, tạo/sửa ô và xếp/gỡ người trực tại **mọi phòng khám**; không còn bị khóa theo khoa gắn trên phòng.

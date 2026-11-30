@@ -18,7 +18,7 @@ import { useAuth } from "@/lib/auth";
 import { bkkTodayYmd, DUTY_KEYS, dutyApi, fmtDate, type GridSlot } from "@/lib/duty";
 import { pickDefaultDutyPeriod } from "@/lib/duty-period-selection";
 import { downloadFile } from "@/lib/api";
-import { PrintButton, screenPrintOption } from "@/components/printing/print-button";
+import { PrintButton } from "@/components/printing/print-button";
 
 type CellKey = string;
 const cellKey = (roomId: number, date: string) => `${roomId}|${date}`;
@@ -211,7 +211,14 @@ export default function LichTrucPage() {
               title={g ? `Lịch khám ${fmtDate(g.period.startDate)} – ${fmtDate(g.period.endDate)}` : "Lịch khám bệnh"}
               className="h-9"
               params={g ? { ky_id: periodId, tu_ngay: g.period.startDate, den_ngay: g.period.endDate } : {}}
-              systemOptions={[screenPrintOption("In nhanh lịch đang xem")]}
+              systemOptions={[
+                {
+                  key: "danh-sach",
+                  label: "Danh sách bác sĩ khám + lịch học",
+                  description: "Văn bản A4 ngang: lịch bác sĩ ngồi khám theo phòng và lịch học cán bộ nhân viên của kỳ",
+                  pdfPath: () => (periodId ? `/duty/periods/${periodId}/print` : null),
+                },
+              ]}
               fileName={g ? `lich-kham-${g.period.startDate}_${g.period.endDate}` : "lich-kham"}
             />
             {can("duty.period.manage") ? (
