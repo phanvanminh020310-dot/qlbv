@@ -30,7 +30,7 @@ import { renderPrintDocument } from '../../infra/rendering/pdf-renderer';
 import { SettingsService } from '../settings/settings.service';
 import { bangkokToday } from '../duty/duty-rules';
 import { booleanExpression, evaluateExpression, expressionReferences, numericExpression } from './attendance-expression';
-import { ATTENDANCE_SYSTEM_METRICS, ATTENDANCE_SYSTEM_METRIC_KEYS, calculateAttendanceMetrics, nextDate, pairAttendanceRest, previousDate } from './attendance-metrics';
+import { ATTENDANCE_SYSTEM_METRICS, ATTENDANCE_SYSTEM_METRIC_KEYS, attendanceDayClass, calculateAttendanceMetrics, nextDate, pairAttendanceRest, previousDate } from './attendance-metrics';
 import { MAX_COLUMN_GROUP_DEPTH, buildHeaderCells, groupPath, orderColumnsByTree, replaceFormulaReferences, applyReplacements, visibleGroupIds, type HeaderCell } from './attendance-layout';
 import { defaultNationalHolidayPlan, nationalHolidayProposal, type NationalHolidayPlanConfig } from './national-holiday-plan';
 import type {
@@ -633,6 +633,8 @@ export class DutyAttendanceService {
       // giao dịch, trên trạng thái sau khi áp dụng cả yêu cầu: thêm nghỉ bù sai ngày, hoặc bỏ/đổi
       // ca Trực mà ngày hôm sau đang có nghỉ bù dựa vào, đều bị chặn và không lưu dở một phần.
       // Dữ liệu cũ đã sai vẫn cho sửa ô khác; chỉ chặn khi làm phát sinh/tăng phần sai.
+      // Nghỉ bù cũng chỉ nhập vào NGÀY LÀM VIỆC: Thứ Bảy/Chủ nhật (trừ ngày làm bù) và ngày lễ bị chặn —
+      // vd Trực Thứ Bảy thì Chủ nhật không nghỉ bù; Trực Thứ Hai mà Thứ Ba là lễ cũng không nghỉ bù.
       const pairingRole = (code: string) => { const role = byCode.get(code)?.calculationRole; return role === 'DUTY' || role === 'REST'; };
       const touchesPairing = preparedEntries.some(({ entry, codeProvided, codes }) => {
         if (!codeProvided) return false;
@@ -651,14 +653,28 @@ export class DutyAttendanceService {
           return item.userId === personId ? selectedCodes.map((code) => ({ date: item.workDate, code })) : [];
         });
         const number = (value: number) => String(value).replace('.', ',');
+        const checkDates = [...new Set(preparedEntries.filter((item) => item.codeProvided).flatMap((item) => [item.entry.workDate, nextDate(item.entry.workDate)]))];
+        const [holidayRows, workdayRows] = await Promise.all([
+          tx.select({ date: dutyAttendanceHolidays.holidayDate, name: dutyAttendanceHolidays.name }).from(dutyAttendanceHolidays).where(inArray(dutyAttendanceHolidays.holidayDate, checkDates)),
+          tx.select({ date: dutyAttendanceWorkdayOverrides.workDate }).from(dutyAttendanceWorkdayOverrides).where(inArray(dutyAttendanceWorkdayOverrides.workDate, checkDates)),
+        ]);
+        const holidayNames = new Map(holidayRows.map((row) => [row.date, row.name]));
+        const workdaySet = new Set(workdayRows.map((row) => row.date));
+        const holidaySet = new Set(holidayNames.keys());
+        // Ngoài các ngày đang sửa (và ngày liền sau) thì không chặn nên coi là ngày làm việc — giữ nguyên dữ liệu cũ.
+        const isWorkingDay = (date: string) => !checkDates.includes(date) || attendanceDayClass(date, holidaySet, workdaySet) === 'WEEKDAY';
+        const nonWorkingLabel = (date: string) => holidayNames.has(date) ? `ngày lễ${holidayNames.get(date) ? ` (${holidayNames.get(date)})` : ''}` : new Date(`${date}T00:00:00Z`).getUTCDay() === 0 ? 'Chủ nhật (ngày nghỉ)' : 'Thứ Bảy (ngày nghỉ)';
         for (const personId of personIds) {
-          const previous = new Map(pairAttendanceRest({ codes: allStoredCodes, entries: entriesOf(before, personId) }).map((day) => [day.date, day]));
+          const previous = new Map(pairAttendanceRest({ codes: allStoredCodes, entries: entriesOf(before, personId), isWorkingDay }).map((day) => [day.date, day]));
           const touched = new Set(preparedEntries.filter((item) => item.codeProvided && item.entry.userId === personId).flatMap((item) => [item.entry.workDate, nextDate(item.entry.workDate)]));
-          for (const day of pairAttendanceRest({ codes: allStoredCodes, entries: entriesOf(after, personId) })) {
+          for (const day of pairAttendanceRest({ codes: allStoredCodes, entries: entriesOf(after, personId), isWorkingDay })) {
             if (day.excess <= 0 || !touched.has(day.date)) continue;
             const old = previous.get(day.date);
             if (old && day.excess <= old.excess) continue;
             const who = peopleById.get(personId)?.fullName ?? `#${personId}`;
+            if (day.nonWorkingDay) {
+              throw new BadRequestException(`Không thể nhập nghỉ bù ngày ${fmtDate(day.date)} cho ${who}: ngày này là ${nonWorkingLabel(day.date)} — nghỉ bù trực chỉ nhập vào ngày làm việc ngay sau ca Trực.`);
+            }
             if (day.duty <= 0 && old && old.duty > 0) {
               throw new BadRequestException(`Không thể bỏ ca Trực ngày ${fmtDate(day.dutyDate)} của ${who}: ngày ${fmtDate(day.date)} đã nhập nghỉ bù cho ca Trực này. Hãy bỏ nghỉ bù ngày ${fmtDate(day.date)} trước.`);
             }

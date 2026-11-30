@@ -109,8 +109,10 @@ export type AttendanceRestDay = {
   duty: number;
   /** Phần nghỉ bù hợp lệ = min(rest, duty) */
   paired: number;
-  /** Phần nghỉ bù không có ca Trực ngày liền trước để bù */
+  /** Phần nghỉ bù không hợp lệ: không có ca Trực ngày liền trước để bù, hoặc rơi vào ngày nghỉ/lễ */
   excess: number;
+  /** Ngày nghỉ bù là ngày nghỉ (Thứ Bảy/Chủ nhật không làm bù) hoặc ngày lễ → không được nghỉ bù */
+  nonWorkingDay: boolean;
 };
 
 /**
@@ -118,10 +120,12 @@ export type AttendanceRestDay = {
  * nghỉ bù thứ Ba; để sang thứ Tư là không hợp lệ). Ngày liền sau có thể thuộc tháng sau
  * (Trực 30/11 → nghỉ bù 01/12) hoặc khoa khác (chuyển khoa). Tổng nghỉ bù trong ngày không
  * vượt tổng ca Trực của ngày liền trước. Nghỉ bù được phân loại theo loại ngày của ca Trực.
+ * Nghỉ bù chỉ rơi vào NGÀY LÀM VIỆC: `isWorkingDay(date) = false` (Chủ nhật, Thứ Bảy không làm bù,
+ * ngày lễ) thì toàn bộ nghỉ bù ngày đó không hợp lệ — vd Trực Thứ Bảy thì Chủ nhật không nghỉ bù.
  * `entries` là toàn bộ ký hiệu của MỘT nhân viên; `restFilter` chọn ký hiệu nghỉ bù được xét
  * (vd chỉ của khoa đang xem), còn ca Trực luôn lấy mọi khoa.
  */
-export function pairAttendanceRest(input: { codes: AttendancePairingCode[]; entries: AttendancePairingEntry[]; restFilter?: (entry: AttendancePairingEntry) => boolean }): AttendanceRestDay[] {
+export function pairAttendanceRest(input: { codes: AttendancePairingCode[]; entries: AttendancePairingEntry[]; restFilter?: (entry: AttendancePairingEntry) => boolean; isWorkingDay?: (date: string) => boolean }): AttendanceRestDay[] {
   const codes = new Map(input.codes.map((code) => [code.code.toUpperCase(), code]));
   const dutyByDate = new Map<string, number>();
   const restByDate = new Map<string, number>();
@@ -136,8 +140,9 @@ export function pairAttendanceRest(input: { codes: AttendancePairingCode[]; entr
     .map(([date, rest]) => {
       const dutyDate = previousDate(date);
       const duty = dutyByDate.get(dutyDate) ?? 0;
-      const paired = rounded(Math.min(rest, duty));
-      return { date, dutyDate, rest, duty, paired, excess: rounded(rest - paired) };
+      const nonWorkingDay = input.isWorkingDay ? !input.isWorkingDay(date) : false;
+      const paired = nonWorkingDay ? 0 : rounded(Math.min(rest, duty));
+      return { date, dutyDate, rest, duty, paired, excess: rounded(rest - paired), nonWorkingDay };
     });
 }
 
@@ -192,11 +197,14 @@ export function calculateAttendanceMetrics(input: {
   values.SYS_TRUC_TICH_LUY = balance.duty;
   values.SYS_NGHI_BU_TICH_LUY = balance.rest;
   values.SYS_CON_DUOC_BU = balance.remaining;
-  for (const day of pairAttendanceRest({ codes: input.codes, entries: input.entries, restFilter: isCurrent })) {
+  const isWorkingDay = (date: string) => attendanceDayClass(date, holidaySet, workdaySet) === 'WEEKDAY';
+  for (const day of pairAttendanceRest({ codes: input.codes, entries: input.entries, restFilter: isCurrent, isWorkingDay })) {
     if (day.paired > 0) values[metricKey('SYS_NGHI_BU_TRUC', attendanceDayClass(day.dutyDate, holidaySet, workdaySet))] += day.paired;
     if (day.excess > 0) {
       values.SYS_NGHI_BU_CHUA_GAN += day.excess;
-      warnings.push(day.duty > 0
+      warnings.push(day.nonWorkingDay
+        ? `Ngày ${formatDay(day.date)}: nghỉ bù vào ${holidaySet.has(day.date) ? 'ngày lễ' : 'ngày nghỉ cuối tuần'} — nghỉ bù trực chỉ nhập vào ngày làm việc`
+        : day.duty > 0
         ? `Ngày ${formatDay(day.date)}: nghỉ bù ${formatNumber(day.rest)} vượt số ca Trực ngày ${formatDay(day.dutyDate)} (${formatNumber(day.duty)})`
         : `Ngày ${formatDay(day.date)}: nghỉ bù nhưng ngày liền trước (${formatDay(day.dutyDate)}) không có ca Trực`);
     }

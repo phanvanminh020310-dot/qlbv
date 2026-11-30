@@ -183,3 +183,34 @@ test('ngày làm bù cuối tuần được tính như ngày thường nhưng ng
   assert.equal(result.values.SYS_TRUC_NGAY_THUONG, 1, 'Trực ngày làm bù là trực ngày thường');
   assert.equal(result.values.SYS_TANG_CUONG_NGAY_LE, 1, 'Ngày lễ trùng ngày làm bù vẫn ưu tiên là ngày lễ');
 });
+
+test('nghỉ bù rơi vào ngày nghỉ (Chủ nhật, Thứ Bảy) hoặc ngày lễ không được tính, đưa vào cột không đúng quy tắc; ngày làm bù vẫn hợp lệ', () => {
+  const result = calculateAttendanceMetrics({
+    monthDates: monthDates('2026-08'),
+    holidayDates: ['2026-08-18'], // Thứ Ba là ngày lễ
+    workdayDates: ['2026-08-29'], // Thứ Bảy làm bù
+    codes,
+    entries: [
+      { date: '2026-08-01', code: 'T' }, // Thứ Bảy
+      { date: '2026-08-02', code: 'NB' }, // Chủ nhật — ngày nghỉ
+      { date: '2026-08-07', code: 'T' }, // Thứ Sáu
+      { date: '2026-08-08', code: 'NB2' }, // Thứ Bảy — ngày nghỉ
+      { date: '2026-08-17', code: 'T' }, // Thứ Hai
+      { date: '2026-08-18', code: 'NB' }, // Thứ Ba ngày lễ
+      { date: '2026-08-28', code: 'T' }, // Thứ Sáu
+      { date: '2026-08-29', code: 'NB' }, // Thứ Bảy làm bù → hợp lệ, nghỉ bù trực ngày thường
+    ],
+  });
+  assert.equal(result.values.SYS_NGHI_BU_TRUC_NGAY_THUONG, 1);
+  assert.equal(result.values.SYS_NGHI_BU_TRUC_NGAY_NGHI, 0);
+  assert.equal(result.values.SYS_NGHI_BU_CHUA_GAN, 2.5);
+  assert.deepEqual(result.warnings, [
+    'Ngày 02/08/2026: nghỉ bù vào ngày nghỉ cuối tuần — nghỉ bù trực chỉ nhập vào ngày làm việc',
+    'Ngày 08/08/2026: nghỉ bù vào ngày nghỉ cuối tuần — nghỉ bù trực chỉ nhập vào ngày làm việc',
+    'Ngày 18/08/2026: nghỉ bù vào ngày lễ — nghỉ bù trực chỉ nhập vào ngày làm việc',
+  ]);
+  const days = pairAttendanceRest({ codes, entries: [{ date: '2026-08-01', code: 'T' }, { date: '2026-08-02', code: 'NB' }], isWorkingDay: (date) => date !== '2026-08-02' });
+  assert.deepEqual(days.map((day) => [day.paired, day.excess, day.nonWorkingDay]), [[0, 1, true]]);
+  const legacyCall = pairAttendanceRest({ codes, entries: [{ date: '2026-08-01', code: 'T' }, { date: '2026-08-02', code: 'NB' }] });
+  assert.equal(legacyCall[0]?.nonWorkingDay, false, 'không truyền lịch ngày làm việc → giữ hành vi cũ');
+});

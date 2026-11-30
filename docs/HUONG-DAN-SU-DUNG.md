@@ -409,6 +409,9 @@ Khi máy tính phòng khám gặp sự cố, kỹ thuật viên có thể dùng 
 - **Qua tháng vẫn được:** Trực thứ Hai 30/11 thì thứ Ba 01/12 (tháng mới) vẫn nhập được NB/NB2.
   Nhân viên chuyển khoa cũng vậy: Trực ở khoa cũ ngày cuối, nghỉ bù ở khoa mới ngày đầu.
 - Tổng nghỉ bù trong ngày không vượt số ca Trực của ngày trước (VD không được NB + NB2 sau một ca T).
+- **Chỉ nghỉ bù vào ngày làm việc.** Ngày liền sau là Thứ Bảy, Chủ nhật hoặc **ngày lễ** thì không nhập được nghỉ bù:
+  NB/NB2 bị **ẩn** trong hộp chọn ký hiệu và máy chủ cũng chặn khi lưu. Ví dụ Trực Thứ Bảy thì Chủ nhật không
+  nghỉ bù; Trực Thứ Hai mà Thứ Ba là ngày lễ cũng không nghỉ bù. Ngày làm bù do bệnh viện khai báo vẫn nhập được.
 - Muốn bỏ hoặc đổi ca Trực mà ngày hôm sau đã có nghỉ bù dựa vào nó: bỏ nghỉ bù trước.
 - Tăng cường (TC/TC2) **không** phát sinh nghỉ bù.
 
@@ -417,7 +420,10 @@ Khi máy tính phòng khám gặp sự cố, kỹ thuật viên có thể dùng 
 Trực Thứ Bảy/Chủ nhật → *Nghỉ bù trực ngày nghỉ* (`[SYS_NGHI_BU_TRUC_NGAY_NGHI]`). Ngày lễ luôn ưu
 tiên hơn cuối tuần; ngày làm bù được tính như ngày thường.
 
-Dữ liệu cũ nhập trước quy tắc này mà không liền sau ngày Trực vẫn được giữ nguyên, hiện ở khung
+**Làm nổi bật dòng đang chấm:** rê chuột (hoặc đang thao tác) vào một dòng nhân viên, cả dòng được tô nền xanh nhạt,
+kẻ viền trên/dưới và có vạch nhấn ở đầu dòng; chữ và ký hiệu giữ nguyên độ rõ. Hoạt động cả khi bấm *Toàn màn hình*.
+
+Dữ liệu cũ nhập trước quy tắc này (không liền sau ngày Trực, hoặc rơi vào ngày nghỉ/lễ) vẫn được giữ nguyên, hiện ở khung
 **Cần kiểm tra nghỉ bù** và cột *Nghỉ bù không đúng quy tắc* (`[SYS_NGHI_BU_CHUA_GAN]`) để rà soát.
 
 **Ngày công** (`[SYS_NGAY_CONG]`) chỉ tính những ngày nhân viên thuộc khoa/phòng của dòng đó. Chuyển
