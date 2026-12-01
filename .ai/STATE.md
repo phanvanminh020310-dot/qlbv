@@ -1,24 +1,65 @@
 # STATE.md — Bối cảnh làm việc QLBS (đọc đầu tiên khi mở phiên chat mới)
 
 > **Cách dùng ở phiên mới:** gửi cho trợ lý câu:
-> *"Clone https://github.com/pvminh94/qlbv về /home/user/qlbv, đọc `.ai/STATE.md` rồi chạy `bash .ai/dev-setup.sh` để dựng môi trường, sau đó làm tiếp: …"*
-> (kèm GitHub token mới nếu cần push). Nếu workspace cũ còn, chỉ cần: *"Đọc /home/user/qlbv/.ai/STATE.md"*.
+> *"Clone git@github.com:phanvanminh020310-dot/qlbv.git về /home/user/qlbv, đọc `.ai/STATE.md` (mục 0 trước tiên) rồi làm tiếp: …"*
+> Nếu workspace cũ còn, chỉ cần: *"Đọc /home/user/qlbv/.ai/STATE.md"*.
 >
 > **Trợ lý phải cập nhật tệp này** (mục 4, 5, 6) sau mỗi yêu cầu hoàn thành và commit cùng code.
+
+---
+
+## 0. TRẠNG THÁI MỚI NHẤT (cập nhật 10/10/2026 — đọc mục này trước)
+
+- **Repo:** `git@github.com:phanvanminh020310-dot/qlbv.git`, nhánh `main`. Commit tính năng mới nhất: **`5cde91e`** (làm nổi bật giao điểm hàng × cột bảng chấm công trực); trước đó `ba59be6` (NB chỉ vào ngày làm việc), `c11024e`/`0543e68` (in lịch bác sĩ khám), `1baceb2` (quy tắc nghỉ bù trực ngày liền sau), `cef3b1e` (in tại chỗ), `4d53ec9` (Quản lý công việc). Backend **224 test** đạt; `nest build` + `next build` đạt.
+- **Push:** SSH deploy key `/home/user/.ssh/qlbv_github_persistent_deploy_ed25519` (`chmod 600` trước):
+  `GIT_SSH_COMMAND='ssh -i /home/user/.ssh/qlbv_github_persistent_deploy_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new' git push git@github.com:phanvanminh020310-dot/qlbv.git HEAD:main`, rồi kiểm tra bằng `git ls-remote`. Commit với `-c user.name="$(git log -1 --format=%an)" -c user.email="$(git log -1 --format=%ae)"`.
+- **Không stage:** `ARENA_HANDOFF.md`, `Huong_dan_khoa_nhap_bang_cham_cong.docx`, các thay đổi mode-only `deploy/*.sh` (chạy `chmod +x deploy/*.sh` trước commit để khỏi lẫn mode). Không sửa migration cũ `0037`, `0041`–`0043`. Migration mới nhất: `0048_nghi_bu_truc_ngay_lien_sau.sql`.
+- **Báo cáo:** tiếng Việt, luôn kèm `cd /opt/qlbs && sudo bash deploy/update.sh`.
+
+### Quy tắc nghiệp vụ người dùng đã chốt (còn hiệu lực)
+- **Nghỉ bù trực (NB):** chỉ hợp lệ ngay ngày liền sau ca **Trực** (không tính TC), lịch sử đi theo người qua các khoa; thay thế số dư tích luỹ của `4bdcf3e`; badge “Nghỉ bù trực còn lại” đã bỏ, không thêm lại.
+- **NB không được nhập vào ngày nghỉ** (ẩn trên UI, chặn khi lưu): Thứ Bảy và Chủ nhật (trừ khi là ngày làm bù), ngày lễ. Trực vẫn nhập được cuối tuần/lễ.
+- **Rê chuột bảng chấm công:** hàng chỉ có vạch trái/phải (không viền trên/dưới), cột chỉ có vạch trên/dưới (không trái/phải), ô giao khung 2px + nền đậm; focus bàn phím cũng sáng; chạy trong toàn màn hình; không làm mờ nội dung. Code: `frontend/src/lib/duty-attendance-rest.ts` (`attendanceHoverCss`, `setAttendanceHoverColumn`), `cham-cong-truc/page.tsx`; test `backend/test/duty-attendance-rest-ui.test.ts`.
+- Bố cục/nhóm bảng chấm công phải cấu hình được trên UI, không gắn cứng. Mẫu in/báo cáo thiết kế được trên UI cho mọi phân hệ.
+- **In tại chỗ:** không có menu in tập trung; mỗi nút in là split-button ▾ (tuỳ chọn + link trình thiết kế) — áp dụng cho mọi chức năng in hiện có và sau này.
+- **In lịch khám:** chỉ còn bản in gộp (“In nhanh lịch đang xem” đã bỏ); lịch học hiển thị “Tên (ghi chú)”.
+- Không thêm lại banner/lời mời cài PWA.
+- Mọi thay đổi: có test, không ảnh hưởng dữ liệu cũ, giữ deploy 1 lệnh `update.sh`.
+
+### Đang chờ người dùng trả lời
+1. Có ẩn các chỉ số tích luỹ cũ (`SYS_TRUC_TICH_LUY`, …) không?
+2. Có bỏ cột “Ghi chú” để trống trong bản in lịch khám không?
+- Chưa rõ trạng thái: `lvextend`/Tailscale trên máy `.76`; container trên `.75` đã dừng chưa.
+- Đề xuất (chỉ làm khi được hỏi): `docs/HUONG-DAN-MO-RONG-O-DIA.md`, tổng hợp tuần cho giao việc, URL `pvminh94` cũ, `load()` sao lưu dạng stream, Next standalone.
+
+### Môi trường sandbox (bẫy thực tế gần đây)
+- `node_modules` **bị xoá giữa các lượt** → luôn `npm ci` ở `backend` và `frontend` (bằng `start_process`) trước khi chạy `tsc`/test; chạy `npx tsc` khi chưa cài sẽ cài nhầm `tsc@2.0.4`.
+- Test backend: `cd backend && node --test --import tsx test/*.test.ts` (test backend được import lib frontend). Chạy build/test bằng `start_process`, ghi log `/tmp/*.log`.
+- RAM ~2 GB: không chạy `next build` song song; `NODE_OPTIONS=--max-old-space-size=3072`; `next build` mất ~10 phút.
+- Playwright: `pip install playwright && python3 -m playwright install chromium && python3 -m playwright install-deps chromium` (nằm trong `~/.cache`, không được lưu).
+- Không có psql/postgres, pdftoppm, ESLint; dùng PGlite trong test (nhớ áp mọi migration thêm cột cần dùng). `Intl` vi-VN trong Node không ổn định. Prettier không có cấu hình repo — đừng format cả tệp.
+
+### Hạ tầng production (tóm tắt từ `/home/user/state.md` cũ)
+- VPS QLBV `172.16.13.75` (`/opt/qlbs`). HTTPS hostname `https://qlbv.bvqy4.io.vn` chạy song song legacy `https://172.16.13.75:3000` (không tắt legacy). DNS ở Cloudflare **DNS-only** (không bật Proxy/Tunnel/WAF); Let’s Encrypt DNS-01, cron gia hạn 03:17, token Cloudflare chỉ ở `/etc/qlbs/secrets/cloudflare-dns.ini` (0600). Nginx hostname bind `172.16.13.75:443` (tránh xung đột Tailscale `:443`). Tài liệu: `docs/HUONG-DAN-HTTPS-HOSTNAME-LAN.md`; test deploy `python3 -m unittest discover -s deploy -p test_update.py`.
+- Cảnh báo cert tự ký của Chrome Android (ngôn ngữ trang cảnh báo) không đổi được bằng source — đã giải thích cho người dùng.
+- Kiosk QR: không chặn theo Zalo/Chrome/Safari/WebView; bảo vệ bằng TTL cố định, claim token, liveness, đối chiếu khuôn mặt, đúng bác sĩ/ca, đúng máy trạm. iOS: không chặn camera chỉ vì `isSecureContext === false` (commit `0360973`).
+- AI Engine (VPS 2, cổng 8001): repo `phanvanminh020310-dot/qlbs-attendance-web`.
+
+### Dọn workspace 10/10/2026
+- Snapshot workspace giới hạn ~128 MB. Đã xoá: bản clone cũ `/home/user/qlbv_repo` (31fa25f, đã nằm trong lịch sử `main`), `/home/user/repository-backups` (bundle của commit đã có trên GitHub), `/home/user/qlbs-attendance-web` (AI Engine — public, HEAD `eb5b57b` trùng GitHub, chỉ khác mode file; clone lại khi cần: `git clone https://github.com/phanvanminh020310-dot/qlbs-attendance-web.git`), `/home/user/patches` (đã commit `3679d8d`), `kiosk-validation` (log/CI tạm của Kiosk), ảnh JPG lớn trong `uploads`, `git gc` cho `qlbv`.
+- File `/home/user/state.md` (ngoài repo) chỉ còn là con trỏ ngắn tới tệp này.
 
 ---
 
 ## 1. Quy tắc bắt buộc (người dùng đã chỉ định)
 
 1. **Trả lời bằng tiếng Việt.**
-2. **Push thẳng lên `main`** của `github.com/pvminh94/qlbv` (người dùng đồng ý "cách A").
-3. **GitHub token (PAT)**: người dùng gửi trong chat. **Không ghi token vào tệp nào, không để trong `git remote`.**
-   Push bằng: `git push "https://x-access-token:<PAT>@github.com/pvminh94/qlbv.git" HEAD:main 2>&1 | sed 's/ghp_[A-Za-z0-9]*/***/g'`.
-   Không có token → xin lại. Nhắc người dùng thu hồi token sau khi dùng.
+2. **Push thẳng lên `main`** của `github.com/phanvanminh020310-dot/qlbv` (repo cũ `pvminh94/qlbv` không còn dùng).
+3. **Push bằng SSH deploy key** (xem mục 0). Không ghi token/khoá vào repo hay `git remote`. Nếu người dùng dán token trong chat: không dùng/lưu, nhắc thu hồi.
 4. **Mỗi khi báo cáo xong việc phải kèm đúng một lệnh cập nhật VPS**:
    `cd /opt/qlbs && sudo bash deploy/update.sh`
    (update.sh tự `git pull`, tự chạy lại bằng bản mới nếu chính nó đổi, tự cài font TNR — **không** hướng dẫn `git pull` riêng hoặc thêm đối số triển khai).
-5. Git identity trong repo: `git config user.name "QLBS Bot"; git config user.email bot@qlbs.local` (mất sau reset vì `.git/config` không được lưu).
+5. Git identity: dùng tác giả của commit trước (`-c user.name="$(git log -1 --format=%an)" -c user.email="$(git log -1 --format=%ae)"`), vì `.git/config` không được lưu.
 6. Chỉ stage các tệp thật sự thuộc yêu cầu đang thực hiện. Không stage/commit thay đổi mode-only hoặc thay đổi có sẵn ngoài phạm vi (đặc biệt `deploy/*.sh`) nếu người dùng không yêu cầu.
 7. **Bắt buộc kiểm thử hồi quy kỹ trước mỗi push:** chạy tuần tự (không chạy song song các tác vụ nặng) `npm test && npm run build` trong `backend`, `npm run typecheck && npm run build` trong `frontend`, `git diff --check`, và Playwright xác thực desktop + mobile cho phần UI thay đổi (đăng nhập, luồng chính, không lỗi console/pageerror, không tràn ngang). Chỉ commit/push khi tất cả đạt; sau push phải kiểm tra GitHub Actions quality gate thành công.
 
@@ -117,7 +158,7 @@
 | 35 | **In tại chỗ ở từng màn hình (bỏ menu “In ấn & báo cáo” `/in-an`)**: nút `PrintButton` dạng split-button ▾ — chọn mẫu theo loại chứng từ (mặc định/đề xuất theo khoa, nhớ lựa chọn), In ngay/Xem trước, số bản (1–50), tuỳ chọn riêng màn hình, link sửa/tạo mẫu (có quyền); trình thiết kế hiện trường dữ liệu màn hình truyền sẵn theo `docType` (không cần SQL); deep link `/quan-tri/mau-in?edit=|new=1&docType=&module=&from=|docType=`; menu Quản trị gom 5 nhóm con thu gọn; Sơ đồ quan hệ CSDL thành ERD (zoom/kéo/vừa màn hình, bấm bảng sáng liên kết); không migration | (commit này) |
 | 36 | **Chấm công trực — nghỉ bù trực ngày liền sau & Ngày công theo khoa**: nghỉ bù (vai trò REST) chỉ hợp lệ ngay ngày liền sau ca Trực (mọi khoa, qua được tháng), tổng nghỉ trong ngày ≤ số Trực ngày trước, bỏ/đổi Trực khi hôm sau có nghỉ bù bị chặn (`attendance-metrics.ts pairAttendanceRest`, kiểm tra trong `save()` chỉ chặn khi phát sinh/tăng phần sai); bỏ quy tắc số dư tích lũy & nhãn “Nghỉ bù trực còn lại”; biến `SYS_NGHI_BU_TRUC_NGAY_THUONG/NGHI/LE` (mã cũ `SYS_NGHI_TRUC_*`, `SYS_NGHI_TANG_CUONG_*`=0, `SYS_CON_DUOC_BU` vẫn tính ngầm — `ATTENDANCE_LEGACY_METRIC_KEYS`); `SYS_NGAY_CONG` chỉ tính ngày nhân viên thuộc khoa (`memberDates` từ `duty_attendance_department_assignments`); board trả `dutyDates`, `memberDays`; migration `0048` chỉ sửa cấu hình công thức/tên cột | (commit này) |
 | 37 | **In lịch bác sĩ khám = văn bản “DANH SÁCH Bác sĩ ngồi khám bệnh” + lịch học CBNV**: `GET /duty/periods/:id/print` (duty.view, `copies`) dựng PDF bằng **pdfmake** (`duty/duty-schedule-print.ts`, font Tinos/Times từ `fontRegistry`; bảng có colSpan/rowSpan) — `DutySchedulePrintService` lấy `DutyService.grid` + `StaffLearningService.printRange` (null khi không có `staff-learning.view` → bỏ phần 2; ghi chú lịch học in “Tên (ghi chú)” trong ô ngày — `learnerText`); tiêu đề từ settings `hospital.parentName/name/place`, `print.dutyScheduleDocNo/Title` (trống → mặc định); nút In ở `lich-truc/page.tsx` bỏ `screenPrintOption`, chỉ còn tuỳ chọn này + mẫu thiết kế LICH_KHAM | (commit này) |
-| 38 | **Nghỉ bù trực chỉ vào ngày làm việc + làm nổi bật dòng bảng chấm công**: `pairAttendanceRest({ isWorkingDay })` → `nonWorkingDay` (Thứ Bảy/Chủ nhật không làm bù, ngày lễ) = excess; `calculateAttendanceMetrics` cảnh báo “nghỉ bù vào ngày nghỉ/lễ”; `save()` tải lễ/ngày làm bù của các ngày đang sửa, chặn lỗi mới (dữ liệu cũ vẫn sửa ô khác). UI: `frontend/src/lib/duty-attendance-rest.ts` (`restEntryState`, ẩn NB/NB2 ngày nghỉ/lễ; làm nổi bật giao điểm dòng × cột: `attendanceHoverCss(dates)` sinh CSS trong `<style>` cạnh bảng — dòng `tr:is(:hover,:focus-within)` nền + vạch trái/phải, cột theo `table[data-hcol]` (đặt qua DOM bằng `setAttendanceHoverColumn`, không render lại) nền + vạch trên/dưới, ô giao khung 2px; th/td ngày mang `data-col`, tiêu đề ngày `data-col-top`; inset box-shadow, không opacity) — test `duty-attendance-rest-ui.test.ts` | (commit này) |
+| 38 | **Nghỉ bù trực chỉ vào ngày làm việc + làm nổi bật dòng bảng chấm công**: `pairAttendanceRest({ isWorkingDay })` → `nonWorkingDay` (Thứ Bảy/Chủ nhật không làm bù, ngày lễ) = excess; `calculateAttendanceMetrics` cảnh báo “nghỉ bù vào ngày nghỉ/lễ”; `save()` tải lễ/ngày làm bù của các ngày đang sửa, chặn lỗi mới (dữ liệu cũ vẫn sửa ô khác). UI: `frontend/src/lib/duty-attendance-rest.ts` (`restEntryState`, ẩn NB/NB2 ngày nghỉ/lễ; làm nổi bật giao điểm dòng × cột: `attendanceHoverCss(dates)` sinh CSS trong `<style>` cạnh bảng — dòng `tr:is(:hover,:focus-within)` nền + vạch trái/phải, cột theo `table[data-hcol]` (đặt qua DOM bằng `setAttendanceHoverColumn`, không render lại) nền + vạch trên/dưới, ô giao khung 2px; th/td ngày mang `data-col`, tiêu đề ngày `data-col-top`; inset box-shadow, không opacity) — test `duty-attendance-rest-ui.test.ts` | `ba59be6`, `5cde91e` |
 
 Sao lưu: job `BACKUP_HANG_NGAY` 23:30, giữ 14 bản, tệp `qlbs-<stamp>[-label].json.gz` v2.
 
@@ -189,6 +230,8 @@ Sao lưu: job `BACKUP_HANG_NGAY` 23:30, giữ 14 bản, tệp `qlbs-<stamp>[-lab
 
 
 ## 6. Việc đang mở / đề xuất
+> Các mục dưới đây là ghi chép lịch sử của Yêu cầu 13–16 (đều đã push). **Việc đang mở hiện hành nằm ở mục 0.**
+
 ### Yêu cầu 16 (lượt này): Hiện đại hoá phân hệ lịch trực tuần (tự động tuần ISO, sao chép ô trực, bộ lọc lịch sử)
 Nguyên văn (tóm): Khắc phục việc phải nhập lặp lại ngày tháng, tên kỳ, mốc khoá; thêm tính năng tự động phát hiện tuần ISO, tạo tuần 1-chạm, sao chép ô trực từ tuần trước (kèm/không kèm bác sĩ); tổ chức lịch sử khoa học theo Năm/Tháng/Trạng thái và nhảy nhanh về tuần hiện tại; bảo toàn tương thích 100% với kiosk điểm danh và đối soát ca trực.
 
@@ -224,7 +267,7 @@ Nguyên văn (tóm): "Giờ đã có lịch trực bác sĩ trên VPS. Lấy nó
 **Quyết định cần người dùng biết:** ca đã tắt trong danh mục vẫn được tính nếu đã công bố/chốt; phòng đã đóng và nhân sự đã vô hiệu hoá bị loại; nghỉ phép giao với ngày trực hoặc ngày kết thúc ca thì loại khỏi `on-duty`; `at` không ghi múi giờ là giờ Bangkok; `roster` tối đa 31 ngày.
 
 **Chưa làm / lưu ý:**
-- **Đã push** lên `origin/main` (2026-10-09). Bản vá dự phòng: `/home/user/patches/0002-yeu-cau-15-tich-hop-lich-truc.patch`.
+- **Đã push** lên `origin/main` (2026-10-09). (Bản vá dự phòng cũ đã xoá khi dọn workspace.)
 - VPS chưa cập nhật. Sau khi push: `cd /opt/qlbs && sudo bash deploy/update.sh --backup` (migration 0018 chạy khi container khởi động).
 - Trên VPS QLBS: tạo khoá (`npm run integration:key -- create --name "Máy khóa phòng khám"`), đặt `INTEGRATION_ALLOWED_IPS` bằng IP công khai của máy khoá (tuỳ chọn, nên có).
 - Chưa thử trên Windows và trên điện thoại thật; chưa thử với HTTPS thật của bệnh viện.
@@ -264,7 +307,7 @@ Nguyên văn (tóm): đọc STATE và codebase `pvminh94/qlbv`; viết trang "l�
 - Giai đoạn 2 (chưa bắt đầu): máy chủ sinh trắc học (khuôn mặt…), dashboard quản lý máy chủ, app tại máy phòng bác sĩ. Điểm tích hợp đã định: "ai đang trực phòng X tại thời điểm T" từ `duty_assignments` ⋈ `duty_slots` ⋈ `duty_shift_types`.
 
 ### Việc chờ người dùng
-- **Yêu cầu 15 — cần token GitHub mới để push** (commit cục bộ, bản vá `/home/user/patches/0002-yeu-cau-15-tich-hop-lich-truc.patch`). Sau khi push: `cd /opt/qlbs && sudo bash deploy/update.sh --backup`.
+- ~~Yêu cầu 15 — cần token để push~~ → đã push từ lâu (lịch sử). Việc chờ hiện hành xem **mục 0**.
 - **Dự án máy khoá — thông tin cần cho lần triển khai:** tên miền HTTPS của QLBS (đường dẫn API), IP công khai của VPS máy khoá, mã phòng QLBS nếu khác mã phòng bên máy khoá, `username` QLBS của từng bác sĩ. Câu hỏi (a)–(i) vẫn chưa trả lời.
 - **Cập nhật VPS**: commit đã push lên `main`; VPS chưa cập nhật. Chạy `cd /opt/qlbs && sudo bash deploy/update.sh --backup` (migration 0015–0017 chạy khi container khởi động).
 - **Thu hồi GitHub token**: token dùng để push phiên này đã được dán trong chat, nên cần thu hồi. Token không được lưu trong sandbox, git remote hay repo.
