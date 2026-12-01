@@ -13,12 +13,12 @@ import { cn } from '@/lib/utils';
 interface Preview {
   dryRun: boolean;
   blocked?: boolean;
-  summary: { total: number; create: number; update: number; error: number; newSuppliers: string[]; columns: string[]; created?: number; updated?: number; failed?: number };
-  rows?: { line: number; code: string; name: string; action: 'create' | 'update' | 'error'; errors: string[] }[];
+  summary: { sheet?: string; total: number; create: number; update: number; error: number; newSuppliers: string[]; columns: string[]; created?: number; updated?: number; failed?: number };
+  rows?: { line: number; code: string; name: string; action: 'create' | 'update' | 'error'; errors: string[]; warnings?: string[] }[];
   failures?: { line: number; error: string }[];
 }
 
-export function AssetImportDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function AssetImportDialog({ open, onClose, register = false }: { open: boolean; onClose: () => void; register?: boolean }) {
   const qc = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -28,7 +28,14 @@ export function AssetImportDialog({ open, onClose }: { open: boolean; onClose: (
   const [done, setDone] = useState<Preview | null>(null);
   const [onlyErrors, setOnlyErrors] = useState(false);
 
+  const [page, setPage] = useState(0);
+  const request = useRef(0);
   useEffect(() => {
+    request.current++;
+    setBusy(false);
+    setUpdate(false);
+    setPage(0);
+    setOnlyErrors(false);
     if (open) {
       setFile(null);
       setPreview(null);
@@ -37,25 +44,31 @@ export function AssetImportDialog({ open, onClose }: { open: boolean; onClose: (
   }, [open]);
 
   const send = async (f: File, dryRun: boolean, upd = update) => {
+    const token = ++request.current;
     setBusy(true);
+    if (dryRun) setPreview(null);
+    setPage(0);
     try {
       const r = await apiFetch<Preview>(`/assets/import?name=${encodeURIComponent(f.name)}&dryRun=${dryRun}&updateExisting=${upd}`, { method: 'POST', body: f });
+      if (token !== request.current) return;
       if (dryRun || r.dryRun) setPreview(r);
       else {
         setDone(r);
         qc.invalidateQueries({ queryKey: ['assets'] });
+        qc.invalidateQueries({ queryKey: ['asset-register'] });
+        qc.invalidateQueries({ queryKey: ['asset'] });
         qc.invalidateQueries({ queryKey: ['asset-dashboard'] });
         toast.success(`Đã nhập ${r.summary.created ?? 0} mới, cập nhật ${r.summary.updated ?? 0}`);
       }
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
-      setBusy(false);
+      if (token === request.current) setBusy(false);
     }
   };
 
   const pick = (f?: File | null) => {
-    if (!f) return;
+    if (!f || busy) return;
     setFile(f);
     setPreview(null);
     setDone(null);
@@ -68,16 +81,19 @@ export function AssetImportDialog({ open, onClose }: { open: boolean; onClose: (
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={() => !busy && onClose()}
       size="xl"
       title="Nhập tài sản từ Excel / CSV"
-      description="Hệ thống kiểm tra toàn bộ tệp trước; chỉ ghi khi không còn dòng lỗi. Hãng/nhà cung cấp chưa có sẽ tự thêm vào danh mục."
+      description="Chọn sổ Excel có sheet DSMay hoặc mẫu tài sản thông thường. Kiểm tra các dòng và danh mục trước khi ghi."
       footer={
         <>
-          <Button variant="ghost" className="mr-auto" onClick={() => downloadFile('/assets/import/template', 'mau-nhap-tai-san.xlsx')}>
+          <Button variant="ghost" className="mr-auto" onClick={() => downloadFile(register ? '/assets/register/template' : '/assets/import/template', register ? 'mau-DSMay.xlsx' : 'mau-nhap-tai-san.xlsx').catch(e => toast.error(e.message))}>
             <Download className="size-4" /> Tải tệp mẫu
           </Button>
-          <Button variant="outline" onClick={onClose}>
+          {file && (preview?.summary.sheet === 'DSMay' || done?.summary.sheet === 'DSMay') && <Button variant="outline" disabled={busy} onClick={() =>
+            downloadFile('/assets/register/keyed-workbook?name=' + encodeURIComponent(file.name), file.name.replace(/(\.xls[xm])$/i, '-QLBV$1'), { method: 'POST', body: file }).catch(e => toast.error(e.message))
+          }><Download className="size-4" /> Tải sổ gốc có mã QLBV</Button>}
+          <Button variant="outline" disabled={busy} onClick={onClose}>
             Đóng
           </Button>
           {preview && !done ? (
@@ -92,16 +108,19 @@ export function AssetImportDialog({ open, onClose }: { open: boolean; onClose: (
         <div
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => (e.preventDefault(), pick(e.dataTransfer.files?.[0]))}
-          onClick={() => input.current?.click()}
+          role="button" tabIndex={0} aria-label="Chọn tệp Excel hoặc CSV"
+          onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); input.current?.click(); } }}
+          onClick={() => !busy && input.current?.click()}
           className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-teal-300 bg-teal-50/40 px-4 py-6 text-center hover:bg-teal-50"
         >
           {file ? <FileSpreadsheet className="size-8 text-teal-600" /> : <Upload className="size-8 text-teal-600" />}
-          <div className="text-sm font-medium">{file ? file.name : 'Kéo thả hoặc bấm để chọn tệp .xlsx / .xls / .csv'}</div>
-          <div className="text-xs text-[var(--muted-foreground)]">Cột bắt buộc: Tên tài sản. Nhận diện tiêu đề linh hoạt (Mã TS, Nguyên giá, Khoa/phòng, Loại, Serial…)</div>
-          <input ref={input} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+          <div className="text-sm font-medium">{file ? file.name : 'Kéo thả hoặc bấm để chọn tệp .xlsm, .xlsx hoặc .csv'}</div>
+          {busy && <span role="status" className="text-sm font-medium text-teal-700">Đang xử lý tệp…</span>}
+          <div className="text-xs text-[var(--muted-foreground)]">DSMay đọc cả tiêu đề nhiều tầng. Mẫu tài sản thông thường dùng cột Tên tài sản.</div>
+          <input ref={input} type="file" disabled={busy} accept=".xlsm,.xlsx,.csv,.txt,.tsv" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
         </div>
         <div className="flex items-center gap-2">
-          <Switch checked={update} onCheckedChange={(v) => (setUpdate(v), file && !done && send(file, true, v))} />
+          <Switch disabled={busy || !!done} checked={update} onCheckedChange={(v) => (setUpdate(v), file && !done && send(file, true, v))} />
           <span className="text-sm">Cập nhật tài sản đã có (trùng mã) thay vì báo lỗi</span>
         </div>
 
@@ -138,12 +157,13 @@ export function AssetImportDialog({ open, onClose }: { open: boolean; onClose: (
                 </div>
               ))}
             </div>
+            {s?.sheet === 'DSMay' && <div className="text-sm">Sheet <b>DSMay</b> · {s.columns.length} tiêu chí. Ô trống giữ giá trị đã nhập. Sau lần đầu, dùng bản xuất có mã QLBV để sửa và nhập lại.</div>}
             {s?.newSuppliers?.length ? <div className="text-xs text-[var(--muted-foreground)]">Sẽ thêm vào danh mục hãng/NCC: {s.newSuppliers.join(', ')}</div> : null}
             <div className="flex items-center justify-between">
-              <span className="text-xs text-[var(--muted-foreground)]">Cột nhận diện: {s?.columns?.join(', ')}</span>
+              <details className="text-xs text-[var(--muted-foreground)]"><summary className="cursor-pointer">Xem các cột nhận diện</summary>{s?.columns?.join(' · ')}</details>
               {s?.error ? (
                 <label className="flex items-center gap-1.5 text-xs">
-                  <input type="checkbox" checked={onlyErrors} onChange={(e) => setOnlyErrors(e.target.checked)} className="accent-teal-600" /> Chỉ dòng lỗi
+                  <input type="checkbox" checked={onlyErrors} onChange={(e) => { setOnlyErrors(e.target.checked); setPage(0); }} className="accent-teal-600" /> Chỉ dòng lỗi
                 </label>
               ) : null}
             </div>
@@ -158,7 +178,7 @@ export function AssetImportDialog({ open, onClose }: { open: boolean; onClose: (
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((r) => (
+                  {rows.slice(page * 50, (page + 1) * 50).map((r) => (
                     <tr key={r.line} className="border-t align-top">
                       <td className="p-2 tabular-nums text-xs">{r.line}</td>
                       <td className="p-2 font-mono text-xs">{r.code || <span className="text-[var(--muted-foreground)]">tự sinh</span>}</td>
@@ -174,12 +194,18 @@ export function AssetImportDialog({ open, onClose }: { open: boolean; onClose: (
                         ) : (
                           <span className="text-teal-700">Thêm mới</span>
                         )}
+                        {r.warnings?.map(w => <div key={w} className="mt-1 text-amber-700">{w}</div>)}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            {rows.length > 50 && <div className="flex items-center justify-end gap-3 text-xs">
+              <Button size="sm" variant="outline" disabled={!page} onClick={() => setPage(page - 1)}>Trước</Button>
+              Trang {page + 1}/{Math.ceil(rows.length / 50)}
+              <Button size="sm" variant="outline" disabled={(page + 1) * 50 >= rows.length} onClick={() => setPage(page + 1)}>Sau</Button>
+            </div>}
           </>
         ) : null}
       </div>

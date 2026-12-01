@@ -23,6 +23,7 @@ import { useAuth } from '@/lib/auth';
 import { cn, formatDate, formatDateTime } from '@/lib/utils';
 
 interface Detail extends AssetRow {
+  registerCells?: Record<string, string> | null;
   raw: Record<string, unknown> & {
     specifications: string; invoiceNo: string; contractNo: string; registrationNo: string; note: string; openingAccumulated: number; openingDate: string | null;
     lastCalibrationDate: string | null; lastMaintenanceDate: string | null; calibrationIntervalMonths: number; maintenanceIntervalMonths: number;
@@ -292,6 +293,12 @@ export default function AssetDetailPage() {
                     </div>
                   ),
                 },
+                ...(a.registerCells ? [{
+                  key: 'ds-may', label: 'Sổ DSMay',
+                  content: <div className="space-y-5 py-4">{[...new Set(Object.keys(a.registerCells).map(p => p.split(' › ')[0]))].map(group =>
+                    <Section key={group} title={group}>{Object.entries(a.registerCells!).filter(([p]) => p.split(' › ')[0] === group).map(([p, value]) =>
+                      <Field key={p} label={p.split(' › ').slice(1).join(' / ')}>{value}</Field>)}</Section>)}</div>,
+                }] : []),
                 {
                   key: 'timeline',
                   label: `Dòng thời gian (${a.events.length})`,

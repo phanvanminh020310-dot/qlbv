@@ -1,3 +1,4 @@
+import { AssetRegisterService } from './asset-register.service';
 /**
  * Nhập / xuất danh sách tài sản (Excel).
  * Nhập: nhận diện cột theo tiêu đề (có dấu/không dấu), khớp danh mục theo mã hoặc tên,
@@ -10,7 +11,7 @@ import * as ExcelJS from 'exceljs';
 import type { AccessContext } from '../../common/types/access-context';
 import { DbService } from '../../db/db.service';
 import { assetCategories, assetFundingSources, assetLocations, assets, assetSuppliers, departments, users } from '../../db/schema';
-import { normalizeKey, readTabularGrid } from '../users/user-import.parser';
+import { normalizeKey, readTabularSheet } from '../users/user-import.parser';
 import { ASSET_CONDITION, ASSET_STATUS } from './asset-constants';
 import { AssetsService, type AssetListQuery } from './assets.service';
 import { METHOD_LABEL } from './depreciation';
@@ -93,6 +94,7 @@ const parseMoney = (v: string) => {
 export class AssetIoService {
   constructor(
     private readonly db: DbService,
+    private readonly register: AssetRegisterService,
     private readonly assetsService: AssetsService,
   ) {}
 
@@ -213,7 +215,8 @@ export class AssetIoService {
 
   /* ------------------------------------------------------------ Nhập */
   async import(buf: Buffer, fileName: string, opts: { dryRun: boolean; updateExisting: boolean }, user: AccessContext) {
-    const grid = await readTabularGrid(buf, fileName || 'tai-san.xlsx');
+    const { grid, sheet } = await readTabularSheet(buf, fileName || 'tai-san.xlsx', 'DSMay');
+    if (normalizeKey(sheet) === 'dsmay') return this.register.import(grid, opts, user);
     let headerIdx = -1;
     let map: (string | null)[] = [];
     for (let i = 0; i < Math.min(grid.length, 15); i++) {

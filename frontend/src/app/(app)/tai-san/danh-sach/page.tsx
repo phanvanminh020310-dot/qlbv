@@ -6,8 +6,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { AssetFormDialog } from '@/components/assets/asset-form';
-import { AssetImportDialog } from '@/components/assets/asset-import';
+import dynamic from 'next/dynamic';
 import { AssetStatus, AssetSubnav, DueBadge } from '@/components/assets/asset-ui';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
@@ -17,6 +16,9 @@ import { apiFetch, downloadFile } from '@/lib/api';
 import { ASSET_CONDITION, ASSET_STATUS, type AssetRow, money, moneyShort, pct, treeLabel, useAssetCatalog, useAssetMeta, useAssetOptions } from '@/lib/assets';
 import { useAuth } from '@/lib/auth';
 import { cn, formatDate } from '@/lib/utils';
+
+const AssetFormDialog = dynamic(() => import('@/components/assets/asset-form').then(m => m.AssetFormDialog));
+const AssetImportDialog = dynamic(() => import('@/components/assets/asset-import').then(m => m.AssetImportDialog));
 
 interface ListRes {
   items: AssetRow[];
@@ -571,15 +573,16 @@ function ListContent() {
         </div>
       </Card>
 
-      <AssetFormDialog
+      {formOpen && <AssetFormDialog
+        onImport={can('asset.import') ? () => { setFormOpen(false); setImportOpen(true); } : undefined}
         open={formOpen}
         onClose={() => setFormOpen(false)}
         onSaved={(res) => {
           const r = res as { id?: number };
           if (r?.id) router.push(`/tai-san/${r.id}`);
         }}
-      />
-      <AssetImportDialog open={importOpen} onClose={() => setImportOpen(false)} />
+      />}
+      {importOpen && <AssetImportDialog open onClose={() => setImportOpen(false)} />}
     </div>
   );
 }

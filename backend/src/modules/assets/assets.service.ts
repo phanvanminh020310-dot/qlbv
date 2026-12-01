@@ -1,3 +1,4 @@
+import { syncRegisterProfile } from './asset-register-sync';
 /**
  * Hồ sơ tài sản: danh sách (lọc sâu theo cây loại/vị trí, khoa, trạng thái, hạn kiểm định…),
  * chi tiết + dòng thời gian, thêm/sửa/xoá, thêm hàng loạt, tra cứu mã vạch, tổng quan.
@@ -14,6 +15,7 @@ import { DbService, type Executor, type Tx } from '../../db/db.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import {
   assetCategories,
+  assetRegisterRows,
   assetDepreciationLines,
   assetInventories,
   assetInventoryItems,
@@ -142,7 +144,7 @@ export class AssetsService {
   ) {}
 
   /** GĐ3: realtime — dữ liệu tài sản vừa thay đổi, các màn hình tự tải lại */
-  private pingChanged(type: string, data: Record<string, unknown> = {}) {
+  pingChanged(type: string, data: Record<string, unknown> = {}) {
     this.realtime.publish({ topic: 'asset', type, permission: 'asset.view', data });
   }
 
@@ -314,7 +316,7 @@ export class AssetsService {
     const where = and(...this.buildWhere(query, user));
     const page = Math.max(1, Number(query.page) || 1);
     const pageSize = query.all ? 20_000 : Math.min(500, Math.max(1, Number(query.pageSize) || 20));
-    const [agg] = await this.db.db
+    const aggregate = this.db.db
       .select({
         total: sql<number>`count(*)::int`,
         cost: sql<number>`coalesce(sum(${assets.originalCost}),0)::float8`,
@@ -323,11 +325,12 @@ export class AssetsService {
       })
       .from(assets)
       .where(where);
-    const rows = await this.joined()
+    const pageQuery = this.joined()
       .where(where)
       .orderBy(...(this.orderOf(query) as never[]))
       .limit(pageSize)
       .offset((page - 1) * pageSize);
+    const [[agg], rows] = await Promise.all([aggregate, pageQuery]);
     return { ...buildPage(rows, agg?.total ?? 0, page, pageSize), summary: agg };
   }
 
@@ -342,7 +345,8 @@ export class AssetsService {
   async detail(id: number, user: AccessContext) {
     const raw = await this.getRaw(id, user);
     const [row] = await this.joined().where(eq(assets.id, id));
-    const [children, parent, events, txs, lines] = await Promise.all([
+    const [register, children, parent, events, txs, lines] = await Promise.all([
+      this.db.db.select({ cells: assetRegisterRows.cells }).from(assetRegisterRows).where(eq(assetRegisterRows.assetId, id)),
       this.joined().where(and(eq(assets.parentId, id), isNull(assets.deletedAt))).orderBy(asc(assets.code)),
       raw.parentId ? this.joined().where(eq(assets.id, raw.parentId)).then((r) => r[0] ?? null) : Promise.resolve(null),
       this.db.db.select().from(assetEvents).where(eq(assetEvents.assetId, id)).orderBy(desc(assetEvents.createdAt), desc(assetEvents.id)).limit(300),
@@ -382,6 +386,7 @@ export class AssetsService {
     return {
       ...row,
       raw,
+      registerCells: register[0]?.cells ?? null,
       methodLabel: METHOD_LABEL[raw.depreciationMethod] ?? raw.depreciationMethod,
       statusLabel: ASSET_STATUS[raw.status]?.label ?? raw.status,
       conditionLabel: ASSET_CONDITION[raw.condition] ?? raw.condition,
@@ -499,6 +504,13 @@ export class AssetsService {
    * Lô nhiều tài sản dùng chung nguyên giá từng chiếc.
    */
   async create(body: Record<string, unknown>, user: AccessContext) {
+    const ids = await this.db.db.transaction(tx => this.createRecords(tx, body, user));
+    this.pingChanged(ids.length > 1 ? 'asset.created-batch' : 'asset.created', { count: ids.length });
+    if (ids.length === 1) return this.detail(ids[0], user);
+    return { ids, count: ids.length };
+  }
+
+  async createRecords(tx: Tx, body: Record<string, unknown>, user: AccessContext, keepMissingDates = false) {
     const copies = Math.min(500, Math.max(1, Math.trunc(Number(body.copies) || 1)));
     const data = this.cleanBody(body, true);
     if (!data.name) throw new BadRequestException('Chưa nhập tên tài sản');
@@ -508,64 +520,66 @@ export class AssetsService {
         throw new ForbiddenException('Bạn chỉ được thêm tài sản cho khoa/phòng trong phạm vi của mình');
       }
     }
-    const ids = await this.db.db.transaction(async (tx) => {
-      const cat = await this.categoryDefaults(tx, (data.categoryId as number) ?? null);
-      // Kế thừa mặc định từ loại tài sản cho các trường chưa nhập
-      if (cat) {
-        if (!('kind' in body)) data.kind = cat.kind;
-        if (!('depreciationMethod' in body)) data.depreciationMethod = cat.depreciationMethod;
-        if (!('usefulLifeMonths' in body)) data.usefulLifeMonths = cat.usefulLifeMonths;
-        if (!('annualRate' in body)) data.annualRate = cat.annualRate;
-        if (!('requiresCalibration' in body)) data.requiresCalibration = cat.requiresCalibration;
-        if (!('calibrationIntervalMonths' in body)) data.calibrationIntervalMonths = cat.calibrationIntervalMonths;
-        if (!('maintenanceIntervalMonths' in body)) data.maintenanceIntervalMonths = cat.maintenanceIntervalMonths;
-      }
-      if (!data.status) data.status = data.departmentId ? 'DANG_SU_DUNG' : 'TRONG_KHO';
-      if (data.status === 'DANG_SU_DUNG' && !data.inUseDate) data.inUseDate = data.acquisitionDate ?? todayISO();
-      if (!data.acquisitionDate) data.acquisitionDate = todayISO();
-      if (Number(data.openingAccumulated) > Number(data.originalCost ?? 0)) throw new BadRequestException('Hao mòn luỹ kế đầu kỳ không được lớn hơn nguyên giá');
-      if (Number(data.openingAccumulated) > 0 && !data.openingDate) data.openingDate = todayISO();
-      this.fillDueDates(data);
-      if (data.custodianId && !data.custodianName) {
-        const [u] = await tx.select({ fullName: users.fullName }).from(users).where(eq(users.id, Number(data.custodianId)));
-        data.custodianName = u?.fullName ?? '';
-      }
-      const year = Number(String(data.acquisitionDate).slice(0, 4)) || new Date().getFullYear();
-      let codes: string[];
-      if (data.code && copies === 1) {
-        await this.assertUniqueCode(tx, data.code as string);
-        codes = [data.code as string];
-      } else {
-        codes = await this.nextCode(tx, cat?.codePrefix || String(data.code || '') || 'TS', year, copies);
-      }
-      const created: number[] = [];
-      for (const code of codes) {
-        const row = {
-          ...data,
-          code,
-          barcode: copies > 1 ? '' : ((data.barcode as string) ?? ''),
-          serialNumber: copies > 1 ? '' : ((data.serialNumber as string) ?? ''),
-          accumulatedDepreciation: Number(data.openingAccumulated ?? 0),
-          createdBy: user.id,
-          updatedBy: user.id,
-        } as Record<string, unknown>;
-        row.searchText = this.buildSearch(row as Partial<AssetRow>);
-        const [r] = await tx.insert(assets).values(row as never).returning({ id: assets.id });
-        created.push(r.id);
-        await this.addEvent(tx, r.id, 'CREATED', copies > 1 ? `Thêm mới (lô ${copies} tài sản)` : 'Thêm mới tài sản', {
-          code, originalCost: row.originalCost ?? 0, status: row.status, departmentId: row.departmentId ?? null,
-        }, user);
-      }
-      return created;
-    });
-    this.pingChanged(ids.length > 1 ? 'asset.created-batch' : 'asset.created', { count: ids.length });
-    if (ids.length === 1) return this.detail(ids[0], user);
-    return { ids, count: ids.length };
+    const cat = await this.categoryDefaults(tx, (data.categoryId as number) ?? null);
+    // Kế thừa mặc định từ loại tài sản cho các trường chưa nhập
+    if (cat) {
+      if (!('kind' in body)) data.kind = cat.kind;
+      if (!('depreciationMethod' in body)) data.depreciationMethod = cat.depreciationMethod;
+      if (!('usefulLifeMonths' in body)) data.usefulLifeMonths = cat.usefulLifeMonths;
+      if (!('annualRate' in body)) data.annualRate = cat.annualRate;
+      if (!('requiresCalibration' in body)) data.requiresCalibration = cat.requiresCalibration;
+      if (!('calibrationIntervalMonths' in body)) data.calibrationIntervalMonths = cat.calibrationIntervalMonths;
+      if (!('maintenanceIntervalMonths' in body)) data.maintenanceIntervalMonths = cat.maintenanceIntervalMonths;
+    }
+    if (!data.status) data.status = data.departmentId ? 'DANG_SU_DUNG' : 'TRONG_KHO';
+    if (!keepMissingDates && data.status === 'DANG_SU_DUNG' && !data.inUseDate) data.inUseDate = data.acquisitionDate ?? todayISO();
+    if (!keepMissingDates && !data.acquisitionDate) data.acquisitionDate = todayISO();
+    if (Number(data.openingAccumulated) > Number(data.originalCost ?? 0)) throw new BadRequestException('Hao mòn luỹ kế đầu kỳ không được lớn hơn nguyên giá');
+    if (Number(data.openingAccumulated) > 0 && !data.openingDate) data.openingDate = todayISO();
+    this.fillDueDates(data);
+    if (data.custodianId && !data.custodianName) {
+      const [u] = await tx.select({ fullName: users.fullName }).from(users).where(eq(users.id, Number(data.custodianId)));
+      data.custodianName = u?.fullName ?? '';
+    }
+    const year = Number(String(data.acquisitionDate).slice(0, 4)) || new Date().getFullYear();
+    let codes: string[];
+    if (data.code && copies === 1) {
+      await this.assertUniqueCode(tx, data.code as string);
+      codes = [data.code as string];
+    } else {
+      codes = await this.nextCode(tx, cat?.codePrefix || String(data.code || '') || 'TS', year, copies);
+    }
+    const created: number[] = [];
+    for (const code of codes) {
+      const row = {
+        ...data,
+        code,
+        barcode: copies > 1 ? '' : ((data.barcode as string) ?? ''),
+        serialNumber: copies > 1 ? '' : ((data.serialNumber as string) ?? ''),
+        accumulatedDepreciation: Number(data.openingAccumulated ?? 0),
+        createdBy: user.id,
+        updatedBy: user.id,
+      } as Record<string, unknown>;
+      row.searchText = this.buildSearch(row as Partial<AssetRow>);
+      const [r] = await tx.insert(assets).values(row as never).returning({ id: assets.id });
+      created.push(r.id);
+      await this.addEvent(tx, r.id, 'CREATED', copies > 1 ? `Thêm mới (lô ${copies} tài sản)` : 'Thêm mới tài sản', {
+        code, originalCost: row.originalCost ?? 0, status: row.status, departmentId: row.departmentId ?? null,
+      }, user);
+    }
+    return created;
   }
 
   async update(id: number, body: Record<string, unknown>, user: AccessContext) {
-    const cur = await this.getRaw(id, user);
-    const locked = await this.hasHistory(id);
+    const changed = await this.db.db.transaction(tx => this.updateRecord(tx, id, body, user));
+    if (changed) this.pingChanged('asset.updated', { id });
+    return this.detail(id, user);
+  }
+
+  async updateRecord(tx: Tx, id: number, body: Record<string, unknown>, user: AccessContext, syncRegister = true) {
+    await tx.select({ id: assets.id }).from(assets).where(eq(assets.id, id)).for('update');
+    const cur = await this.getRaw(id, user, tx);
+    const locked = await this.hasHistory(id, tx);
     const data = this.cleanBody(body, !locked);
     const blocked = Object.keys(CONTROLLED).filter((k) => k in body && !(k in data) && (body as Record<string, unknown>)[k] !== (cur as Record<string, unknown>)[k]);
     if (locked && blocked.length) {
@@ -592,25 +606,23 @@ export class AssetsService {
     this.fillDueDates(merged);
     for (const k of ['nextCalibrationDate', 'nextMaintenanceDate']) if (merged[k] !== (cur as Record<string, unknown>)[k]) data[k] = merged[k];
     if ('custodianId' in data && data.custodianId && !('custodianName' in body)) {
-      const [u] = await this.db.db.select({ fullName: users.fullName }).from(users).where(eq(users.id, Number(data.custodianId)));
+      const [u] = await tx.select({ fullName: users.fullName }).from(users).where(eq(users.id, Number(data.custodianId)));
       data.custodianName = u?.fullName ?? '';
     }
-    if (data.code) await this.assertUniqueCode(this.db.db, data.code as string, id);
+    if (data.code) await this.assertUniqueCode(tx, data.code as string, id);
     // Ghi lại các trường thay đổi
     const changes: Record<string, { from: unknown; to: unknown }> = {};
     for (const [k, v] of Object.entries(data)) {
       const before = (cur as Record<string, unknown>)[k];
       if (JSON.stringify(before ?? null) !== JSON.stringify(v ?? null)) changes[k] = { from: before ?? null, to: v ?? null };
     }
-    if (!Object.keys(changes).length) return this.detail(id, user);
-    await this.db.db.transaction(async (tx) => {
-      const next = { ...cur, ...data } as Partial<AssetRow>;
-      await tx.update(assets).set({ ...data, searchText: this.buildSearch(next), updatedBy: user.id, updatedAt: new Date() } as never).where(eq(assets.id, id));
-      const names = Object.keys(changes).map((k) => LABEL[k] ?? k);
-      await this.addEvent(tx, id, 'UPDATED', `Cập nhật hồ sơ: ${names.slice(0, 5).join(', ')}${names.length > 5 ? '…' : ''}`, { changes }, user);
-    });
-    this.pingChanged('asset.updated', { id });
-    return this.detail(id, user);
+    if (!Object.keys(changes).length) return false;
+    const next = { ...cur, ...data } as Partial<AssetRow>;
+    await tx.update(assets).set({ ...data, searchText: this.buildSearch(next), updatedBy: user.id, updatedAt: new Date() } as never).where(eq(assets.id, id));
+    if (syncRegister) await syncRegisterProfile(tx, id, Object.fromEntries(Object.entries(changes).map(([k, v]) => [k, v.to])));
+    const names = Object.keys(changes).map((k) => LABEL[k] ?? k);
+    await this.addEvent(tx, id, 'UPDATED', `Cập nhật hồ sơ: ${names.slice(0, 5).join(', ')}${names.length > 5 ? '…' : ''}`, { changes }, user);
+    return true;
   }
 
   async remove(id: number, user: AccessContext) {

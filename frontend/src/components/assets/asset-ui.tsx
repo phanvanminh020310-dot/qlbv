@@ -94,6 +94,7 @@ export function Kpi({
 const SUBNAV = [
   { href: '/tai-san', label: 'Tổng quan', icon: LayoutDashboard, perm: ['asset.dashboard', 'asset.view'] },
   { href: '/tai-san/danh-sach', label: 'Danh sách', icon: Boxes, perm: ['asset.view'] },
+  { href: '/tai-san/so-may', label: 'Sổ DSMay', icon: ClipboardList, perm: ['asset.view'] },
   { href: '/tai-san/nghiep-vu', label: 'Chứng từ', icon: ClipboardCheck, perm: ['asset.transaction.view'] },
   { href: '/tai-san/kiem-ke', label: 'Kiểm kê', icon: ClipboardList, perm: ['asset.inventory.view', 'asset.inventory.scan', 'asset.inventory.manage'] },
   { href: '/tai-san/khau-hao', label: 'Khấu hao', icon: TrendingDown, perm: ['asset.depreciation.view'] },

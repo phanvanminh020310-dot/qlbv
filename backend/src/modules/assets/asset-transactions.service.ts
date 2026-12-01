@@ -1,3 +1,4 @@
+import { syncRegisterProfile } from './asset-register-sync';
 /**
  * Chứng từ nghiệp vụ tài sản: Nháp → Chờ duyệt → Đã duyệt (áp dụng vào tài sản) | Từ chối | Huỷ.
  * Duyệt = một giao dịch CSDL: khoá dòng tài sản (FOR UPDATE), kiểm tra lại trạng thái hợp lệ,
@@ -451,6 +452,7 @@ export class AssetTransactionsService {
           .update(assets)
           .set({ ...(patch as object), searchText: this.assetsService.buildSearch(next), updatedBy: user.id, updatedAt: new Date() })
           .where(eq(assets.id, a.id));
+        await syncRegisterProfile(tx, a.id, patch);
         await tx.update(assetTransactionItems).set({ before, after: patch }).where(eq(assetTransactionItems.id, item.id));
         const title = `${TX_TYPES[t.type].label} — ${t.code}${toDept?.name && ['CAP_PHAT', 'DIEU_CHUYEN', 'GHI_TANG'].includes(t.type) ? ` → ${toDept.name}` : ''}`;
         await this.assetsService.addEvent(tx, a.id, t.type, title, { before, after: patch, amount: item.amount, note: item.note, reason: t.reason }, user, t.id);

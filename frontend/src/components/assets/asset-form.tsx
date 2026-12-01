@@ -39,9 +39,11 @@ export function AssetFormDialog({
   initial,
   locked = false,
   onSaved,
+  onImport,
 }: {
   open: boolean;
   onClose: () => void;
+  onImport?: () => void;
   initial?: Form | null;
   locked?: boolean;
   onSaved?: (res: unknown) => void;
@@ -122,6 +124,7 @@ export function AssetFormDialog({
       description={locked ? 'Tài sản đã phát sinh nghiệp vụ — các trường có biểu tượng khoá phải thay đổi qua chứng từ (điều chuyển, đánh giá lại…).' : 'Mã tài sản bỏ trống sẽ tự sinh theo tiền tố của loại tài sản.'}
       footer={
         <>
+          {!isEdit && onImport && <Button variant="outline" className="mr-auto" onClick={onImport}>Nhập từ Excel / DSMay</Button>}
           <Button variant="outline" onClick={onClose}>
             Huỷ
           </Button>

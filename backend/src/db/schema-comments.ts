@@ -47,6 +47,8 @@ export const TABLE_COMMENTS: Record<string, string> = {
   'report_entry_audits': 'Nhật ký thay đổi từng ô số liệu (giá trị cũ → mới, ai sửa)',
   'report_snapshots': 'Ảnh chốt số liệu theo kỳ sau khi duyệt (khoá, không sửa được)',
   'studio_dashboards': 'Trang bảng điều khiển / báo cáo tuỳ biến (Studio) — phạm vi hệ thống/vai trò/cá nhân',
+  'asset_register_columns': 'Danh mục tiêu chí phân cấp của sổ thiết bị CNTT',
+  'asset_register_rows': 'Giá trị các tiêu chí DSMay của từng hồ sơ tài sản',
   'asset_categories': 'Danh mục nhóm/loại tài sản (cây), kèm tỉ lệ khấu hao và chu kỳ kiểm định mặc định',
   'asset_locations': 'Danh mục vị trí/phòng lắp đặt thiết bị (cây), gắn khoa phòng quản lý',
   'asset_suppliers': 'Danh mục nhà cung cấp / hãng sản xuất',
@@ -413,6 +415,8 @@ export const COLUMN_COMMENTS: Record<string, Record<string, string>> = {
     'department_ids': 'Giới hạn theo khoa (rỗng = toàn viện)',
     'placement': 'Vị trí hiển thị: sidebar | dashboard | both',
   },
+  'asset_register_columns': { 'path': 'Đường dẫn nhóm và tiêu chí trong sổ Excel' },
+  'asset_register_rows': { 'asset_id': 'Hồ sơ tài sản liên kết', 'cells': 'Giá trị theo đường dẫn tiêu chí', 'search_text': 'Nội dung không dấu dùng để tìm theo từ' },
   'asset_categories': {
     'group_code': 'THIET_BI_Y_TE | CNTT | NOI_THAT | PHUONG_TIEN | NHA_CUA | MAY_MOC | CCDC | KHAC',
     'code_prefix': 'Tiền tố sinh mã tài sản tự động (vd TBYT → TBYT-000123)',

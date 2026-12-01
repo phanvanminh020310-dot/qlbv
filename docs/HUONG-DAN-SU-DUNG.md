@@ -436,3 +436,16 @@ khoa giữa tháng (VD khoa A từ 01–15/11, khoa B từ 16/11) thì bảng kh
 
 Các biến cũ `[SYS_NGHI_TRUC_NGAY_…]` đã được đổi tên tự động trong cấu hình bảng;
 `[SYS_NGHI_TANG_CUONG_NGAY_…]` đã bỏ (công thức cũ còn dùng sẽ tính = 0, không lỗi).
+
+
+## Sổ thiết bị CNTT (DSMay)
+
+Mở **Quản lý tài sản → Sổ thiết bị CNTT**. Ô tìm kiếm tra mã tài sản và giá trị của các tiêu chí. Dùng danh sách **Các cột chính** để chuyển sang một nhóm như kỹ thuật, nguồn gốc hoặc một kỳ kiểm kê. Bấm tên thiết bị để mở hồ sơ, lịch sử và chứng từ.
+
+1. Chọn **Nhập Excel** tại sổ, hoặc **Thêm tài sản → Nhập từ Excel / DSMay** tại danh sách tài sản. Chọn workbook XLSX hoặc XLSM. Ứng dụng nhận diện sheet DSMay theo tên, kể cả khi sheet nằm sau các phụ lục.
+2. Kiểm tra số dòng và cảnh báo danh mục. Mã nhóm có thể dùng chung cho nhiều máy. Đợt nhập đầu tiên tạo một hồ sơ cho mỗi dòng. Người phụ trách khoa cần dùng mã hoặc tên khoa khớp danh mục trong phạm vi được giao.
+3. Chọn **Tải sổ gốc có mã QLBV** để lấy bản Excel có mã riêng cho từng dòng, giữ các sheet báo cáo, VBA và công thức. Dùng bản này cho các lần cập nhật sau, nhất là trước khi sửa vị trí, tên máy, serial hoặc sắp xếp các dòng giống nhau.
+4. Bấm **Ghi** để lưu cả đợt. Khi nhập lại, bật **Cập nhật tài sản đã có**. Các ô Excel trống giữ giá trị hiện có. Muốn xoá giá trị một tiêu chí, dùng nút sửa ngay trên sổ web.
+5. **Xuất DSMay** tạo sổ XLSX theo bộ lọc hiện tại. Có thể thêm cột dạng `Nhóm › Tiêu chí` hoặc `Nhóm › Nhóm con › Tiêu chí` rồi nhập lại. Khi nhập trực tiếp trên web, dùng **Thêm thiết bị → Thêm tiêu chí**.
+
+**Đối chiếu số liệu.** Đơn giá, số lượng thực tế, thành tiền, chất lượng và chênh lệch được lưu theo kỳ ghi trên tiêu đề. Nguyên giá, hao mòn và các chứng từ kế toán tiếp tục được quản lý ở hồ sơ tài sản. Hệ thống đọc kết quả công thức đã lưu trong Excel. Nếu workbook vừa sửa công thức, hãy tính lại và lưu trước khi nhập. Mẫu có lỗi công thức hiển thị cảnh báo kèm dòng để đối chiếu.

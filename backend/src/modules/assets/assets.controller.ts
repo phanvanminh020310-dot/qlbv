@@ -1,3 +1,5 @@
+import { keyedWorkbook } from './keyed-workbook';
+import { AssetRegisterService } from './asset-register.service';
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Put, Query, Req, Res, StreamableFile } from '@nestjs/common';
 import { applyCopies } from '../printing/pdf-copies';
 import { parseTemplateId } from '../printing/template-pick';
@@ -66,6 +68,7 @@ export class AssetCatalogsController {
 @Controller('assets')
 export class AssetsController {
   constructor(
+    private readonly register: AssetRegisterService,
     private readonly service: AssetsService,
     private readonly io: AssetIoService,
     private readonly labels: AssetLabelsService,
@@ -96,6 +99,56 @@ export class AssetsController {
   @Audit({ module: 'ASSET', action: 'EXPORT', entity: 'asset', description: 'Xuất danh sách tài sản' })
   async export(@Query() query: AssetListQuery, @CurrentUser() user: AccessContext, @Res({ passthrough: true }) res: Response) {
     const r = await this.io.export(query, user);
+    fileHeaders(res, XLSX, r.fileName);
+    return new StreamableFile(r.buffer);
+  }
+
+  @Get('register')
+  @RequirePermissions('asset.view')
+  registerList(@Query() query: AssetListQuery, @CurrentUser() user: AccessContext) {
+    return this.register.list(query, user);
+  }
+
+  @Post('register')
+  @RequirePermissions('asset.create')
+  @Audit({ module: 'ASSET', action: 'CREATE', entity: 'asset' })
+  registerCreate(@Body() body: { cells: Record<string, string> }, @CurrentUser() user: AccessContext) {
+    return this.register.save(body, user);
+  }
+
+  @Put('register/:id')
+  @RequirePermissions('asset.update')
+  @Audit({ module: 'ASSET', action: 'UPDATE', entity: 'asset' })
+  registerUpdate(@Param('id', ParseIntPipe) id: number, @Body() body: { cells: Record<string, string>; previous: Record<string, string> }, @CurrentUser() user: AccessContext) {
+    return this.register.save(body, user, id);
+  }
+
+  @Get('register/columns')
+  @RequirePermissions('asset.view')
+  registerColumns() { return this.register.columns(); }
+
+  @Post('register/keyed-workbook')
+  @RequirePermissions('asset.import')
+  async keyedWorkbook(@Req() req: Request, @Query('name') name: string, @Res({ passthrough: true }) res: Response) {
+    const original = await this.io.readUpload(req);
+    const file = await keyedWorkbook(original, name || 'DSMay.xlsx');
+    const macro = /\.xlsm$/i.test(name);
+    fileHeaders(res, macro ? 'application/vnd.ms-excel.sheet.macroEnabled.12' : XLSX, 'DSMay-QLBV.' + (macro ? 'xlsm' : 'xlsx'));
+    return new StreamableFile(file);
+  }
+
+  @Get('register/export')
+  @RequirePermissions('asset.export')
+  async registerExport(@Query() query: AssetListQuery, @CurrentUser() user: AccessContext, @Res({ passthrough: true }) res: Response) {
+    const r = await this.register.workbook(query, user);
+    fileHeaders(res, XLSX, r.fileName);
+    return new StreamableFile(r.buffer);
+  }
+
+  @Get('register/template')
+  @RequirePermissions('asset.import')
+  async registerTemplate(@CurrentUser() user: AccessContext, @Res({ passthrough: true }) res: Response) {
+    const r = await this.register.workbook({}, user, true);
     fileHeaders(res, XLSX, r.fileName);
     return new StreamableFile(r.buffer);
   }

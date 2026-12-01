@@ -525,3 +525,15 @@ export const assetInventoryScans = pgTable(
   },
   (t) => [uniqueIndex('asset_inv_scans_client_uq').on(t.inventoryId, t.clientId), index('asset_inv_scans_inv_idx').on(t.inventoryId, t.scannedAt)],
 );
+
+/** Đường dẫn nhóm › tiêu chí giữ được cả tiêu đề nhiều tầng và kỳ kiểm kê. */
+export const assetRegisterColumns = pgTable('asset_register_columns', {
+  id: serial('id').primaryKey(),
+  path: text('path').notNull().unique(),
+});
+
+export const assetRegisterRows = pgTable('asset_register_rows', {
+  assetId: integer('asset_id').primaryKey().references(() => assets.id, { onDelete: 'cascade' }),
+  searchText: text('search_text').default('').notNull(),
+  cells: jsonb('cells').$type<Record<string, string>>().default({}).notNull(),
+}, t => [index('asset_register_search_idx').using('gin', sql`to_tsvector('simple', ${t.searchText})`)]);

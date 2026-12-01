@@ -171,9 +171,9 @@ function cellText(v: ExcelJS.CellValue): string {
   if (typeof v === 'number') return Number.isInteger(v) ? String(v) : String(v);
   if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
   if (v instanceof Date) {
-    const dd = String(v.getDate()).padStart(2, '0');
-    const mm = String(v.getMonth() + 1).padStart(2, '0');
-    return `${dd}/${mm}/${v.getFullYear()}`;
+    const dd = String(v.getUTCDate()).padStart(2, '0');
+    const mm = String(v.getUTCMonth() + 1).padStart(2, '0');
+    return `${dd}/${mm}/${v.getUTCFullYear()}`;
   }
   if (typeof v === 'object') {
     const o = v as unknown as Record<string, unknown>;
@@ -181,12 +181,12 @@ function cellText(v: ExcelJS.CellValue): string {
     if (typeof o.text === 'string') return o.text; // hyperlink
     if (o.text && typeof o.text === 'object') return cellText(o.text as ExcelJS.CellValue);
     if ('result' in o) return cellText(o.result as ExcelJS.CellValue); // công thức
-    if (typeof o.error === 'string') return '';
+    if (typeof o.error === 'string' || 'formula' in o || 'sharedFormula' in o) return '';
   }
   return String(v);
 }
 
-async function readXlsx(buf: Buffer): Promise<{ grid: string[][]; sheet: string }> {
+async function readXlsx(buf: Buffer, preferredSheet?: string): Promise<{ grid: string[][]; sheet: string }> {
   const wb = new ExcelJS.Workbook();
   try {
     await wb.xlsx.load(buf as unknown as ArrayBuffer);
@@ -196,18 +196,27 @@ async function readXlsx(buf: Buffer): Promise<{ grid: string[][]; sheet: string 
     );
   }
   // Chọn trang tính có nhiều dữ liệu nhất (bỏ trang "Hướng dẫn" của tệp mẫu)
-  let best: ExcelJS.Worksheet | undefined;
-  for (const ws of wb.worksheets) {
-    if (normalizeKey(ws.name).startsWith('huongdan')) continue;
-    if (!best || ws.actualRowCount > best.actualRowCount) best = ws;
+  let best = preferredSheet ? wb.worksheets.find(ws => normalizeKey(ws.name) === normalizeKey(preferredSheet)) : undefined;
+  if (!best) {
+    for (const ws of wb.worksheets) {
+      if (normalizeKey(ws.name).startsWith('huongdan')) continue;
+      if (!best || ws.actualRowCount > best.actualRowCount) best = ws;
+    }
   }
   best ??= wb.worksheets[0];
   if (!best) throw new BadRequestException('Tệp Excel không có trang tính nào');
   const grid: string[][] = [];
+  const preserveErrors = !!preferredSheet && normalizeKey(best.name) === normalizeKey(preferredSheet);
   best.eachRow({ includeEmpty: true }, (row, rowNumber) => {
     const cells: string[] = [];
     const count = Math.max(row.cellCount, row.actualCellCount);
-    for (let c = 1; c <= count; c++) cells.push(cellText(row.getCell(c).value).trim());
+    for (let c = 1; c <= count; c++) {
+      const cell = row.getCell(c).master;
+      // ExcelJS omits a falsy cached formula result from cell.value, but keeps it in cell.result.
+      const value = cell.type === ExcelJS.ValueType.Formula ? cell.result : cell.value;
+      if (preserveErrors && typeof value === 'object' && value && 'error' in value) cells.push(value.error);
+      else cells.push(cellText(value).trim());
+    }
     grid[rowNumber - 1] = cells;
   });
   for (let i = 0; i < grid.length; i++) grid[i] ??= [];
@@ -303,14 +312,18 @@ export function suggestUsername(fullName: string, taken: Set<string>): string {
  * Đọc tệp .xlsx / .csv / .txt thành lưới ô (dùng chung cho các chức năng nhập khác, vd tài sản).
  * Tự nhận bảng mã (UTF-8/UTF-16/Windows-1258…) và dấu phân cách.
  */
-export async function readTabularGrid(buf: Buffer, fileName: string): Promise<string[][]> {
+export async function readTabularSheet(buf: Buffer, fileName: string, preferredSheet?: string): Promise<{ grid: string[][]; sheet: string }> {
   const lower = fileName.toLowerCase();
   const isZip = buf.length > 4 && buf[0] === 0x50 && buf[1] === 0x4b;
   if (lower.endsWith('.xls') && !isZip) {
     throw new BadRequestException('Tệp .xls (Excel 97-2003) chưa được hỗ trợ — hãy "Lưu thành" .xlsx hoặc CSV UTF-8 rồi nhập lại.');
   }
-  if (isZip || lower.endsWith('.xlsx')) return (await readXlsx(buf)).grid;
+  if (isZip || /\.xls[xm]$/.test(lower)) return readXlsx(buf, preferredSheet);
   if (!/\.(csv|txt|tsv)$/.test(lower)) throw new BadRequestException('Chỉ nhận tệp .xlsx, .csv hoặc .txt');
   const { text } = decodeText(buf);
-  return parseCsv(text, detectDelimiter(text)).map((r) => r.map((c) => c.trim()));
+  return { grid: parseCsv(text, detectDelimiter(text)).map((r) => r.map((c) => c.trim())), sheet: '' };
+}
+
+export async function readTabularGrid(buf: Buffer, fileName: string): Promise<string[][]> {
+  return (await readTabularSheet(buf, fileName)).grid;
 }

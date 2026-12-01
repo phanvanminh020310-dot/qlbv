@@ -126,6 +126,7 @@ export const NAV_GROUPS: NavGroup[] = [
     icon: Boxes,
     items: [
       { href: '/tai-san', label: 'Tổng quan tài sản', icon: Boxes, permission: 'asset.view' },
+      { href: '/tai-san/so-may', label: 'Sổ thiết bị CNTT', icon: PackageSearch, permission: 'asset.view' },
       { href: '/tai-san/danh-sach', label: 'Danh sách tài sản', icon: PackageSearch, permission: 'asset.view' },
       { href: '/tai-san/nghiep-vu', label: 'Chứng từ nghiệp vụ', icon: ArrowLeftRight, permission: 'asset.transaction.view' },
       { href: '/tai-san/kiem-ke', label: 'Kiểm kê tài sản', icon: ClipboardList, permission: 'asset.inventory.view' },

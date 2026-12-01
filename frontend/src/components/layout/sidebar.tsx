@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState, type ReactNode, type Ref } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -22,6 +22,7 @@ interface UtilityMenuItem {
   placement?: string;
 }
 
+const staticHrefs = new Set(NAV_GROUPS.flatMap(g => navHrefs(g.items)));
 const OPEN_KEY = 'qlbs.sidebar.open';
 /** Khoá nhớ trạng thái mở của nhóm phân hệ (tách với mục cha con) */
 const groupKey = (label: string) => `group:${label}`;
@@ -49,7 +50,7 @@ const linkClass = (active: boolean) =>
   );
 
 /** Menu dọc: tự ẩn mục không đủ quyền, tự thu gọn trên màn hình nhỏ. */
-export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+export function Sidebar({ onNavigate, searchRef }: { onNavigate?: () => void; searchRef?: Ref<HTMLInputElement> }) {
   const pathname = usePathname();
   const can = useAuth((s) => s.can);
   const user = useAuth((s) => s.user);
@@ -67,7 +68,6 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
     staleTime: 120_000,
   });
 
-  const staticHrefs = new Set(NAV_GROUPS.flatMap((g) => navHrefs(g.items)));
 
   // Mục cha đang mở — nhớ giữa các lần tải trang; tự mở khi đang ở trang con
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -91,29 +91,32 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
     });
 
   /** Lọc theo quyền; mục cha chỉ hiện khi còn ít nhất 1 mục con */
-  const visible = (items: NavItem[]): NavItem[] =>
-    items.flatMap((item) => {
-      const isAdmin = !!user?.isSuperAdmin || (user?.roles ?? []).includes('ADMIN');
-      if (item.adminOnly && !isAdmin) return [];
-      if (
-        (item.permission || item.anyPermissions?.length) &&
-        !(item.permission && can(item.permission)) &&
-        !item.anyPermissions?.some((p) => can(p))
-      )
-        return [];
-      if (item.children) {
-        const children = visible(item.children);
-        return children.length ? [{ ...item, children }] : [];
-      }
-      return [item];
-    });
+  const visibleGroups = useMemo(() => {
+    const isAdmin = !!user?.isSuperAdmin || (user?.roles ?? []).includes('ADMIN');
+    const visible = (items: NavItem[]): NavItem[] =>
+      items.flatMap((item) => {
+        if (item.adminOnly && !isAdmin) return [];
+        if (
+          (item.permission || item.anyPermissions?.length) &&
+          !(item.permission && can(item.permission)) &&
+          !item.anyPermissions?.some((p) => can(p))
+        )
+          return [];
+        if (item.children) {
+          const children = visible(item.children);
+          return children.length ? [{ ...item, children }] : [];
+        }
+        return [item];
+      });
+    return NAV_GROUPS.map(group => ({ ...group, items: visible(group.items) }));
+  }, [user, can]);
   const extraUtilities = (utilities ?? []).filter(
-    (u) => u.route && !staticHrefs.has(u.route) && !(u.kind === 'BUILTIN' && staticHrefs.has(u.route)),
+    (u) => u.route && !staticHrefs.has(u.route),
   );
 
   // Tìm nhanh: lọc mục theo tên (không dấu), tự mở mọi nhóm có kết quả
   const [query, setQuery] = useState('');
-  const q = fold(query.trim());
+  const q = fold(useDeferredValue(query).trim());
   const matchItems = (items: NavItem[]): NavItem[] =>
     !q
       ? items
@@ -197,7 +200,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         );
       }
       return (
-        <Link key={item.href} href={item.href ?? '#'} onClick={onNavigate} className={linkClass(isActive(pathname, item.href))}>
+        <Link prefetch={false} key={item.href} href={item.href ?? '#'} onClick={onNavigate} className={linkClass(isActive(pathname, item.href))}>
           <Icon className="size-4 shrink-0" />
           <span className="truncate">{item.label}</span>
         </Link>
@@ -260,6 +263,9 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-[var(--muted-foreground)]" />
           <input
+            ref={searchRef}
+            aria-keyshortcuts="Control+k Meta+k"
+            title="Tìm chức năng (Ctrl+K hoặc ⌘K)"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -283,8 +289,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <nav className="thin-scroll flex-1 space-y-1 overflow-y-auto px-3 py-3">
-        {NAV_GROUPS.map((group) => {
-          const items = matchItems(visible(group.items));
+        {visibleGroups.map((group) => {
+          const items = matchItems(group.items);
           if (items.length === 0) return null;
           const expanded = groupOpen(group);
           const count = navHrefs(items).length;
@@ -322,6 +328,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                     const active = pathname === item.route;
                     return (
                       <Link
+                        prefetch={false}
                         key={item.code}
                         href={item.route ?? '#'}
                         target={item.openInNewTab ? '_blank' : undefined}
