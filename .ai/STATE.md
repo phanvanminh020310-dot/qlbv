@@ -27,6 +27,11 @@
 - Không thêm lại banner/lời mời cài PWA.
 - Mọi thay đổi: có test, không ảnh hưởng dữ liệu cũ, giữ deploy 1 lệnh `update.sh`.
 
+### Đánh giá Sổ thiết bị CNTT/DSMay (10/10/2026 — CHƯA sửa, chờ người dùng duyệt hướng)
+- File gốc: Google Drive `2026 - Trang thiet bi CNTT moi.xlsm` (id `1tlW4l_P_ktIfuC1zkEZZwL00BAwYS1U_`), bản tải về: `/home/user/google_drive/`. Sheet: DMMay (danh mục ~160 mã nhóm + đơn giá), DSMay (A7:AL682, tiêu đề 3 tầng hàng 7–9, hàng 10 ký hiệu cột, dữ liệu từ hàng 11, freeze H11, công thức W=S+T−U, X=W×K, AJ=U, AK kiểm tra tổng phân cấp CL), KK_THTB (tổng hợp SUMIFS theo mã nhóm/khoa), KK240101, KK_TL MMT, KK_PM, Trang bi BQP, dskhoa (mã khoa A1… → tên), DS thanh ly; có VBA.
+- Chạy thật: 672 dòng, 37 cột, 0 lỗi, nhập thử 74 ms, ghi 2,6 s, giữ VBA, mã ổn định khi nhập lại.
+- Thiếu/lỗi chính: Đơn giá không vào nguyên giá (hồ sơ = 0đ); Khoa/Loại máy/Vị trí không tự liên kết (dskhoa, DMMay không được nhập) → trạng thái “Trong kho”, người phụ trách khoa bị chặn nhập; “Tình Trạng” không ánh xạ; mã `DS-<hash>` khó đọc (nên dùng “Tên máy BV” A1_01); cột rác “Mở rộng › Cột 38”; công thức Excel không tính lại trên web; không có báo cáo KK_THTB/Phụ lục 1.18/DS thanh lý; xuất Excel phẳng 1 hàng tiêu đề; cấu trúc chỉ 2 bảng (danh sách đường dẫn cột + JSON) — chưa có nhóm/kiểu dữ liệu/danh sách chọn/kỳ kiểm kê riêng, trùng với phân hệ kiểm kê sẵn có; giao diện toàn app chưa được hiện đại hoá (chỉ thêm Ctrl+K).
+
 ### Đang chờ người dùng trả lời
 1. Có ẩn các chỉ số tích luỹ cũ (`SYS_TRUC_TICH_LUY`, …) không?
 2. Có bỏ cột “Ghi chú” để trống trong bản in lịch khám không?
