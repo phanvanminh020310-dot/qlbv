@@ -1,6 +1,13 @@
-import { eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import type { Tx } from '../../db/db.service';
-import { assetCategories, assetFundingSources, assetLocations, assetRegisterRows, departments } from '../../db/schema';
+import {
+  assetCategories,
+  assetFundingSources,
+  assetLocations,
+  assetRegisterAliases,
+  assetRegisterRows,
+  departments,
+} from '../../db/schema';
 import { normalizeVN } from '../hsba/hsba.service';
 import { field } from './ds-may';
 
@@ -37,7 +44,18 @@ export async function syncRegisterProfile(tx: Tx, id: number, changes: Record<st
             .where(eq(table.id, Number(changes[key])))
         )[0]
       : null;
-    cells[field(label)] = ref?.value ?? '';
+    let value = ref?.value ?? '';
+    // Khoa: ghi lại đúng mã sổ đang dùng (vd "A1") nếu đã có đối chiếu, thay vì mã hệ thống.
+    if (key === 'departmentId' && changes[key]) {
+      const [alias] = await tx
+        .select({ alias: assetRegisterAliases.alias })
+        .from(assetRegisterAliases)
+        .where(and(eq(assetRegisterAliases.kind, 'DEPT'), eq(assetRegisterAliases.targetId, Number(changes[key]))))
+        .orderBy(asc(assetRegisterAliases.id))
+        .limit(1);
+      value = alias?.alias ?? value;
+    }
+    cells[field(label)] = value;
   }
   await tx
     .update(assetRegisterRows)

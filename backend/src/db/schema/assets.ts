@@ -530,7 +530,49 @@ export const assetInventoryScans = pgTable(
 export const assetRegisterColumns = pgTable('asset_register_columns', {
   id: serial('id').primaryKey(),
   path: text('path').notNull().unique(),
+  /** Thứ tự cột như sổ Excel (vị trí cột lần nhập gần nhất) */
+  sortOrder: integer('sort_order').default(0).notNull(),
+  /** '' = tự nhận theo vai trò · text | number | money | date | select */
+  dataType: text('data_type').default('').notNull(),
+  options: jsonb('options').$type<string[]>().default([]).notNull(),
+  hidden: boolean('hidden').default(false).notNull(),
+  note: text('note').default('').notNull(),
 });
+
+/** Đối chiếu giá trị trong sổ (vd "A1") → danh mục đã khai báo. kind: DEPT | CATEGORY | FUNDING */
+export const assetRegisterAliases = pgTable(
+  'asset_register_aliases',
+  {
+    id: serial('id').primaryKey(),
+    kind: text('kind').notNull(),
+    aliasKey: text('alias_key').notNull(),
+    alias: text('alias').notNull(),
+    targetId: integer('target_id').notNull(),
+    createdBy: integer('created_by'),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex('asset_register_aliases_kind_alias_key_key').on(t.kind, t.aliasKey)],
+);
+
+/** Danh mục máy (sheet DMMay): Mã loại → tên máy, nhóm, đơn giá */
+export const assetModels = pgTable(
+  'asset_models',
+  {
+    id: serial('id').primaryKey(),
+    code: text('code').notNull(),
+    name: text('name').default('').notNull(),
+    groupName: text('group_name').default('').notNull(),
+    unit: text('unit').default('Cái').notNull(),
+    unitPrice: numeric('unit_price', { precision: 18, scale: 2, mode: 'number' }).default(0).notNull(),
+    categoryId: integer('category_id').references(() => assetCategories.id, { onDelete: 'set null' }),
+    sortOrder: integer('sort_order').default(0).notNull(),
+    active: boolean('active').default(true).notNull(),
+    note: text('note').default('').notNull(),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [uniqueIndex('asset_models_code_uq').on(sql`lower(${t.code})`)],
+);
 
 export const assetRegisterRows = pgTable('asset_register_rows', {
   assetId: integer('asset_id').primaryKey().references(() => assets.id, { onDelete: 'cascade' }),

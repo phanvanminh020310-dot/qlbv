@@ -9,17 +9,24 @@ import { Dialog } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/input';
 import { apiFetch, downloadFile } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/lib/auth';
+import { ImportMappingPreview } from './register-mapping';
+import type { MappingSummary } from './register-types';
 
 interface Preview {
   dryRun: boolean;
   blocked?: boolean;
-  summary: { sheet?: string; total: number; create: number; update: number; error: number; newSuppliers: string[]; columns: string[]; created?: number; updated?: number; failed?: number };
+  summary: {
+    sheet?: string; total: number; create: number; update: number; error: number; newSuppliers: string[]; columns: string[];
+    created?: number; updated?: number; failed?: number; mapping?: MappingSummary; changes?: Record<string, number>;
+  };
   rows?: { line: number; code: string; name: string; action: 'create' | 'update' | 'error'; errors: string[]; warnings?: string[] }[];
   failures?: { line: number; error: string }[];
 }
 
 export function AssetImportDialog({ open, onClose, register = false }: { open: boolean; onClose: () => void; register?: boolean }) {
   const qc = useQueryClient();
+  const can = useAuth((st) => st.can);
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [update, setUpdate] = useState(false);
@@ -158,6 +165,9 @@ export function AssetImportDialog({ open, onClose, register = false }: { open: b
               ))}
             </div>
             {s?.sheet === 'DSMay' && <div className="text-sm">Sheet <b>DSMay</b> · {s.columns.length} tiêu chí. Ô trống giữ giá trị đã nhập. Sau lần đầu, dùng bản xuất có mã QLBV để sửa và nhập lại.</div>}
+            {s?.sheet === 'DSMay' && s.mapping && (
+              <ImportMappingPreview mapping={s.mapping} changes={s.changes} editable={can('asset.import')} onChanged={() => file && send(file, true)} />
+            )}
             {s?.newSuppliers?.length ? <div className="text-xs text-[var(--muted-foreground)]">Sẽ thêm vào danh mục hãng/NCC: {s.newSuppliers.join(', ')}</div> : null}
             <div className="flex items-center justify-between">
               <details className="text-xs text-[var(--muted-foreground)]"><summary className="cursor-pointer">Xem các cột nhận diện</summary>{s?.columns?.join(' · ')}</details>

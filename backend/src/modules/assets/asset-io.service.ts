@@ -1,4 +1,5 @@
 import { AssetRegisterService } from './asset-register.service';
+import { parseDmMay, parseDsKhoa } from './ds-may';
 /**
  * Nhập / xuất danh sách tài sản (Excel).
  * Nhập: nhận diện cột theo tiêu đề (có dấu/không dấu), khớp danh mục theo mã hoặc tên,
@@ -215,8 +216,12 @@ export class AssetIoService {
 
   /* ------------------------------------------------------------ Nhập */
   async import(buf: Buffer, fileName: string, opts: { dryRun: boolean; updateExisting: boolean }, user: AccessContext) {
-    const { grid, sheet } = await readTabularSheet(buf, fileName || 'tai-san.xlsx', 'DSMay');
-    if (normalizeKey(sheet) === 'dsmay') return this.register.import(grid, opts, user);
+    const { grid, sheet, extra } = await readTabularSheet(buf, fileName || 'tai-san.xlsx', 'DSMay', ['DMMay', 'dskhoa']);
+    if (normalizeKey(sheet) === 'dsmay')
+      return this.register.import(grid, opts, user, undefined, {
+        models: extra?.DMMay ? parseDmMay(extra.DMMay) : [],
+        khoa: extra?.dskhoa ? parseDsKhoa(extra.dskhoa) : [],
+      });
     let headerIdx = -1;
     let map: (string | null)[] = [];
     for (let i = 0; i < Math.min(grid.length, 15); i++) {

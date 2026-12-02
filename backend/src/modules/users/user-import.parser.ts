@@ -186,7 +186,11 @@ function cellText(v: ExcelJS.CellValue): string {
   return String(v);
 }
 
-async function readXlsx(buf: Buffer, preferredSheet?: string): Promise<{ grid: string[][]; sheet: string }> {
+async function readXlsx(
+  buf: Buffer,
+  preferredSheet?: string,
+  extraSheets: string[] = [],
+): Promise<{ grid: string[][]; sheet: string; extra: Record<string, string[][]> }> {
   const wb = new ExcelJS.Workbook();
   try {
     await wb.xlsx.load(buf as unknown as ArrayBuffer);
@@ -205,8 +209,17 @@ async function readXlsx(buf: Buffer, preferredSheet?: string): Promise<{ grid: s
   }
   best ??= wb.worksheets[0];
   if (!best) throw new BadRequestException('Tệp Excel không có trang tính nào');
-  const grid: string[][] = [];
   const preserveErrors = !!preferredSheet && normalizeKey(best.name) === normalizeKey(preferredSheet);
+  const extra: Record<string, string[][]> = {};
+  for (const name of extraSheets) {
+    const ws = wb.worksheets.find((w) => normalizeKey(w.name) === normalizeKey(name));
+    if (ws) extra[name] = sheetGrid(ws, false);
+  }
+  return { grid: sheetGrid(best, preserveErrors), sheet: best.name, extra };
+}
+
+function sheetGrid(best: ExcelJS.Worksheet, preserveErrors: boolean): string[][] {
+  const grid: string[][] = [];
   best.eachRow({ includeEmpty: true }, (row, rowNumber) => {
     const cells: string[] = [];
     const count = Math.max(row.cellCount, row.actualCellCount);
@@ -220,7 +233,7 @@ async function readXlsx(buf: Buffer, preferredSheet?: string): Promise<{ grid: s
     grid[rowNumber - 1] = cells;
   });
   for (let i = 0; i < grid.length; i++) grid[i] ??= [];
-  return { grid, sheet: best.name };
+  return grid;
 }
 
 /* ------------------------------------------------------------------ Chung */
@@ -312,13 +325,19 @@ export function suggestUsername(fullName: string, taken: Set<string>): string {
  * Đọc tệp .xlsx / .csv / .txt thành lưới ô (dùng chung cho các chức năng nhập khác, vd tài sản).
  * Tự nhận bảng mã (UTF-8/UTF-16/Windows-1258…) và dấu phân cách.
  */
-export async function readTabularSheet(buf: Buffer, fileName: string, preferredSheet?: string): Promise<{ grid: string[][]; sheet: string }> {
+/** extraSheets: đọc thêm các sheet phụ (vd DMMay, dskhoa) trong cùng một lần mở tệp. */
+export async function readTabularSheet(
+  buf: Buffer,
+  fileName: string,
+  preferredSheet?: string,
+  extraSheets: string[] = [],
+): Promise<{ grid: string[][]; sheet: string; extra?: Record<string, string[][]> }> {
   const lower = fileName.toLowerCase();
   const isZip = buf.length > 4 && buf[0] === 0x50 && buf[1] === 0x4b;
   if (lower.endsWith('.xls') && !isZip) {
     throw new BadRequestException('Tệp .xls (Excel 97-2003) chưa được hỗ trợ — hãy "Lưu thành" .xlsx hoặc CSV UTF-8 rồi nhập lại.');
   }
-  if (isZip || /\.xls[xm]$/.test(lower)) return readXlsx(buf, preferredSheet);
+  if (isZip || /\.xls[xm]$/.test(lower)) return readXlsx(buf, preferredSheet, extraSheets);
   if (!/\.(csv|txt|tsv)$/.test(lower)) throw new BadRequestException('Chỉ nhận tệp .xlsx, .csv hoặc .txt');
   const { text } = decodeText(buf);
   return { grid: parseCsv(text, detectDelimiter(text)).map((r) => r.map((c) => c.trim())), sheet: '' };

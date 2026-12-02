@@ -116,16 +116,63 @@ export class AssetsController {
     return this.register.save(body, user);
   }
 
+  @Get('register/columns')
+  @RequirePermissions('asset.view')
+  registerColumns() { return this.register.columns(); }
+
+  @Get('register/schema')
+  @RequirePermissions('asset.view')
+  registerSchema() { return this.register.schema(); }
+
+  @Put('register/schema')
+  @RequirePermissions('asset.update')
+  @Audit({ module: 'ASSET', action: 'UPDATE', entity: 'asset_register_column', description: 'Sửa tiêu chí sổ thiết bị' })
+  registerSaveColumn(@Body() body: { path?: string; dataType?: string; options?: string[]; hidden?: boolean; note?: string; sortOrder?: number }) {
+    return this.register.saveColumn(body);
+  }
+
+  @Get('register/sheet')
+  @RequirePermissions('asset.view')
+  registerSheet(@Query() query: AssetListQuery, @CurrentUser() user: AccessContext) {
+    return this.register.sheet(query, user);
+  }
+
+  @Get('register/summary')
+  @RequirePermissions('asset.view')
+  registerSummary(@Query() query: AssetListQuery, @CurrentUser() user: AccessContext) {
+    return this.register.summary(query, user);
+  }
+
+  @Get('register/models')
+  @RequirePermissions('asset.view')
+  registerModels() { return this.register.models(); }
+
+  @Get('register/mapping')
+  @RequirePermissions('asset.view')
+  registerMapping(@CurrentUser() user: AccessContext) {
+    return this.register.mapping(user);
+  }
+
+  @Put('register/mapping')
+  @RequirePermissions('asset.import')
+  @Audit({ module: 'ASSET', action: 'UPDATE', entity: 'asset_register_alias', description: 'Đối chiếu danh mục sổ thiết bị' })
+  registerSetAlias(@Body() body: { kind?: string; alias?: string; targetId?: number | null }, @CurrentUser() user: AccessContext) {
+    return this.register.setAlias(body, user);
+  }
+
+  @Post('register/relink')
+  @RequirePermissions('asset.import')
+  @Audit({ module: 'ASSET', action: 'UPDATE', entity: 'asset', description: 'Liên kết lại sổ thiết bị DSMay' })
+  registerRelink(@Query('dryRun') dryRun: string, @CurrentUser() user: AccessContext) {
+    return this.register.relink(user, bool(dryRun));
+  }
+
   @Put('register/:id')
   @RequirePermissions('asset.update')
   @Audit({ module: 'ASSET', action: 'UPDATE', entity: 'asset' })
   registerUpdate(@Param('id', ParseIntPipe) id: number, @Body() body: { cells: Record<string, string>; previous: Record<string, string> }, @CurrentUser() user: AccessContext) {
     return this.register.save(body, user, id);
   }
-
-  @Get('register/columns')
-  @RequirePermissions('asset.view')
-  registerColumns() { return this.register.columns(); }
 
   @Post('register/keyed-workbook')
   @RequirePermissions('asset.import')
