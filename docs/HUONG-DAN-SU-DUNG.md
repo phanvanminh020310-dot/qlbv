@@ -407,17 +407,18 @@ Khi máy tính phòng khám gặp sự cố, kỹ thuật viên có thể dùng 
   thì nghỉ bù thứ Ba; để sang thứ Tư trở đi, hệ thống báo lỗi và **không cho lưu**. Trong hộp
   chọn ký hiệu, NB/NB2 bị mờ ở những ngày không được bù.
 - **Trực Thứ Sáu, Thứ Bảy hoặc Chủ nhật → nghỉ bù Thứ Hai tuần sau.** Để sang Thứ Ba là quá hạn, không nhập được.
-  Trực cả Thứ Bảy và Chủ nhật thì Thứ Hai được nghỉ bù tối đa 2 ca (NB + NB2 = 1,5 ≤ 2).
+  Trực nhiều ngày trước đó (VD Thứ Sáu và Chủ nhật) **không cộng dồn**: Thứ Hai chỉ được nhập nghỉ bù một lần —
+  người dùng tự chọn NB (cả ngày) hoặc NB2 (nửa ngày), không được NB + NB2.
 - **Ngày lễ dời ngày nghỉ bù:** ngày lễ (và cuối tuần) ngay sau ca Trực được bỏ qua, nghỉ bù dời sang ngày làm việc
   kế tiếp. Ví dụ Trực Thứ Hai, Thứ Ba–Thứ Năm là lễ liên tiếp → nghỉ bù Thứ Sáu.
 - **Qua tháng vẫn được:** Trực thứ Hai 30/11 thì thứ Ba 01/12 (tháng mới) vẫn nhập được NB/NB2.
   Nhân viên chuyển khoa cũng vậy: Trực ở khoa cũ ngày cuối, nghỉ bù ở khoa mới ngày đầu.
-- Tổng nghỉ bù trong ngày không vượt số ca Trực được bù vào ngày đó (VD không được NB + NB2 sau một ca T).
+- Mỗi ngày nghỉ bù tối đa bằng một ca Trực (VD không được NB + NB2 sau một ca T).
 - **Bản thân ngày nghỉ bù phải là ngày làm việc:** Thứ Bảy, Chủ nhật, **ngày lễ** không nhập được nghỉ bù
   (NB/NB2 bị **ẩn**, máy chủ cũng chặn và báo ngày được phép). Ngày làm bù do bệnh viện khai báo vẫn nhập được.
 - Muốn bỏ hoặc đổi ca Trực mà ngày nghỉ bù đã dựa vào nó: bỏ nghỉ bù trước.
-- Khi một ngày nghỉ bù nhận được nhiều ca Trực (VD Thứ Hai sau Trực Thứ Sáu và Chủ nhật), phần nghỉ bù được gán cho
-  ca Trực **gần nhất** trước (Chủ nhật → *ngày nghỉ*), phần còn lại cho ca xa hơn (Thứ Sáu → *ngày thường*).
+- Khi Thứ Hai nhận bù cho nhiều ca Trực (VD Thứ Sáu và Chủ nhật), nghỉ bù được phân loại theo ca Trực **gần nhất**
+  (Chủ nhật → *Nghỉ bù trực ngày nghỉ*).
 - Tăng cường (TC/TC2) **không** phát sinh nghỉ bù.
 
 **Phân loại tự động** theo loại ngày của **ca Trực**: Trực ngày thường → *Nghỉ bù trực ngày thường*

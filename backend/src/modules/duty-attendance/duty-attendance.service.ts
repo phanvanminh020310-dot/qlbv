@@ -694,7 +694,10 @@ export class DutyAttendanceService {
             if (day.duty <= 0) {
               throw new BadRequestException(`Không thể nhập nghỉ bù ngày ${fmtDate(day.date)} cho ${who}: nghỉ bù trực chỉ được nhập vào ngày làm việc đầu tiên sau ca Trực, nhưng ${day.dutyDates.length > 1 ? window : `ngày ${window}`} không có ca Trực.`);
             }
-            throw new BadRequestException(`Không thể lưu nghỉ bù ngày ${fmtDate(day.date)} cho ${who}: nghỉ bù ${number(day.rest)} vượt số ca Trực ngày ${window} (${number(day.duty)}).`);
+            if (day.dutyDays.length > 1) {
+              throw new BadRequestException(`Không thể lưu nghỉ bù ngày ${fmtDate(day.date)} cho ${who}: nghỉ bù ${number(day.rest)} vượt mức được bù (${number(day.duty)}). Các ca Trực ngày ${day.dutyDays.map(fmtDate).join(', ')} chỉ cho phép nhập nghỉ bù vào ngày ${fmtDate(day.date)} một lần (chọn NB hoặc NB2), không cộng dồn số ca Trực.`);
+            }
+            throw new BadRequestException(`Không thể lưu nghỉ bù ngày ${fmtDate(day.date)} cho ${who}: nghỉ bù ${number(day.rest)} vượt số ca Trực ngày ${fmtDate(day.dutyDays[0] ?? day.dutyDate)} (${number(day.duty)}).`);
           }
         }
       }

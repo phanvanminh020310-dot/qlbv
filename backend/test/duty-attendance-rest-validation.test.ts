@@ -62,7 +62,7 @@ test('nghỉ bù chỉ nhập được ngay ngày liền sau ca Trực; để sa
   await assert.rejects(service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-01-15', code: 'NB2' }] }), /chỉ được nhập vào ngày làm việc đầu tiên sau ca Trực/);
   // Nghỉ bù vượt số ca Trực ngày trước (NB + NB2 = 1,5 > 1) cũng bị chặn.
   await service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-01-12', code: 'T' }] });
-  await assert.rejects(service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-01-13', codes: ['NB', 'NB2'] }] }), /nghỉ bù 1,5 vượt số ca Trực ngày từ 10\/01\/2098 đến 12\/01\/2098 \(1\)/);
+  await assert.rejects(service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-01-13', codes: ['NB', 'NB2'] }] }), /nghỉ bù 1,5 vượt số ca Trực ngày 12\/01\/2098 \(1\)/);
   // Ca Trực và nghỉ bù trong cùng một yêu cầu được xét theo trạng thái sau khi áp dụng.
   await service.save(actor, { departmentId: 10, entries: [
     { userId: 1, workDate: '2098-01-20', codes: ['T'] },
@@ -214,14 +214,17 @@ test('nới điều kiện: Trực T6/T7/CN → nghỉ bù Thứ Hai tuần sau,
   await service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-02-07', code: 'T' }] });
   await service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-02-10', code: 'NB' }] });
   // Đã bù 1 ca nên không nhận thêm NB2 cùng ngày.
-  await assert.rejects(service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-02-10', codes: ['NB', 'NB2'] }] }), /nghỉ bù 1,5 vượt số ca Trực ngày từ 07\/02\/2098 đến 09\/02\/2098 \(1\)/);
+  await assert.rejects(service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-02-10', codes: ['NB', 'NB2'] }] }), /nghỉ bù 1,5 vượt số ca Trực ngày 07\/02\/2098 \(1\)/);
   // Bỏ ca Trực Thứ Sáu khi Thứ Hai đã nghỉ bù → chặn.
   await assert.rejects(service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-02-07', codes: [] }] }), /Không thể bỏ ca Trực ngày 07\/02\/2098 của Nhân viên Một: ngày 10\/02\/2098 đã nhập nghỉ bù/);
 
-  // Trực Thứ Bảy 15/02 + Chủ nhật 16/02 → Thứ Hai 17/02 được bù tối đa 2; sang Thứ Ba 18/02 là quá hạn.
+  // Trực Thứ Bảy 15/02 + Chủ nhật 16/02 → Thứ Hai 17/02 được nhập nghỉ bù MỘT lần (không cộng dồn 2 ca); sang Thứ Ba 18/02 là quá hạn.
   await service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-02-15', code: 'T' }, { userId: 1, workDate: '2098-02-16', code: 'T' }] });
   await assert.rejects(service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-02-18', code: 'NB' }] }), /nghỉ bù trực chỉ được nhập vào ngày làm việc đầu tiên sau ca Trực, nhưng ngày 17\/02\/2098 không có ca Trực/);
-  await service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-02-17', codes: ['NB', 'NB2'] }] });
+  await assert.rejects(service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-02-17', codes: ['NB', 'NB2'] }] }), /vượt mức được bù \(1\)\. Các ca Trực ngày 15\/02\/2098, 16\/02\/2098 chỉ cho phép nhập nghỉ bù vào ngày 17\/02\/2098 một lần \(chọn NB hoặc NB2\), không cộng dồn/);
+  await service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-02-17', codes: ['NB2'] }] });
+  // Bỏ một trong hai ca Trực vẫn được vì ca còn lại vẫn là căn cứ nghỉ bù.
+  await service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-02-15', codes: [] }] });
   // Nghỉ bù vào chính Chủ nhật vẫn bị chặn, báo ngày được phép.
   await service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-02-21', code: 'T' }] }); // Thứ Sáu
   await assert.rejects(service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-02-23', code: 'NB' }] }), /23\/02\/2098 .*Chủ nhật \(ngày nghỉ\).*ở đây là ngày 24\/02\/2098/);
@@ -235,13 +238,13 @@ test('nới điều kiện: Trực T6/T7/CN → nghỉ bù Thứ Hai tuần sau,
   const february = await service.month(actor, { departmentId: 10, month: '2098-02' });
   assert.equal(february.entries['1:2098-02-18'], undefined, 'nghỉ bù quá hạn không được lưu');
   assert.equal(february.rowValues['1']?.SYS_NGHI_BU_TRUC_NGAY_THUONG, 1, 'NB 10/02 bù Trực Thứ Sáu 07/02');
-  assert.equal(february.rowValues['1']?.SYS_NGHI_BU_TRUC_NGAY_NGHI, 1.5, 'NB + NB2 17/02 bù Trực Chủ nhật 16/02 rồi Thứ Bảy 15/02');
+  assert.equal(february.rowValues['1']?.SYS_NGHI_BU_TRUC_NGAY_NGHI, 0.5, 'NB2 17/02 bù Trực Chủ nhật 16/02');
   assert.equal(february.rowValues['1']?.SYS_NGHI_BU_CHUA_GAN, 0);
   assert.deepEqual(february.calculationWarnings, {});
   assert.deepEqual(february.dates.find((day) => day.date === '2098-02-10')?.restDutyDates, ['2098-02-07', '2098-02-08', '2098-02-09'], 'giao diện biết Thứ Hai nhận bù cho T6, T7, CN');
   assert.deepEqual(february.dates.find((day) => day.date === '2098-02-11')?.restDutyDates, ['2098-02-10']);
   assert.deepEqual(february.dates.find((day) => day.date === '2098-02-09')?.restDutyDates, [], 'Chủ nhật không nhận nghỉ bù');
-  assert.deepEqual(february.dutyDates['1'], ['2098-02-07', '2098-02-15', '2098-02-16', '2098-02-21']);
+  assert.deepEqual(february.dutyDates['1'], ['2098-02-07', '2098-02-16', '2098-02-21']);
   const march = await service.month(actor, { departmentId: 10, month: '2098-03' });
   assert.deepEqual(march.dates.find((day) => day.date === '2098-03-07')?.restDutyDates, ['2098-03-03', '2098-03-04', '2098-03-05', '2098-03-06']);
   assert.deepEqual(march.dates.find((day) => day.date === '2098-03-03')?.restDutyDates, ['2098-02-28', '2098-03-01', '2098-03-02'], 'Thứ Hai đầu tháng lùi về Thứ Sáu tháng trước');

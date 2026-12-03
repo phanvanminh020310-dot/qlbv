@@ -108,9 +108,15 @@ export type AttendanceRestDay = {
    * ngày nghỉ/lễ liền kề tới (và gồm) ngày làm việc gần nhất — vd nghỉ bù Thứ Hai ← Trực CN, T7, T6.
    */
   dutyDates: string[];
+  /** Các ngày trong `dutyDates` thực sự có ca Trực (xa → gần) */
+  dutyDays: string[];
   /** Tổng giá trị nghỉ bù trong ngày (NB = 1, NB2 = 0,5…) */
   rest: number;
-  /** Tổng giá trị ca Trực của các ngày trong `dutyDates` (mọi khoa) */
+  /**
+   * Mức nghỉ bù tối đa của ngày này = giá trị ca Trực của MỘT ngày (ngày có nhiều ca nhất) trong `dutyDates`.
+   * Nhiều ngày Trực trước cùng một ngày nghỉ bù (vd Trực T6 và CN → Thứ Hai) KHÔNG cộng dồn: chỉ mở quyền
+   * nhập nghỉ bù ngày đó, người dùng tự chọn NB hoặc NB2.
+   */
   duty: number;
   /** Phần nghỉ bù hợp lệ = min(rest, duty) */
   paired: number;
@@ -152,8 +158,9 @@ export function nextRestDate(dutyDate: string, isWorkingDay?: (date: string) => 
  * nghỉ bù thứ Ba; để sang thứ Tư là không hợp lệ). Ngày nghỉ/lễ ngay sau ca Trực được bỏ qua: Trực Thứ Sáu,
  * Thứ Bảy, Chủ nhật → nghỉ bù Thứ Hai tuần sau (sang Thứ Ba là quá hạn); Trực Thứ Hai mà Thứ Ba–Thứ Năm là
  * lễ → nghỉ bù Thứ Sáu. Ngày nghỉ bù có thể thuộc tháng sau hoặc khoa khác (chuyển khoa). Tổng nghỉ bù trong
- * ngày không vượt tổng ca Trực trong khoảng được bù (`restDutyWindow`); phần hợp lệ được gán cho ca Trực gần
- * nhất trước (giữ nguyên kết quả cũ của quy tắc ngày liền sau) và phân loại theo loại ngày của ca Trực đó.
+ * ngày không vượt giá trị ca Trực của một ngày trong khoảng được bù (`restDutyWindow`) — nhiều ngày Trực trong
+ * khoảng KHÔNG cộng dồn; phần hợp lệ được gán cho ca Trực gần nhất trước (giữ nguyên kết quả cũ của quy tắc ngày
+ * liền sau) và phân loại theo loại ngày của ca Trực đó.
  * Nghỉ bù vào ngày nghỉ/lễ (`isWorkingDay(date) = false`) luôn không hợp lệ.
  * `entries` là toàn bộ ký hiệu của MỘT nhân viên; `restFilter` chọn ký hiệu nghỉ bù được xét
  * (vd chỉ của khoa đang xem), còn ca Trực luôn lấy mọi khoa.
@@ -172,7 +179,7 @@ export function pairAttendanceRest(input: { codes: AttendancePairingCode[]; entr
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([date, rest]) => {
       const dutyDates = restDutyWindow(date, input.isWorkingDay);
-      const duty = rounded(dutyDates.reduce((sum, item) => sum + (dutyByDate.get(item) ?? 0), 0));
+      const duty = rounded(Math.max(0, ...dutyDates.map((item) => dutyByDate.get(item) ?? 0)));
       const nonWorkingDay = input.isWorkingDay ? !input.isWorkingDay(date) : false;
       const paired = nonWorkingDay ? 0 : rounded(Math.min(rest, duty));
       const allocations: AttendanceRestDay['allocations'] = [];
@@ -183,7 +190,8 @@ export function pairAttendanceRest(input: { codes: AttendancePairingCode[]; entr
         left = rounded(left - take);
         if (left <= 0) break;
       }
-      return { date, dutyDate: dutyDates[0]!, dutyDates, rest, duty, paired, allocations, excess: rounded(rest - paired), nonWorkingDay };
+      const dutyDays = dutyDates.filter((item) => (dutyByDate.get(item) ?? 0) > 0).reverse();
+      return { date, dutyDate: dutyDates[0]!, dutyDates, dutyDays, rest, duty, paired, allocations, excess: rounded(rest - paired), nonWorkingDay };
     });
 }
 
@@ -252,7 +260,9 @@ export function calculateAttendanceMetrics(input: {
       warnings.push(day.nonWorkingDay
         ? `Ngày ${formatDay(day.date)}: nghỉ bù vào ${holidaySet.has(day.date) ? 'ngày lễ' : 'ngày nghỉ cuối tuần'} — nghỉ bù trực chỉ nhập vào ngày làm việc`
         : day.duty > 0
-        ? `Ngày ${formatDay(day.date)}: nghỉ bù ${formatNumber(day.rest)} vượt số ca Trực ngày ${restWindowLabel(day.dutyDates, formatDay)} (${formatNumber(day.duty)})`
+        ? day.dutyDays.length > 1
+          ? `Ngày ${formatDay(day.date)}: nghỉ bù ${formatNumber(day.rest)} vượt mức được bù (${formatNumber(day.duty)}) cho ca Trực ngày ${day.dutyDays.map(formatDay).join(', ')} — nhiều ca Trực chỉ bù một lần`
+          : `Ngày ${formatDay(day.date)}: nghỉ bù ${formatNumber(day.rest)} vượt số ca Trực ngày ${formatDay(day.dutyDays[0] ?? day.dutyDate)} (${formatNumber(day.duty)})`
         : day.dutyDates.length > 1
         ? `Ngày ${formatDay(day.date)}: nghỉ bù nhưng ${restWindowLabel(day.dutyDates, formatDay)} không có ca Trực`
         : `Ngày ${formatDay(day.date)}: nghỉ bù nhưng ngày liền trước (${formatDay(day.dutyDate)}) không có ca Trực`);

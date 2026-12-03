@@ -94,6 +94,7 @@ test('giao diện: Trực T6/T7/CN mở nghỉ bù Thứ Hai, Thứ Ba thì khô
   const monday = { date: '2026-12-07', isRest: false, restDutyDates: ['2026-12-04', '2026-12-05', '2026-12-06'] };
   for (const duty of ['2026-12-04', '2026-12-05', '2026-12-06']) assert.equal(restEntryState(monday, [duty]).allowed, true, `Trực ${duty} → Thứ Hai`);
   assert.match(restEntryState(monday, ['2026-12-04']).message, /Ngày 04\/12 có ca Trực/);
+  assert.match(restEntryState(monday, ['2026-12-04', '2026-12-06']).message, /không cộng dồn: chỉ nhập nghỉ bù một lần \(NB hoặc NB2\)/);
   const none = restEntryState(monday, ['2026-12-03']);
   assert.equal(none.reason, 'NO_DUTY_BEFORE');
   assert.match(none.message, /từ 04\/12–06\/12 chưa có Trực/);

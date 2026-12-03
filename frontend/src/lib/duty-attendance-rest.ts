@@ -57,7 +57,7 @@ export function restEntryState(day: RestDayInfo, dutyDates: readonly string[] | 
         : `Nghỉ bù trực chỉ nhập được ngay ngày làm việc liền sau ca Trực — ngày ${shortDay(dutyBefore)} chưa có Trực.`,
     };
   }
-  return { allowed: true, dutyBefore, dutyWindow, reason: null, message: `Ngày ${duties.map(shortDay).join(', ')} có ca Trực → ngày này (ngày làm việc đầu tiên sau đó) được nhập nghỉ bù trực (NB / NB2), tính theo loại ngày của ca Trực.` };
+  return { allowed: true, dutyBefore, dutyWindow, reason: null, message: `Ngày ${duties.map(shortDay).join(', ')} có ca Trực → ngày này (ngày làm việc đầu tiên sau đó) được nhập nghỉ bù trực (NB / NB2), tính theo loại ngày của ca Trực.${duties.length > 1 ? ' Nhiều ca Trực trước không cộng dồn: chỉ nhập nghỉ bù một lần (NB hoặc NB2).' : ''}` };
 }
 
 /* ------------------------------------------------------------------------------------------------
