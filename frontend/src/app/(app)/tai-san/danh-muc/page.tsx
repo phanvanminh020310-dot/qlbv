@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { FolderTree, Landmark, MapPin, Pencil, Plus, Search, Trash2, Truck } from 'lucide-react';
+import { Cpu, FolderTree, Landmark, MapPin, Pencil, Plus, Search, Trash2, Truck } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -12,15 +12,16 @@ import { Card, Skeleton } from '@/components/ui/card';
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
 import { Input, Select, Switch, Textarea } from '@/components/ui/input';
 import { apiFetch } from '@/lib/api';
-import { type CatalogItem, treeLabel, useAssetCatalog, useAssetMeta, useAssetOptions } from '@/lib/assets';
+import { type CatalogItem, money, treeLabel, useAssetBooks, useAssetCatalog, useAssetMeta, useAssetOptions } from '@/lib/assets';
 import { useAuth } from '@/lib/auth';
 import { cn, normalizeVN } from '@/lib/utils';
 
-type Kind = 'categories' | 'locations' | 'suppliers' | 'funding';
-type FieldDef = { key: string; label: string; type: 'text' | 'number' | 'bool' | 'select' | 'parent' | 'dept' | 'roles' | 'textarea'; enumKey?: string; span?: 2 | 3; hint?: string };
+type Kind = 'categories' | 'models' | 'locations' | 'suppliers' | 'funding';
+type FieldDef = { key: string; label: string; type: 'text' | 'number' | 'bool' | 'select' | 'parent' | 'dept' | 'roles' | 'textarea' | 'book' | 'category'; enumKey?: string; span?: 2 | 3; hint?: string };
 
 const TABS: { key: Kind; label: string; icon: typeof FolderTree; desc: string }[] = [
   { key: 'categories', label: 'Loại tài sản', icon: FolderTree, desc: 'Cây phân loại; mỗi loại mang mặc định phương pháp khấu hao, thời gian sử dụng, tỉ lệ, chu kỳ kiểm định/bảo dưỡng và tiền tố mã.' },
+  { key: 'models', label: 'Mẫu máy / chủng loại', icon: Cpu, desc: 'Danh mục chủng loại thiết bị (DMMay): mã, tên, nhóm, đơn giá — chọn mẫu máy khi thêm/nhập tài sản sẽ điền sẵn tên, loại, giá.' },
   { key: 'locations', label: 'Vị trí', icon: MapPin, desc: 'Cây khu/tòa nhà → tầng → phòng → kho; có thể gắn với khoa/phòng quản lý.' },
   { key: 'suppliers', label: 'Nhà cung cấp / hãng', icon: Truck, desc: 'Hãng sản xuất, nhà cung cấp, đơn vị sửa chữa/bảo dưỡng/kiểm định.' },
   { key: 'funding', label: 'Nguồn vốn', icon: Landmark, desc: 'Ngân sách, sự nghiệp, viện trợ, quỹ phát triển…' },
@@ -29,7 +30,8 @@ const TABS: { key: Kind; label: string; icon: typeof FolderTree; desc: string }[
 const FIELDS: Record<Kind, FieldDef[]> = {
   categories: [
     { key: 'parentId', label: 'Thuộc loại', type: 'parent' },
-    { key: 'codePrefix', label: 'Tiền tố mã tài sản', type: 'text', hint: 'vd TBYT → TBYT.2026.0001' },
+    { key: 'bookId', label: 'Sổ quản lý', type: 'book', hint: 'Bỏ trống = dùng chung mọi sổ' },
+    { key: 'codePrefix', label: 'Tiền tố mã tài sản', type: 'text', hint: 'vd MT → CNTT-MT-000123 (sổ CNTT)' },
     { key: 'kind', label: 'Phân loại', type: 'select', enumKey: 'kinds' },
     { key: 'group', label: 'Nhóm thống kê', type: 'select', enumKey: 'groups' },
     { key: 'depreciationMethod', label: 'Phương pháp khấu hao', type: 'select', enumKey: 'methods', span: 2 },
@@ -38,6 +40,13 @@ const FIELDS: Record<Kind, FieldDef[]> = {
     { key: 'maintenanceIntervalMonths', label: 'Chu kỳ bảo dưỡng (tháng)', type: 'number' },
     { key: 'requiresCalibration', label: 'Phải kiểm định', type: 'bool' },
     { key: 'calibrationIntervalMonths', label: 'Chu kỳ kiểm định (tháng)', type: 'number' },
+  ],
+  models: [
+    { key: 'bookId', label: 'Sổ quản lý', type: 'book', hint: 'Bỏ trống = dùng chung' },
+    { key: 'categoryId', label: 'Loại tài sản', type: 'category', span: 2 },
+    { key: 'groupName', label: 'Nhóm', type: 'text', hint: 'vd Máy tính, Máy in, Thiết bị mạng' },
+    { key: 'unit', label: 'Đơn vị tính', type: 'text' },
+    { key: 'unitPrice', label: 'Đơn giá (đ)', type: 'number' },
   ],
   locations: [
     { key: 'parentId', label: 'Thuộc vị trí', type: 'parent' },
@@ -62,6 +71,10 @@ export default function AssetCatalogPage() {
   const qc = useQueryClient();
   const meta = useAssetMeta();
   const opts = useAssetOptions();
+  const books = useAssetBooks().data ?? [];
+  const allCats = useAssetCatalog('categories');
+  const bookName = (id: unknown) => books.find((b) => b.id === Number(id))?.shortName ?? (id ? `#${id}` : 'Dùng chung');
+  const catName = (id: unknown) => allCats.data?.find((c) => c.id === Number(id))?.name ?? '';
   const [kind, setKind] = useState<Kind>('categories');
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState<Record<string, unknown> | null>(null);
@@ -108,7 +121,7 @@ export default function AssetCatalogPage() {
       <PageHeader breadcrumb={<Link href="/tai-san">Quản lý tài sản</Link>} title="Danh mục tài sản" description="Danh mục dùng chung cho hồ sơ, chứng từ, báo cáo. Mục đang được dùng không xoá được — hãy ngừng sử dụng." />
       <AssetSubnav />
 
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
         {TABS.map((t) => (
           <button key={t.key} type="button" onClick={() => (setKind(t.key), setQ(''))} className={cn('flex items-center gap-3 rounded-xl border p-3 text-left transition-all', kind === t.key ? 'border-teal-500 bg-teal-50 ring-2 ring-teal-500/20' : 'bg-[var(--card)] hover:border-teal-300')}>
             <div className={cn('grid size-9 place-items-center rounded-lg', kind === t.key ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-600')}>
@@ -142,11 +155,20 @@ export default function AssetCatalogPage() {
                 <th className="p-2">Tên</th>
                 {kind === 'categories' ? (
                   <>
+                    <th className="p-2">Sổ</th>
                     <th className="p-2">Tiền tố</th>
                     <th className="p-2">Phương pháp</th>
                     <th className="p-2 text-right">TG SD</th>
                     <th className="p-2 text-right">Tỉ lệ</th>
                     <th className="p-2">Kiểm định</th>
+                  </>
+                ) : null}
+                {kind === 'models' ? (
+                  <>
+                    <th className="p-2">Sổ</th>
+                    <th className="p-2">Nhóm</th>
+                    <th className="p-2">Loại tài sản</th>
+                    <th className="p-2 text-right">Đơn giá</th>
                   </>
                 ) : null}
                 {kind === 'locations' ? <th className="p-2">Loại</th> : null}
@@ -175,11 +197,20 @@ export default function AssetCatalogPage() {
                     <td className={cn('p-2', (r.level ?? 1) === 1 && (kind === 'categories' || kind === 'locations') && 'font-semibold')}>{q ? r.name : treeLabel(r)}</td>
                     {kind === 'categories' ? (
                       <>
+                        <td className="whitespace-nowrap p-2 text-xs">{bookName(r.bookId)}</td>
                         <td className="p-2 font-mono text-xs">{String(r.codePrefix ?? '')}</td>
                         <td className="p-2 text-[11px]">{meta.data?.methods?.[String(r.depreciationMethod)] ?? String(r.depreciationMethod ?? '')}</td>
                         <td className="p-2 text-right text-xs tabular-nums">{Number(r.usefulLifeMonths) ? `${Math.round(Number(r.usefulLifeMonths) / 12)} năm` : ''}</td>
                         <td className="p-2 text-right text-xs tabular-nums">{Number(r.annualRate) ? `${r.annualRate}%` : ''}</td>
                         <td className="p-2 text-xs">{r.requiresCalibration ? `${r.calibrationIntervalMonths || '?'} tháng` : ''}</td>
+                      </>
+                    ) : null}
+                    {kind === 'models' ? (
+                      <>
+                        <td className="whitespace-nowrap p-2 text-xs">{bookName(r.bookId)}</td>
+                        <td className="p-2 text-xs">{String(r.groupName ?? '')}</td>
+                        <td className="p-2 text-xs">{catName(r.categoryId)}</td>
+                        <td className="p-2 text-right text-xs tabular-nums">{Number(r.unitPrice) ? money(r.unitPrice) : ''}</td>
                       </>
                     ) : null}
                     {kind === 'locations' ? <td className="p-2 text-xs">{meta.data?.locationKinds?.[String(r.kind)] ?? String(r.kind ?? '')}</td> : null}
@@ -195,7 +226,7 @@ export default function AssetCatalogPage() {
                         <td className="p-2 text-xs">{[r.contactName, r.phone].filter(Boolean).join(' · ') as string}</td>
                       </>
                     ) : null}
-                    <td className="p-2 text-right tabular-nums">{r.usage ? <Link className="text-teal-700 hover:underline" href={`/tai-san/danh-sach?status=&${{ categories: 'categoryId', locations: 'locationId', suppliers: 'supplierId', funding: 'fundingSourceId' }[kind]}=${r.id}`}>{r.usage}</Link> : <span className="text-[var(--muted-foreground)]">0</span>}</td>
+                    <td className="p-2 text-right tabular-nums">{r.usage ? <Link className="text-teal-700 hover:underline" href={`/tai-san/danh-sach?status=&${{ categories: 'categoryId', models: 'modelId', locations: 'locationId', suppliers: 'supplierId', funding: 'fundingSourceId' }[kind]}=${r.id}`}>{r.usage}</Link> : <span className="text-[var(--muted-foreground)]">0</span>}</td>
                     <td className="p-2">
                       <Switch checked={r.active} onCheckedChange={() => manage && toggle(r)} />
                     </td>
@@ -276,6 +307,26 @@ export default function AssetCatalogPage() {
                         {treeLabel(c)}
                       </option>
                     ))}
+                </Select>
+              ) : null}
+              {f.type === 'book' ? (
+                <Select value={v(f.key)} onChange={(e) => set(f.key, e.target.value || null)}>
+                  <option value="">— Dùng chung —</option>
+                  {books.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </Select>
+              ) : null}
+              {f.type === 'category' ? (
+                <Select value={v(f.key)} onChange={(e) => set(f.key, e.target.value || null)}>
+                  <option value="">—</option>
+                  {(allCats.data ?? []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {treeLabel(c)} ({c.code})
+                    </option>
+                  ))}
                 </Select>
               ) : null}
               {f.type === 'dept' ? (

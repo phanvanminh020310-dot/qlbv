@@ -1,4 +1,3 @@
-import { syncRegisterProfile } from './asset-register-sync';
 /**
  * Hồ sơ tài sản: danh sách (lọc sâu theo cây loại/vị trí, khoa, trạng thái, hạn kiểm định…),
  * chi tiết + dòng thời gian, thêm/sửa/xoá, thêm hàng loạt, tra cứu mã vạch, tổng quan.
@@ -6,7 +5,7 @@ import { syncRegisterProfile } from './asset-register-sync';
  * Phạm vi dữ liệu: người có `asset.view-all` (hoặc SUPER_ADMIN) xem toàn viện;
  * còn lại chỉ thấy tài sản thuộc các khoa trong phạm vi của mình (departmentIds) hoặc mình đang giữ.
  */
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, type OnModuleInit } from '@nestjs/common';
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { AccessContext } from '../../common/types/access-context';
@@ -14,7 +13,10 @@ import { buildPage } from '../../common/dto/query.dto';
 import { DbService, type Executor, type Tx } from '../../db/db.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import {
+  assetBookMembers,
+  assetBooks,
   assetCategories,
+  assetModels,
   assetRegisterRows,
   assetDepreciationLines,
   assetInventories,
@@ -33,11 +35,12 @@ import {
 import { normalizeVN } from '../hsba/hsba.service';
 import { ACTIVE_STATUSES, ASSET_CONDITION, ASSET_STATUS, TX_TYPES } from './asset-constants';
 import { bookValueOf, METHOD_LABEL, projectSchedule } from './depreciation';
+import { AssetBooksService } from './asset-books.service';
 
 export type AssetRow = typeof assets.$inferSelect;
 
 /* ------------------------------------------------------------------ Trường nhập */
-type F = 'text' | 'int' | 'intOrNull' | 'money' | 'rate' | 'date' | 'bool' | 'tags' | 'json';
+type F = 'text' | 'int' | 'intOrNull' | 'money' | 'rate' | 'date' | 'bool' | 'tags' | 'json' | 'grade';
 /** Trường sửa tự do trên hồ sơ */
 const EDITABLE: Record<string, F> = {
   name: 'text', barcode: 'text', categoryId: 'intOrNull', kind: 'text', model: 'text', serialNumber: 'text',
@@ -49,11 +52,13 @@ const EDITABLE: Record<string, F> = {
   requiresCalibration: 'bool', calibrationIntervalMonths: 'int', lastCalibrationDate: 'date', nextCalibrationDate: 'date',
   maintenanceIntervalMonths: 'int', lastMaintenanceDate: 'date', nextMaintenanceDate: 'date',
   attributes: 'json', tags: 'tags', imageUrl: 'text', note: 'text',
+  hostname: 'text', acquisitionMethod: 'text', managingAgency: 'text', qualityGrade: 'grade', modelId: 'intOrNull',
 };
 /** Trường chỉ sửa trực tiếp khi tài sản CHƯA phát sinh nghiệp vụ (nhập số dư ban đầu); sau đó phải qua chứng từ */
 const CONTROLLED: Record<string, F> = {
   code: 'text', status: 'text', quantity: 'int', originalCost: 'money', openingAccumulated: 'money', openingDate: 'date',
   inUseDate: 'date', departmentId: 'intOrNull', locationId: 'intOrNull', custodianId: 'intOrNull', custodianName: 'text',
+  bookId: 'intOrNull',
 };
 const LABEL: Record<string, string> = {
   code: 'Mã', name: 'Tên', status: 'Trạng thái', originalCost: 'Nguyên giá', departmentId: 'Khoa/phòng', locationId: 'Vị trí',
@@ -61,6 +66,8 @@ const LABEL: Record<string, string> = {
   usefulLifeMonths: 'Thời gian sử dụng (tháng)', annualRate: 'Tỉ lệ hao mòn', depreciationMethod: 'Phương pháp',
   openingAccumulated: 'Hao mòn luỹ kế đầu kỳ', nextCalibrationDate: 'Hạn kiểm định', nextMaintenanceDate: 'Hạn bảo dưỡng',
   warrantyUntil: 'Bảo hành đến', quantity: 'Số lượng', inUseDate: 'Ngày đưa vào sử dụng',
+  bookId: 'Sổ quản lý', hostname: 'Tên máy BV', acquisitionMethod: 'Nguồn cấp', managingAgency: 'Cơ quan quản lý',
+  qualityGrade: 'Phân cấp chất lượng', modelId: 'Mẫu máy', attributes: 'Thông tin theo sổ',
 };
 
 const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
@@ -106,6 +113,12 @@ function cleanValue(type: F, v: unknown, key: string): unknown {
       return (Array.isArray(v) ? v : String(v ?? '').split(',')).map((x) => String(x).trim()).filter(Boolean);
     case 'json':
       return v && typeof v === 'object' ? v : type === 'json' && Array.isArray(v) ? v : {};
+    case 'grade': {
+      if (v === null || v === undefined || v === '') return null;
+      const n = Number(v);
+      if (!Number.isInteger(n) || n < 1 || n > 5) throw new BadRequestException('Phân cấp chất lượng phải là 1–5');
+      return n;
+    }
   }
 }
 
@@ -134,14 +147,31 @@ export interface AssetListQuery {
   acquiredTo?: string;
   ids?: string;
   includeDeleted?: boolean;
+  /** Sổ quản lý */
+  bookId?: number;
+  modelId?: number;
+  qualityGrade?: number;
 }
 
 @Injectable()
-export class AssetsService {
+export class AssetsService implements OnModuleInit {
+  private readonly logger = new Logger(AssetsService.name);
   constructor(
     private readonly db: DbService,
     private readonly realtime: RealtimeService,
+    readonly books: AssetBooksService = new AssetBooksService(db),
   ) {}
+
+  /** Tạo lại chuỗi tìm kiếm cho hồ sơ vừa được migration chuẩn hoá (search_text rỗng) */
+  async onModuleInit() {
+    await this.reindexSearch().catch((e) => this.logger.warn(`Không tạo lại được chuỗi tìm kiếm tài sản: ${(e as Error).message}`));
+  }
+
+  async reindexSearch(limit = 20_000) {
+    const rows = await this.db.db.select().from(assets).where(sql`${assets.searchText} = ''`).limit(limit);
+    for (const r of rows) await this.db.db.update(assets).set({ searchText: this.buildSearch(r) }).where(eq(assets.id, r.id));
+    return rows.length;
+  }
 
   /** GĐ3: realtime — dữ liệu tài sản vừa thay đổi, các màn hình tự tải lại */
   pingChanged(type: string, data: Record<string, unknown> = {}) {
@@ -162,7 +192,22 @@ export class AssetsService {
   scopeCondition(user: AccessContext): SQL | undefined {
     if (this.canSeeAll(user)) return undefined;
     const ids = this.scopeDeptIds(user);
-    return (ids.length ? or(inArray(assets.departmentId, ids), eq(assets.custodianId, user.id)) : eq(assets.custodianId, user.id)) as SQL;
+    // Thành viên của sổ (quản lý / duyệt / xem) thấy toàn bộ tài sản của sổ đó
+    const member = sql`${assets.bookId} in (select ${assetBookMembers.bookId} from ${assetBookMembers} where ${assetBookMembers.userId} = ${user.id})`;
+    return (ids.length ? or(inArray(assets.departmentId, ids), eq(assets.custodianId, user.id), member) : or(eq(assets.custodianId, user.id), member)) as SQL;
+  }
+
+  /** Như assertInScope nhưng cho phép cả thành viên của sổ */
+  async ensureInScope(user: AccessContext, a: Pick<AssetRow, 'departmentId' | 'custodianId' | 'code' | 'bookId'>, executor: Executor = this.db.db) {
+    try {
+      this.assertInScope(user, a);
+    } catch (e) {
+      if (a.bookId) {
+        const [m] = await executor.select({ id: assetBookMembers.id }).from(assetBookMembers).where(and(eq(assetBookMembers.bookId, a.bookId), eq(assetBookMembers.userId, user.id))).limit(1);
+        if (m) return;
+      }
+      throw e;
+    }
   }
 
   assertInScope(user: AccessContext, a: Pick<AssetRow, 'departmentId' | 'custodianId' | 'code'>) {
@@ -184,6 +229,16 @@ export class AssetsService {
         code: assets.code,
         barcode: assets.barcode,
         name: assets.name,
+        bookId: assets.bookId,
+        bookCode: assetBooks.code,
+        bookName: assetBooks.shortName,
+        hostname: assets.hostname,
+        acquisitionMethod: assets.acquisitionMethod,
+        managingAgency: assets.managingAgency,
+        qualityGrade: assets.qualityGrade,
+        modelId: assets.modelId,
+        modelCode: assetModels.code,
+        attributes: assets.attributes,
         kind: assets.kind,
         model: assets.model,
         serialNumber: assets.serialNumber,
@@ -243,7 +298,9 @@ export class AssetsService {
       .leftJoin(assetLocations, eq(assetLocations.id, assets.locationId))
       .leftJoin(assetSuppliers, eq(assetSuppliers.id, assets.supplierId))
       .leftJoin(mf, eq(mf.id, assets.manufacturerId))
-      .leftJoin(assetFundingSources, eq(assetFundingSources.id, assets.fundingSourceId));
+      .leftJoin(assetFundingSources, eq(assetFundingSources.id, assets.fundingSourceId))
+      .leftJoin(assetBooks, eq(assetBooks.id, assets.bookId))
+      .leftJoin(assetModels, eq(assetModels.id, assets.modelId));
   }
 
   /** Điều kiện lọc (dùng chung cho danh sách, xuất Excel, in tem, thống kê) */
@@ -256,7 +313,7 @@ export class AssetsService {
     if (kw) {
       const loose = `%${normalizeVN(kw)}%`;
       const like = `%${kw}%`;
-      w.push(or(sql`${assets.searchText} like ${loose}`, ilike(assets.code, like), ilike(assets.barcode, like), ilike(assets.serialNumber, like)) as SQL);
+      w.push(or(sql`${assets.searchText} like ${loose}`, ilike(assets.code, like), ilike(assets.barcode, like), ilike(assets.serialNumber, like), ilike(assets.hostname, like)) as SQL);
     }
     if (query.ids) {
       const ids = String(query.ids).split(',').map(Number).filter((n) => n > 0);
@@ -274,6 +331,9 @@ export class AssetsService {
     }
     if (query.departmentId) w.push(Number(query.departmentId) === -1 ? isNull(assets.departmentId) : eq(assets.departmentId, Number(query.departmentId)));
     if (query.fundingSourceId) w.push(eq(assets.fundingSourceId, Number(query.fundingSourceId)));
+    if (query.bookId) w.push(eq(assets.bookId, Number(query.bookId)));
+    if (query.modelId) w.push(eq(assets.modelId, Number(query.modelId)));
+    if (query.qualityGrade) w.push(eq(assets.qualityGrade, Number(query.qualityGrade)));
     if (query.supplierId) w.push(or(eq(assets.supplierId, Number(query.supplierId)), eq(assets.manufacturerId, Number(query.supplierId))) as SQL);
     if (query.custodianId) w.push(eq(assets.custodianId, Number(query.custodianId)));
     if (query.group) w.push(sql`${assets.categoryId} in (select id from ${assetCategories} where group_code = ${query.group})`);
@@ -303,7 +363,7 @@ export class AssetsService {
     const cols: Record<string, unknown> = {
       code: assets.code, name: assets.name, status: assets.status, originalCost: assets.originalCost,
       bookValue: this.bookValueExpr, acquisitionDate: assets.acquisitionDate, departmentName: departments.name,
-      categoryName: assetCategories.name, nextCalibrationDate: assets.nextCalibrationDate,
+      categoryName: assetCategories.name, nextCalibrationDate: assets.nextCalibrationDate, hostname: assets.hostname,
       nextMaintenanceDate: assets.nextMaintenanceDate, warrantyUntil: assets.warrantyUntil, createdAt: assets.createdAt,
       updatedAt: assets.updatedAt,
     };
@@ -338,7 +398,7 @@ export class AssetsService {
   async getRaw(id: number, user?: AccessContext, executor: Executor = this.db.db): Promise<AssetRow> {
     const [a] = await executor.select().from(assets).where(and(eq(assets.id, id), isNull(assets.deletedAt)));
     if (!a) throw new NotFoundException('Không tìm thấy tài sản');
-    if (user) this.assertInScope(user, a);
+    if (user) await this.ensureInScope(user, a, executor);
     return a;
   }
 
@@ -383,9 +443,11 @@ export class AssetsService {
         )
       : [];
     const locked = await this.hasHistory(id);
+    const book = raw.bookId ? await this.books.get(raw.bookId).catch(() => null) : null;
     return {
       ...row,
       raw,
+      book,
       registerCells: register[0]?.cells ?? null,
       methodLabel: METHOD_LABEL[raw.depreciationMethod] ?? raw.depreciationMethod,
       statusLabel: ASSET_STATUS[raw.status]?.label ?? raw.status,
@@ -416,32 +478,41 @@ export class AssetsService {
     const c = code.trim();
     if (!c) throw new BadRequestException('Chưa nhập mã');
     const [a] = await this.db.db
-      .select({ id: assets.id, departmentId: assets.departmentId, custodianId: assets.custodianId, code: assets.code })
+      .select({ id: assets.id, departmentId: assets.departmentId, custodianId: assets.custodianId, code: assets.code, bookId: assets.bookId })
       .from(assets)
-      .where(and(isNull(assets.deletedAt), or(sql`lower(${assets.code}) = lower(${c})`, sql`lower(${assets.barcode}) = lower(${c})`, sql`lower(${assets.serialNumber}) = lower(${c})`)))
-      .orderBy(sql`case when lower(${assets.code}) = lower(${c}) then 0 when lower(${assets.barcode}) = lower(${c}) then 1 else 2 end`)
+      .where(and(isNull(assets.deletedAt), or(sql`lower(${assets.code}) = lower(${c})`, sql`lower(${assets.barcode}) = lower(${c})`, sql`lower(${assets.serialNumber}) = lower(${c})`, sql`lower(${assets.hostname}) = lower(${c})`)))
+      .orderBy(sql`case when lower(${assets.code}) = lower(${c}) then 0 when lower(${assets.barcode}) = lower(${c}) then 1 when lower(${assets.serialNumber}) = lower(${c}) then 2 else 3 end`)
       .limit(1);
     if (!a) throw new NotFoundException(`Không tìm thấy tài sản có mã "${c}"`);
-    this.assertInScope(user, a);
+    await this.ensureInScope(user, a);
     const [row] = await this.joined().where(eq(assets.id, a.id));
     return row;
   }
 
   /* ------------------------------------------------------------ Sinh mã */
-  async nextCode(tx: Executor, prefix: string, year: number, count = 1): Promise<string[]> {
-    const p = (prefix || 'TS').toUpperCase().replace(/[^A-Z0-9-]/g, '') || 'TS';
-    const head = `${p}.${year}.`;
+  /**
+   * Mã tài sản hệ thống — duy nhất, không bao giờ đổi: <tiền tố sổ>-<tiền tố loại>-<6 số> (vd CNTT-MT-000123).
+   * Tiền tố loại trùng tiền tố sổ hoặc trống → <tiền tố sổ>-000123. Số thứ tự tăng riêng theo từng đầu mã.
+   */
+  async nextCode(tx: Executor, bookPrefix: string, categoryPrefix = '', count = 1): Promise<string[]> {
+    const clean = (x: string) => (x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const b = clean(bookPrefix) || 'TS';
+    const c = clean(categoryPrefix);
+    const head = c && c !== b ? `${b}-${c}-` : `${b}-`;
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('asset_code'), hashtext(${head}))`);
     const [r] = await tx
-      .execute<{ n: number }>(sql`select coalesce(max(nullif(regexp_replace(substr(code, ${head.length + 1}), '\\D', '', 'g'), '')::int), 0) as n
-        from ${assets} where upper(code) like ${head + '%'}`)
+      .execute<{ n: number }>(sql`select coalesce(max(substr(code, ${head.length + 1})::int), 0) as n
+        from ${assets} where upper(code) like ${head + '%'} and substr(code, ${head.length + 1}) ~ '^[0-9]{1,9}$'`)
       .then((x) => x.rows);
     const start = Number(r?.n ?? 0);
-    return Array.from({ length: count }, (_, i) => `${head}${String(start + i + 1).padStart(4, '0')}`);
+    return Array.from({ length: count }, (_, i) => `${head}${String(start + i + 1).padStart(6, '0')}`);
   }
 
   buildSearch(a: Partial<AssetRow>, extra: string[] = []) {
-    return normalizeVN([a.code, a.name, a.model, a.serialNumber, a.barcode, a.custodianName, a.registrationNo, a.specifications?.slice(0, 200), ...(a.tags ?? []), ...extra].filter(Boolean).join(' '));
+    const attrs = Object.entries(a.attributes ?? {}).filter(([k, v]) => !k.startsWith('_') && (typeof v === 'string' || typeof v === 'number')).map(([, v]) => String(v));
+    return normalizeVN(
+      [a.code, a.name, a.hostname, a.model, a.serialNumber, a.barcode, a.custodianName, a.registrationNo, a.managingAgency, a.specifications?.slice(0, 200), ...attrs, ...(a.tags ?? []), ...extra].filter(Boolean).join(' '),
+    );
   }
 
   async addEvent(
@@ -510,7 +581,18 @@ export class AssetsService {
     return { ids, count: ids.length };
   }
 
-  async createRecords(tx: Tx, body: Record<string, unknown>, user: AccessContext, keepMissingDates = false) {
+  /** Sổ của tài sản: kiểm tra tồn tại, đang dùng, loại tài sản thuộc sổ (hoặc dùng chung), quyền quản lý sổ */
+  private async resolveBook(tx: Executor, data: Record<string, unknown>, cat: { bookId: number | null; name: string } | null, user: AccessContext) {
+    const bookId = Number(data.bookId) || (await this.books.defaultBookId(tx, (data.categoryId as number) ?? null));
+    const book = await this.books.get(bookId, tx);
+    if (!book.active) throw new BadRequestException(`Sổ "${book.name}" đã ngừng sử dụng`);
+    if (cat?.bookId && cat.bookId !== book.id) throw new BadRequestException(`Loại "${cat.name}" thuộc sổ khác — chọn loại của "${book.name}" hoặc loại dùng chung`);
+    await this.books.assertRole(user, book.id, 'QUAN_LY', tx);
+    data.bookId = book.id;
+    return book;
+  }
+
+  async createRecords(tx: Tx, body: Record<string, unknown>, user: AccessContext, keepMissingDates = false, opts: { eventTitle?: string } = {}) {
     const copies = Math.min(500, Math.max(1, Math.trunc(Number(body.copies) || 1)));
     const data = this.cleanBody(body, true);
     if (!data.name) throw new BadRequestException('Chưa nhập tên tài sản');
@@ -521,6 +603,7 @@ export class AssetsService {
       }
     }
     const cat = await this.categoryDefaults(tx, (data.categoryId as number) ?? null);
+    const book = await this.resolveBook(tx, data, cat, user);
     // Kế thừa mặc định từ loại tài sản cho các trường chưa nhập
     if (cat) {
       if (!('kind' in body)) data.kind = cat.kind;
@@ -541,13 +624,12 @@ export class AssetsService {
       const [u] = await tx.select({ fullName: users.fullName }).from(users).where(eq(users.id, Number(data.custodianId)));
       data.custodianName = u?.fullName ?? '';
     }
-    const year = Number(String(data.acquisitionDate).slice(0, 4)) || new Date().getFullYear();
     let codes: string[];
     if (data.code && copies === 1) {
       await this.assertUniqueCode(tx, data.code as string);
       codes = [data.code as string];
     } else {
-      codes = await this.nextCode(tx, cat?.codePrefix || String(data.code || '') || 'TS', year, copies);
+      codes = await this.nextCode(tx, book.codePrefix || book.code, cat?.codePrefix ?? '', copies);
     }
     const created: number[] = [];
     for (const code of codes) {
@@ -556,6 +638,7 @@ export class AssetsService {
         code,
         barcode: copies > 1 ? '' : ((data.barcode as string) ?? ''),
         serialNumber: copies > 1 ? '' : ((data.serialNumber as string) ?? ''),
+        hostname: copies > 1 ? '' : ((data.hostname as string) ?? ''),
         accumulatedDepreciation: Number(data.openingAccumulated ?? 0),
         createdBy: user.id,
         updatedBy: user.id,
@@ -563,7 +646,7 @@ export class AssetsService {
       row.searchText = this.buildSearch(row as Partial<AssetRow>);
       const [r] = await tx.insert(assets).values(row as never).returning({ id: assets.id });
       created.push(r.id);
-      await this.addEvent(tx, r.id, 'CREATED', copies > 1 ? `Thêm mới (lô ${copies} tài sản)` : 'Thêm mới tài sản', {
+      await this.addEvent(tx, r.id, 'CREATED', opts.eventTitle ?? (copies > 1 ? `Thêm mới (lô ${copies} tài sản)` : 'Thêm mới tài sản'), {
         code, originalCost: row.originalCost ?? 0, status: row.status, departmentId: row.departmentId ?? null,
       }, user);
     }
@@ -576,9 +659,10 @@ export class AssetsService {
     return this.detail(id, user);
   }
 
-  async updateRecord(tx: Tx, id: number, body: Record<string, unknown>, user: AccessContext, syncRegister = true) {
+  async updateRecord(tx: Tx, id: number, body: Record<string, unknown>, user: AccessContext) {
     await tx.select({ id: assets.id }).from(assets).where(eq(assets.id, id)).for('update');
     const cur = await this.getRaw(id, user, tx);
+    await this.books.assertRole(user, cur.bookId, 'QUAN_LY', tx);
     const locked = await this.hasHistory(id, tx);
     const data = this.cleanBody(body, !locked);
     const blocked = Object.keys(CONTROLLED).filter((k) => k in body && !(k in data) && (body as Record<string, unknown>)[k] !== (cur as Record<string, unknown>)[k]);
@@ -591,6 +675,12 @@ export class AssetsService {
       }
     }
     if (data.parentId === id) throw new BadRequestException('Tài sản không thể là thành phần của chính nó');
+    if (('bookId' in data && data.bookId !== cur.bookId) || ('categoryId' in data && data.categoryId !== cur.categoryId)) {
+      const nextCat = await this.categoryDefaults(tx, ('categoryId' in data ? data.categoryId : cur.categoryId) as number | null);
+      const probe: Record<string, unknown> = { bookId: 'bookId' in data ? data.bookId : cur.bookId, categoryId: nextCat?.id ?? null };
+      await this.resolveBook(tx, probe, nextCat, user);
+      if ('bookId' in data) data.bookId = probe.bookId;
+    }
     if (!this.canSeeAll(user) && 'departmentId' in data && data.departmentId !== cur.departmentId) {
       if (!data.departmentId || !this.scopeDeptIds(user).includes(Number(data.departmentId))) throw new ForbiddenException('Không thể chuyển tài sản ra ngoài phạm vi khoa của bạn');
     }
@@ -619,7 +709,6 @@ export class AssetsService {
     if (!Object.keys(changes).length) return false;
     const next = { ...cur, ...data } as Partial<AssetRow>;
     await tx.update(assets).set({ ...data, searchText: this.buildSearch(next), updatedBy: user.id, updatedAt: new Date() } as never).where(eq(assets.id, id));
-    if (syncRegister) await syncRegisterProfile(tx, id, Object.fromEntries(Object.entries(changes).map(([k, v]) => [k, v.to])));
     const names = Object.keys(changes).map((k) => LABEL[k] ?? k);
     await this.addEvent(tx, id, 'UPDATED', `Cập nhật hồ sơ: ${names.slice(0, 5).join(', ')}${names.length > 5 ? '…' : ''}`, { changes }, user);
     return true;
@@ -659,7 +748,7 @@ export class AssetsService {
     const [totals] = await this.db.db
       .select({
         count: sql<number>`count(*)::int`,
-        activeCount: sql<number>`count(*) filter (where ${assets.status} in ('TRONG_KHO','DANG_SU_DUNG','DANG_SUA_CHUA','HONG','CHO_THANH_LY'))::int`,
+        activeCount: sql<number>`count(*) filter (where ${assets.status} in ('TRONG_KHO','DANG_SU_DUNG','DANG_SUA_CHUA','HONG','CHO_THANH_LY','NIEM_CAT'))::int`,
         cost: sql<number>`coalesce(sum(${assets.originalCost}) filter (where ${assets.status} not in ('DA_THANH_LY','MAT')),0)::float8`,
         accumulated: sql<number>`coalesce(sum(${assets.accumulatedDepreciation}) filter (where ${assets.status} not in ('DA_THANH_LY','MAT')),0)::float8`,
         bookValue: sql<number>`coalesce(sum(greatest(0, ${assets.originalCost} - ${assets.accumulatedDepreciation})) filter (where ${assets.status} not in ('DA_THANH_LY','MAT')),0)::float8`,

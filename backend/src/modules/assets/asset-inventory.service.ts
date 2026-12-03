@@ -20,6 +20,7 @@ import type { AccessContext } from '../../common/types/access-context';
 import { buildPage } from '../../common/dto/query.dto';
 import { DbService, type Executor } from '../../db/db.service';
 import {
+  assetBooks,
   assetCategories,
   assetEvents,
   assetInventories,
@@ -176,6 +177,7 @@ export class AssetInventoryService {
   private cleanScope(v: unknown): InventoryScope {
     const s = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
     return {
+      bookIds: cleanIds(s.bookIds),
       departmentIds: cleanIds(s.departmentIds),
       locationIds: cleanIds(s.locationIds),
       categoryIds: cleanIds(s.categoryIds),
@@ -186,6 +188,7 @@ export class AssetInventoryService {
 
   private scopeWhere(scope: InventoryScope): SQL[] {
     const w: SQL[] = [isNull(assets.deletedAt), inArray(assets.status, ACTIVE_STATUSES as never[])];
+    if (scope.bookIds?.length) w.push(inArray(assets.bookId, scope.bookIds));
     const depts = scope.departmentIds ?? [];
     if (depts.length) w.push((scope.includeStore ? or(inArray(assets.departmentId, depts), isNull(assets.departmentId)) : inArray(assets.departmentId, depts)) as SQL);
     else if (scope.includeStore === false) w.push(sql`${assets.departmentId} is not null`);
@@ -283,6 +286,7 @@ export class AssetInventoryService {
     const stats = await this.statsSql(rows.map((r) => r.id));
     const byId = new Map(stats.map((s) => [s.inventoryId, s]));
     const deptNames = await this.deptNames(rows.flatMap((r) => r.scope?.departmentIds ?? []));
+    await this.loadBookNames();
     const items = rows.map((r) => ({
       ...r,
       statusLabel: INVENTORY_STATUS[r.status]?.label ?? r.status,
@@ -300,8 +304,15 @@ export class AssetInventoryService {
     return new Map(rows.map((r) => [r.id, r.name]));
   }
 
+  private bookNames = new Map<number, string>();
+  private async loadBookNames() {
+    const rows = await this.db.db.select({ id: assetBooks.id, name: assetBooks.name }).from(assetBooks);
+    this.bookNames = new Map(rows.map((r) => [r.id, r.name]));
+  }
+
   private scopeText(scope: InventoryScope, deptNames: Map<number, string>, extra?: { locations?: Map<number, string>; categories?: Map<number, string> }) {
     const parts: string[] = [];
+    if (scope?.bookIds?.length) parts.push(scope.bookIds.map((i) => this.bookNames.get(i) ?? `Sổ #${i}`).join(', '));
     const d = scope?.departmentIds ?? [];
     parts.push(d.length ? d.map((i) => deptNames.get(i) ?? `#${i}`).join(', ') + (scope.includeStore ? ' + kho' : '') : scope?.includeStore === false ? 'Toàn viện (không gồm kho)' : 'Toàn viện');
     if (scope?.locationIds?.length) parts.push('Vị trí: ' + scope.locationIds.map((i) => extra?.locations?.get(i) ?? `#${i}`).join(', '));
@@ -364,6 +375,7 @@ export class AssetInventoryService {
       .where(eq(assetInventoryScans.inventoryId, id))
       .orderBy(desc(assetInventoryScans.scannedAt))
       .limit(15);
+    await this.loadBookNames();
     const [dn, locs, cats, memberRows] = await Promise.all([
       this.deptNames(inv.scope?.departmentIds ?? []),
       inv.scope?.locationIds?.length ? this.db.db.select({ id: assetLocations.id, name: assetLocations.name }).from(assetLocations).where(inArray(assetLocations.id, inv.scope.locationIds)) : [],

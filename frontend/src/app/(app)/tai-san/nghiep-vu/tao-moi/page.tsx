@@ -12,19 +12,20 @@ import { Button } from '@/components/ui/button';
 import { Card, Skeleton } from '@/components/ui/card';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { apiFetch } from '@/lib/api';
-import { ASSET_CONDITION, ASSET_STATUS, type AssetRow, money, treeLabel, useAssetCatalog, useAssetMeta, useAssetOptions } from '@/lib/assets';
+import { ASSET_CONDITION, ASSET_STATUS, type AssetRow, money, treeLabel, useAssetBooks, useAssetCatalog, useAssetMeta, useAssetOptions } from '@/lib/assets';
 import { useAuth } from '@/lib/auth';
 import { cn, todayISO } from '@/lib/utils';
 
-type Line = { asset: Pick<AssetRow, 'id' | 'code' | 'name' | 'status' | 'departmentName' | 'custodianName' | 'originalCost' | 'bookValue' | 'serialNumber' | 'model'>; amount: string; condition: string; note: string };
+type Line = { asset: Pick<AssetRow, 'id' | 'code' | 'name' | 'status' | 'departmentName' | 'custodianName' | 'originalCost' | 'bookValue' | 'serialNumber' | 'model'> & { bookId?: number | null }; amount: string; condition: string; note: string };
 
 /** Nhóm loại chứng từ cho hộp chọn */
 const TYPE_GROUPS: { label: string; keys: string[] }[] = [
   { label: 'Luân chuyển', keys: ['CAP_PHAT', 'DIEU_CHUYEN', 'THU_HOI'] },
-  { label: 'Kỹ thuật', keys: ['BAO_HONG', 'SUA_CHUA', 'HOAN_THANH_SUA', 'BAO_DUONG', 'KIEM_DINH'] },
+  { label: 'Kỹ thuật', keys: ['BAO_HONG', 'SUA_CHUA', 'HOAN_THANH_SUA', 'BAO_DUONG', 'KIEM_DINH', 'NANG_CAP'] },
   { label: 'Giá trị & ghi giảm', keys: ['DANH_GIA_LAI', 'DE_NGHI_THANH_LY', 'THANH_LY', 'BAO_MAT'] },
+  { label: 'Bảo quản trang bị', keys: ['NIEM_CAT', 'MO_NIEM_CAT'] },
 ];
-const CONDITION_TYPES = ['BAO_HONG', 'THU_HOI', 'HOAN_THANH_SUA', 'KIEM_DINH', 'BAO_DUONG', 'DIEU_CHUYEN', 'CAP_PHAT'];
+const CONDITION_TYPES = ['BAO_HONG', 'THU_HOI', 'HOAN_THANH_SUA', 'KIEM_DINH', 'BAO_DUONG', 'DIEU_CHUYEN', 'CAP_PHAT', 'NANG_CAP', 'NIEM_CAT', 'MO_NIEM_CAT'];
 const SUPPLIER_TYPES = ['SUA_CHUA', 'HOAN_THANH_SUA', 'BAO_DUONG', 'KIEM_DINH', 'THANH_LY'];
 
 interface TxDetail {
@@ -82,6 +83,10 @@ function CreateContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const books = useAssetBooks(true).data ?? [];
+  const lineBooks = [...new Set(lines.map((l) => l.asset.bookId ?? 0))];
+  const book = books.find((b) => b.id === (lineBooks[0] || Number(params.get('bookId')) || 0));
+  const typeAllowed = (k: string) => !book || !book.txTypes.length || book.txTypes.includes(k);
   const tm = meta.data?.txTypes?.[type];
   const invalid = useMemo(() => (tm ? lines.filter((l) => !tm.allowed.includes(l.asset.status)) : []), [lines, tm]);
   const set = (k: string, v: string) => setH((s) => ({ ...s, [k]: v }));
@@ -93,6 +98,7 @@ function CreateContent() {
     if (!type) return toast.error('Chọn loại chứng từ');
     if (!lines.length) return toast.error('Chưa chọn tài sản');
     if (invalid.length) return toast.error(`${invalid.length} tài sản không hợp lệ cho chứng từ này — hãy bỏ ra`);
+    if (lineBooks.length > 1) return toast.error('Các tài sản thuộc nhiều sổ quản lý — lập chứng từ riêng cho từng sổ');
     setBusy(mode);
     const body = {
       type,
@@ -139,14 +145,16 @@ function CreateContent() {
       {/* Bước 1: loại chứng từ */}
       <Card className="p-4">
         <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-teal-700">1. Loại nghiệp vụ</div>
-        <div className="grid gap-3 lg:grid-cols-3">
+        {book ? <div className="mb-2 text-xs text-indigo-700">Sổ quản lý: <b>{book.name}</b>{book.txTypes.length ? ' — chỉ hiện loại chứng từ sổ này dùng' : ''}</div> : null}
+        {lineBooks.length > 1 ? <div className="mb-2 rounded-lg bg-red-50 px-3 py-1.5 text-xs text-red-700">Danh sách đang gồm tài sản của nhiều sổ — một chứng từ chỉ thuộc một sổ.</div> : null}
+        <div className="grid gap-3 lg:grid-cols-4">
           {TYPE_GROUPS.map((g) => (
             <div key={g.label}>
               <div className="mb-1 text-[11px] font-medium text-[var(--muted-foreground)]">{g.label}</div>
               <div className="flex flex-wrap gap-1.5">
                 {g.keys.map((k) => {
                   const t = meta.data?.txTypes?.[k];
-                  if (!t) return null;
+                  if (!t || !typeAllowed(k)) return null;
                   return (
                     <button
                       key={k}
@@ -376,6 +384,7 @@ function CreateContent() {
         onClose={() => setPicker(false)}
         allowedStatuses={tm?.allowed}
         exclude={lines.map((l) => l.asset.id)}
+        bookId={book?.id ?? null}
         title={tm ? `Chọn tài sản — ${tm.label}` : 'Chọn tài sản'}
         onPick={(rows) => setLines((ls) => [...ls, ...rows.map((a) => ({ asset: a, amount: '', condition: '', note: '' }))])}
       />

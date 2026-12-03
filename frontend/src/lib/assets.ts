@@ -12,6 +12,7 @@ export const ASSET_STATUS: Record<string, { label: string; color: string }> = {
   CHO_THANH_LY: { label: 'Chờ thanh lý', color: '#9333ea' },
   DA_THANH_LY: { label: 'Đã thanh lý', color: '#334155' },
   MAT: { label: 'Mất', color: '#991b1b' },
+  NIEM_CAT: { label: 'Niêm cất', color: '#0e7490' },
 };
 
 export const ASSET_CONDITION: Record<string, string> = { TOT: 'Tốt', KHA: 'Khá', TRUNG_BINH: 'Trung bình', KEM: 'Kém', HONG: 'Hỏng' };
@@ -38,6 +39,12 @@ export interface TxTypeMeta {
 export interface AssetRow {
   id: number;
   code: string;
+  bookId: number | null;
+  bookCode?: string | null;
+  bookName?: string | null;
+  hostname?: string;
+  modelCode?: string | null;
+  attributes?: Record<string, unknown>;
   barcode: string;
   name: string;
   model: string;
@@ -116,12 +123,82 @@ export function daysUntil(date?: string | null): number | null {
   return Math.round((t - now.getTime()) / 86_400_000);
 }
 
-export function useAssetCatalog(kind: 'categories' | 'locations' | 'suppliers' | 'funding', activeOnly = false) {
+export function useAssetCatalog(kind: 'categories' | 'locations' | 'suppliers' | 'funding' | 'models', activeOnly = false, bookId?: number | null) {
   return useQuery({
-    queryKey: ['asset-catalog', kind, activeOnly],
-    queryFn: () => apiFetch<CatalogItem[]>(`/asset-catalogs/${kind}${activeOnly ? '?activeOnly=true' : ''}`),
+    queryKey: ['asset-catalog', kind, activeOnly, bookId ?? null],
+    queryFn: () => {
+      const q = new URLSearchParams();
+      if (activeOnly) q.set('activeOnly', 'true');
+      if (bookId) q.set('bookId', String(bookId));
+      const qs = q.toString();
+      return apiFetch<CatalogItem[]>(`/asset-catalogs/${kind}${qs ? `?${qs}` : ''}`);
+    },
     staleTime: 60_000,
   });
+}
+
+/* ------------------------------------------------------------ Sổ quản lý */
+export interface AssetBookField {
+  key: string;
+  label: string;
+  type: 'text' | 'number' | 'date' | 'select' | 'bool' | 'textarea';
+  options?: string[];
+  required?: boolean;
+  section?: string;
+  showInList?: boolean;
+  importAliases?: string[];
+}
+export interface AssetBook {
+  id: number;
+  code: string;
+  name: string;
+  shortName: string;
+  codePrefix: string;
+  description: string;
+  managingDepartmentId: number | null;
+  managingDepartmentName?: string | null;
+  fields: AssetBookField[];
+  hiddenFields: string[];
+  txTypes: string[];
+  sortOrder: number;
+  active: boolean;
+  note: string;
+  assetCount?: number;
+  assetCost?: number;
+  members?: { userId: number; role: string; fullName?: string; username?: string }[];
+  myRoles?: string[];
+  can?: { manage: boolean; approve: boolean };
+}
+/** Cột thật trên bảng assets — các key khác lưu trong attributes */
+export const BOOK_COLUMN_FIELDS = ['hostname', 'acquisitionMethod', 'managingAgency', 'qualityGrade'];
+export const bookFieldValue = (a: { attributes?: Record<string, unknown> | null } & Record<string, unknown>, key: string) =>
+  BOOK_COLUMN_FIELDS.includes(key) ? a[key] : a.attributes?.[key];
+
+export function useAssetBooks(activeOnly = false) {
+  return useQuery({
+    queryKey: ['asset-books', activeOnly],
+    queryFn: () => apiFetch<AssetBook[]>(`/asset-books${activeOnly ? '?activeOnly=true' : ''}`),
+    staleTime: 60_000,
+  });
+}
+
+export function useAssetBookMeta() {
+  return useQuery({
+    queryKey: ['asset-books', 'meta'],
+    queryFn: () =>
+      apiFetch<{ roles: Record<string, string>; hideable: Record<string, string>; columnFields: string[]; fieldTypes: string[]; txTypes: Record<string, string> }>('/asset-books/meta'),
+    staleTime: 5 * 60_000,
+  });
+}
+
+const BOOK_KEY = 'qlbs.asset.book';
+/** Sổ đang chọn (dùng chung giữa các trang tài sản, lưu trên trình duyệt) — 0 = tất cả sổ */
+export function readSavedBook(): number {
+  if (typeof window === 'undefined') return 0;
+  return Number(window.localStorage.getItem(BOOK_KEY)) || 0;
+}
+export function saveBook(id: number) {
+  if (typeof window !== 'undefined') window.localStorage.setItem(BOOK_KEY, String(id || 0));
 }
 
 export function useAssetMeta() {

@@ -5,20 +5,20 @@ import { ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
-import { AssetSubnav, TxStatus } from '@/components/assets/asset-ui';
+import { AssetSubnav, BookTabs, TxStatus } from '@/components/assets/asset-ui';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { Card, Skeleton } from '@/components/ui/card';
 import { Input, Select } from '@/components/ui/input';
 import { apiFetch } from '@/lib/api';
-import { money, TX_STATUS, useAssetMeta } from '@/lib/assets';
+import { money, readSavedBook, TX_STATUS, useAssetMeta } from '@/lib/assets';
 import { useAuth } from '@/lib/auth';
 import { cn, formatDate, formatDateTime } from '@/lib/utils';
 
 interface TxRow {
   id: number; code: string; type: string; typeLabel: string; txDate: string; status: string; reason: string; decisionNo: string; amount: number;
   fromDepartmentName: string | null; toDepartmentName: string | null; createdByName: string; approvedByName: string | null; approvedAt: string | null;
-  createdAt: string; itemCount: number; preview: string | null;
+  createdAt: string; itemCount: number; preview: string | null; bookId?: number | null; bookName?: string | null;
 }
 interface Res { items: TxRow[]; total: number; counts: { pending: number; draft: number } }
 
@@ -43,14 +43,15 @@ function TxListContent() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [mine, setMine] = useState(false);
+  const [bookId, setBookId] = useState(() => Number(params.get('bookId')) || readSavedBook());
   const [page, setPage] = useState(1);
   useEffect(() => {
     const t = setTimeout(() => setKw(q), 300);
     return () => clearTimeout(t);
   }, [q]);
-  useEffect(() => setPage(1), [status, type, kw, from, to, mine]);
+  useEffect(() => setPage(1), [status, type, kw, from, to, mine, bookId]);
 
-  const qs = new URLSearchParams({ page: String(page), pageSize: '30', ...(status && { status }), ...(type && { type }), ...(kw && { q: kw }), ...(from && { dateFrom: from }), ...(to && { dateTo: to }), ...(mine && { mine: 'true' }) }).toString();
+  const qs = new URLSearchParams({ page: String(page), pageSize: '30', ...(status && { status }), ...(type && { type }), ...(kw && { q: kw }), ...(from && { dateFrom: from }), ...(to && { dateTo: to }), ...(mine && { mine: 'true' }), ...(bookId ? { bookId: String(bookId) } : {}) }).toString();
   const { data, isLoading, isFetching } = useQuery({
     queryKey: ['asset-tx', qs],
     queryFn: () => apiFetch<Res>(`/asset-transactions?${qs}`),
@@ -67,7 +68,7 @@ function TxListContent() {
         description="Cấp phát, điều chuyển, thu hồi, sửa chữa, bảo dưỡng, kiểm định, đánh giá lại, thanh lý — quy trình lập → duyệt → tự cập nhật tài sản."
         actions={
           can('asset.transaction.create') ? (
-            <Button className="bg-teal-600 hover:bg-teal-700" onClick={() => router.push('/tai-san/nghiep-vu/tao-moi')}>
+            <Button className="bg-teal-600 hover:bg-teal-700" onClick={() => router.push(`/tai-san/nghiep-vu/tao-moi${bookId ? `?bookId=${bookId}` : ''}`)}>
               <Plus className="size-4" /> Lập chứng từ
             </Button>
           ) : null
@@ -76,6 +77,7 @@ function TxListContent() {
       <AssetSubnav />
 
       <Card className="space-y-3 p-3">
+        <BookTabs value={bookId} onChange={setBookId} />
         <div className="thin-scroll flex gap-1 overflow-x-auto">
           {STATUS_TABS.map((t) => {
             const n = t.key === 'CHO_DUYET' ? data?.counts.pending : t.key === 'NHAP' ? data?.counts.draft : undefined;
@@ -142,7 +144,10 @@ function TxListContent() {
                 : (data?.items ?? []).map((t) => (
                     <tr key={t.id} onClick={() => router.push(`/tai-san/nghiep-vu/${t.id}`)} className="cursor-pointer border-t hover:bg-teal-50/40">
                       <td className="whitespace-nowrap p-2 font-mono text-xs font-semibold text-teal-700">{t.code}</td>
-                      <td className="p-2 text-xs font-medium">{t.typeLabel}</td>
+                      <td className="p-2 text-xs font-medium">
+                        {t.typeLabel}
+                        {t.bookName && !bookId ? <div className="text-[10px] font-normal text-indigo-700">{t.bookName}</div> : null}
+                      </td>
                       <td className="whitespace-nowrap p-2 text-xs">{formatDate(t.txDate)}</td>
                       <td className="p-2 text-xs">
                         <b>{t.itemCount}</b> <span className="text-[var(--muted-foreground)]">· {t.preview}{t.itemCount > 3 ? '…' : ''}</span>

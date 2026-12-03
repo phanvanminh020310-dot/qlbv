@@ -8,13 +8,14 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input, Select, Switch, Textarea } from '@/components/ui/input';
 import { apiFetch } from '@/lib/api';
-import { ASSET_CONDITION, ASSET_STATUS, money, treeLabel, useAssetCatalog, useAssetMeta, useAssetOptions } from '@/lib/assets';
+import { ASSET_CONDITION, ASSET_STATUS, type AssetBookField, BOOK_COLUMN_FIELDS, money, readSavedBook, treeLabel, useAssetBooks, useAssetCatalog, useAssetMeta, useAssetOptions } from '@/lib/assets';
 import { cn } from '@/lib/utils';
 
 type Form = Record<string, unknown>;
 
 const SECTIONS = [
   { key: 'general', label: 'Thông tin chung' },
+  { key: 'book', label: 'Thông tin theo sổ' },
   { key: 'value', label: 'Nguồn gốc & giá trị' },
   { key: 'depr', label: 'Khấu hao' },
   { key: 'tech', label: 'Kỹ thuật & sử dụng' },
@@ -40,8 +41,10 @@ export function AssetFormDialog({
   locked = false,
   onSaved,
   onImport,
+  defaultBookId,
 }: {
   open: boolean;
+  defaultBookId?: number;
   onClose: () => void;
   onImport?: () => void;
   initial?: Form | null;
@@ -52,7 +55,12 @@ export function AssetFormDialog({
   const isEdit = Boolean(initial?.id);
   const [section, setSection] = useState('general');
   const [f, setF] = useState<Form>({});
-  const cats = useAssetCatalog('categories', true);
+  const books = useAssetBooks(true).data ?? [];
+  const bookId = Number(f.bookId) || 0;
+  const book = books.find((b) => b.id === bookId);
+  const hidden = new Set(book?.hiddenFields ?? []);
+  const cats = useAssetCatalog('categories', true, bookId || null);
+  const models = useAssetCatalog('models', true, bookId || null);
   const locs = useAssetCatalog('locations', true);
   const sups = useAssetCatalog('suppliers', true);
   const funds = useAssetCatalog('funding', true);
@@ -62,11 +70,42 @@ export function AssetFormDialog({
   useEffect(() => {
     if (!open) return;
     setSection('general');
-    setF(initial ? { ...initial } : { unit: 'Cái', copies: 1, condition: 'TOT', acquisitionDate: new Date().toISOString().slice(0, 10) });
-  }, [open, initial]);
+    setF(initial ? { ...initial } : { unit: 'Cái', copies: 1, condition: 'TOT', acquisitionDate: new Date().toISOString().slice(0, 10), bookId: defaultBookId || readSavedBook() || null });
+  }, [open, initial, defaultBookId]);
+  // Chưa chọn sổ (hoặc sổ không còn) → lấy sổ đầu tiên
+  useEffect(() => {
+    if (open && !isEdit && books.length && !books.some((b) => b.id === Number(f.bookId))) setF((s) => ({ ...s, bookId: books[0].id }));
+  }, [open, isEdit, books, f.bookId]);
 
   const set = (k: string, v: unknown) => setF((s) => ({ ...s, [k]: v }));
   const v = (k: string) => (f[k] ?? '') as string;
+  const attrs = (f.attributes ?? {}) as Record<string, unknown>;
+  const fieldValue = (fd: AssetBookField) => (BOOK_COLUMN_FIELDS.includes(fd.key) ? f[fd.key] : attrs[fd.key]) ?? '';
+  const setField = (fd: AssetBookField, val: unknown) =>
+    BOOK_COLUMN_FIELDS.includes(fd.key) ? set(fd.key, val) : setF((s) => ({ ...s, attributes: { ...((s.attributes ?? {}) as object), [fd.key]: val } }));
+  const pickBook = (id: string) => {
+    const c = cats.data?.find((x) => x.id === Number(f.categoryId));
+    setF((s) => ({ ...s, bookId: id ? Number(id) : null, ...(c?.bookId && Number(c.bookId) !== Number(id) ? { categoryId: null } : {}), modelId: null }));
+  };
+  /** Chọn mẫu máy → điền tên, loại, ĐVT, đơn giá nếu còn trống */
+  const pickModel = (id: string) => {
+    const m = models.data?.find((x) => String(x.id) === id);
+    setF((s) => ({
+      ...s,
+      modelId: id ? Number(id) : null,
+      ...(m && !s.name ? { name: m.name } : {}),
+      ...(m && m.unit ? { unit: m.unit } : {}),
+      ...(m && Number(m.unitPrice) && !Number(s.originalCost) ? { originalCost: m.unitPrice } : {}),
+    }));
+    if (m?.categoryId && !f.categoryId) pickCategory(String(m.categoryId));
+  };
+  const hasHost = Boolean(book?.fields.some((x) => x.key === 'hostname') || f.hostname);
+  const sections = SECTIONS.filter((x) => (x.key !== 'book' || (book?.fields ?? []).some((y) => y.key !== 'hostname')) && (x.key !== 'depr' || !hidden.has('depreciation')));
+  const fieldGroups = useMemo(() => {
+    const g = new Map<string, AssetBookField[]>();
+    for (const fd of (book?.fields ?? []).filter((x) => x.key !== 'hostname')) g.set(fd.section || 'Khác', [...(g.get(fd.section || 'Khác') ?? []), fd]);
+    return [...g.entries()];
+  }, [book]);
 
   /** Chọn loại → điền mặc định khấu hao/kiểm định của loại */
   const pickCategory = (id: string) => {
@@ -95,8 +134,10 @@ export function AssetFormDialog({
   const save = useMutation({
     mutationFn: () => {
       const body: Form = { ...f };
-      for (const k of ['raw', 'events', 'transactions', 'depreciation', 'schedule', 'children', 'parent', 'locked', 'categoryName', 'departmentName', 'locationName', 'supplierName', 'manufacturerName', 'fundingSourceName', 'bookValue', 'accumulatedDepreciation', 'statusLabel', 'conditionLabel', 'methodLabel', 'group', 'categoryCode', 'createdAt', 'updatedAt', 'deletedAt', 'lastInventoryAt', 'lastDepreciationPeriod', 'depreciationRemaining', 'id']) delete body[k];
-      if (locked) for (const k of ['code', 'status', 'quantity', 'originalCost', 'openingAccumulated', 'openingDate', 'inUseDate', 'departmentId', 'locationId', 'custodianId', 'custodianName']) delete body[k];
+      for (const k of ['book', 'bookCode', 'bookName', 'modelCode', 'registerCells', 'raw', 'events', 'transactions', 'depreciation', 'schedule', 'children', 'parent', 'locked', 'categoryName', 'departmentName', 'locationName', 'supplierName', 'manufacturerName', 'fundingSourceName', 'bookValue', 'accumulatedDepreciation', 'statusLabel', 'conditionLabel', 'methodLabel', 'group', 'categoryCode', 'createdAt', 'updatedAt', 'deletedAt', 'lastInventoryAt', 'lastDepreciationPeriod', 'depreciationRemaining', 'id']) delete body[k];
+      if (locked) for (const k of ['code', 'status', 'quantity', 'originalCost', 'openingAccumulated', 'openingDate', 'inUseDate', 'departmentId', 'locationId', 'custodianId', 'custodianName', 'bookId']) delete body[k];
+      const missing = (book?.fields ?? []).find((fd) => fd.required && String(fieldValue(fd) ?? '').trim() === '');
+      if (missing) throw new Error(`Chưa nhập "${missing.label}" (bắt buộc trong ${book?.name})`);
       return isEdit ? apiFetch(`/assets/${initial!.id}`, { method: 'PUT', body }) : apiFetch('/assets', { method: 'POST', body });
     },
     onSuccess: (res) => {
@@ -121,10 +162,10 @@ export function AssetFormDialog({
       onClose={onClose}
       size="xl"
       title={isEdit ? `Sửa hồ sơ ${String(initial?.code ?? '')}` : 'Thêm tài sản'}
-      description={locked ? 'Tài sản đã phát sinh nghiệp vụ — các trường có biểu tượng khoá phải thay đổi qua chứng từ (điều chuyển, đánh giá lại…).' : 'Mã tài sản bỏ trống sẽ tự sinh theo tiền tố của loại tài sản.'}
+      description={locked ? 'Tài sản đã phát sinh nghiệp vụ — các trường có biểu tượng khoá phải thay đổi qua chứng từ (điều chuyển, đánh giá lại…).' : `Mã tài sản bỏ trống sẽ tự sinh và không đổi: ${book ? `${book.codePrefix || book.code}-` : ''}<tiền tố loại>-000123.`}
       footer={
         <>
-          {!isEdit && onImport && <Button variant="outline" className="mr-auto" onClick={onImport}>Nhập từ Excel / DSMay</Button>}
+          {!isEdit && onImport && <Button variant="outline" className="mr-auto" onClick={onImport}>Ghi tăng đầu kỳ từ Excel</Button>}
           <Button variant="outline" onClick={onClose}>
             Huỷ
           </Button>
@@ -135,7 +176,7 @@ export function AssetFormDialog({
       }
     >
       <div className="mb-4 flex gap-1 rounded-lg bg-[var(--muted)] p-1">
-        {SECTIONS.map((s) => (
+        {sections.map((s) => (
           <button key={s.key} type="button" onClick={() => setSection(s.key)} className={cn('flex-1 rounded-md px-2 py-1.5 text-xs font-medium transition-colors', section === s.key ? 'bg-[var(--card)] text-teal-700 shadow-sm' : 'text-[var(--muted-foreground)]')}>
             {s.label}
           </button>
@@ -143,6 +184,30 @@ export function AssetFormDialog({
       </div>
 
       <div className={cn('grid gap-3 sm:grid-cols-3', section !== 'general' && 'hidden')}>
+        <F label="Sổ quản lý *" locked={locked && isEdit} hint={book?.description ? book.description.slice(0, 90) : undefined}>
+          <Select value={v('bookId')} disabled={locked && isEdit} onChange={(e) => pickBook(e.target.value)}>
+            {books.map((b) => (
+              <option key={b.id} value={b.id} disabled={b.can ? !b.can.manage : false}>
+                {b.name}
+              </option>
+            ))}
+          </Select>
+        </F>
+        <F label="Mẫu máy / chủng loại" hint="Chọn để điền sẵn tên, loại, đơn giá">
+          <Select value={v('modelId')} onChange={(e) => pickModel(e.target.value)}>
+            <option value="">—</option>
+            {(models.data ?? []).map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.code} — {m.name}
+              </option>
+            ))}
+          </Select>
+        </F>
+        {hasHost ? (
+          <F label="Tên máy BV (hostname)" hint="Có thể đổi khi chuyển khoa — khác mã tài sản">
+            <Input value={v('hostname')} disabled={Number(f.copies) > 1} onChange={(e) => set('hostname', e.target.value)} className="font-mono" placeholder="A1_01" />
+          </F>
+        ) : null}
         <F label="Tên tài sản *" span={2}>
           <Input value={v('name')} onChange={(e) => set('name', e.target.value)} placeholder="Máy siêu âm màu 4D" autoFocus />
         </F>
@@ -209,16 +274,18 @@ export function AssetFormDialog({
         <F label="Nguyên giá (đ)" locked={locked} hint={cost ? `${money(cost)} đồng` : undefined}>
           <Input type="number" min={0} value={v('originalCost')} disabled={locked} onChange={(e) => set('originalCost', e.target.value)} className="tabular-nums" />
         </F>
-        <F label="Nguồn vốn">
-          <Select value={v('fundingSourceId')} onChange={(e) => set('fundingSourceId', e.target.value || null)}>
-            <option value="">—</option>
-            {(funds.data ?? []).map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
-        </F>
+        {!hidden.has('funding') ? (
+          <F label="Nguồn vốn">
+            <Select value={v('fundingSourceId')} onChange={(e) => set('fundingSourceId', e.target.value || null)}>
+              <option value="">—</option>
+              {(funds.data ?? []).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+          </F>
+        ) : null}
         <F label="Ngày ghi tăng">
           <Input type="date" value={v('acquisitionDate')} onChange={(e) => set('acquisitionDate', e.target.value)} />
         </F>
@@ -341,32 +408,40 @@ export function AssetFormDialog({
         <F label="Ngày đưa vào sử dụng" locked={locked}>
           <Input type="date" value={v('inUseDate')} disabled={locked} onChange={(e) => set('inUseDate', e.target.value)} />
         </F>
-        <F label="Phân loại TBYT (A/B/C/D)">
-          <Select value={v('riskClass')} onChange={(e) => set('riskClass', e.target.value)}>
-            <option value="">—</option>
-            {['A', 'B', 'C', 'D'].map((x) => (
-              <option key={x} value={x}>
-                Loại {x}
-              </option>
-            ))}
-          </Select>
-        </F>
-        <F label="Số lưu hành / số đăng ký">
-          <Input value={v('registrationNo')} onChange={(e) => set('registrationNo', e.target.value)} />
-        </F>
-        <div className="flex items-center gap-2 pt-5">
-          <Switch checked={Boolean(f.requiresCalibration)} onCheckedChange={(x) => set('requiresCalibration', x)} />
-          <span className="text-sm">Phải kiểm định / hiệu chuẩn</span>
-        </div>
-        <F label="Chu kỳ kiểm định (tháng)">
-          <Input type="number" min={0} value={v('calibrationIntervalMonths')} onChange={(e) => set('calibrationIntervalMonths', e.target.value)} />
-        </F>
-        <F label="Kiểm định gần nhất">
-          <Input type="date" value={v('lastCalibrationDate')} onChange={(e) => set('lastCalibrationDate', e.target.value)} />
-        </F>
-        <F label="Hạn kiểm định kế tiếp" hint="Bỏ trống = tự tính theo chu kỳ">
-          <Input type="date" value={v('nextCalibrationDate')} onChange={(e) => set('nextCalibrationDate', e.target.value)} />
-        </F>
+        {!hidden.has('riskClass') ? (
+          <F label="Phân loại TBYT (A/B/C/D)">
+            <Select value={v('riskClass')} onChange={(e) => set('riskClass', e.target.value)}>
+              <option value="">—</option>
+              {['A', 'B', 'C', 'D'].map((x) => (
+                <option key={x} value={x}>
+                  Loại {x}
+                </option>
+              ))}
+            </Select>
+          </F>
+        ) : null}
+        {!hidden.has('registrationNo') ? (
+          <F label="Số lưu hành / số đăng ký">
+            <Input value={v('registrationNo')} onChange={(e) => set('registrationNo', e.target.value)} />
+          </F>
+        ) : null}
+        {!hidden.has('calibration') ? (
+          <>
+            <div className="flex items-center gap-2 pt-5">
+              <Switch checked={Boolean(f.requiresCalibration)} onCheckedChange={(x) => set('requiresCalibration', x)} />
+              <span className="text-sm">Phải kiểm định / hiệu chuẩn</span>
+            </div>
+            <F label="Chu kỳ kiểm định (tháng)">
+              <Input type="number" min={0} value={v('calibrationIntervalMonths')} onChange={(e) => set('calibrationIntervalMonths', e.target.value)} />
+            </F>
+            <F label="Kiểm định gần nhất">
+              <Input type="date" value={v('lastCalibrationDate')} onChange={(e) => set('lastCalibrationDate', e.target.value)} />
+            </F>
+            <F label="Hạn kiểm định kế tiếp" hint="Bỏ trống = tự tính theo chu kỳ">
+              <Input type="date" value={v('nextCalibrationDate')} onChange={(e) => set('nextCalibrationDate', e.target.value)} />
+            </F>
+          </>
+        ) : null}
         <F label="Chu kỳ bảo dưỡng (tháng)">
           <Input type="number" min={0} value={v('maintenanceIntervalMonths')} onChange={(e) => set('maintenanceIntervalMonths', e.target.value)} />
         </F>
@@ -377,6 +452,49 @@ export function AssetFormDialog({
           <Input type="date" value={v('nextMaintenanceDate')} onChange={(e) => set('nextMaintenanceDate', e.target.value)} />
         </F>
       </div>
+
+      <div className={cn('space-y-4', section !== 'book' && 'hidden')}>
+        {fieldGroups.map(([group, fields]) => (
+          <div key={group}>
+            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-indigo-700">{group}</div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {fields.map((fd) => (
+                <F key={fd.key} label={`${fd.label}${fd.required ? ' *' : ''}`} span={fd.type === 'textarea' ? 3 : 1}>
+                  <BookFieldInput field={fd} value={fieldValue(fd)} disabled={fd.key === 'hostname' && Number(f.copies) > 1} onChange={(x) => setField(fd, x)} />
+                </F>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
     </Dialog>
   );
+}
+
+/** Ô nhập trường riêng của sổ theo kiểu khai báo */
+export function BookFieldInput({ field, value, onChange, disabled }: { field: AssetBookField; value: unknown; onChange: (v: unknown) => void; disabled?: boolean }) {
+  const str = value === null || value === undefined ? '' : String(value);
+  switch (field.type) {
+    case 'select':
+      return (
+        <Select value={str} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+          <option value="">—</option>
+          {[...(field.options ?? []), ...(str && !(field.options ?? []).includes(str) ? [str] : [])].map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+        </Select>
+      );
+    case 'bool':
+      return <Switch checked={value === true || str === 'true'} disabled={disabled} onCheckedChange={(x) => onChange(x)} />;
+    case 'textarea':
+      return <Textarea rows={2} value={str} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
+    case 'number':
+      return <Input type="number" value={str} disabled={disabled} onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))} />;
+    case 'date':
+      return <Input type="date" value={str.slice(0, 10)} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
+    default:
+      return <Input value={str} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
+  }
 }

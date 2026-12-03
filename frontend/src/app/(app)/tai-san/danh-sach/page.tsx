@@ -7,13 +7,13 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import dynamic from 'next/dynamic';
-import { AssetStatus, AssetSubnav, DueBadge } from '@/components/assets/asset-ui';
+import { AssetStatus, AssetSubnav, BookTabs, DueBadge } from '@/components/assets/asset-ui';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { Card, Skeleton } from '@/components/ui/card';
 import { Input, Select } from '@/components/ui/input';
 import { apiFetch, downloadFile } from '@/lib/api';
-import { ASSET_CONDITION, ASSET_STATUS, type AssetRow, money, moneyShort, pct, treeLabel, useAssetCatalog, useAssetMeta, useAssetOptions } from '@/lib/assets';
+import { ASSET_CONDITION, ASSET_STATUS, type AssetRow, bookFieldValue, money, moneyShort, pct, readSavedBook, treeLabel, useAssetBooks, useAssetCatalog, useAssetMeta, useAssetOptions } from '@/lib/assets';
 import { useAuth } from '@/lib/auth';
 import { cn, formatDate } from '@/lib/utils';
 
@@ -29,10 +29,13 @@ interface ListRes {
   summary: { total: number; cost: number; accumulated: number; bookValue: number };
 }
 
-const FILTER_KEYS = ['q', 'status', 'categoryId', 'departmentId', 'locationId', 'fundingSourceId', 'group', 'kind', 'condition', 'due', 'dueDays', 'costMin', 'costMax', 'acquiredFrom', 'acquiredTo', 'custodianId', 'sortBy', 'sortDir'] as const;
+const FILTER_KEYS = ['q', 'bookId', 'status', 'categoryId', 'modelId', 'departmentId', 'locationId', 'fundingSourceId', 'group', 'kind', 'condition', 'due', 'dueDays', 'costMin', 'costMax', 'acquiredFrom', 'acquiredTo', 'custodianId', 'sortBy', 'sortDir'] as const;
 type Filters = Partial<Record<(typeof FILTER_KEYS)[number], string>>;
 
 const COLUMNS = [
+  { key: 'bookName', label: 'Sổ quản lý' },
+  { key: 'hostname', label: 'Tên máy BV (hostname)' },
+  { key: 'bookFields', label: 'Thông tin riêng của sổ' },
   { key: 'category', label: 'Loại' },
   { key: 'department', label: 'Khoa/phòng' },
   { key: 'location', label: 'Vị trí' },
@@ -47,7 +50,7 @@ const COLUMNS = [
   { key: 'maintenance', label: 'Hạn bảo dưỡng' },
   { key: 'condition', label: 'Tình trạng' },
 ] as const;
-const DEFAULT_COLS = ['category', 'department', 'custodian', 'cost', 'book', 'wear', 'calibration'];
+const DEFAULT_COLS = ['hostname', 'category', 'department', 'custodian', 'cost', 'book', 'wear', 'calibration'];
 const COL_STORE = 'qlbs.asset.cols';
 
 const STATUS_CHIPS = [
@@ -77,7 +80,7 @@ function ListContent() {
   const router = useRouter();
   const can = useAuth((s) => s.can);
   const meta = useAssetMeta();
-  const cats = useAssetCatalog('categories');
+  const books = useAssetBooks(true).data ?? [];
   const locs = useAssetCatalog('locations');
   const funds = useAssetCatalog('funding');
   const opts = useAssetOptions();
@@ -89,10 +92,15 @@ function ListContent() {
       if (v !== null) f[k] = v;
     }
     if (!('status' in f) && !f.due) f.status = 'ACTIVE';
+    if (!('bookId' in f) && readSavedBook()) f.bookId = String(readSavedBook());
     return f;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [f, setF] = useState<Filters>(initial);
+  const bookId = Number(f.bookId) || 0;
+  const book = books.find((b) => b.id === bookId);
+  const cats = useAssetCatalog('categories', false, bookId || null);
+  const listFields = (book ? book.fields : []).filter((x) => x.key !== 'hostname').slice(0, 6);
   const [q, setQ] = useState(initial.q ?? '');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
@@ -149,7 +157,7 @@ function ListContent() {
   const onSort = (c: string) => setF((s) => ({ ...s, sortBy: c, sortDir: s.sortBy === c && s.sortDir === 'asc' ? 'desc' : 'asc' }));
   const reset = () => {
     setQ('');
-    setF({ status: 'ACTIVE' });
+    setF((s) => ({ status: 'ACTIVE', ...(s.bookId ? { bookId: s.bookId } : {}) }));
   };
   const show = (c: string) => cols.includes(c);
   const toggleCol = (c: string) => {
@@ -178,7 +186,7 @@ function ListContent() {
   const selIds = [...selected.keys()].join(',');
   const selRows = [...selected.values()];
   const txTypes = Object.entries(meta.data?.txTypes ?? {}).filter(([k]) => k !== 'GHI_TANG');
-  const activeFilterCount = FILTER_KEYS.filter((k) => !['q', 'sortBy', 'sortDir', 'status'].includes(k) && f[k]).length;
+  const activeFilterCount = FILTER_KEYS.filter((k) => !['q', 'sortBy', 'sortDir', 'status', 'bookId'].includes(k) && f[k]).length;
 
   const exportExcel = async () => {
     try {
@@ -221,10 +229,11 @@ function ListContent() {
 
       {/* ---------------------------------------------------------- Bộ lọc */}
       <Card className="space-y-3 p-3">
+        <BookTabs value={bookId} onChange={(id) => setF((s) => ({ ...s, bookId: id ? String(id) : '', categoryId: '' }))} />
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-[240px] flex-1">
             <Search className="absolute left-2.5 top-2.5 size-4 text-[var(--muted-foreground)]" />
-            <Input className="pl-8" placeholder="Tìm mã, tên, serial, model, người giữ, số lưu hành…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Input className="pl-8" placeholder="Tìm mã, tên máy BV, tên, serial, model, người giữ, số lưu hành…" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
           <Select className="w-52" value={f.categoryId ?? ''} onChange={(e) => set('categoryId', e.target.value)}>
             <option value="">Tất cả loại tài sản</option>
@@ -442,6 +451,9 @@ function ListContent() {
                 </th>
                 <SortTh label="Mã" col="code" f={f} onSort={onSort} />
                 <SortTh label="Tên tài sản" col="name" f={f} onSort={onSort} />
+                {show('bookName') ? <SortTh label="Sổ" f={f} onSort={onSort} /> : null}
+                {show('hostname') ? <SortTh label="Tên máy BV" f={f} onSort={onSort} /> : null}
+                {show('bookFields') ? listFields.map((x) => <SortTh key={x.key} label={x.label} f={f} onSort={onSort} />) : null}
                 {show('category') ? <SortTh label="Loại" col="categoryName" f={f} onSort={onSort} /> : null}
                 {show('serial') ? <SortTh label="Model / Serial" f={f} onSort={onSort} /> : null}
                 {show('department') ? <SortTh label="Khoa/phòng" col="departmentName" f={f} onSort={onSort} /> : null}
@@ -493,6 +505,11 @@ function ListContent() {
                             </div>
                           ) : null}
                         </td>
+                        {show('bookName') ? <td className="whitespace-nowrap p-2 text-xs">{r.bookName ?? '—'}</td> : null}
+                        {show('hostname') ? <td className="whitespace-nowrap p-2 font-mono text-xs">{r.hostname || '—'}</td> : null}
+                        {show('bookFields')
+                          ? listFields.map((x) => <td key={x.key} className="p-2 text-xs">{String(bookFieldValue(r as unknown as Record<string, unknown>, x.key) ?? '') || '—'}</td>)
+                          : null}
                         {show('category') ? <td className="p-2 text-xs">{r.categoryName ?? '—'}</td> : null}
                         {show('serial') ? (
                           <td className="p-2 text-xs">
@@ -576,13 +593,14 @@ function ListContent() {
       {formOpen && <AssetFormDialog
         onImport={can('asset.import') ? () => { setFormOpen(false); setImportOpen(true); } : undefined}
         open={formOpen}
+        defaultBookId={bookId || undefined}
         onClose={() => setFormOpen(false)}
         onSaved={(res) => {
           const r = res as { id?: number };
           if (r?.id) router.push(`/tai-san/${r.id}`);
         }}
       />}
-      {importOpen && <AssetImportDialog open onClose={() => setImportOpen(false)} />}
+      {importOpen && <AssetImportDialog open bookId={bookId || undefined} onClose={() => setImportOpen(false)} />}
     </div>
   );
 }

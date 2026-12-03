@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, Boxes, CalendarClock, ClipboardCheck, ClipboardList, LayoutDashboard, Printer, ScanLine, Search, Settings2, TrendingDown, X } from 'lucide-react';
+import { BarChart3, BookCopy, Boxes, CalendarClock, ClipboardCheck, ClipboardList, LayoutDashboard, Printer, ScanLine, Search, Settings2, TrendingDown, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { apiFetch } from '@/lib/api';
-import { ASSET_STATUS, daysUntil, money, TX_STATUS, type AssetRow } from '@/lib/assets';
+import { ASSET_STATUS, daysUntil, money, saveBook, TX_STATUS, useAssetBooks, type AssetRow } from '@/lib/assets';
 import { useAuth } from '@/lib/auth';
 import { cn, formatDate } from '@/lib/utils';
 
@@ -94,7 +94,6 @@ export function Kpi({
 const SUBNAV = [
   { href: '/tai-san', label: 'Tổng quan', icon: LayoutDashboard, perm: ['asset.dashboard', 'asset.view'] },
   { href: '/tai-san/danh-sach', label: 'Danh sách', icon: Boxes, perm: ['asset.view'] },
-  { href: '/tai-san/so-may', label: 'Sổ DSMay', icon: ClipboardList, perm: ['asset.view'] },
   { href: '/tai-san/nghiep-vu', label: 'Chứng từ', icon: ClipboardCheck, perm: ['asset.transaction.view'] },
   { href: '/tai-san/kiem-ke', label: 'Kiểm kê', icon: ClipboardList, perm: ['asset.inventory.view', 'asset.inventory.scan', 'asset.inventory.manage'] },
   { href: '/tai-san/khau-hao', label: 'Khấu hao', icon: TrendingDown, perm: ['asset.depreciation.view'] },
@@ -103,7 +102,41 @@ const SUBNAV = [
   { href: '/tai-san/in-tem', label: 'In tem', icon: Printer, perm: ['asset.label.print'] },
   { href: '/tai-san/tra-cuu', label: 'Quét mã', icon: ScanLine, perm: ['asset.view'] },
   { href: '/tai-san/danh-muc', label: 'Danh mục', icon: Settings2, perm: ['asset.catalog.view'] },
+  { href: '/tai-san/so-quan-ly', label: 'Sổ quản lý', icon: BookCopy, perm: ['asset.catalog.view'] },
 ];
+
+/* ------------------------------------------------------------ Chọn sổ quản lý */
+/** Thanh chọn sổ (Tất cả · CNTT · Dược – TBYT · Chung…) — lưu lựa chọn để các trang tài sản dùng chung */
+export function BookTabs({ value, onChange, className }: { value: number; onChange: (id: number) => void; className?: string }) {
+  const books = useAssetBooks(true).data ?? [];
+  if (books.length < 2) return null;
+  const pick = (id: number) => {
+    saveBook(id);
+    onChange(id);
+  };
+  return (
+    <div className={cn('thin-scroll flex gap-1 overflow-x-auto', className)} role="tablist" aria-label="Sổ quản lý">
+      {[{ id: 0, shortName: 'Tất cả sổ', name: 'Tất cả sổ quản lý', assetCount: books.reduce((a, b) => a + (b.assetCount ?? 0), 0) }, ...books].map((b) => (
+        <button
+          key={b.id}
+          type="button"
+          role="tab"
+          aria-selected={value === b.id}
+          title={b.name}
+          onClick={() => pick(b.id)}
+          className={cn(
+            'inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-sm transition-colors',
+            value === b.id ? 'border-indigo-600 bg-indigo-600 text-white' : 'bg-[var(--card)] hover:border-indigo-400',
+          )}
+        >
+          <BookCopy className="size-3.5" />
+          {b.shortName || b.name}
+          <span className={cn('rounded-full px-1.5 text-[10px] tabular-nums', value === b.id ? 'bg-white/20' : 'bg-[var(--muted)]')}>{(b.assetCount ?? 0).toLocaleString('vi-VN')}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function AssetSubnav() {
   const pathname = usePathname();
@@ -143,6 +176,7 @@ export function AssetPicker({
   allowedStatuses,
   exclude = [],
   title = 'Chọn tài sản',
+  bookId,
 }: {
   open: boolean;
   onClose: () => void;
@@ -150,6 +184,8 @@ export function AssetPicker({
   allowedStatuses?: string[];
   exclude?: number[];
   title?: string;
+  /** Giới hạn trong một sổ quản lý (chứng từ chỉ thuộc một sổ) */
+  bookId?: number | null;
 }) {
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -168,8 +204,8 @@ export function AssetPicker({
   }, [open]);
   const status = allowedStatuses?.join(',') ?? 'ACTIVE';
   const { data, isFetching } = useQuery({
-    queryKey: ['asset-picker', debounced, status],
-    queryFn: () => apiFetch<{ items: AssetRow[]; total: number }>(`/assets?pageSize=50&sortBy=code&sortDir=asc&status=${status}&q=${encodeURIComponent(debounced)}`),
+    queryKey: ['asset-picker', debounced, status, bookId ?? null],
+    queryFn: () => apiFetch<{ items: AssetRow[]; total: number }>(`/assets?pageSize=50&sortBy=code&sortDir=asc&status=${status}&q=${encodeURIComponent(debounced)}${bookId ? `&bookId=${bookId}` : ''}`),
     enabled: open,
   });
   const ex = useMemo(() => new Set(exclude), [exclude]);
@@ -188,6 +224,7 @@ export function AssetPicker({
     try {
       const a = await apiFetch<AssetRow>(`/assets/lookup/${encodeURIComponent(code)}`);
       if (ex.has(a.id) || picked.has(a.id)) return setScanMsg({ ok: false, text: `${a.code} đã có trong danh sách` });
+      if (bookId && a.bookId && a.bookId !== bookId) return setScanMsg({ ok: false, text: `${a.code} thuộc sổ ${a.bookName ?? 'khác'} — chứng từ chỉ gồm tài sản của một sổ` });
       if (allowedStatuses && !allowedStatuses.includes(a.status)) {
         return setScanMsg({ ok: false, text: `${a.code} đang "${ASSET_STATUS[a.status]?.label}" — không hợp lệ cho chứng từ này` });
       }

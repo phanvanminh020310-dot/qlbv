@@ -1,5 +1,3 @@
-import { keyedWorkbook } from './keyed-workbook';
-import { AssetRegisterService } from './asset-register.service';
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Put, Query, Req, Res, StreamableFile } from '@nestjs/common';
 import { applyCopies } from '../printing/pdf-copies';
 import { parseTemplateId } from '../printing/template-pick';
@@ -7,6 +5,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { Audit, CurrentUser, RequirePermissions } from '../../common/decorators';
 import type { AccessContext } from '../../common/types/access-context';
+import { AssetBooksService } from './asset-books.service';
 import { AssetCatalogsService } from './asset-catalogs.service';
 import { AssetDepreciationService } from './asset-depreciation.service';
 import { AssetIoService } from './asset-io.service';
@@ -35,9 +34,9 @@ export class AssetCatalogsController {
 
   @Get(':kind')
   @RequirePermissions(['asset.view', 'asset.catalog.view'], 'any')
-  @ApiOperation({ summary: 'Danh mục: categories | locations | suppliers | funding' })
-  list(@Param('kind') kind: string, @Query('activeOnly') activeOnly?: string) {
-    return this.service.list(kind, { activeOnly: bool(activeOnly) });
+  @ApiOperation({ summary: 'Danh mục: categories | locations | suppliers | models | funding (lọc ?bookId= gồm cả mục dùng chung)' })
+  list(@Param('kind') kind: string, @Query('activeOnly') activeOnly?: string, @Query('bookId') bookId?: string) {
+    return this.service.list(kind, { activeOnly: bool(activeOnly), bookId: Number(bookId) || undefined });
   }
 
   @Post(':kind')
@@ -62,13 +61,64 @@ export class AssetCatalogsController {
   }
 }
 
+/* ================================================================== Sổ quản lý */
+@ApiTags('Tài sản — sổ quản lý')
+@ApiBearerAuth()
+@Controller('asset-books')
+export class AssetBooksController {
+  constructor(
+    private readonly service: AssetBooksService,
+    private readonly assets: AssetsService,
+  ) {}
+
+  @Get('meta')
+  @RequirePermissions(['asset.view', 'asset.catalog.view'], 'any')
+  meta() {
+    return this.service.meta();
+  }
+
+  @Get()
+  @RequirePermissions(['asset.view', 'asset.catalog.view'], 'any')
+  @ApiOperation({ summary: 'Các sổ quản lý tài sản (CNTT, Dược – TBYT, chung…) kèm trường riêng, thành viên, quyền của tôi' })
+  list(@Query('activeOnly') activeOnly: string | undefined, @CurrentUser() user: AccessContext) {
+    return this.service.list(user, bool(activeOnly));
+  }
+
+  @Post()
+  @RequirePermissions('asset.catalog.manage')
+  @Audit({ module: 'ASSET', action: 'CREATE', entity: 'asset_book', description: 'Thêm sổ quản lý tài sản' })
+  create(@Body() body: Record<string, unknown>) {
+    return this.service.create(body);
+  }
+
+  @Put(':id')
+  @RequirePermissions('asset.catalog.manage')
+  @Audit({ module: 'ASSET', action: 'UPDATE', entity: 'asset_book', description: 'Sửa sổ quản lý tài sản' })
+  update(@Param('id', ParseIntPipe) id: number, @Body() body: Record<string, unknown>) {
+    return this.service.update(id, body);
+  }
+
+  @Delete(':id')
+  @RequirePermissions('asset.catalog.manage')
+  @Audit({ module: 'ASSET', action: 'DELETE', entity: 'asset_book', description: 'Xoá sổ quản lý tài sản' })
+  remove(@Param('id', ParseIntPipe) id: number) {
+    return this.service.remove(id);
+  }
+
+  @Post(':id/recode-legacy')
+  @RequirePermissions('asset.catalog.manage')
+  @Audit({ module: 'ASSET', action: 'UPDATE', entity: 'asset', description: 'Chuẩn hoá mã tài sản kiểu cũ (DS-…) theo sổ' })
+  recode(@Param('id', ParseIntPipe) id: number, @Query('dryRun') dryRun: string, @CurrentUser() user: AccessContext) {
+    return this.service.recodeLegacy(id, dryRun !== 'false', user, (tx, b, c, n) => this.assets.nextCode(tx, b, c, n));
+  }
+}
+
 /* ================================================================== Tài sản */
 @ApiTags('Tài sản')
 @ApiBearerAuth()
 @Controller('assets')
 export class AssetsController {
   constructor(
-    private readonly register: AssetRegisterService,
     private readonly service: AssetsService,
     private readonly io: AssetIoService,
     private readonly labels: AssetLabelsService,
@@ -103,107 +153,10 @@ export class AssetsController {
     return new StreamableFile(r.buffer);
   }
 
-  @Get('register')
-  @RequirePermissions('asset.view')
-  registerList(@Query() query: AssetListQuery, @CurrentUser() user: AccessContext) {
-    return this.register.list(query, user);
-  }
-
-  @Post('register')
-  @RequirePermissions('asset.create')
-  @Audit({ module: 'ASSET', action: 'CREATE', entity: 'asset' })
-  registerCreate(@Body() body: { cells: Record<string, string> }, @CurrentUser() user: AccessContext) {
-    return this.register.save(body, user);
-  }
-
-  @Get('register/columns')
-  @RequirePermissions('asset.view')
-  registerColumns() { return this.register.columns(); }
-
-  @Get('register/schema')
-  @RequirePermissions('asset.view')
-  registerSchema() { return this.register.schema(); }
-
-  @Put('register/schema')
-  @RequirePermissions('asset.update')
-  @Audit({ module: 'ASSET', action: 'UPDATE', entity: 'asset_register_column', description: 'Sửa tiêu chí sổ thiết bị' })
-  registerSaveColumn(@Body() body: { path?: string; dataType?: string; options?: string[]; hidden?: boolean; note?: string; sortOrder?: number }) {
-    return this.register.saveColumn(body);
-  }
-
-  @Get('register/sheet')
-  @RequirePermissions('asset.view')
-  registerSheet(@Query() query: AssetListQuery, @CurrentUser() user: AccessContext) {
-    return this.register.sheet(query, user);
-  }
-
-  @Get('register/summary')
-  @RequirePermissions('asset.view')
-  registerSummary(@Query() query: AssetListQuery, @CurrentUser() user: AccessContext) {
-    return this.register.summary(query, user);
-  }
-
-  @Get('register/models')
-  @RequirePermissions('asset.view')
-  registerModels() { return this.register.models(); }
-
-  @Get('register/mapping')
-  @RequirePermissions('asset.view')
-  registerMapping(@CurrentUser() user: AccessContext) {
-    return this.register.mapping(user);
-  }
-
-  @Put('register/mapping')
-  @RequirePermissions('asset.import')
-  @Audit({ module: 'ASSET', action: 'UPDATE', entity: 'asset_register_alias', description: 'Đối chiếu danh mục sổ thiết bị' })
-  registerSetAlias(@Body() body: { kind?: string; alias?: string; targetId?: number | null }, @CurrentUser() user: AccessContext) {
-    return this.register.setAlias(body, user);
-  }
-
-  @Post('register/relink')
-  @RequirePermissions('asset.import')
-  @Audit({ module: 'ASSET', action: 'UPDATE', entity: 'asset', description: 'Liên kết lại sổ thiết bị DSMay' })
-  registerRelink(@Query('dryRun') dryRun: string, @CurrentUser() user: AccessContext) {
-    return this.register.relink(user, bool(dryRun));
-  }
-
-  @Put('register/:id')
-  @RequirePermissions('asset.update')
-  @Audit({ module: 'ASSET', action: 'UPDATE', entity: 'asset' })
-  registerUpdate(@Param('id', ParseIntPipe) id: number, @Body() body: { cells: Record<string, string>; previous: Record<string, string> }, @CurrentUser() user: AccessContext) {
-    return this.register.save(body, user, id);
-  }
-
-  @Post('register/keyed-workbook')
-  @RequirePermissions('asset.import')
-  async keyedWorkbook(@Req() req: Request, @Query('name') name: string, @Res({ passthrough: true }) res: Response) {
-    const original = await this.io.readUpload(req);
-    const file = await keyedWorkbook(original, name || 'DSMay.xlsx');
-    const macro = /\.xlsm$/i.test(name);
-    fileHeaders(res, macro ? 'application/vnd.ms-excel.sheet.macroEnabled.12' : XLSX, 'DSMay-QLBV.' + (macro ? 'xlsm' : 'xlsx'));
-    return new StreamableFile(file);
-  }
-
-  @Get('register/export')
-  @RequirePermissions('asset.export')
-  async registerExport(@Query() query: AssetListQuery, @CurrentUser() user: AccessContext, @Res({ passthrough: true }) res: Response) {
-    const r = await this.register.workbook(query, user);
-    fileHeaders(res, XLSX, r.fileName);
-    return new StreamableFile(r.buffer);
-  }
-
-  @Get('register/template')
-  @RequirePermissions('asset.import')
-  async registerTemplate(@CurrentUser() user: AccessContext, @Res({ passthrough: true }) res: Response) {
-    const r = await this.register.workbook({}, user, true);
-    fileHeaders(res, XLSX, r.fileName);
-    return new StreamableFile(r.buffer);
-  }
-
   @Get('import/template')
   @RequirePermissions('asset.import')
-  async importTemplate(@Res({ passthrough: true }) res: Response) {
-    const r = await this.io.template();
+  async importTemplate(@Query('book') book: string | undefined, @Res({ passthrough: true }) res: Response) {
+    const r = await this.io.template(book);
     fileHeaders(res, XLSX, r.fileName);
     return new StreamableFile(r.buffer);
   }
@@ -217,10 +170,11 @@ export class AssetsController {
     @Query('name') name: string,
     @Query('dryRun') dryRun: string,
     @Query('updateExisting') updateExisting: string,
+    @Query('book') book: string | undefined,
     @CurrentUser() user: AccessContext,
   ) {
     const buf = await this.io.readUpload(req);
-    return this.io.import(buf, name, { dryRun: bool(dryRun), updateExisting: bool(updateExisting) }, user);
+    return this.io.import(buf, name, { dryRun: bool(dryRun), updateExisting: bool(updateExisting), book }, user);
   }
 
   @Get('lookup/:code')

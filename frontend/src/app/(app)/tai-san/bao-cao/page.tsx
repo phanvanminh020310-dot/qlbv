@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Card, Skeleton } from '@/components/ui/card';
 import { PrintButton } from '@/components/printing/print-button';
 import { apiFetch, downloadFile } from '@/lib/api';
-import { ASSET_STATUS, GROUP_COLORS, money, moneyShort, treeLabel, useAssetCatalog, useAssetOptions } from '@/lib/assets';
+import { ASSET_STATUS, GROUP_COLORS, money, moneyShort, treeLabel, useAssetBooks, useAssetCatalog, useAssetOptions } from '@/lib/assets';
 import { useAuth } from '@/lib/auth';
 import { cn, formatDate } from '@/lib/utils';
 
@@ -33,7 +33,7 @@ export interface ReportRow {
   [key: string]: unknown;
 }
 export interface ReportParam {
-  key: string; label: string; type: 'date' | 'select' | 'number' | 'department' | 'category' | 'status' | 'group';
+  key: string; label: string; type: 'date' | 'select' | 'number' | 'department' | 'category' | 'status' | 'group' | 'book';
   default?: unknown; options?: { value: string; label: string }[];
 }
 export interface ReportDef {
@@ -65,6 +65,7 @@ function ReportShell() {
   const key = sp.get('k') ?? '';
   const options = useAssetOptions();
   const cats = useAssetCatalog('categories', true);
+  const books = useAssetBooks(true);
   const meta = useQuery({
     queryKey: ['asset-report-catalog'],
     queryFn: () => apiFetch<ReportDef[]>('/asset-reports'),
@@ -144,6 +145,7 @@ function ReportShell() {
                 ) : (
                   <select className="h-9 w-full rounded-lg border bg-transparent px-2 text-sm" value={resolved[p.key]} onChange={(e) => setParams((x) => ({ ...x, [p.key]: e.target.value }))}>
                     {p.type !== 'select' && <option value="">Tất cả</option>}
+                    {p.type === 'book' && (books.data ?? []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                     {p.type === 'department' && (options.data?.departments ?? []).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                     {p.type === 'department' && <option value="-1">Kho / chưa cấp phát</option>}
                     {p.type === 'category' && (cats.data ?? []).map((c) => <option key={c.id} value={c.id}>{treeLabel(c as never)}</option>)}

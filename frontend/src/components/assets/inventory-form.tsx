@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { apiFetch } from '@/lib/api';
-import { GROUP_COLORS, money, treeLabel, useAssetCatalog, useAssetMeta, useAssetOptions } from '@/lib/assets';
+import { GROUP_COLORS, money, treeLabel, useAssetBooks, useAssetCatalog, useAssetMeta, useAssetOptions } from '@/lib/assets';
 import type { InventoryRow } from '@/lib/inventory';
 import { cn, formatDate } from '@/lib/utils';
 
@@ -18,6 +18,7 @@ export interface Scope {
   categoryIds: number[];
   groups: string[];
   includeStore: boolean;
+  bookIds: number[];
 }
 
 /** Hộp thoại lập / sửa đợt kiểm kê (tên, phạm vi, hội đồng, phân công quét, kiểm kê mù) */
@@ -36,9 +37,10 @@ export function InventoryFormDialog({
   const opts = useAssetOptions();
   const cats = useAssetCatalog('categories', true);
   const locs = useAssetCatalog('locations', true);
+  const books = useAssetBooks(true).data ?? [];
   const [form, setForm] = useState({
     name: '', plannedDate: '', decisionNo: '', note: '', blind: false, memberText: '',
-    scope: { departmentIds: [], locationIds: [], categoryIds: [], groups: [], includeStore: true } as Scope,
+    scope: { departmentIds: [], locationIds: [], categoryIds: [], groups: [], includeStore: true, bookIds: [] } as Scope,
     committee: [] as { name: string; position: string; role: string }[],
   });
   const groups = meta.data?.groups ?? {};
@@ -61,15 +63,16 @@ export function InventoryFormDialog({
           categoryIds: editing.scope?.categoryIds ?? [],
           groups: editing.scope?.groups ?? [],
           includeStore: editing.scope?.includeStore !== false,
+          bookIds: (editing.scope as { bookIds?: number[] } | undefined)?.bookIds ?? [],
         },
         committee: (editing.committee ?? []).map((m) => ({ name: m.name, position: m.position ?? '', role: m.role ?? '' })),
       });
     } else {
-      setForm({ name: '', plannedDate: '', decisionNo: '', note: '', blind: false, memberText: '', scope: { departmentIds: [], locationIds: [], categoryIds: [], groups: [], includeStore: true }, committee: [{ name: '', position: '', role: 'Chủ tịch hội đồng' }] });
+      setForm({ name: '', plannedDate: '', decisionNo: '', note: '', blind: false, memberText: '', scope: { departmentIds: [], locationIds: [], categoryIds: [], groups: [], includeStore: true, bookIds: [] }, committee: [{ name: '', position: '', role: 'Chủ tịch hội đồng' }] });
     }
   }, [open, editing]);
 
-  const toggle = <K extends 'departmentIds' | 'locationIds' | 'categoryIds' | 'groups'>(key: K, id: Scope[K][number]) =>
+  const toggle = <K extends 'departmentIds' | 'locationIds' | 'categoryIds' | 'groups' | 'bookIds'>(key: K, id: Scope[K][number]) =>
     setForm((f) => ({
       ...f,
       scope: {
@@ -79,7 +82,7 @@ export function InventoryFormDialog({
     }));
 
   const scopeBody = form.scope;
-  const denom = useMemo(() => JSON.stringify({ d: scopeBody.departmentIds, l: scopeBody.locationIds, c: scopeBody.categoryIds, g: scopeBody.groups, s: scopeBody.includeStore }), [scopeBody]);
+  const denom = useMemo(() => JSON.stringify({ d: scopeBody.departmentIds, l: scopeBody.locationIds, c: scopeBody.categoryIds, g: scopeBody.groups, s: scopeBody.includeStore, b: scopeBody.bookIds }), [scopeBody]);
   const [preview, setPreview] = useState<{ count: number; cost: number; bookValue: number; departments: number; store: number } | null>(null);
   const [previewing, setPreviewing] = useState(false);
   useEffect(() => setPreview(null), [denom, open]);
@@ -191,6 +194,23 @@ export function InventoryFormDialog({
               <span className="flex items-center gap-1.5 text-sm font-semibold"><ClipboardList className="size-4 text-teal-600" /> Phạm vi kiểm kê</span>
               {!scopeEditable && <span className="text-[10px] text-amber-600">Đã chốt</span>}
             </div>
+            {books.length > 1 ? (
+              <Field label="Sổ quản lý (trống = mọi sổ)" className="mb-2">
+                <div className="flex flex-wrap gap-1">
+                  {books.map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      disabled={!scopeEditable}
+                      onClick={() => toggle('bookIds', b.id)}
+                      className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 transition-colors', form.scope.bookIds.includes(b.id) ? 'bg-indigo-600 text-white' : 'bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]')}
+                    >
+                      {b.shortName || b.name}
+                    </button>
+                  ))}
+                </div>
+              </Field>
+            ) : null}
             <Field label="Khoa/phòng (trống = toàn viện)" className="mb-2">
               <select multiple disabled={!scopeEditable} value={form.scope.departmentIds.map(String)} onChange={(e) => setForm((f) => ({ ...f, scope: { ...f.scope, departmentIds: [...e.target.selectedOptions].map((o) => Number(o.value)) } }))} className="w-full rounded-lg border border-[var(--border)] bg-transparent px-2 py-1.5 text-sm focus-visible:outline-none" size={8}>
                 {depts.map((d) => (

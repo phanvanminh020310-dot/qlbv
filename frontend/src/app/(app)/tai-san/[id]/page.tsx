@@ -18,12 +18,16 @@ import { Card, EmptyState, Skeleton } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { Tabs } from '@/components/ui/tabs';
 import { apiFetch } from '@/lib/api';
-import { type AssetRow, money, moneyShort, pct, useAssetMeta } from '@/lib/assets';
+import { type AssetBook, type AssetRow, bookFieldValue, money, moneyShort, pct, useAssetMeta } from '@/lib/assets';
 import { useAuth } from '@/lib/auth';
 import { cn, formatDate, formatDateTime } from '@/lib/utils';
 
 interface Detail extends AssetRow {
   registerCells?: Record<string, string> | null;
+  book?: AssetBook | null;
+  acquisitionMethod?: string;
+  managingAgency?: string;
+  qualityGrade?: number | null;
   raw: Record<string, unknown> & {
     specifications: string; invoiceNo: string; contractNo: string; registrationNo: string; note: string; openingAccumulated: number; openingDate: string | null;
     lastCalibrationDate: string | null; lastMaintenanceDate: string | null; calibrationIntervalMonths: number; maintenanceIntervalMonths: number;
@@ -130,7 +134,7 @@ export default function AssetDetailPage() {
   if (lastActual && a.schedule.length) lastActual.forecast = lastActual.bookValue;
 
   const editInitial = { ...r, tags: a.tags };
-  const cloneInitial = { ...r, id: undefined, code: '', serialNumber: '', barcode: '', tags: a.tags, openingAccumulated: 0, status: '' };
+  const cloneInitial = { ...r, id: undefined, code: '', serialNumber: '', barcode: '', hostname: '', tags: a.tags, openingAccumulated: 0, status: '' };
 
   return (
     <div className="space-y-4">
@@ -241,7 +245,10 @@ export default function AssetDetailPage() {
                         </div>
                       ) : null}
                       <Section title="Định danh" icon={Layers}>
+                        <Field label="Sổ quản lý">{a.book?.name ?? a.bookName}</Field>
                         <Field label="Mã tài sản"><span className="font-mono">{a.code}</span></Field>
+                        {a.hostname ? <Field label="Tên máy BV (hostname)"><span className="font-mono">{a.hostname}</span></Field> : null}
+                        {a.modelCode ? <Field label="Mẫu máy">{a.modelCode}</Field> : null}
                         <Field label="Mã vạch riêng"><span className="font-mono">{a.barcode}</span></Field>
                         <Field label="Loại tài sản">{a.categoryName}</Field>
                         <Field label="Phân loại">{meta.data?.kinds?.[r.kind] ?? r.kind}</Field>
@@ -281,7 +288,23 @@ export default function AssetDetailPage() {
                         <Field label="Bắt đầu tính hao mòn">{r.depreciationStartDate ? formatDate(r.depreciationStartDate) : a.inUseDate ? `${formatDate(a.inUseDate)} (ngày sử dụng)` : null}</Field>
                         <Field label="Giá trị thu hồi">{Number(r.residualValue) ? `${money(r.residualValue)} đ` : null}</Field>
                       </Section>
-                      <Section title="Kỹ thuật (TBYT)" icon={ShieldCheck}>
+                      {a.book?.fields.filter((x) => x.key !== 'hostname').length ? (
+                        [...new Set(a.book.fields.filter((x) => x.key !== 'hostname').map((x) => x.section || 'Thông tin theo sổ'))].map((sec) => (
+                          <Section key={sec} title={`${sec} · ${a.book!.shortName || a.book!.name}`} icon={ClipboardList}>
+                            {a.book!.fields
+                              .filter((x) => x.key !== 'hostname' && (x.section || 'Thông tin theo sổ') === sec)
+                              .map((x) => {
+                                const val = bookFieldValue(a as unknown as Record<string, unknown>, x.key);
+                                return (
+                                  <Field key={x.key} label={x.label}>
+                                    {val === null || val === undefined || val === '' ? null : x.type === 'date' ? formatDate(String(val)) : x.type === 'bool' ? (val ? 'Có' : 'Không') : String(val)}
+                                  </Field>
+                                );
+                              })}
+                          </Section>
+                        ))
+                      ) : null}
+                      <Section title={a.book?.hiddenFields.includes('riskClass') ? 'Kiểm định / bảo dưỡng' : 'Kỹ thuật (TBYT)'} icon={ShieldCheck}>
                         <Field label="Phân loại mức độ rủi ro">{a.riskClass ? `Loại ${a.riskClass}` : null}</Field>
                         <Field label="Số lưu hành">{r.registrationNo}</Field>
                         <Field label="Phải kiểm định">{a.requiresCalibration ? `Có · chu kỳ ${r.calibrationIntervalMonths || '?'} tháng` : 'Không'}</Field>
@@ -294,7 +317,7 @@ export default function AssetDetailPage() {
                   ),
                 },
                 ...(a.registerCells ? [{
-                  key: 'ds-may', label: 'Sổ DSMay',
+                  key: 'ds-may', label: 'Dữ liệu DSMay cũ (đối chiếu)',
                   content: <div className="space-y-5 py-4">{[...new Set(Object.keys(a.registerCells).map(p => p.split(' › ')[0]))].map(group =>
                     <Section key={group} title={group}>{Object.entries(a.registerCells!).filter(([p]) => p.split(' › ')[0] === group).map(([p, value]) =>
                       <Field key={p} label={p.split(' › ').slice(1).join(' / ')}>{value}</Field>)}</Section>)}</div>,

@@ -1,4 +1,3 @@
-import { syncRegisterProfile } from './asset-register-sync';
 /**
  * Chứng từ nghiệp vụ tài sản: Nháp → Chờ duyệt → Đã duyệt (áp dụng vào tài sản) | Từ chối | Huỷ.
  * Duyệt = một giao dịch CSDL: khoá dòng tài sản (FOR UPDATE), kiểm tra lại trạng thái hợp lệ,
@@ -11,6 +10,8 @@ import type { AccessContext } from '../../common/types/access-context';
 import { buildPage } from '../../common/dto/query.dto';
 import { DbService, type Executor } from '../../db/db.service';
 import {
+  assetBookMembers,
+  assetBooks,
   assetLocations,
   assets,
   assetSuppliers,
@@ -47,6 +48,7 @@ export interface TxListQuery {
   dateTo?: string;
   assetId?: number;
   mine?: boolean | string;
+  bookId?: number;
   page?: number;
   pageSize?: number;
 }
@@ -76,6 +78,17 @@ export class AssetTransactionsService {
     return user.isSuperAdmin || user.permissions.includes('asset.transaction.approve');
   }
 
+  /** Quyền duyệt chung + (nếu sổ có danh sách người duyệt riêng) phải thuộc danh sách đó */
+  private async canApproveBook(user: AccessContext, bookId: number | null) {
+    if (!this.canApprove(user)) return false;
+    try {
+      await this.assetsService.books.assertRole(user, bookId, 'DUYET');
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /* ------------------------------------------------------------ Danh sách / chi tiết */
   private scope(user: AccessContext): SQL | undefined {
     if (this.assetsService.canSeeAll(user)) return undefined;
@@ -98,6 +111,7 @@ export class AssetTransactionsService {
     if (query.dateFrom) w.push(gte(assetTransactions.txDate, query.dateFrom));
     if (query.dateTo) w.push(lte(assetTransactions.txDate, query.dateTo));
     if (query.mine === true || query.mine === 'true') w.push(eq(assetTransactions.createdBy, user.id));
+    if (query.bookId) w.push(eq(assetTransactions.bookId, Number(query.bookId)));
     if (query.assetId) w.push(sql`${assetTransactions.id} in (select transaction_id from ${assetTransactionItems} where asset_id = ${Number(query.assetId)})`);
     if (query.q?.trim()) {
       const like = `%${query.q.trim()}%`;
@@ -124,6 +138,8 @@ export class AssetTransactionsService {
         reason: assetTransactions.reason,
         decisionNo: assetTransactions.decisionNo,
         amount: assetTransactions.amount,
+        bookId: assetTransactions.bookId,
+        bookName: assetBooks.shortName,
         fromDepartmentName: fromD.name,
         toDepartmentName: toD.name,
         createdByName: creator.fullName,
@@ -139,6 +155,7 @@ export class AssetTransactionsService {
       .leftJoin(toD, eq(toD.id, assetTransactions.toDepartmentId))
       .leftJoin(creator, eq(creator.id, assetTransactions.createdBy))
       .leftJoin(approver, eq(approver.id, assetTransactions.approvedBy))
+      .leftJoin(assetBooks, eq(assetBooks.id, assetTransactions.bookId))
       .where(where)
       .orderBy(desc(assetTransactions.txDate), desc(assetTransactions.id))
       .limit(pageSize)
@@ -213,7 +230,8 @@ export class AssetTransactionsService {
       .orderBy(asc(assets.code));
     const meta = TX_TYPES[t.tx.type];
     const isOwner = t.tx.createdBy === user.id;
-    const canApprove = this.canApprove(user);
+    const canApprove = await this.canApproveBook(user, t.tx.bookId);
+    const book = t.tx.bookId ? await this.assetsService.books.get(t.tx.bookId).catch(() => null) : null;
     return {
       ...t.tx,
       fromDepartmentName: t.fromDepartmentName,
@@ -225,6 +243,8 @@ export class AssetTransactionsService {
       approvedByName: t.approvedByName,
       typeLabel: meta?.label ?? t.tx.type,
       typeMeta: meta,
+      bookName: book?.name ?? null,
+      bookCode: book?.code ?? null,
       items,
       can: {
         edit: ['NHAP', 'TU_CHOI'].includes(t.tx.status) && (isOwner || canApprove),
@@ -283,7 +303,7 @@ export class AssetTransactionsService {
         continue;
       }
       try {
-        this.assetsService.assertInScope(user, a);
+        await this.assetsService.ensureInScope(user, a, executor);
       } catch (e) {
         errors.push((e as Error).message);
         continue;
@@ -303,8 +323,19 @@ export class AssetTransactionsService {
       .innerJoin(assets, eq(assets.id, assetTransactionItems.assetId))
       .where(and(inArray(assetTransactionItems.assetId, ids), eq(assetTransactions.status, 'CHO_DUYET'), exceptTxId ? ne(assetTransactions.id, exceptTxId) : undefined));
     for (const b of busy) errors.push(`${b.assetCode}: đang nằm trong chứng từ ${b.code} chờ duyệt`);
+    // Một chứng từ chỉ thuộc một sổ; loại chứng từ phải được dùng trong sổ đó
+    const bookIds = [...new Set(rows.map((r) => r.bookId ?? 0))];
+    if (bookIds.length > 1) errors.push('Các tài sản thuộc nhiều sổ quản lý khác nhau — hãy lập chứng từ riêng cho từng sổ');
+    else if (bookIds[0]) {
+      const [book] = await executor.select().from(assetBooks).where(eq(assetBooks.id, bookIds[0]));
+      if (book && book.txTypes.length && !book.txTypes.includes(type)) errors.push(`Sổ "${book.name}" không dùng chứng từ ${meta.label}`);
+    }
     if (errors.length) throw new BadRequestException(errors.slice(0, 12).join(' · ') + (errors.length > 12 ? ` · … (${errors.length} lỗi)` : ''));
     return map;
+  }
+
+  private bookOf(map: Map<number, AssetRow>) {
+    return [...map.values()][0]?.bookId ?? null;
   }
 
   private validateHeader(type: string, h: Record<string, unknown>) {
@@ -331,6 +362,8 @@ export class AssetTransactionsService {
     this.validateHeader(type, h);
     const items = this.cleanItems(body.items);
     const map = await this.validateItems(this.db.db, type, items, user);
+    const bookId = this.bookOf(map);
+    await this.assetsService.books.assertRole(user, bookId, 'QUAN_LY');
     const deptSet = new Set([...map.values()].map((a) => a.departmentId ?? 0));
     const id = await this.db.db.transaction(async (tx) => {
       const code = await this.nextTxCode(tx, type, String(h.txDate));
@@ -342,6 +375,7 @@ export class AssetTransactionsService {
           type: type as never,
           txDate: String(h.txDate),
           status: 'NHAP',
+          bookId,
           fromDepartmentId: deptSet.size === 1 ? [...deptSet][0] || null : null,
           amount: items.reduce((s, i) => s + Number(i.amount ?? 0), 0),
           createdBy: user.id,
@@ -350,7 +384,7 @@ export class AssetTransactionsService {
       await tx.insert(assetTransactionItems).values(items.map((i) => ({ transactionId: row.id, assetId: i.assetId, amount: i.amount ?? 0, condition: i.condition ?? '', note: i.note ?? '' })));
       return row.id;
     });
-    if (body.approveNow && this.canApprove(user)) return this.approve(id, user);
+    if (body.approveNow && (await this.canApproveBook(user, bookId))) return this.approve(id, user);
     if (body.submit) return this.submit(id, user);
     return this.detail(id, user);
   }
@@ -359,7 +393,7 @@ export class AssetTransactionsService {
     const [t] = await this.db.db.select().from(assetTransactions).where(eq(assetTransactions.id, id));
     if (!t) throw new NotFoundException('Không tìm thấy chứng từ');
     if (!allowed.includes(t.status)) throw new ConflictException(`Chứng từ đang ở trạng thái "${TX_STATUS[t.status]?.label ?? t.status}" — không thực hiện được thao tác này`);
-    if (needOwnerOrApprover && t.createdBy !== user.id && !this.canApprove(user)) throw new ForbiddenException('Chỉ người lập hoặc người duyệt mới thao tác được chứng từ này');
+    if (needOwnerOrApprover && t.createdBy !== user.id && !(await this.canApproveBook(user, t.bookId))) throw new ForbiddenException('Chỉ người lập hoặc người duyệt mới thao tác được chứng từ này');
     return t;
   }
 
@@ -370,10 +404,13 @@ export class AssetTransactionsService {
     this.validateHeader(t.type, merged);
     const items = 'items' in body ? this.cleanItems(body.items) : null;
     let fromDepartmentId = t.fromDepartmentId;
+    let bookId = t.bookId;
     if (items) {
       const map = await this.validateItems(this.db.db, t.type, items, user, id);
       const deptSet = new Set([...map.values()].map((a) => a.departmentId ?? 0));
       fromDepartmentId = deptSet.size === 1 ? [...deptSet][0] || null : null;
+      bookId = this.bookOf(map);
+      await this.assetsService.books.assertRole(user, bookId, 'QUAN_LY');
     }
     await this.db.db.transaction(async (tx) => {
       await tx
@@ -381,6 +418,7 @@ export class AssetTransactionsService {
         .set({
           ...(h as object),
           fromDepartmentId,
+          bookId,
           ...(items ? { amount: items.reduce((s, i) => s + Number(i.amount ?? 0), 0) } : {}),
           updatedAt: new Date(),
         })
@@ -398,7 +436,7 @@ export class AssetTransactionsService {
     const items = await this.db.db.select().from(assetTransactionItems).where(eq(assetTransactionItems.transactionId, id));
     await this.validateItems(this.db.db, t.type, items.map((i) => ({ assetId: i.assetId, amount: i.amount })), user, id);
     await this.db.db.update(assetTransactions).set({ status: 'CHO_DUYET', submittedAt: new Date(), rejectReason: '', updatedAt: new Date() }).where(eq(assetTransactions.id, id));
-    await this.notifyApprovers(t.id, t.code, TX_TYPES[t.type].label, user);
+    await this.notifyApprovers(t.id, t.code, TX_TYPES[t.type].label, user, t.bookId);
     this.pingChanged('transaction.submitted', { id, code: t.code });
     return this.detail(id, user);
   }
@@ -406,6 +444,7 @@ export class AssetTransactionsService {
   async reject(id: number, reason: string, user: AccessContext) {
     if (!this.canApprove(user)) throw new ForbiddenException('Bạn không có quyền duyệt chứng từ tài sản');
     const t = await this.loadForAction(id, user, ['CHO_DUYET'], false);
+    await this.assetsService.books.assertRole(user, t.bookId, 'DUYET');
     const why = String(reason ?? '').trim();
     if (!why) throw new BadRequestException('Hãy nhập lý do từ chối');
     await this.db.db.update(assetTransactions).set({ status: 'TU_CHOI', rejectReason: why, approvedBy: user.id, approvedAt: new Date(), updatedAt: new Date() }).where(eq(assetTransactions.id, id));
@@ -434,6 +473,7 @@ export class AssetTransactionsService {
       const [t] = await tx.select().from(assetTransactions).where(eq(assetTransactions.id, id)).for('update');
       if (!t) throw new NotFoundException('Không tìm thấy chứng từ');
       if (!['CHO_DUYET', 'NHAP'].includes(t.status)) throw new ConflictException(`Chứng từ đang "${TX_STATUS[t.status]?.label}" — không duyệt được`);
+      await this.assetsService.books.assertRole(user, t.bookId, 'DUYET', tx);
       const items = await tx.select().from(assetTransactionItems).where(eq(assetTransactionItems.transactionId, id));
       const map = await this.validateItems(tx, t.type, items.map((i) => ({ assetId: i.assetId, amount: i.amount })), user, id, true);
       let custodianName = t.toCustodianName;
@@ -452,7 +492,6 @@ export class AssetTransactionsService {
           .update(assets)
           .set({ ...(patch as object), searchText: this.assetsService.buildSearch(next), updatedBy: user.id, updatedAt: new Date() })
           .where(eq(assets.id, a.id));
-        await syncRegisterProfile(tx, a.id, patch);
         await tx.update(assetTransactionItems).set({ before, after: patch }).where(eq(assetTransactionItems.id, item.id));
         const title = `${TX_TYPES[t.type].label} — ${t.code}${toDept?.name && ['CAP_PHAT', 'DIEU_CHUYEN', 'GHI_TANG'].includes(t.type) ? ` → ${toDept.name}` : ''}`;
         await this.assetsService.addEvent(tx, a.id, t.type, title, { before, after: patch, amount: item.amount, note: item.note, reason: t.reason }, user, t.id);
@@ -542,14 +581,37 @@ export class AssetTransactionsService {
         return { status: 'DA_THANH_LY', custodianId: null, custodianName: '' };
       case 'BAO_MAT':
         return { status: 'MAT' };
+      case 'NANG_CAP':
+        return {
+          ...(Number(item.amount) > 0 ? { originalCost: Number(a.originalCost) + Number(item.amount) } : {}),
+          ...(item.note ? { specifications: [a.specifications, `[${date}] Nâng cấp: ${item.note}`].filter(Boolean).join('\n') } : {}),
+          ...(cond ? { condition: cond } : {}),
+        };
+      case 'NIEM_CAT':
+        return {
+          status: 'NIEM_CAT',
+          attributes: { ...(a.attributes ?? {}), _statusBeforeStorage: a.status },
+          ...(t.toLocationId ? { locationId: t.toLocationId } : {}),
+          ...(cond ? { condition: cond } : {}),
+        };
+      case 'MO_NIEM_CAT': {
+        const attrs = { ...(a.attributes ?? {}) };
+        delete attrs._statusBeforeStorage;
+        const tgt = target();
+        return { status: t.toDepartmentId || a.departmentId ? 'DANG_SU_DUNG' : 'TRONG_KHO', attributes: attrs, ...tgt, ...(cond ? { condition: cond } : {}) };
+      }
       default:
         return {};
     }
   }
 
-  private async notifyApprovers(txId: number, code: string, typeLabel: string, actor: AccessContext) {
+  private async notifyApprovers(txId: number, code: string, typeLabel: string, actor: AccessContext, bookId: number | null = null) {
     try {
-      const rows = await this.db.db
+      // Sổ có người duyệt riêng → chỉ báo cho họ
+      const own = bookId
+        ? await this.db.db.select({ userId: assetBookMembers.userId }).from(assetBookMembers).where(and(eq(assetBookMembers.bookId, bookId), eq(assetBookMembers.role, 'DUYET')))
+        : [];
+      const rows = own.length ? own : await this.db.db
         .selectDistinct({ userId: userRoles.userId })
         .from(permissions)
         .innerJoin(rolePermissions, eq(rolePermissions.permissionId, permissions.id))

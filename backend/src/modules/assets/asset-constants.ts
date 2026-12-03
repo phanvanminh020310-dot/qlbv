@@ -6,10 +6,11 @@ export const ASSET_STATUS: Record<string, { label: string; color: string }> = {
   DANG_SUA_CHUA: { label: 'Đang sửa chữa', color: '#d97706' },
   HONG: { label: 'Hỏng', color: '#dc2626' },
   CHO_THANH_LY: { label: 'Chờ thanh lý', color: '#9333ea' },
+  NIEM_CAT: { label: 'Niêm cất', color: '#0e7490' },
   DA_THANH_LY: { label: 'Đã thanh lý', color: '#334155' },
   MAT: { label: 'Mất', color: '#991b1b' },
 };
-export const ACTIVE_STATUSES = ['TRONG_KHO', 'DANG_SU_DUNG', 'DANG_SUA_CHUA', 'HONG', 'CHO_THANH_LY'];
+export const ACTIVE_STATUSES = ['TRONG_KHO', 'DANG_SU_DUNG', 'DANG_SUA_CHUA', 'HONG', 'CHO_THANH_LY', 'NIEM_CAT'];
 
 export const ASSET_CONDITION: Record<string, string> = {
   TOT: 'Tốt',
@@ -114,28 +115,28 @@ export const TX_TYPES: Record<string, TxTypeMeta> = {
   BAO_DUONG: {
     label: 'Bảo dưỡng định kỳ',
     short: 'BD',
-    allowed: ['DANG_SU_DUNG', 'TRONG_KHO', 'HONG', 'DANG_SUA_CHUA'],
+    allowed: ['DANG_SU_DUNG', 'TRONG_KHO', 'HONG', 'DANG_SUA_CHUA', 'NIEM_CAT'],
     amountLabel: 'Chi phí',
     description: 'Ghi nhận bảo dưỡng — tự tính ngày bảo dưỡng kế tiếp theo chu kỳ.',
   },
   KIEM_DINH: {
     label: 'Kiểm định / hiệu chuẩn',
     short: 'KD',
-    allowed: ['DANG_SU_DUNG', 'TRONG_KHO', 'HONG', 'DANG_SUA_CHUA'],
+    allowed: ['DANG_SU_DUNG', 'TRONG_KHO', 'HONG', 'DANG_SUA_CHUA', 'NIEM_CAT'],
     amountLabel: 'Chi phí',
     description: 'Ghi nhận kiểm định, hiệu chuẩn thiết bị y tế — tự tính hạn kiểm định kế tiếp.',
   },
   DANH_GIA_LAI: {
     label: 'Đánh giá lại',
     short: 'DG',
-    allowed: ['TRONG_KHO', 'DANG_SU_DUNG', 'DANG_SUA_CHUA', 'HONG', 'CHO_THANH_LY'],
+    allowed: ['TRONG_KHO', 'DANG_SU_DUNG', 'DANG_SUA_CHUA', 'HONG', 'CHO_THANH_LY', 'NIEM_CAT'],
     amountLabel: 'Nguyên giá mới',
     description: 'Điều chỉnh nguyên giá (nâng cấp, kiểm kê đánh giá lại) theo quyết định.',
   },
   DE_NGHI_THANH_LY: {
     label: 'Đề nghị thanh lý',
     short: 'DT',
-    allowed: ['HONG', 'TRONG_KHO', 'DANG_SU_DUNG'],
+    allowed: ['HONG', 'TRONG_KHO', 'DANG_SU_DUNG', 'NIEM_CAT'],
     description: 'Đưa tài sản vào danh sách chờ thanh lý.',
   },
   THANH_LY: {
@@ -148,9 +149,52 @@ export const TX_TYPES: Record<string, TxTypeMeta> = {
   BAO_MAT: {
     label: 'Báo mất',
     short: 'BM',
-    allowed: ['TRONG_KHO', 'DANG_SU_DUNG', 'DANG_SUA_CHUA', 'HONG', 'CHO_THANH_LY'],
+    allowed: ['TRONG_KHO', 'DANG_SU_DUNG', 'DANG_SUA_CHUA', 'HONG', 'CHO_THANH_LY', 'NIEM_CAT'],
     description: 'Ghi nhận tài sản bị mất để xử lý trách nhiệm.',
   },
+};
+
+/** Chứng từ bổ sung cho sổ quản lý (CNTT nâng cấp; trang bị quân y niêm cất) */
+Object.assign(TX_TYPES, {
+  NANG_CAP: {
+    label: 'Nâng cấp / thay linh kiện',
+    short: 'NC',
+    allowed: ['DANG_SU_DUNG', 'TRONG_KHO', 'DANG_SUA_CHUA', 'HONG'],
+    amountLabel: 'Giá trị nâng cấp (cộng vào nguyên giá)',
+    description: 'Nâng cấp cấu hình, thay linh kiện làm tăng năng lực sử dụng — ghi nội dung nâng cấp ở từng dòng; giá trị (nếu có) cộng vào nguyên giá.',
+  },
+  NIEM_CAT: {
+    label: 'Niêm cất',
+    short: 'NM',
+    allowed: ['TRONG_KHO', 'DANG_SU_DUNG', 'HONG'],
+    description: 'Đưa trang bị vào niêm cất (bảo quản dài hạn theo quy định trang bị quân y) — vẫn theo dõi, kiểm kê.',
+  },
+  MO_NIEM_CAT: {
+    label: 'Mở niêm cất',
+    short: 'MN',
+    allowed: ['NIEM_CAT'],
+    description: 'Đưa trang bị ra khỏi niêm cất về kho hoặc cấp cho khoa sử dụng theo lệnh.',
+  },
+} satisfies Record<string, TxTypeMeta>);
+
+/** Vai trò thành viên của sổ quản lý */
+export const BOOK_ROLE: Record<string, string> = {
+  QUAN_LY: 'Quản lý sổ (lập hồ sơ, chứng từ, nhập Excel)',
+  DUYET: 'Duyệt chứng từ của sổ',
+  XEM: 'Xem toàn bộ tài sản của sổ',
+};
+
+/** Trường riêng của sổ được lưu thành cột thật trong bảng assets (còn lại lưu trong attributes) */
+export const BOOK_COLUMN_FIELDS = ['hostname', 'acquisitionMethod', 'managingAgency', 'qualityGrade'] as const;
+
+/** Trường chuẩn có thể ẩn theo sổ */
+export const BOOK_HIDEABLE_FIELDS: Record<string, string> = {
+  riskClass: 'Phân loại TBYT (A/B/C/D)',
+  registrationNo: 'Số lưu hành',
+  calibration: 'Kiểm định / hiệu chuẩn',
+  maintenance: 'Bảo dưỡng định kỳ',
+  depreciation: 'Khấu hao / hao mòn',
+  funding: 'Nguồn vốn',
 };
 
 export const TX_STATUS: Record<string, { label: string; color: string }> = {

@@ -25,6 +25,7 @@ import {
   text,
   timestamp,
   uniqueIndex,
+  smallint,
 } from 'drizzle-orm/pg-core';
 import { departments } from './org';
 import { users } from './system';
@@ -39,6 +40,67 @@ export type DepreciationMethod =
   | 'STRAIGHT_LINE_MONTHLY' // khấu hao đường thẳng theo tháng (TT45/2013)
   | 'STRAIGHT_LINE_YEARLY' // hao mòn theo năm (TT23/2023 — đơn vị sự nghiệp công)
   | 'DECLINING_BALANCE'; // số dư giảm dần có điều chỉnh (theo tháng)
+
+/* ------------------------------------------------------------------ Sổ quản lý */
+
+/** Trường riêng của sổ: key trùng cột thật (hostname, acquisitionMethod, managingAgency, qualityGrade) hoặc lưu trong attributes */
+export interface AssetBookField {
+  key: string;
+  label: string;
+  type: 'text' | 'number' | 'date' | 'select' | 'bool' | 'textarea';
+  options?: string[];
+  required?: boolean;
+  /** Nhóm hiển thị trong form (vd "Cấu hình", "Mạng") */
+  section?: string;
+  /** Hiện thành cột trong danh sách */
+  showInList?: boolean;
+  /** Tiêu đề cột Excel chấp nhận thêm khi nhập (đã chuẩn hoá không dấu) */
+  importAliases?: string[];
+}
+
+/** Sổ quản lý: CNTT, Dược – TBYT, Tài sản chung… — một phân hệ, nhiều sổ */
+export const assetBooks = pgTable(
+  'asset_books',
+  {
+    id: serial('id').primaryKey(),
+    code: text('code').notNull(),
+    name: text('name').notNull(),
+    shortName: text('short_name').default('').notNull(),
+    /** Tiền tố mã tài sản: CNTT → CNTT-MT-000123 */
+    codePrefix: text('code_prefix').default('').notNull(),
+    description: text('description').default('').notNull(),
+    managingDepartmentId: integer('managing_department_id').references(() => departments.id, { onDelete: 'set null' }),
+    fields: jsonb('fields').$type<AssetBookField[]>().default([]).notNull(),
+    /** Trường chuẩn ẩn trong sổ: riskClass, registrationNo, calibration, depreciation… */
+    hiddenFields: jsonb('hidden_fields').$type<string[]>().default([]).notNull(),
+    /** Loại chứng từ dùng trong sổ ([] = tất cả) */
+    txTypes: jsonb('tx_types').$type<string[]>().default([]).notNull(),
+    options: jsonb('options').$type<Record<string, unknown>>().default({}).notNull(),
+    sortOrder: integer('sort_order').default(0).notNull(),
+    active: boolean('active').default(true).notNull(),
+    note: text('note').default('').notNull(),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [uniqueIndex('asset_books_code_uq').on(sql`lower(${t.code})`)],
+);
+
+/** Người quản lý / người duyệt riêng của từng sổ. role: QUAN_LY | DUYET | XEM */
+export const assetBookMembers = pgTable(
+  'asset_book_members',
+  {
+    id: serial('id').primaryKey(),
+    bookId: integer('book_id')
+      .notNull()
+      .references(() => assetBooks.id, { onDelete: 'cascade' }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role').notNull(),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex('asset_book_members_book_id_user_id_role_key').on(t.bookId, t.userId, t.role), index('asset_book_members_user_idx').on(t.userId)],
+);
 
 /* ------------------------------------------------------------------ Danh mục */
 
@@ -68,6 +130,8 @@ export const assetCategories = pgTable(
     maintenanceIntervalMonths: integer('maintenance_interval_months').default(0).notNull(),
     /** Thuộc tính mở rộng áp dụng cho loại: [{key,label,type,options?,required?}] */
     customFields: jsonb('custom_fields').$type<AssetCustomField[]>().default([]).notNull(),
+    /** Sổ quản lý (NULL = dùng chung mọi sổ) */
+    bookId: integer('book_id').references(() => assetBooks.id, { onDelete: 'set null' }),
     sortOrder: integer('sort_order').default(0).notNull(),
     active: boolean('active').default(true).notNull(),
     note: text('note').default('').notNull(),
@@ -161,6 +225,7 @@ export type AssetStatus =
   | 'DANG_SUA_CHUA'
   | 'HONG' // báo hỏng, chờ xử lý
   | 'CHO_THANH_LY'
+  | 'NIEM_CAT' // niêm cất (trang bị quân y)
   | 'DA_THANH_LY'
   | 'MAT';
 
@@ -169,6 +234,8 @@ export const assets = pgTable(
   {
     id: serial('id').primaryKey(),
     code: text('code').notNull(),
+    /** Sổ quản lý (CNTT, Dược – TBYT, chung…) */
+    bookId: integer('book_id').references(() => assetBooks.id, { onDelete: 'restrict' }),
     /** Mã vạch/QR in trên tem — mặc định bằng mã tài sản, có thể dùng mã cũ khi chuyển đổi dữ liệu */
     barcode: text('barcode').default('').notNull(),
     name: text('name').notNull(),
@@ -218,6 +285,18 @@ export const assets = pgTable(
     /** Tài sản cha (linh kiện/phụ kiện đi kèm) */
     parentId: integer('parent_id'),
 
+    // ---- Quản lý theo sổ
+    /** Tên máy BV / hostname (đổi được khi chuyển khoa; mã tài sản thì không đổi) */
+    hostname: text('hostname').default('').notNull(),
+    /** Nguồn cấp: Đấu thầu, Chỉ định thầu, Mua lẻ, BQP cấp, QK7 cấp, QĐ34 cấp, Cho tặng… */
+    acquisitionMethod: text('acquisition_method').default('').notNull(),
+    /** Cơ quan quản lý */
+    managingAgency: text('managing_agency').default('').notNull(),
+    /** Phân cấp chất lượng 1–5 (trang bị quân đội) */
+    qualityGrade: smallint('quality_grade'),
+    /** Mẫu máy / chủng loại (DMMay) */
+    modelId: integer('model_id'),
+
     // ---- Trang thiết bị y tế
     riskClass: text('risk_class').default('').notNull(), // A | B | C | D
     registrationNo: text('registration_no').default('').notNull(), // số lưu hành / số đăng ký
@@ -253,6 +332,8 @@ export const assets = pgTable(
     index('assets_next_cal_idx').on(t.nextCalibrationDate),
     index('assets_next_mt_idx').on(t.nextMaintenanceDate),
     index('assets_parent_idx').on(t.parentId),
+    index('assets_book_status_idx').on(t.bookId, t.status),
+    index('assets_model_idx').on(t.modelId),
   ],
 );
 
@@ -271,7 +352,10 @@ export type AssetTxType =
   | 'DE_NGHI_THANH_LY'
   | 'THANH_LY'
   | 'DANH_GIA_LAI'
-  | 'BAO_MAT';
+  | 'BAO_MAT'
+  | 'NANG_CAP'
+  | 'NIEM_CAT'
+  | 'MO_NIEM_CAT';
 
 export const assetTransactions = pgTable(
   'asset_transactions',
@@ -302,6 +386,7 @@ export const assetTransactions = pgTable(
     approvedBy: integer('approved_by').references(() => users.id, { onDelete: 'set null' }),
     approvedAt: timestamp('approved_at', { withTimezone: true }),
     rejectReason: text('reject_reason').default('').notNull(),
+    bookId: integer('book_id').references(() => assetBooks.id, { onDelete: 'set null' }),
     createdAt: created(),
     updatedAt: updated(),
   },
@@ -410,6 +495,8 @@ export const assetDepreciationLines = pgTable(
  * Phạm vi: khoa/phòng, vị trí (gồm cây con), loại tài sản, nhóm — để trống = toàn viện.
  */
 export interface InventoryScope {
+  /** Sổ quản lý tham gia đợt kiểm kê ([] = mọi sổ) */
+  bookIds?: number[];
   departmentIds?: number[];
   locationIds?: number[];
   categoryIds?: number[];
@@ -565,6 +652,7 @@ export const assetModels = pgTable(
     unit: text('unit').default('Cái').notNull(),
     unitPrice: numeric('unit_price', { precision: 18, scale: 2, mode: 'number' }).default(0).notNull(),
     categoryId: integer('category_id').references(() => assetCategories.id, { onDelete: 'set null' }),
+    bookId: integer('book_id').references(() => assetBooks.id, { onDelete: 'set null' }),
     sortOrder: integer('sort_order').default(0).notNull(),
     active: boolean('active').default(true).notNull(),
     note: text('note').default('').notNull(),

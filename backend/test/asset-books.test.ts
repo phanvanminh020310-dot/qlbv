@@ -1,0 +1,226 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import ExcelJS from 'exceljs';
+import { eq, sql } from 'drizzle-orm';
+import { PGlite } from '@electric-sql/pglite';
+import { drizzle } from 'drizzle-orm/pglite';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { AccessContext } from '../src/common/types/access-context';
+import type { DbService } from '../src/db/db.service';
+import * as schema from '../src/db/schema';
+import { AssetBooksService } from '../src/modules/assets/asset-books.service';
+import { AssetIoService } from '../src/modules/assets/asset-io.service';
+import { AssetTransactionsService } from '../src/modules/assets/asset-transactions.service';
+import { AssetsService } from '../src/modules/assets/assets.service';
+
+const MIGRATIONS = ['0000_init_khoi_tao.sql', '0006_phan_he_tai_san.sql', '0049_so_thiet_bi_cntt.sql', '0050_so_thiet_bi_lien_ket.sql'];
+const admin = { id: 1, fullName: 'Quản trị', permissions: [], departmentIds: [], isSuperAdmin: true } as unknown as AccessContext;
+
+async function setup(t: { after(fn: () => unknown): void }, beforeBooks?: (pg: PGlite) => Promise<void>) {
+  const pg = await PGlite.create();
+  t.after(() => pg.close());
+  const run = async (file: string) => {
+    for (const part of readFileSync(resolve(__dirname, '../drizzle', file), 'utf8').split('--> statement-breakpoint')) await pg.exec(part);
+  };
+  for (const m of MIGRATIONS) await run(m);
+  if (beforeBooks) await beforeBooks(pg);
+  await run('0051_so_quan_ly_tai_san.sql');
+  await run('0051_so_quan_ly_tai_san.sql'); // chạy lại không lỗi, không nhân đôi dữ liệu
+  const db = drizzle(pg, { schema });
+  const dbs = { db } as unknown as DbService;
+  const realtime = { publish() {} } as never;
+  const books = new AssetBooksService(dbs);
+  const assets = new AssetsService(dbs, realtime, books);
+  return { pg, db, books, assets, io: new AssetIoService(dbs, assets), txs: new AssetTransactionsService(dbs, assets, realtime) };
+}
+
+test('0051: sổ mặc định, chuyển dữ liệu DSMay cũ vào hồ sơ, chạy lại an toàn', async (t) => {
+  const { db } = await setup(t, async (pg) => {
+    await pg.exec(`
+      INSERT INTO departments (id, code, name) VALUES (901, 'K1', 'Khoa Một');
+      INSERT INTO asset_models (code, name, group_name, unit, unit_price) VALUES ('C001', 'Máy tính để bàn Dell', 'Máy tính', 'Bộ', 15000000);
+      INSERT INTO assets (code, name, department_id) VALUES ('DS-ab12-1', 'A1_01', 901), ('TS-OLD-1', 'Bàn làm việc', 901);
+      INSERT INTO asset_register_rows (asset_id, cells) SELECT id, '{"Nhận diện › Tên máy BV":"A1_01","Nhận diện › Mã Nhóm":"c001","Kỹ thuật › RAM":"8GB","Nguồn gốc › Nguồn cấp Máy móc trang thiết bị":"bqp cấp","Sử dụng › Cơ quan Quản lý":"Ban CNTT","Phân cấp chất lượng › 2":"1"}'::jsonb FROM assets WHERE code = 'DS-ab12-1';
+    `);
+  });
+  const books = await db.select().from(schema.assetBooks);
+  assert.deepEqual(books.map((b) => b.code).sort(), ['CHUNG', 'CNTT', 'DUOC_TB']);
+  const byCode = new Map(books.map((b) => [b.code, b]));
+  const [pc] = await db.select().from(schema.assets).where(eq(schema.assets.code, 'DS-ab12-1'));
+  assert.equal(pc.bookId, byCode.get('CNTT')!.id);
+  assert.equal(pc.hostname, 'A1_01');
+  assert.equal(pc.name, 'Máy tính để bàn Dell', 'tên máy BV chuyển sang hostname, tên lấy theo mẫu máy');
+  assert.equal(pc.acquisitionMethod, 'BQP cấp');
+  assert.equal(pc.managingAgency, 'Ban CNTT');
+  assert.equal(pc.qualityGrade, 2);
+  assert.equal((pc.attributes as Record<string, unknown>).ram, '8GB');
+  assert.ok(pc.modelId);
+  const [desk] = await db.select().from(schema.assets).where(eq(schema.assets.code, 'TS-OLD-1'));
+  assert.equal(desk.bookId, byCode.get('CHUNG')!.id);
+  const events = await db.select().from(schema.assetEvents).where(eq(schema.assetEvents.assetId, pc.id));
+  assert.equal(events.length, 1, 'chạy lại migration không ghi trùng lịch sử');
+  // Bảng sổ cũ vẫn còn để đối chiếu
+  assert.equal((await db.select().from(schema.assetRegisterRows)).length, 1);
+});
+
+test('mã tài sản theo sổ + loại, không đổi; chặn loại của sổ khác', async (t) => {
+  const { db, assets } = await setup(t);
+  const [cntt] = await db.select().from(schema.assetBooks).where(eq(schema.assetBooks.code, 'CNTT'));
+  const [duoc] = await db.select().from(schema.assetBooks).where(eq(schema.assetBooks.code, 'DUOC_TB'));
+  const [cat] = await db.insert(schema.assetCategories).values({ code: 'MAY_TINH', name: 'Máy tính', codePrefix: 'MT', bookId: cntt.id }).returning();
+  const r = (await assets.create({ name: 'PC 1', categoryId: cat.id, copies: 2 }, admin)) as { ids: number[] };
+  const codes = (await db.select({ code: schema.assets.code, bookId: schema.assets.bookId }).from(schema.assets)).map((a) => a.code).sort();
+  assert.deepEqual(codes, ['CNTT-MT-000001', 'CNTT-MT-000002']);
+  assert.equal(r.ids.length, 2);
+  await assert.rejects(() => assets.create({ name: 'X', categoryId: cat.id, bookId: duoc.id }, admin), /thuộc sổ khác/);
+  const one = (await assets.create({ name: 'Monitor', bookId: duoc.id }, admin)) as { code: string };
+  assert.equal(one.code, 'DTB-000001');
+});
+
+test('thành viên sổ: chỉ người quản lý sổ lập được, chỉ người duyệt sổ duyệt được; niêm cất / mở niêm cất', async (t) => {
+  const { db, assets, books, txs, pg } = await setup(t);
+  await pg.exec(`INSERT INTO users (id, username, full_name, password_hash) VALUES (1, 'admin', 'Quản trị', 'x'), (501, 'ql', 'Người quản lý', 'x'), (502, 'duyet', 'Người duyệt', 'x')`);
+  const [duoc] = await db.select().from(schema.assetBooks).where(eq(schema.assetBooks.code, 'DUOC_TB'));
+  const created = (await assets.create({ name: 'Máy monitor', bookId: duoc.id, status: 'TRONG_KHO' }, admin)) as { id: number };
+  await books.update(duoc.id, { members: [{ userId: 501, role: 'QUAN_LY' }, { userId: 502, role: 'DUYET' }] });
+  const staff = (id: number) => ({ id, fullName: `U${id}`, permissions: ['asset.view', 'asset.view-all', 'asset.create', 'asset.update', 'asset.transaction.create', 'asset.transaction.approve'], departmentIds: [], isSuperAdmin: false }) as unknown as AccessContext;
+  await assert.rejects(() => assets.create({ name: 'Khác', bookId: duoc.id }, staff(502)), /quản lý/i);
+  const tx = (await txs.create({ type: 'NIEM_CAT', items: [{ assetId: created.id }] }, staff(501))) as { id: number };
+  await assert.rejects(() => txs.approve(tx.id, staff(501)), /duyệt/i);
+  await txs.approve(tx.id, staff(502));
+  let [a] = await db.select().from(schema.assets).where(eq(schema.assets.id, created.id));
+  assert.equal(a.status, 'NIEM_CAT');
+  const open = (await txs.create({ type: 'MO_NIEM_CAT', items: [{ assetId: created.id }], approveNow: true }, admin)) as { id: number };
+  assert.ok(open.id);
+  [a] = await db.select().from(schema.assets).where(eq(schema.assets.id, created.id));
+  assert.equal(a.status, 'TRONG_KHO');
+  assert.equal((a.attributes as Record<string, unknown>)._statusBeforeStorage, undefined);
+  // CNTT không dùng niêm cất
+  const [cntt] = await db.select().from(schema.assetBooks).where(eq(schema.assetBooks.code, 'CNTT'));
+  const pc = (await assets.create({ name: 'PC', bookId: cntt.id }, admin)) as { id: number };
+  await assert.rejects(() => txs.create({ type: 'NIEM_CAT', items: [{ assetId: pc.id }] }, admin), /không dùng chứng từ/);
+  await assert.rejects(() => txs.create({ type: 'BAO_HONG', items: [{ assetId: pc.id }, { assetId: created.id }] }, admin), /nhiều sổ/);
+  assert.equal((await db.select({ n: sql<number>`count(*)::int` }).from(schema.assetTransactions))[0].n, 2);
+});
+
+test('tệp mẫu chuẩn theo sổ → nhập: mẫu máy, loại mới, tách từng chiếc, vị trí mới, trường riêng, nguyên tử', async (t) => {
+  const { db, io, pg } = await setup(t);
+  await pg.exec(`INSERT INTO departments (id, code, name) VALUES (901, 'K1', 'Khoa Một');
+    INSERT INTO asset_models (code, name, group_name, unit, unit_price) VALUES ('C001', 'Máy tính để bàn Dell', 'Máy tính', 'Bộ', 15000000);`);
+  const tpl = await io.template('CNTT');
+  assert.equal(tpl.fileName, 'mau-ghi-tang-dau-ky-cntt.xlsx');
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(tpl.buffer as unknown as ArrayBuffer);
+  assert.deepEqual(wb.worksheets.map((w) => w.name), ['Hướng dẫn', 'Thiết bị', 'Danh mục loại', 'Mẫu máy', 'Khoa', 'Vị trí', 'DS']);
+  const data = wb.getWorksheet('Thiết bị')!;
+  const headers = (data.getRow(1).values as unknown[]).slice(1).map((v) => String(v).replace(' *', ''));
+  assert.ok(headers.includes('Tên máy BV (hostname)'));
+  assert.ok(headers.includes('RAM'));
+  assert.ok(!headers.includes('Số lưu hành'), 'sổ CNTT ẩn số lưu hành');
+  assert.equal(wb.getWorksheet('Mẫu máy')!.getCell('A2').value, 'C001');
+  assert.equal(wb.getWorksheet('Khoa')!.getCell('A2').value, 'K1');
+
+  // Điền dữ liệu
+  data.spliceRows(2, 1);
+  const col = (h: string) => headers.indexOf(h) + 1;
+  const put = (row: number, values: Record<string, string | number>) => {
+    for (const [h, v] of Object.entries(values)) {
+      assert.ok(col(h) > 0, `thiếu cột ${h}`);
+      data.getCell(row, col(h)).value = v;
+    }
+  };
+  put(2, { 'Mã mẫu máy': 'C001', 'Khoa/phòng sử dụng': 'K1', 'Vị trí': 'P. Hành chính', 'Tên máy BV (hostname)': 'A1_01', RAM: '8GB', 'Số serial': 'SN1', 'Nguồn cấp': 'bqp cấp', 'Trạng thái': 'Lắp mới' });
+  put(3, { 'Tên tài sản': 'Switch 24 cổng', 'Loại tài sản': 'SWITCH', 'Số lượng': 3, 'Nguyên giá (1 chiếc)': '4.500.000', 'Khoa/phòng sử dụng': 'K1', 'Vị trí': 'p. hành chính' });
+  put(4, { 'Tên tài sản': 'Cáp mạng Cat6', 'Đơn vị tính': 'mét', 'Số lượng': 305, 'Nguyên giá (1 chiếc)': 8000 });
+  const cats = wb.getWorksheet('Danh mục loại')!;
+  cats.addRow(['SWITCH', 'Thiết bị chuyển mạch', '', 'SW', 'CNTT']);
+  const good = Buffer.from(await wb.xlsx.writeBuffer());
+
+  const dry = await io.import(good, 'x.xlsx', { dryRun: true, updateExisting: false, book: 'CNTT' }, admin);
+  assert.equal(dry.summary.error, 0, JSON.stringify(dry.rows!.filter((r) => r.errors.length)));
+  assert.equal(dry.summary.assets, 5);
+  assert.deepEqual(dry.summary.newCategories, ['SWITCH — Thiết bị chuyển mạch']);
+  assert.equal(dry.summary.newLocations, 1);
+  assert.equal((await db.select().from(schema.assets)).length, 0, 'chạy thử không ghi');
+
+  const done = await io.import(good, 'x.xlsx', { dryRun: false, updateExisting: false, book: 'CNTT' }, admin);
+  assert.equal((done.summary as { created?: number }).created, 5);
+  const rows = await db.select().from(schema.assets).orderBy(schema.assets.id);
+  const pc = rows.find((r) => r.serialNumber === 'SN1')!;
+  assert.equal(pc.code, 'CNTT-000001');
+  assert.equal(pc.name, 'Máy tính để bàn Dell');
+  assert.equal(Number(pc.originalCost), 15000000);
+  assert.equal(pc.hostname, 'A1_01');
+  assert.equal(pc.acquisitionMethod, 'BQP cấp');
+  assert.equal(pc.status, 'DANG_SU_DUNG');
+  assert.equal((pc.attributes as Record<string, unknown>).ram, '8GB');
+  const sw = rows.filter((r) => r.name === 'Switch 24 cổng');
+  assert.deepEqual(sw.map((r) => r.code), ['CNTT-SW-000001', 'CNTT-SW-000002', 'CNTT-SW-000003']);
+  assert.ok(sw.every((r) => r.locationId === pc.locationId), 'vị trí trùng tên (khác hoa thường) dùng chung một bản ghi');
+  const cable = rows.find((r) => r.name === 'Cáp mạng Cat6')!;
+  assert.equal(cable.quantity, 305);
+  assert.equal((await db.select().from(schema.assetLocations)).length, 1);
+
+  // Nhập lại: trùng serial → báo lỗi, không ghi gì
+  const again = await io.import(good, 'x.xlsx', { dryRun: false, updateExisting: false, book: 'CNTT' }, admin);
+  assert.equal(again.dryRun, true);
+  assert.ok(again.summary.error > 0);
+  assert.equal((await db.select().from(schema.assets)).length, 5);
+
+  // Khoa không có → lỗi rõ ràng, không tạo khoa
+  put(2, { 'Khoa/phòng sử dụng': 'KHONG_CO', 'Số serial': 'SN9' });
+  const bad = await io.import(Buffer.from(await wb.xlsx.writeBuffer()), 'x.xlsx', { dryRun: true, updateExisting: false, book: 'CNTT' }, admin);
+  assert.match(bad.rows![0].errors.join(' '), /không có trong hệ thống/);
+  assert.equal((await db.select().from(schema.departments)).length, 1);
+});
+
+test('chuẩn hoá mã DS-… cũ sang mã của sổ: chạy thử, giữ mã cũ ở mã vạch, bỏ qua tài sản đã có chứng từ', async (t) => {
+  const { db, pg, books, assets } = await setup(t, async (p) => {
+    await p.exec(`INSERT INTO departments (id, code, name) VALUES (901, 'K1', 'Khoa Một');
+      INSERT INTO assets (code, name, department_id) VALUES ('DS-ab12cd-1', 'Máy A', 901), ('DS-ab12cd-2', 'Máy B', 901), ('DS-ab12cd-3', 'Máy C', 901);
+      INSERT INTO asset_register_rows (asset_id, cells) SELECT id, '{}'::jsonb FROM assets;`);
+  });
+  const cntt = (await db.select().from(schema.assetBooks)).find((b) => b.code === 'CNTT')!;
+  const [busy] = await db.select().from(schema.assets).where(eq(schema.assets.code, 'DS-ab12cd-3'));
+  await pg.exec(`INSERT INTO asset_transactions (code, type, status, tx_date) VALUES ('X-1', 'DIEU_CHUYEN', 'DA_DUYET', '2026-01-01');
+    INSERT INTO asset_transaction_items (transaction_id, asset_id) SELECT id, ${busy.id} FROM asset_transactions WHERE code = 'X-1';`);
+  const next = (tx: never, b: string, c: string, n: number) => assets.nextCode(tx, b, c, n);
+  const dry = await books.recodeLegacy(cntt.id, true, admin, next);
+  assert.deepEqual(dry, { dryRun: true, total: 3, recode: 2, skipped: 1, sample: ['DS-ab12cd-1', 'DS-ab12cd-2'] });
+  assert.equal((await db.select().from(schema.assets).where(eq(schema.assets.code, 'DS-ab12cd-1'))).length, 1, 'chạy thử không đổi');
+  const done = await books.recodeLegacy(cntt.id, false, admin, next);
+  assert.equal((done as { recoded: number }).recoded, 2);
+  const rows = await db.select().from(schema.assets).orderBy(schema.assets.id);
+  assert.deepEqual(rows.map((r) => r.code), ['CNTT-000001', 'CNTT-000002', 'DS-ab12cd-3']);
+  assert.deepEqual(rows.map((r) => r.barcode), ['DS-ab12cd-1', 'DS-ab12cd-2', '']);
+  const again = await books.recodeLegacy(cntt.id, true, admin, next);
+  assert.equal((again as { total: number }).total, 1, 'chạy lại chỉ còn tài sản bị bỏ qua');
+});
+
+test('nhập lại thiết bị không serial: nhận ra theo Tên máy BV duy nhất trong sổ, không tạo trùng', async (t) => {
+  const { db, io, pg } = await setup(t);
+  await pg.exec(`INSERT INTO departments (id, code, name) VALUES (901, 'K1', 'Khoa Một');`);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load((await io.template('CNTT')).buffer as unknown as ArrayBuffer);
+  const data = wb.getWorksheet('Thiết bị')!;
+  const headers = (data.getRow(1).values as unknown[]).slice(1).map((v) => String(v).replace(' *', ''));
+  data.spliceRows(2, 1);
+  const put = (row: number, values: Record<string, string | number>) => {
+    for (const [h, v] of Object.entries(values)) data.getCell(row, headers.indexOf(h) + 1).value = v;
+  };
+  put(2, { 'Tên tài sản': 'Máy tính', 'Khoa/phòng sử dụng': 'K1', 'Tên máy BV (hostname)': 'A1_02', RAM: '4GB', 'Nguyên giá (1 chiếc)': 9000000 });
+  const first = Buffer.from(await wb.xlsx.writeBuffer());
+  const r1 = await io.import(first, 'x.xlsx', { dryRun: false, updateExisting: false, book: 'CNTT' }, admin);
+  assert.equal((r1.summary as { created?: number }).created, 1);
+
+  const blocked = await io.import(first, 'x.xlsx', { dryRun: true, updateExisting: false, book: 'CNTT' }, admin);
+  assert.match(blocked.rows![0].errors.join(' '), /Tên máy BV A1_02 đã có/);
+
+  put(2, { RAM: '8GB' });
+  const upd = await io.import(Buffer.from(await wb.xlsx.writeBuffer()), 'x.xlsx', { dryRun: false, updateExisting: true, book: 'CNTT' }, admin);
+  assert.equal(upd.summary.update, 1);
+  const rows = await db.select().from(schema.assets);
+  assert.equal(rows.length, 1);
+  assert.equal((rows[0].attributes as Record<string, unknown>).ram, '8GB');
+});

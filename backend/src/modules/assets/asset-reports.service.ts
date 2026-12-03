@@ -6,11 +6,12 @@
  * giống danh sách tài sản (người không có `asset.view-all` chỉ thấy khoa mình).
  */
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { sql, type SQL } from 'drizzle-orm';
+import { eq, sql, type SQL } from 'drizzle-orm';
 import * as ExcelJS from 'exceljs';
 import type { AccessContext } from '../../common/types/access-context';
 import { DbService } from '../../db/db.service';
 import {
+  assetBooks,
   assetCategories,
   assetFundingSources,
   assetInventories,
@@ -56,7 +57,7 @@ export interface ReportResult {
 export interface ReportParam {
   key: string;
   label: string;
-  type: 'date' | 'select' | 'number' | 'department' | 'category' | 'status' | 'group';
+  type: 'date' | 'select' | 'number' | 'department' | 'category' | 'status' | 'group' | 'book';
   default?: unknown;
   options?: { value: string; label: string }[];
 }
@@ -83,6 +84,7 @@ const REPORTS: ReportDef[] = [
     icon: 'BookOpen',
     color: '#0d9488',
     params: [
+      { key: 'bookId', label: 'Sổ quản lý', type: 'book' },
       { key: 'status', label: 'Trạng thái', type: 'status', default: 'ACTIVE' },
       { key: 'departmentId', label: 'Khoa/phòng', type: 'department' },
       { key: 'categoryId', label: 'Loại tài sản', type: 'category' },
@@ -97,6 +99,7 @@ const REPORTS: ReportDef[] = [
     icon: 'ArrowUpDown',
     color: '#2563eb',
     params: [
+      { key: 'bookId', label: 'Sổ quản lý', type: 'book' },
       { key: 'from', label: 'Từ ngày', type: 'date', default: 'YEAR_START' },
       { key: 'to', label: 'Đến ngày', type: 'date', default: 'TODAY' },
       {
@@ -111,7 +114,7 @@ const REPORTS: ReportDef[] = [
     description: 'Số lượng, nguyên giá, giá trị còn lại và cơ cấu trạng thái của từng khoa/phòng; thiết bị quá hạn kiểm định/bảo dưỡng.',
     icon: 'Building2',
     color: '#7c3aed',
-    params: [{ key: 'group', label: 'Nhóm', type: 'group' }],
+    params: [{ key: 'bookId', label: 'Sổ quản lý', type: 'book' }, { key: 'group', label: 'Nhóm', type: 'group' }],
   },
   {
     key: 'chi-phi',
@@ -120,6 +123,7 @@ const REPORTS: ReportDef[] = [
     icon: 'Wrench',
     color: '#ea580c',
     params: [
+      { key: 'bookId', label: 'Sổ quản lý', type: 'book' },
       { key: 'from', label: 'Từ ngày', type: 'date', default: 'YEAR_START' },
       { key: 'to', label: 'Đến ngày', type: 'date', default: 'TODAY' },
       {
@@ -136,6 +140,7 @@ const REPORTS: ReportDef[] = [
     icon: 'CalendarClock',
     color: '#dc2626',
     params: [
+      { key: 'bookId', label: 'Sổ quản lý', type: 'book' },
       { key: 'days', label: 'Trong số ngày tới', type: 'number', default: 60 },
       {
         key: 'type', label: 'Loại hạn', type: 'select', default: '',
@@ -150,7 +155,7 @@ const REPORTS: ReportDef[] = [
     description: 'Tài sản giá trị còn lại bằng 0 (hoặc bằng giá trị thu hồi ước tính) nhưng vẫn đang theo dõi — phục vụ kế hoạch thay thế, thanh lý.',
     icon: 'Hourglass',
     color: '#64748b',
-    params: [{ key: 'departmentId', label: 'Khoa/phòng', type: 'department' }, { key: 'group', label: 'Nhóm', type: 'group' }],
+    params: [{ key: 'bookId', label: 'Sổ quản lý', type: 'book' }, { key: 'departmentId', label: 'Khoa/phòng', type: 'department' }, { key: 'group', label: 'Nhóm', type: 'group' }],
   },
   {
     key: 'thanh-ly',
@@ -159,6 +164,7 @@ const REPORTS: ReportDef[] = [
     icon: 'Trash2',
     color: '#9333ea',
     params: [
+      { key: 'bookId', label: 'Sổ quản lý', type: 'book' },
       { key: 'from', label: 'Từ ngày', type: 'date', default: 'YEAR_START' },
       { key: 'to', label: 'Đến ngày', type: 'date', default: 'TODAY' },
     ],
@@ -169,7 +175,7 @@ const REPORTS: ReportDef[] = [
     description: 'Các đợt kiểm kê trong năm: số theo sổ, có mặt, thiếu, thừa, sai vị trí, giá trị thiếu.',
     icon: 'ClipboardList',
     color: '#0891b2',
-    params: [{ key: 'year', label: 'Năm', type: 'number', default: 'THIS_YEAR' }],
+    params: [{ key: 'bookId', label: 'Sổ quản lý', type: 'book' }, { key: 'year', label: 'Năm', type: 'number', default: 'THIS_YEAR' }],
   },
 ];
 
@@ -191,8 +197,10 @@ export class AssetReportsService {
     }));
   }
 
-  private scope(user: AccessContext): SQL {
-    return this.assetsService.scopeCondition(user) ?? sql`true`;
+  /** Phạm vi xem + lọc theo sổ quản lý (p.bookId) */
+  private scope(user: AccessContext, p: Record<string, unknown> = {}): SQL {
+    const base = this.assetsService.scopeCondition(user) ?? sql`true`;
+    return n(p.bookId) ? sql`(${base} and ${assets.bookId} = ${n(p.bookId)})` : base;
   }
 
   private range(p: Record<string, unknown>) {
@@ -207,6 +215,15 @@ export class AssetReportsService {
   }
 
   async run(key: string, params: Record<string, unknown>, user: AccessContext): Promise<ReportResult> {
+    const result = await this.runInner(key, params, user);
+    if (n(params.bookId)) {
+      const [b] = await this.db.db.select({ name: assetBooks.name }).from(assetBooks).where(eq(assetBooks.id, n(params.bookId)));
+      if (b) result.subtitle = `${b.name} · ${result.subtitle}`;
+    }
+    return result;
+  }
+
+  private async runInner(key: string, params: Record<string, unknown>, user: AccessContext): Promise<ReportResult> {
     const def = REPORTS.find((r) => r.key === key);
     if (!def) throw new NotFoundException('Không có báo cáo này');
     switch (key) {
@@ -236,7 +253,7 @@ export class AssetReportsService {
     const { items, summary } = await this.assetsService.list(
       {
         all: true, status: String(p.status ?? 'ACTIVE') || undefined, departmentId: n(p.departmentId) || undefined, categoryId: n(p.categoryId) || undefined,
-        group: p.group ? String(p.group) : undefined, kind: p.kind ? String(p.kind) : undefined, sortBy: 'code', sortDir: 'asc',
+        group: p.group ? String(p.group) : undefined, kind: p.kind ? String(p.kind) : undefined, bookId: n(p.bookId) || undefined, sortBy: 'code', sortDir: 'asc',
       },
       user,
     );
@@ -321,7 +338,7 @@ export class AssetReportsService {
         left join ${assetCategories} on ${assetCategories.id} = ${assets.categoryId}
         left join ${departments} on ${departments.id} = ${assets.departmentId}
         left join ${assetFundingSources} on ${assetFundingSources.id} = ${assets.fundingSourceId}
-        where ${assets.deletedAt} is null and ${this.scope(user)}
+        where ${assets.deletedAt} is null and ${this.scope(user, p)}
         group by 1 order by 1`),
     );
     const data = rows
@@ -377,7 +394,7 @@ export class AssetReportsService {
         from ${assets}
         left join ${departments} on ${departments.id} = ${assets.departmentId}
         left join ${assetCategories} on ${assetCategories.id} = ${assets.categoryId}
-        where ${assets.deletedAt} is null and ${assets.status} in (${sql.join(ACTIVE_STATUSES.map((s) => sql`${s}`), sql`, `)}) and ${this.scope(user)} ${groupCond}
+        where ${assets.deletedAt} is null and ${assets.status} in (${sql.join(ACTIVE_STATUSES.map((s) => sql`${s}`), sql`, `)}) and ${this.scope(user, p)} ${groupCond}
         group by 1, 2 order by cost desc`),
     );
     const sum = (k: string) => rows.reduce((s, r) => s + n(r[k]), 0);
@@ -423,7 +440,7 @@ export class AssetReportsService {
       left join ${departments} on ${departments.id} = coalesce(${assetTransactions.fromDepartmentId}, ${assets.departmentId})
       left join ${assetSuppliers} on ${assetSuppliers.id} = ${assetTransactions.supplierId}
       where ${assetTransactions.status} = 'DA_DUYET' and ${assetTransactions.type} in ('HOAN_THANH_SUA', 'BAO_DUONG', 'KIEM_DINH')
-        and ${assetTransactions.txDate} between ${from}::date and ${to}::date and ${this.scope(user)} ${deptCond}`;
+        and ${assetTransactions.txDate} between ${from}::date and ${to}::date and ${this.scope(user, p)} ${deptCond}`;
     const byType = await this.rows<{ type: string; amount: number; n: number }>(
       this.db.db.execute(sql`select ${assetTransactions.type} as type, coalesce(sum(${assetTransactionItems.amount}), 0)::float8 as amount, count(*)::int as n ${base} group by 1`),
     );
@@ -501,7 +518,7 @@ export class AssetReportsService {
       select ${assets.id} as id, ${assets.code} as code, ${assets.name} as name, ${assets.model} as model, ${assets.serialNumber} as serial,
         coalesce(${departments.name}, 'Kho') as dept, ${assets.status} as status, ${kind} as kind, ${col} as due, (${col} - ${today}::date)::int as days_left
       from ${assets} left join ${departments} on ${departments.id} = ${assets.departmentId}
-      where ${assets.deletedAt} is null and ${assets.status} in (${sql.join(ACTIVE_STATUSES.map((s) => sql`${s}`), sql`, `)}) and ${this.scope(user)} ${deptCond}
+      where ${assets.deletedAt} is null and ${assets.status} in (${sql.join(ACTIVE_STATUSES.map((s) => sql`${s}`), sql`, `)}) and ${this.scope(user, p)} ${deptCond}
         and ${col} is not null and ${col} <= ${until} ${kind === 'warranty' ? sql`and ${col} >= ${today}::date - 30` : sql``}`;
     if (!type || type === 'calibration') parts.push(sel('calibration', sql`${assets.nextCalibrationDate}`));
     if (!type || type === 'maintenance') parts.push(sel('maintenance', sql`${assets.nextMaintenanceDate}`));
@@ -549,7 +566,7 @@ export class AssetReportsService {
         from ${assets}
         left join ${departments} on ${departments.id} = ${assets.departmentId}
         left join ${assetCategories} on ${assetCategories.id} = ${assets.categoryId}
-        where ${assets.deletedAt} is null and ${assets.status} in (${sql.join(ACTIVE_STATUSES.map((s) => sql`${s}`), sql`, `)}) and ${this.scope(user)}
+        where ${assets.deletedAt} is null and ${assets.status} in (${sql.join(ACTIVE_STATUSES.map((s) => sql`${s}`), sql`, `)}) and ${this.scope(user, p)}
           and ${assets.originalCost} > 0 and ${assets.depreciationMethod} <> 'NONE'
           and ${assets.originalCost} - ${assets.accumulatedDepreciation} <= ${assets.residualValue} ${deptCond} ${groupCond}
         order by years desc nulls last, code`),
@@ -597,7 +614,7 @@ export class AssetReportsService {
         join ${assets} on ${assets.id} = ${assetTransactionItems.assetId}
         left join ${departments} on ${departments.id} = coalesce((${assetTransactionItems.before}->>'departmentId')::int, ${assetTransactions.fromDepartmentId})
         where ${assetTransactions.status} = 'DA_DUYET' and ${assetTransactions.type} in ('THANH_LY', 'BAO_MAT')
-          and ${assetTransactions.txDate} between ${from}::date and ${to}::date and ${this.scope(user)}
+          and ${assetTransactions.txDate} between ${from}::date and ${to}::date and ${this.scope(user, p)}
         order by ${assetTransactions.txDate}, ${assetTransactions.code}`),
     );
     const sum = (k: string) => rows.reduce((s, r) => s + n(r[k]), 0);
@@ -653,6 +670,7 @@ export class AssetReportsService {
         from ${assetInventories}
         left join ${assetInventoryItems} i on i.inventory_id = ${assetInventories.id}
         where ${assetInventories.status} <> 'DA_HUY' and extract(year from coalesce(${assetInventories.snapshotAt}, ${assetInventories.createdAt})) = ${year} and ${vis}
+          and (${n(p.bookId)} = 0 or coalesce(jsonb_array_length(${assetInventories.scope}->'bookIds'), 0) = 0 or ${assetInventories.scope}->'bookIds' @> to_jsonb(${n(p.bookId)}::int))
         group by ${assetInventories.id} order by ${assetInventories.id}`),
     );
     const sum = (k: string) => rows.reduce((s, r) => s + n(r[k]), 0);
@@ -694,7 +712,7 @@ export class AssetReportsService {
    * Sự kiện trong khoảng [from, to]: hạn kiểm định, bảo dưỡng (kèm các lần lặp dự kiến theo chu kỳ),
    * hết bảo hành. Các hạn đã quá (trước hôm nay) luôn được trả về trong `overdue`.
    */
-  async schedule(q: { from?: string; to?: string; types?: string; departmentId?: number; group?: string }, user: AccessContext) {
+  async schedule(q: { from?: string; to?: string; types?: string; departmentId?: number; group?: string; bookId?: number }, user: AccessContext) {
     const today = todayISO();
     const from = isDate(q.from) ? String(q.from) : `${today.slice(0, 7)}-01`;
     const to = isDate(q.to) ? String(q.to) : addMonthsISO(from, 1);
@@ -715,7 +733,7 @@ export class AssetReportsService {
         left join ${departments} on ${departments.id} = ${assets.departmentId}
         left join ${assetLocations} on ${assetLocations.id} = ${assets.locationId}
         left join ${assetCategories} on ${assetCategories.id} = ${assets.categoryId}
-        where ${assets.deletedAt} is null and ${assets.status} in (${sql.join(ACTIVE_STATUSES.map((s) => sql`${s}`), sql`, `)}) and ${this.scope(user)} ${deptCond} ${groupCond}
+        where ${assets.deletedAt} is null and ${assets.status} in (${sql.join(ACTIVE_STATUSES.map((s) => sql`${s}`), sql`, `)}) and ${this.scope(user, q)} ${deptCond} ${groupCond}
           and (${assets.nextCalibrationDate} is not null or ${assets.nextMaintenanceDate} is not null or ${assets.warrantyUntil} is not null)`),
     );
     type Ev = { date: string; kind: string; projected: boolean; assetId: number; code: string; name: string; department: string; location: string; status: string; riskClass: string; daysLeft: number };

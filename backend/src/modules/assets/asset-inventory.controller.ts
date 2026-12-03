@@ -188,7 +188,7 @@ export class AssetReportsController {
   @Get('schedule')
   @RequirePermissions('asset.view')
   @ApiOperation({ summary: 'Lịch kiểm định / bảo dưỡng / bảo hành trong khoảng ngày (kèm lần lặp dự kiến)' })
-  schedule(@Query() q: { from?: string; to?: string; types?: string; departmentId?: number; group?: string }, @CurrentUser() user: AccessContext) {
+  schedule(@Query() q: { from?: string; to?: string; types?: string; departmentId?: number; group?: string; bookId?: number }, @CurrentUser() user: AccessContext) {
     return this.service.schedule(q, user);
   }
 

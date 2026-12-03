@@ -4,10 +4,10 @@
  * Mỗi danh mục khai báo whitelist trường + kiểu để làm sạch dữ liệu vào.
  */
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { DbService, type Executor } from '../../db/db.service';
-import { assetCategories, assetFundingSources, assetLocations, assets, assetSuppliers, departments } from '../../db/schema';
+import { assetCategories, assetFundingSources, assetLocations, assetModels, assets, assetSuppliers, departments } from '../../db/schema';
 import { ASSET_GROUP, ASSET_KIND, LOCATION_KIND, SUPPLIER_ROLE } from './asset-constants';
 import { METHOD_LABEL } from './depreciation';
 
@@ -42,6 +42,7 @@ const CATALOGS: Record<string, CatalogConfig> = {
       calibrationIntervalMonths: 'int',
       maintenanceIntervalMonths: 'int',
       customFields: 'json',
+      bookId: 'intOrNull',
     },
     enums: { kind: ASSET_KIND, group: ASSET_GROUP, depreciationMethod: METHOD_LABEL },
     usage: [assets.categoryId],
@@ -69,6 +70,13 @@ const CATALOGS: Record<string, CatalogConfig> = {
       country: 'text',
     },
     usage: [assets.supplierId, assets.manufacturerId],
+  },
+  models: {
+    table: assetModels as never,
+    label: 'mẫu máy / chủng loại',
+    tree: false,
+    fields: { ...COMMON, groupName: 'text', unit: 'text', unitPrice: 'number', categoryId: 'intOrNull', bookId: 'intOrNull' },
+    usage: [assets.modelId],
   },
   funding: {
     table: assetFundingSources as never,
@@ -138,7 +146,7 @@ export class AssetCatalogsService {
     return out;
   }
 
-  async list(kind: string, opts: { activeOnly?: boolean } = {}) {
+  async list(kind: string, opts: { activeOnly?: boolean; bookId?: number } = {}) {
     const c = this.cfg(kind);
     const t = c.table;
     const usageExpr = c.usage.length
@@ -149,6 +157,8 @@ export class AssetCatalogsService {
       : sql<number>`0`;
     const where: SQL[] = [];
     if (opts.activeOnly) where.push(eq(t.active, true));
+    // Lọc theo sổ: danh mục của sổ + danh mục dùng chung (book_id trống)
+    if (opts.bookId && 'bookId' in t) where.push(or(eq(t.bookId, Number(opts.bookId)), isNull(t.bookId)) as SQL);
     const rows = await this.db.db
       .select({ row: sql<Record<string, unknown>>`to_jsonb(${t})`, usage: usageExpr })
       .from(t)

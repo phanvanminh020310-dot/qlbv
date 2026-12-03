@@ -6,13 +6,13 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { AssetPicker, AssetSubnav } from '@/components/assets/asset-ui';
+import { AssetPicker, AssetSubnav, BookTabs } from '@/components/assets/asset-ui';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { Card, Skeleton } from '@/components/ui/card';
 import { Input, Select } from '@/components/ui/input';
 import { apiFetch } from '@/lib/api';
-import { ASSET_STATUS, type AssetRow, treeLabel, useAssetCatalog, useAssetOptions } from '@/lib/assets';
+import { ASSET_STATUS, type AssetRow, readSavedBook, treeLabel, useAssetCatalog, useAssetOptions } from '@/lib/assets';
 import { cn } from '@/lib/utils';
 
 type Mini = Pick<AssetRow, 'id' | 'code' | 'name' | 'departmentName'>;
@@ -23,7 +23,7 @@ function LabelContent() {
   const opts = useAssetOptions();
   const [source, setSource] = useState<'pick' | 'filter'>(params.get('ids') ? 'pick' : 'pick');
   const [picked, setPicked] = useState<Mini[]>([]);
-  const [filter, setFilter] = useState({ departmentId: '', categoryId: '', status: 'ACTIVE', acquiredFrom: '', acquiredTo: '' });
+  const [filter, setFilter] = useState(() => ({ bookId: readSavedBook() ? String(readSavedBook()) : '', departmentId: '', categoryId: '', status: 'ACTIVE', acquiredFrom: '', acquiredTo: '' }));
   const [layout, setLayout] = useState<'THERMAL' | 'SHEET'>('THERMAL');
   const [copies, setCopies] = useState(1);
   const [templateId, setTemplateId] = useState('');
@@ -136,6 +136,7 @@ function LabelContent() {
               </div>
             ) : (
               <div className="grid gap-2">
+                <BookTabs value={Number(filter.bookId) || 0} onChange={(id) => setFilter((f) => ({ ...f, bookId: id ? String(id) : '' }))} />
                 <Select value={filter.departmentId} onChange={(e) => setFilter((f) => ({ ...f, departmentId: e.target.value }))}>
                   <option value="">Tất cả khoa/phòng</option>
                   <option value="-1">— Trong kho —</option>

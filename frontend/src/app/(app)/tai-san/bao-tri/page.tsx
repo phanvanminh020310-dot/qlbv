@@ -4,12 +4,12 @@ import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, CalendarClock, ChevronLeft, ChevronRight, Download, Filter, Shield, Wrench } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { AssetSubnav, DueBadge, Pill } from '@/components/assets/asset-ui';
+import { AssetSubnav, BookTabs, DueBadge, Pill } from '@/components/assets/asset-ui';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { Card, Skeleton } from '@/components/ui/card';
 import { apiFetch } from '@/lib/api';
-import { money, useAssetMeta, useAssetOptions } from '@/lib/assets';
+import { money, readSavedBook, useAssetMeta, useAssetOptions } from '@/lib/assets';
 import { cn, formatDate } from '@/lib/utils';
 
 export interface ScheduleEvent {
@@ -36,10 +36,11 @@ const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 export default function MaintenancePage() {
   const options = useAssetOptions();
   const [cursor, setCursor] = useState(() => monthStart(new Date()));
+  const [bookId, setBookId] = useState(() => readSavedBook());
   const [f, setF] = useState({ departmentId: '', kinds: ['calibration', 'maintenance', 'warranty'] as string[], hideProjected: false });
   const from = iso(monthStart(cursor));
   const to = iso(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0));
-  const qs = new URLSearchParams({ from, to, types: f.kinds.join(','), ...(f.departmentId ? { departmentId: f.departmentId } : {}) });
+  const qs = new URLSearchParams({ from, to, types: f.kinds.join(','), ...(f.departmentId ? { departmentId: f.departmentId } : {}), ...(bookId ? { bookId: String(bookId) } : {}) });
   const q = useQuery({
     queryKey: ['asset-schedule', qs],
     queryFn: () => apiFetch<ScheduleData>(`/asset-reports/schedule?${qs}`),
@@ -118,6 +119,7 @@ export default function MaintenancePage() {
         }
       />
       <AssetSubnav />
+      <BookTabs value={bookId} onChange={setBookId} />
 
       {/* Bộ lọc */}
       <div className="flex flex-wrap items-center gap-2">
