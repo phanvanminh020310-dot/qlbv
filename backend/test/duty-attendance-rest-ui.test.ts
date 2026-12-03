@@ -89,3 +89,16 @@ test('giao diện: bảng chấm công gắn đủ thuộc tính để làm nổ
   assert.match(page, /restEntryState\(date, data\.dutyDates/);
   assert.match(page, /filter\(\(code\) => !restHidden\(code\)\)/, 'ngày nghỉ/lễ ẩn ký hiệu nghỉ bù');
 });
+
+test('giao diện: Trực T6/T7/CN mở nghỉ bù Thứ Hai, Thứ Ba thì không; chuỗi lễ dời sang ngày làm việc kế tiếp', () => {
+  const monday = { date: '2026-12-07', isRest: false, restDutyDates: ['2026-12-04', '2026-12-05', '2026-12-06'] };
+  for (const duty of ['2026-12-04', '2026-12-05', '2026-12-06']) assert.equal(restEntryState(monday, [duty]).allowed, true, `Trực ${duty} → Thứ Hai`);
+  assert.match(restEntryState(monday, ['2026-12-04']).message, /Ngày 04\/12 có ca Trực/);
+  const none = restEntryState(monday, ['2026-12-03']);
+  assert.equal(none.reason, 'NO_DUTY_BEFORE');
+  assert.match(none.message, /từ 04\/12–06\/12 chưa có Trực/);
+  assert.equal(restEntryState({ date: '2026-12-08', isRest: false, restDutyDates: ['2026-12-07'] }, ['2026-12-04']).allowed, false, 'Thứ Ba là quá hạn');
+  const afterHolidays = { date: '2026-09-04', isRest: false, restDutyDates: ['2026-08-31', '2026-09-01', '2026-09-02', '2026-09-03'] };
+  assert.equal(restEntryState(afterHolidays, ['2026-08-31']).allowed, true);
+  assert.match(restEntryState({ date: '2026-12-05', isRest: true, restDutyDates: [] }, ['2026-12-04']).message, /dời sang ngày làm việc đầu tiên/);
+});

@@ -23,9 +23,9 @@ export const ATTENDANCE_SYSTEM_METRICS = [
   { key: 'SYS_TRUC_NGAY_THUONG', label: 'Trực ngày thường', description: 'Ký hiệu vai trò Trực vào ngày làm việc.' },
   { key: 'SYS_TRUC_NGAY_NGHI', label: 'Trực ngày nghỉ', description: 'Ký hiệu vai trò Trực vào Thứ Bảy/Chủ nhật không phải ngày lễ.' },
   { key: 'SYS_TRUC_NGAY_LE', label: 'Trực ngày lễ', description: 'Ký hiệu vai trò Trực vào ngày lễ; ngày lễ luôn ưu tiên hơn cuối tuần.' },
-  { key: 'SYS_NGHI_BU_TRUC_NGAY_THUONG', label: 'Nghỉ bù trực ngày thường', description: 'Nghỉ bù (NB = 1, NB2 = 0,5…) nhập ngay ngày liền sau một ca Trực ngày thường — kể cả ca Trực ngày cuối tháng trước.' },
-  { key: 'SYS_NGHI_BU_TRUC_NGAY_NGHI', label: 'Nghỉ bù trực ngày nghỉ', description: 'Nghỉ bù nhập ngay ngày liền sau một ca Trực ngày nghỉ (Thứ Bảy/Chủ nhật).' },
-  { key: 'SYS_NGHI_BU_TRUC_NGAY_LE', label: 'Nghỉ bù trực ngày lễ', description: 'Nghỉ bù nhập ngay ngày liền sau một ca Trực ngày lễ.' },
+  { key: 'SYS_NGHI_BU_TRUC_NGAY_THUONG', label: 'Nghỉ bù trực ngày thường', description: 'Nghỉ bù (NB = 1, NB2 = 0,5…) nhập vào ngày làm việc đầu tiên sau một ca Trực ngày thường — kể cả ca Trực ở tháng trước.' },
+  { key: 'SYS_NGHI_BU_TRUC_NGAY_NGHI', label: 'Nghỉ bù trực ngày nghỉ', description: 'Nghỉ bù nhập vào ngày làm việc đầu tiên sau một ca Trực ngày nghỉ (Trực Thứ Bảy/Chủ nhật → nghỉ bù Thứ Hai).' },
+  { key: 'SYS_NGHI_BU_TRUC_NGAY_LE', label: 'Nghỉ bù trực ngày lễ', description: 'Nghỉ bù nhập vào ngày làm việc đầu tiên sau một ca Trực ngày lễ.' },
   { key: 'SYS_TANG_CUONG_NGAY_THUONG', label: 'Tăng cường ngày thường', description: 'Ký hiệu vai trò Tăng cường vào ngày làm việc.' },
   { key: 'SYS_TANG_CUONG_NGAY_NGHI', label: 'Tăng cường ngày nghỉ', description: 'Ký hiệu vai trò Tăng cường vào ngày nghỉ.' },
   { key: 'SYS_TANG_CUONG_NGAY_LE', label: 'Tăng cường ngày lễ', description: 'Ký hiệu vai trò Tăng cường vào ngày lễ.' },
@@ -101,27 +101,60 @@ export function attendanceRestBalance(input: { codes: AttendancePairingCode[]; e
 export type AttendanceRestDay = {
   /** Ngày nghỉ bù */
   date: string;
-  /** Ngày ca Trực được bù (luôn là ngày liền trước) */
+  /** Ngày liền trước ngày nghỉ bù (ngày ca Trực theo quy tắc gốc) */
   dutyDate: string;
+  /**
+   * Các ngày có ca Trực được bù vào ngày này, từ gần đến xa: ngày liền trước, rồi lùi tiếp qua các
+   * ngày nghỉ/lễ liền kề tới (và gồm) ngày làm việc gần nhất — vd nghỉ bù Thứ Hai ← Trực CN, T7, T6.
+   */
+  dutyDates: string[];
   /** Tổng giá trị nghỉ bù trong ngày (NB = 1, NB2 = 0,5…) */
   rest: number;
-  /** Tổng giá trị ca Trực của ngày liền trước (mọi khoa) */
+  /** Tổng giá trị ca Trực của các ngày trong `dutyDates` (mọi khoa) */
   duty: number;
   /** Phần nghỉ bù hợp lệ = min(rest, duty) */
   paired: number;
-  /** Phần nghỉ bù không hợp lệ: không có ca Trực ngày liền trước để bù, hoặc rơi vào ngày nghỉ/lễ */
+  /** Phân bổ phần hợp lệ cho từng ngày Trực (ưu tiên ngày gần nhất) — để phân loại ngày thường/nghỉ/lễ */
+  allocations: Array<{ dutyDate: string; paired: number }>;
+  /** Phần nghỉ bù không hợp lệ: không có ca Trực trong khoảng được bù, hoặc rơi vào ngày nghỉ/lễ */
   excess: number;
   /** Ngày nghỉ bù là ngày nghỉ (Thứ Bảy/Chủ nhật không làm bù) hoặc ngày lễ → không được nghỉ bù */
   nonWorkingDay: boolean;
 };
 
+/** Giới hạn số ngày lùi/tiến qua chuỗi ngày nghỉ liên tiếp (an toàn với lịch nghỉ dài như Tết). */
+const REST_WINDOW_LIMIT = 31;
+
 /**
- * Quy tắc nghỉ bù trực: nghỉ bù chỉ được nhập NGAY NGÀY LIỀN SAU một ca Trực (Trực thứ Hai →
- * nghỉ bù thứ Ba; để sang thứ Tư là không hợp lệ). Ngày liền sau có thể thuộc tháng sau
- * (Trực 30/11 → nghỉ bù 01/12) hoặc khoa khác (chuyển khoa). Tổng nghỉ bù trong ngày không
- * vượt tổng ca Trực của ngày liền trước. Nghỉ bù được phân loại theo loại ngày của ca Trực.
- * Nghỉ bù chỉ rơi vào NGÀY LÀM VIỆC: `isWorkingDay(date) = false` (Chủ nhật, Thứ Bảy không làm bù,
- * ngày lễ) thì toàn bộ nghỉ bù ngày đó không hợp lệ — vd Trực Thứ Bảy thì Chủ nhật không nghỉ bù.
+ * Các ngày có ca Trực được bù vào `restDate` (gần → xa): ngày liền trước; nếu ngày đó là ngày nghỉ/lễ thì
+ * lùi tiếp cho tới ngày làm việc gần nhất (gồm cả ngày đó). Không truyền `isWorkingDay` → chỉ ngày liền trước.
+ */
+export function restDutyWindow(restDate: string, isWorkingDay?: (date: string) => boolean): string[] {
+  const window: string[] = [];
+  let date = restDate;
+  for (let step = 0; step < REST_WINDOW_LIMIT; step += 1) {
+    date = previousDate(date);
+    window.push(date);
+    if (!isWorkingDay || isWorkingDay(date)) break;
+  }
+  return window;
+}
+
+/** Ngày được nhập nghỉ bù cho ca Trực ngày `dutyDate`: ngày làm việc đầu tiên sau đó. */
+export function nextRestDate(dutyDate: string, isWorkingDay?: (date: string) => boolean): string {
+  let date = nextDate(dutyDate);
+  for (let step = 1; isWorkingDay && step < REST_WINDOW_LIMIT && !isWorkingDay(date); step += 1) date = nextDate(date);
+  return date;
+}
+
+/**
+ * Quy tắc nghỉ bù trực: nghỉ bù chỉ được nhập vào NGÀY LÀM VIỆC ĐẦU TIÊN sau một ca Trực (Trực thứ Hai →
+ * nghỉ bù thứ Ba; để sang thứ Tư là không hợp lệ). Ngày nghỉ/lễ ngay sau ca Trực được bỏ qua: Trực Thứ Sáu,
+ * Thứ Bảy, Chủ nhật → nghỉ bù Thứ Hai tuần sau (sang Thứ Ba là quá hạn); Trực Thứ Hai mà Thứ Ba–Thứ Năm là
+ * lễ → nghỉ bù Thứ Sáu. Ngày nghỉ bù có thể thuộc tháng sau hoặc khoa khác (chuyển khoa). Tổng nghỉ bù trong
+ * ngày không vượt tổng ca Trực trong khoảng được bù (`restDutyWindow`); phần hợp lệ được gán cho ca Trực gần
+ * nhất trước (giữ nguyên kết quả cũ của quy tắc ngày liền sau) và phân loại theo loại ngày của ca Trực đó.
+ * Nghỉ bù vào ngày nghỉ/lễ (`isWorkingDay(date) = false`) luôn không hợp lệ.
  * `entries` là toàn bộ ký hiệu của MỘT nhân viên; `restFilter` chọn ký hiệu nghỉ bù được xét
  * (vd chỉ của khoa đang xem), còn ca Trực luôn lấy mọi khoa.
  */
@@ -138,12 +171,26 @@ export function pairAttendanceRest(input: { codes: AttendancePairingCode[]; entr
     .filter(([, rest]) => rest > 0)
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([date, rest]) => {
-      const dutyDate = previousDate(date);
-      const duty = dutyByDate.get(dutyDate) ?? 0;
+      const dutyDates = restDutyWindow(date, input.isWorkingDay);
+      const duty = rounded(dutyDates.reduce((sum, item) => sum + (dutyByDate.get(item) ?? 0), 0));
       const nonWorkingDay = input.isWorkingDay ? !input.isWorkingDay(date) : false;
       const paired = nonWorkingDay ? 0 : rounded(Math.min(rest, duty));
-      return { date, dutyDate, rest, duty, paired, excess: rounded(rest - paired), nonWorkingDay };
+      const allocations: AttendanceRestDay['allocations'] = [];
+      let left = paired;
+      for (const dutyDate of dutyDates) {
+        const take = rounded(Math.min(left, dutyByDate.get(dutyDate) ?? 0));
+        if (take > 0) allocations.push({ dutyDate, paired: take });
+        left = rounded(left - take);
+        if (left <= 0) break;
+      }
+      return { date, dutyDate: dutyDates[0]!, dutyDates, rest, duty, paired, allocations, excess: rounded(rest - paired), nonWorkingDay };
     });
+}
+
+/** Mô tả khoảng ngày Trực được bù: “05/12/2026” hoặc “từ 04/12/2026 đến 06/12/2026”. */
+export function restWindowLabel(dutyDates: string[], format: (date: string) => string) {
+  if (dutyDates.length <= 1) return format(dutyDates[0] ?? '');
+  return `từ ${format(dutyDates[dutyDates.length - 1]!)} đến ${format(dutyDates[0]!)}`;
 }
 
 const formatNumber = (value: number) => String(rounded(value)).replace('.', ',');
@@ -199,13 +246,15 @@ export function calculateAttendanceMetrics(input: {
   values.SYS_CON_DUOC_BU = balance.remaining;
   const isWorkingDay = (date: string) => attendanceDayClass(date, holidaySet, workdaySet) === 'WEEKDAY';
   for (const day of pairAttendanceRest({ codes: input.codes, entries: input.entries, restFilter: isCurrent, isWorkingDay })) {
-    if (day.paired > 0) values[metricKey('SYS_NGHI_BU_TRUC', attendanceDayClass(day.dutyDate, holidaySet, workdaySet))] += day.paired;
+    for (const item of day.allocations) values[metricKey('SYS_NGHI_BU_TRUC', attendanceDayClass(item.dutyDate, holidaySet, workdaySet))] += item.paired;
     if (day.excess > 0) {
       values.SYS_NGHI_BU_CHUA_GAN += day.excess;
       warnings.push(day.nonWorkingDay
         ? `Ngày ${formatDay(day.date)}: nghỉ bù vào ${holidaySet.has(day.date) ? 'ngày lễ' : 'ngày nghỉ cuối tuần'} — nghỉ bù trực chỉ nhập vào ngày làm việc`
         : day.duty > 0
-        ? `Ngày ${formatDay(day.date)}: nghỉ bù ${formatNumber(day.rest)} vượt số ca Trực ngày ${formatDay(day.dutyDate)} (${formatNumber(day.duty)})`
+        ? `Ngày ${formatDay(day.date)}: nghỉ bù ${formatNumber(day.rest)} vượt số ca Trực ngày ${restWindowLabel(day.dutyDates, formatDay)} (${formatNumber(day.duty)})`
+        : day.dutyDates.length > 1
+        ? `Ngày ${formatDay(day.date)}: nghỉ bù nhưng ${restWindowLabel(day.dutyDates, formatDay)} không có ca Trực`
         : `Ngày ${formatDay(day.date)}: nghỉ bù nhưng ngày liền trước (${formatDay(day.dutyDate)}) không có ca Trực`);
     }
   }

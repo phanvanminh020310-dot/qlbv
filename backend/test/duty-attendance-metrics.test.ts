@@ -3,9 +3,12 @@ import { test } from 'node:test';
 import {
   ATTENDANCE_SYSTEM_METRICS,
   ATTENDANCE_SYSTEM_METRIC_KEYS,
+  attendanceDayClass,
   calculateAttendanceMetrics,
   nextDate,
   pairAttendanceRest,
+  nextRestDate,
+  restDutyWindow,
   previousDate,
 } from '../src/modules/duty-attendance/attendance-metrics';
 
@@ -213,4 +216,34 @@ test('nghỉ bù rơi vào ngày nghỉ (Chủ nhật, Thứ Bảy) hoặc ngày
   assert.deepEqual(days.map((day) => [day.paired, day.excess, day.nonWorkingDay]), [[0, 1, true]]);
   const legacyCall = pairAttendanceRest({ codes, entries: [{ date: '2026-08-01', code: 'T' }, { date: '2026-08-02', code: 'NB' }] });
   assert.equal(legacyCall[0]?.nonWorkingDay, false, 'không truyền lịch ngày làm việc → giữ hành vi cũ');
+});
+
+test('nghỉ bù dời qua ngày nghỉ/lễ: Trực T6, T7, CN → Thứ Hai; lễ liên tiếp → ngày làm việc kế tiếp; ưu tiên ca Trực gần nhất', () => {
+  const holidays = new Set(['2026-09-01', '2026-09-02', '2026-09-03']); // T3–T5 là lễ
+  const isWorkingDay = (date: string) => attendanceDayClass(date, holidays) === 'WEEKDAY';
+  assert.deepEqual(restDutyWindow('2026-12-07', isWorkingDay), ['2026-12-06', '2026-12-05', '2026-12-04'], 'Thứ Hai ← CN, T7, T6');
+  assert.deepEqual(restDutyWindow('2026-12-08', isWorkingDay), ['2026-12-07'], 'Thứ Ba chỉ nhận Thứ Hai');
+  assert.deepEqual(restDutyWindow('2026-12-07'), ['2026-12-06'], 'không truyền lịch → như cũ');
+  assert.equal(nextRestDate('2026-12-04', isWorkingDay), '2026-12-07');
+  assert.equal(nextRestDate('2026-12-05', isWorkingDay), '2026-12-07');
+  assert.equal(nextRestDate('2026-08-31', isWorkingDay), '2026-09-04', 'Trực Thứ Hai, T3–T5 lễ → Thứ Sáu');
+  assert.equal(nextRestDate('2026-12-07', isWorkingDay), '2026-12-08');
+  const days = pairAttendanceRest({ codes, isWorkingDay, entries: [
+    { date: '2026-12-04', code: 'T' }, { date: '2026-12-06', code: 'T' }, { date: '2026-12-07', code: 'NB' }, { date: '2026-12-07', code: 'NB2' },
+    { date: '2026-12-11', code: 'T' }, { date: '2026-12-15', code: 'NB' }, // Trực T6 → Thứ Ba tuần sau: quá hạn
+    { date: '2026-08-31', code: 'T' }, { date: '2026-09-04', code: 'NB' },
+  ] });
+  assert.deepEqual(days.map((d) => [d.date, d.paired, d.excess, d.allocations]), [
+    ['2026-09-04', 1, 0, [{ dutyDate: '2026-08-31', paired: 1 }]],
+    ['2026-12-07', 1.5, 0, [{ dutyDate: '2026-12-06', paired: 1 }, { dutyDate: '2026-12-04', paired: 0.5 }]],
+    ['2026-12-15', 0, 1, []],
+  ]);
+  const result = calculateAttendanceMetrics({ monthDates: monthDates('2026-12'), holidayDates: [], codes, entries: [
+    { date: '2026-12-04', code: 'T' }, { date: '2026-12-06', code: 'T' }, { date: '2026-12-07', code: 'NB' }, { date: '2026-12-07', code: 'NB2' },
+    { date: '2026-12-11', code: 'T' }, { date: '2026-12-15', code: 'NB' },
+  ] });
+  assert.equal(result.values.SYS_NGHI_BU_TRUC_NGAY_NGHI, 1, 'NB bù Trực Chủ nhật');
+  assert.equal(result.values.SYS_NGHI_BU_TRUC_NGAY_THUONG, 0.5, 'NB2 bù Trực Thứ Sáu');
+  assert.equal(result.values.SYS_NGHI_BU_CHUA_GAN, 1);
+  assert.deepEqual(result.warnings, ['Ngày 15/12/2026: nghỉ bù nhưng ngày liền trước (14/12/2026) không có ca Trực']);
 });

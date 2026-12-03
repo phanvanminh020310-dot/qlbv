@@ -3,8 +3,9 @@
  *
  * Nghỉ bù trực (ký hiệu vai trò REST: NB, NB2…) chỉ nhập được khi CẢ HAI điều kiện đúng:
  *   1. Ngày đó là NGÀY LÀM VIỆC — không phải Thứ Bảy/Chủ nhật (trừ ngày làm bù) và không phải ngày lễ.
- *      Vd Trực Thứ Bảy → Chủ nhật là ngày nghỉ nên không có nghỉ bù; Trực Thứ Hai mà Thứ Ba là lễ cũng vậy.
- *   2. Ngày liền trước có ca Trực (kể cả ngày cuối tháng trước, kể cả ở khoa khác).
+ *   2. Đó là ngày làm việc ĐẦU TIÊN sau một ca Trực (kể cả ở tháng trước, ở khoa khác): các ngày nghỉ/lễ
+ *      ngay sau ca Trực được bỏ qua — Trực T6/T7/CN → nghỉ bù Thứ Hai (Thứ Ba là quá hạn); Trực Thứ Hai,
+ *      T3–T5 là lễ → nghỉ bù Thứ Sáu. Máy chủ tính sẵn `restDutyDates` (các ngày Trực được bù vào ngày này).
  * Máy chủ kiểm tra lại đúng hai điều kiện này khi lưu.
  */
 export interface RestDayInfo {
@@ -13,11 +14,13 @@ export interface RestDayInfo {
   isRest: boolean;
   isWeekend?: boolean;
   holidayName?: string;
+  /** Các ngày có ca Trực được nghỉ bù vào ngày này (xa → gần). Máy chủ cũ không gửi → chỉ ngày liền trước. */
+  restDutyDates?: readonly string[];
 }
 
 export type RestEntryState =
-  | { allowed: true; dutyBefore: string; reason: null; message: string }
-  | { allowed: false; dutyBefore: string; reason: 'NON_WORKING_DAY' | 'NO_DUTY_BEFORE'; message: string };
+  | { allowed: true; dutyBefore: string; dutyWindow: string[]; reason: null; message: string }
+  | { allowed: false; dutyBefore: string; dutyWindow: string[]; reason: 'NON_WORKING_DAY' | 'NO_DUTY_BEFORE'; message: string };
 
 /** Ngày liền trước (YYYY-MM-DD), qua được ranh giới tháng/năm. */
 export function prevDay(date: string): string {
@@ -35,15 +38,26 @@ export function restDayLabel(day: RestDayInfo): string {
   return weekday === 0 ? 'Chủ nhật — ngày nghỉ' : weekday === 6 ? 'Thứ Bảy — ngày nghỉ' : 'ngày nghỉ';
 }
 
+/** “05/12” hoặc “04/12–06/12”. */
+export const windowLabel = (dates: readonly string[]) =>
+  dates.length <= 1 ? shortDay(dates[0] ?? '') : `${shortDay(dates[0]!)}–${shortDay(dates[dates.length - 1]!)}`;
+
 export function restEntryState(day: RestDayInfo, dutyDates: readonly string[] | undefined): RestEntryState {
   const dutyBefore = prevDay(day.date);
+  const dutyWindow = day.restDutyDates?.length ? [...day.restDutyDates] : [dutyBefore];
   if (day.isRest) {
-    return { allowed: false, dutyBefore, reason: 'NON_WORKING_DAY', message: `Ngày ${shortDay(day.date)} là ${restDayLabel(day)} nên không nhập nghỉ bù trực — nghỉ bù chỉ nhập vào ngày làm việc.` };
+    return { allowed: false, dutyBefore, dutyWindow, reason: 'NON_WORKING_DAY', message: `Ngày ${shortDay(day.date)} là ${restDayLabel(day)} nên không nhập nghỉ bù trực — nghỉ bù dời sang ngày làm việc đầu tiên sau đó.` };
   }
-  if (!(dutyDates ?? []).includes(dutyBefore)) {
-    return { allowed: false, dutyBefore, reason: 'NO_DUTY_BEFORE', message: `Nghỉ bù trực chỉ nhập được ngay ngày liền sau ca Trực — ngày ${shortDay(dutyBefore)} chưa có Trực.` };
+  const duties = dutyWindow.filter((date) => (dutyDates ?? []).includes(date));
+  if (!duties.length) {
+    return {
+      allowed: false, dutyBefore, dutyWindow, reason: 'NO_DUTY_BEFORE',
+      message: dutyWindow.length > 1
+        ? `Nghỉ bù trực chỉ nhập vào ngày làm việc đầu tiên sau ca Trực — từ ${windowLabel(dutyWindow)} chưa có Trực.`
+        : `Nghỉ bù trực chỉ nhập được ngay ngày làm việc liền sau ca Trực — ngày ${shortDay(dutyBefore)} chưa có Trực.`,
+    };
   }
-  return { allowed: true, dutyBefore, reason: null, message: `Ngày ${shortDay(dutyBefore)} có ca Trực → ngày này được nhập nghỉ bù trực (NB / NB2), tính theo loại ngày của ca Trực.` };
+  return { allowed: true, dutyBefore, dutyWindow, reason: null, message: `Ngày ${duties.map(shortDay).join(', ')} có ca Trực → ngày này (ngày làm việc đầu tiên sau đó) được nhập nghỉ bù trực (NB / NB2), tính theo loại ngày của ca Trực.` };
 }
 
 /* ------------------------------------------------------------------------------------------------

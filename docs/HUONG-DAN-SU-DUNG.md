@@ -403,16 +403,21 @@ Khi máy tính phòng khám gặp sự cố, kỹ thuật viên có thể dùng 
 
 **Quy tắc nhập nghỉ bù trực (NB = 1 ngày, NB2 = nửa ngày):**
 
-- Chỉ nhập được **ngay ngày liền sau ca Trực (T)** của chính nhân viên đó. Ví dụ Trực thứ Hai
+- Chỉ nhập được vào **ngày làm việc đầu tiên sau ca Trực (T)** của chính nhân viên đó. Ví dụ Trực thứ Hai
   thì nghỉ bù thứ Ba; để sang thứ Tư trở đi, hệ thống báo lỗi và **không cho lưu**. Trong hộp
-  chọn ký hiệu, NB/NB2 bị mờ ở những ngày không liền sau ngày Trực.
+  chọn ký hiệu, NB/NB2 bị mờ ở những ngày không được bù.
+- **Trực Thứ Sáu, Thứ Bảy hoặc Chủ nhật → nghỉ bù Thứ Hai tuần sau.** Để sang Thứ Ba là quá hạn, không nhập được.
+  Trực cả Thứ Bảy và Chủ nhật thì Thứ Hai được nghỉ bù tối đa 2 ca (NB + NB2 = 1,5 ≤ 2).
+- **Ngày lễ dời ngày nghỉ bù:** ngày lễ (và cuối tuần) ngay sau ca Trực được bỏ qua, nghỉ bù dời sang ngày làm việc
+  kế tiếp. Ví dụ Trực Thứ Hai, Thứ Ba–Thứ Năm là lễ liên tiếp → nghỉ bù Thứ Sáu.
 - **Qua tháng vẫn được:** Trực thứ Hai 30/11 thì thứ Ba 01/12 (tháng mới) vẫn nhập được NB/NB2.
   Nhân viên chuyển khoa cũng vậy: Trực ở khoa cũ ngày cuối, nghỉ bù ở khoa mới ngày đầu.
-- Tổng nghỉ bù trong ngày không vượt số ca Trực của ngày trước (VD không được NB + NB2 sau một ca T).
-- **Chỉ nghỉ bù vào ngày làm việc.** Ngày liền sau là Thứ Bảy, Chủ nhật hoặc **ngày lễ** thì không nhập được nghỉ bù:
-  NB/NB2 bị **ẩn** trong hộp chọn ký hiệu và máy chủ cũng chặn khi lưu. Ví dụ Trực Thứ Bảy thì Chủ nhật không
-  nghỉ bù; Trực Thứ Hai mà Thứ Ba là ngày lễ cũng không nghỉ bù. Ngày làm bù do bệnh viện khai báo vẫn nhập được.
-- Muốn bỏ hoặc đổi ca Trực mà ngày hôm sau đã có nghỉ bù dựa vào nó: bỏ nghỉ bù trước.
+- Tổng nghỉ bù trong ngày không vượt số ca Trực được bù vào ngày đó (VD không được NB + NB2 sau một ca T).
+- **Bản thân ngày nghỉ bù phải là ngày làm việc:** Thứ Bảy, Chủ nhật, **ngày lễ** không nhập được nghỉ bù
+  (NB/NB2 bị **ẩn**, máy chủ cũng chặn và báo ngày được phép). Ngày làm bù do bệnh viện khai báo vẫn nhập được.
+- Muốn bỏ hoặc đổi ca Trực mà ngày nghỉ bù đã dựa vào nó: bỏ nghỉ bù trước.
+- Khi một ngày nghỉ bù nhận được nhiều ca Trực (VD Thứ Hai sau Trực Thứ Sáu và Chủ nhật), phần nghỉ bù được gán cho
+  ca Trực **gần nhất** trước (Chủ nhật → *ngày nghỉ*), phần còn lại cho ca xa hơn (Thứ Sáu → *ngày thường*).
 - Tăng cường (TC/TC2) **không** phát sinh nghỉ bù.
 
 **Phân loại tự động** theo loại ngày của **ca Trực**: Trực ngày thường → *Nghỉ bù trực ngày thường*
@@ -427,7 +432,7 @@ tiên hơn cuối tuần; ngày làm bù được tính như ngày thường.
 
 Chữ và ký hiệu giữ nguyên độ rõ. Hoạt động cả khi bấm *Toàn màn hình*.
 
-Dữ liệu cũ nhập trước quy tắc này (không liền sau ngày Trực, hoặc rơi vào ngày nghỉ/lễ) vẫn được giữ nguyên, hiện ở khung
+Dữ liệu cũ nhập trước quy tắc này (không phải ngày làm việc đầu tiên sau ngày Trực, hoặc rơi vào ngày nghỉ/lễ) vẫn được giữ nguyên, hiện ở khung
 **Cần kiểm tra nghỉ bù** và cột *Nghỉ bù không đúng quy tắc* (`[SYS_NGHI_BU_CHUA_GAN]`) để rà soát.
 
 **Ngày công** (`[SYS_NGAY_CONG]`) chỉ tính những ngày nhân viên thuộc khoa/phòng của dòng đó. Chuyển

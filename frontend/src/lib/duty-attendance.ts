@@ -22,7 +22,7 @@ export interface NationalHolidayProposal { plan: NationalHolidayPlan; lunarNewYe
 export interface AttendanceLayout { sections: AttendanceSection[]; columns: AttendanceColumn[]; groups: AttendanceColumnGroup[]; validations: AttendanceValidation[]; systemMetrics: AttendanceSystemMetric[] }
 export type AttendanceLockPolicy = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
 export type AttendanceStaffOrderMode = 'PROFESSIONAL' | 'MANAGEMENT_THEN_PROFESSIONAL';
-export interface AttendanceDate { date: string; day: number; weekday: string; isWeekend: boolean; isPast: boolean; isLocked: boolean; isRest: boolean; holidayName: string; workdayName: string; isWorkingOverride: boolean }
+export interface AttendanceDate { date: string; day: number; weekday: string; isWeekend: boolean; isPast: boolean; isLocked: boolean; isRest: boolean; holidayName: string; workdayName: string; isWorkingOverride: boolean; /** Ngày Trực được nghỉ bù vào ngày này (xa → gần); rỗng ở ngày nghỉ/lễ. */ restDutyDates?: string[] }
 export interface AttendanceStaff { stt: number; id: number; key: string; departmentId: number; departmentName: string; fullName: string; title: string; /** job_titles.sort_order; null khi title là dữ liệu cũ/chưa có trong danh mục. */ titleSortOrder: number | null; managementPosition: string; /** management_positions.sort_order nhỏ nhất của các chức vụ; null khi không kiêm nhiệm. */ managementPositionSortOrder: number | null; managementPositions: Array<{ id: number; code: string; name: string; sortOrder: number }>; manv: string; username: string }
 export interface AttendanceDepartment { id: number; name: string; code: string; shortName: string }
 export interface AttendanceDepartmentScope { canSelect: boolean; items: AttendanceDepartment[] }
@@ -58,7 +58,7 @@ export interface AttendanceMonth {
   rowValues: Record<string, Record<string, string | number>>;
   holidays: AttendanceHoliday[];
   workdayOverrides: AttendanceWorkdayOverride[];
-  /** Ngày có ca Trực (mọi khoa) theo staffKey, từ ngày cuối tháng trước — nghỉ bù chỉ nhập được ngay ngày liền sau. */
+  /** Ngày có ca Trực (mọi khoa) theo staffKey, từ đầu khoảng được bù của ngày 1 (có thể ở tháng trước) — nghỉ bù chỉ nhập vào ngày làm việc đầu tiên sau ca Trực. */
   dutyDates?: Record<string, string[]>;
   /** Chỉ có khi nhân viên chuyển khoa trong tháng: những ngày thuộc khoa của dòng này (Ngày công tính theo đó). */
   memberDays?: Record<string, string[]>;

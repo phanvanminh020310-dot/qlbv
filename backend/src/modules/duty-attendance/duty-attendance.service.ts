@@ -30,7 +30,7 @@ import { renderPrintDocument } from '../../infra/rendering/pdf-renderer';
 import { SettingsService } from '../settings/settings.service';
 import { bangkokToday } from '../duty/duty-rules';
 import { booleanExpression, evaluateExpression, expressionReferences, numericExpression } from './attendance-expression';
-import { ATTENDANCE_SYSTEM_METRICS, ATTENDANCE_SYSTEM_METRIC_KEYS, attendanceDayClass, calculateAttendanceMetrics, nextDate, pairAttendanceRest, previousDate } from './attendance-metrics';
+import { ATTENDANCE_SYSTEM_METRICS, ATTENDANCE_SYSTEM_METRIC_KEYS, attendanceDayClass, calculateAttendanceMetrics, nextRestDate, pairAttendanceRest, previousDate, restDutyWindow, restWindowLabel } from './attendance-metrics';
 import { MAX_COLUMN_GROUP_DEPTH, buildHeaderCells, groupPath, orderColumnsByTree, replaceFormulaReferences, applyReplacements, visibleGroupIds, type HeaderCell } from './attendance-layout';
 import { defaultNationalHolidayPlan, nationalHolidayProposal, type NationalHolidayPlanConfig } from './national-holiday-plan';
 import type {
@@ -402,9 +402,13 @@ export class DutyAttendanceService {
     const workdayOverrides = metricWorkdayRows.filter((workday) => workday.workDate >= from && workday.workDate < to).sort((left, right) => left.workDate.localeCompare(right.workDate));
     const holidayDates = new Set(metricHolidayRows.map((holiday) => holiday.holidayDate));
     const workdayDates = new Set(metricWorkdayRows.map((workday) => workday.workDate));
+    const isCalendarWorkingDay = (date: string) => attendanceDayClass(date, holidayDates, workdayDates) === 'WEEKDAY';
     const dates = Array.from({ length: daysInMonth(month) }, (_, index) => {
       const date = `${month}-${String(index + 1).padStart(2, '0')}`; const dow = new Date(`${date}T00:00:00`).getDay(); const isWeekend = dow === 0 || dow === 6; const holiday = holidays.find((item) => item.holidayDate === date); const workday = workdayOverrides.find((item) => item.workDate === date);
-      return { date, day: index + 1, weekday: vnWeekday(date), isWeekend, isPast: date < today, isLocked: isDateLocked(date, today, lockPolicy), isRest: holiday ? true : isWeekend && !workday, holidayName: holiday?.name ?? '', workdayName: !holiday ? workday?.name ?? '' : '', isWorkingOverride: !!workday && !holiday };
+      const isRest = holiday ? true : isWeekend && !workday;
+      // Ca Trực của những ngày nào được nghỉ bù vào ngày này (ngày làm việc): ngày liền trước + chuỗi ngày nghỉ/lễ liền trước đó.
+      const restDutyDates = isRest ? [] : restDutyWindow(date, isCalendarWorkingDay).reverse();
+      return { date, day: index + 1, weekday: vnWeekday(date), isWeekend, isPast: date < today, isLocked: isDateLocked(date, today, lockPolicy), isRest, holidayName: holiday?.name ?? '', workdayName: !holiday ? workday?.name ?? '' : '', isWorkingOverride: !!workday && !holiday, restDutyDates };
     });
     // entry_codes là nguồn nhiều ký hiệu. Dòng entries cũ chỉ được dùng dự phòng khi có máy chủ cũ vừa ghi dữ liệu.
     const codeSort = new Map(allCodes.map((code, index) => [code.code.toUpperCase(), index]));
@@ -447,7 +451,7 @@ export class DutyAttendanceService {
     const calculationWarnings: Record<string, string[]> = {};
     const dutyDates: Record<string, string[]> = {};
     const memberDays: Record<string, string[]> = {};
-    const dutyFrom = previousDate(from);
+    const dutyFrom = dates.reduce((earliest, day) => day.restDutyDates[0] && day.restDutyDates[0] < earliest ? day.restDutyDates[0] : earliest, previousDate(from));
     const dutyCodeKeys = new Set(allCodes.filter((code) => code.calculationRole === 'DUTY').map((code) => code.code.toUpperCase()));
     for (const person of staff) {
       const values: Record<string, string | number> = Object.fromEntries(codes.map((code) => [code.code.toUpperCase(), 0]));
@@ -470,7 +474,7 @@ export class DutyAttendanceService {
         monthDates: dates.map((date) => date.date), holidayDates, workdayDates, memberDates, codes: allCodes,
         entries: personHistory,
       });
-      // Ngày có ca Trực (mọi khoa) từ ngày cuối tháng trước → giao diện biết ngày nào được nhập nghỉ bù.
+      // Ngày có ca Trực (mọi khoa) từ đầu khoảng được bù của ngày 1 (có thể lùi về tháng trước) → giao diện biết ngày nào được nhập nghỉ bù.
       dutyDates[String(person.id)] = [...new Set(personHistory.filter((item) => item.date >= dutyFrom && item.date < to && dutyCodeKeys.has(item.code.toUpperCase())).map((item) => item.date))].sort();
       if (memberDates && memberDates.length < dates.length) memberDays[String(person.id)] = memberDates;
       Object.assign(values, metrics.values);
@@ -628,13 +632,13 @@ export class DutyAttendanceService {
     }
 
     await this.db.transaction(async (tx) => {
-      // Quy tắc nghỉ bù trực: nghỉ bù (NB/NB2…) chỉ được nhập NGAY NGÀY LIỀN SAU một ca Trực của
-      // chính nhân viên đó (mọi khoa; ngày Trực có thể là ngày cuối tháng trước). Kiểm tra trong
-      // giao dịch, trên trạng thái sau khi áp dụng cả yêu cầu: thêm nghỉ bù sai ngày, hoặc bỏ/đổi
-      // ca Trực mà ngày hôm sau đang có nghỉ bù dựa vào, đều bị chặn và không lưu dở một phần.
+      // Quy tắc nghỉ bù trực: nghỉ bù (NB/NB2…) chỉ được nhập vào NGÀY LÀM VIỆC ĐẦU TIÊN sau một ca Trực
+      // của chính nhân viên đó (mọi khoa; ngày Trực có thể ở tháng trước). Ngày nghỉ/lễ ngay sau ca Trực
+      // được bỏ qua: Trực T6/T7/CN → nghỉ bù Thứ Hai tuần sau (Thứ Ba là quá hạn); Trực Thứ Hai, T3–T5 là
+      // lễ → nghỉ bù Thứ Sáu. Kiểm tra trong giao dịch, trên trạng thái sau khi áp dụng cả yêu cầu: thêm
+      // nghỉ bù sai ngày, hoặc bỏ/đổi ca Trực mà ngày nghỉ bù đang dựa vào, đều bị chặn, không lưu dở.
       // Dữ liệu cũ đã sai vẫn cho sửa ô khác; chỉ chặn khi làm phát sinh/tăng phần sai.
-      // Nghỉ bù cũng chỉ nhập vào NGÀY LÀM VIỆC: Thứ Bảy/Chủ nhật (trừ ngày làm bù) và ngày lễ bị chặn —
-      // vd Trực Thứ Bảy thì Chủ nhật không nghỉ bù; Trực Thứ Hai mà Thứ Ba là lễ cũng không nghỉ bù.
+      // Bản thân ngày nghỉ bù phải là NGÀY LÀM VIỆC: Thứ Bảy/Chủ nhật (trừ ngày làm bù) và ngày lễ bị chặn.
       const pairingRole = (code: string) => { const role = byCode.get(code)?.calculationRole; return role === 'DUTY' || role === 'REST'; };
       const touchesPairing = preparedEntries.some(({ entry, codeProvided, codes }) => {
         if (!codeProvided) return false;
@@ -653,35 +657,44 @@ export class DutyAttendanceService {
           return item.userId === personId ? selectedCodes.map((code) => ({ date: item.workDate, code })) : [];
         });
         const number = (value: number) => String(value).replace('.', ',');
-        const checkDates = [...new Set(preparedEntries.filter((item) => item.codeProvided).flatMap((item) => [item.entry.workDate, nextDate(item.entry.workDate)]))];
+        // Lịch ngày nghỉ/lễ quanh các ngày đang sửa (±45 ngày) để lùi/tiến qua chuỗi ngày nghỉ liên tiếp.
+        const editedDates = preparedEntries.filter((item) => item.codeProvided).map((item) => item.entry.workDate).sort();
+        const shift = (date: string, days: number) => { const value = new Date(`${date}T00:00:00Z`); value.setUTCDate(value.getUTCDate() + days); return value.toISOString().slice(0, 10); };
+        const calendarFrom = shift(editedDates[0]!, -45);
+        const calendarTo = shift(editedDates[editedDates.length - 1]!, 45);
         const [holidayRows, workdayRows] = await Promise.all([
-          tx.select({ date: dutyAttendanceHolidays.holidayDate, name: dutyAttendanceHolidays.name }).from(dutyAttendanceHolidays).where(inArray(dutyAttendanceHolidays.holidayDate, checkDates)),
-          tx.select({ date: dutyAttendanceWorkdayOverrides.workDate }).from(dutyAttendanceWorkdayOverrides).where(inArray(dutyAttendanceWorkdayOverrides.workDate, checkDates)),
+          tx.select({ date: dutyAttendanceHolidays.holidayDate, name: dutyAttendanceHolidays.name }).from(dutyAttendanceHolidays).where(and(gte(dutyAttendanceHolidays.holidayDate, calendarFrom), lt(dutyAttendanceHolidays.holidayDate, calendarTo))),
+          tx.select({ date: dutyAttendanceWorkdayOverrides.workDate }).from(dutyAttendanceWorkdayOverrides).where(and(gte(dutyAttendanceWorkdayOverrides.workDate, calendarFrom), lt(dutyAttendanceWorkdayOverrides.workDate, calendarTo))),
         ]);
         const holidayNames = new Map(holidayRows.map((row) => [row.date, row.name]));
         const workdaySet = new Set(workdayRows.map((row) => row.date));
         const holidaySet = new Set(holidayNames.keys());
-        // Ngoài các ngày đang sửa (và ngày liền sau) thì không chặn nên coi là ngày làm việc — giữ nguyên dữ liệu cũ.
-        const isWorkingDay = (date: string) => !checkDates.includes(date) || attendanceDayClass(date, holidaySet, workdaySet) === 'WEEKDAY';
+        // Cùng một lịch cho trạng thái trước/sau; chỉ xét các ngày nghỉ bù bị ảnh hưởng bởi ô đang sửa nên dữ liệu cũ ở ngày khác giữ nguyên.
+        const isWorkingDay = (date: string) => attendanceDayClass(date, holidaySet, workdaySet) === 'WEEKDAY';
         const nonWorkingLabel = (date: string) => holidayNames.has(date) ? `ngày lễ${holidayNames.get(date) ? ` (${holidayNames.get(date)})` : ''}` : new Date(`${date}T00:00:00Z`).getUTCDay() === 0 ? 'Chủ nhật (ngày nghỉ)' : 'Thứ Bảy (ngày nghỉ)';
         for (const personId of personIds) {
           const previous = new Map(pairAttendanceRest({ codes: allStoredCodes, entries: entriesOf(before, personId), isWorkingDay }).map((day) => [day.date, day]));
-          const touched = new Set(preparedEntries.filter((item) => item.codeProvided && item.entry.userId === personId).flatMap((item) => [item.entry.workDate, nextDate(item.entry.workDate)]));
+          const personDates = new Set(preparedEntries.filter((item) => item.codeProvided && item.entry.userId === personId).map((item) => item.entry.workDate));
+          // Ô sửa ở ngày d ảnh hưởng nghỉ bù ngày d và ngày được bù cho ca Trực ngày d (ngày làm việc đầu tiên sau d).
+          const touched = new Set([...personDates].flatMap((date) => [date, nextRestDate(date, isWorkingDay)]));
           for (const day of pairAttendanceRest({ codes: allStoredCodes, entries: entriesOf(after, personId), isWorkingDay })) {
             if (day.excess <= 0 || !touched.has(day.date)) continue;
             const old = previous.get(day.date);
             if (old && day.excess <= old.excess) continue;
             const who = peopleById.get(personId)?.fullName ?? `#${personId}`;
+            const window = restWindowLabel(day.dutyDates, fmtDate);
             if (day.nonWorkingDay) {
-              throw new BadRequestException(`Không thể nhập nghỉ bù ngày ${fmtDate(day.date)} cho ${who}: ngày này là ${nonWorkingLabel(day.date)} — nghỉ bù trực chỉ nhập vào ngày làm việc ngay sau ca Trực.`);
+              const nextWorking = nextRestDate(day.date, isWorkingDay);
+              throw new BadRequestException(`Không thể nhập nghỉ bù ngày ${fmtDate(day.date)} cho ${who}: ngày này là ${nonWorkingLabel(day.date)} — nghỉ bù trực chỉ nhập vào ngày làm việc đầu tiên sau ca Trực (ở đây là ngày ${fmtDate(nextWorking)}).`);
             }
-            if (day.duty <= 0 && old && old.duty > 0) {
-              throw new BadRequestException(`Không thể bỏ ca Trực ngày ${fmtDate(day.dutyDate)} của ${who}: ngày ${fmtDate(day.date)} đã nhập nghỉ bù cho ca Trực này. Hãy bỏ nghỉ bù ngày ${fmtDate(day.date)} trước.`);
+            if (old && day.duty < old.duty && old.paired > day.paired) {
+              const removed = day.dutyDates.filter((date) => personDates.has(date));
+              throw new BadRequestException(`Không thể bỏ ca Trực ngày ${restWindowLabel(removed.length ? removed : day.dutyDates, fmtDate)} của ${who}: ngày ${fmtDate(day.date)} đã nhập nghỉ bù cho ca Trực này. Hãy bỏ nghỉ bù ngày ${fmtDate(day.date)} trước.`);
             }
             if (day.duty <= 0) {
-              throw new BadRequestException(`Không thể nhập nghỉ bù ngày ${fmtDate(day.date)} cho ${who}: nghỉ bù trực chỉ được nhập ngay ngày liền sau ca Trực, nhưng ngày ${fmtDate(day.dutyDate)} không có ca Trực.`);
+              throw new BadRequestException(`Không thể nhập nghỉ bù ngày ${fmtDate(day.date)} cho ${who}: nghỉ bù trực chỉ được nhập vào ngày làm việc đầu tiên sau ca Trực, nhưng ${day.dutyDates.length > 1 ? window : `ngày ${window}`} không có ca Trực.`);
             }
-            throw new BadRequestException(`Không thể lưu nghỉ bù ngày ${fmtDate(day.date)} cho ${who}: nghỉ bù ${number(day.rest)} vượt số ca Trực ngày ${fmtDate(day.dutyDate)} (${number(day.duty)}).`);
+            throw new BadRequestException(`Không thể lưu nghỉ bù ngày ${fmtDate(day.date)} cho ${who}: nghỉ bù ${number(day.rest)} vượt số ca Trực ngày ${window} (${number(day.duty)}).`);
           }
         }
       }
