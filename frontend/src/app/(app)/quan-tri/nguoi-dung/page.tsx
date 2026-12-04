@@ -240,7 +240,9 @@ export default function UsersPage() {
       label: 'Loại nhân viên',
       type: 'select',
       options: (employeeTypes ?? []).map((item) => ({ value: item.id, label: item.name })),
-      help: 'Quân nhân, Nhân viên hợp đồng… (thêm loại mới ở Quản trị → Tổ chức & danh mục → Loại nhân viên). Để trống nếu chưa xác định.',
+      // Không kiêm nhiệm chức vụ gì → mặc định là Nhân viên hợp đồng (chỉ khi tạo mới; sửa hồ sơ giữ nguyên giá trị cũ).
+      defaultValue: (employeeTypes ?? []).find((item) => item.code === 'HOP_DONG')?.id,
+      help: 'Quân nhân, Nhân viên hợp đồng… (thêm loại mới ở Quản trị → Tổ chức & danh mục → Loại nhân viên). Khi tạo mới, mặc định là Nhân viên hợp đồng nếu chưa chọn chức vụ kiêm nhiệm; đổi lại nếu cần.',
     },
     { name: 'departmentId', label: 'Khoa công tác', type: 'select', options: (departments ?? []).map((d) => ({ value: d.id, label: `${'— '.repeat(Math.max(0, d.level - 1))}${d.name}` })) },
     { name: 'departmentEffectiveFrom', label: 'Áp dụng chuyển khoa từ ngày', type: 'date', hideInTable: true, help: 'Chỉ dùng khi đổi khoa công tác; để trống sẽ lấy ngày hiện tại. Mốc này giữ nguyên dữ liệu chấm công ở khoa cũ.' },

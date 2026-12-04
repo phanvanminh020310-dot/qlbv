@@ -196,7 +196,7 @@ test('nghỉ bù rơi vào ngày nghỉ (Chủ nhật, Thứ Bảy) hoặc ngày
 const augustHolidays = new Set<string>();
 const isAugustWorkingDay = (date: string) => attendanceDayClass(date, augustHolidays) === 'WEEKDAY';
 
-const BRIDGE_LABEL = 'ca Trực chỉ được bù trong tháng; ca Trực cuối tháng được bù vào lần nghỉ bù đầu tiên của tháng sau';
+const BRIDGE_LABEL = 'ca Trực chỉ được bù trong tháng; ca Trực cuối cùng của tháng được bù vào lần nghỉ bù đầu tiên của tháng sau';
 
 test('trừ lần: Trực T2 + T4 → nghỉ bù T6 trừ ca T4, nghỉ bù T2 tuần sau trừ ca T2 tuần trước, nghỉ bù thêm bị vượt', () => {
   const entries = [
@@ -275,7 +275,7 @@ test('hạn nghỉ bù mặc định: ca Trực cuối tháng được bù bởi
   assert.equal(restCreditValid('2026-07-31', '2026-08-20', 'MONTH_BRIDGE', working, '2026-08-14'), false, 'đã qua lần nghỉ bù đầu tiên');
   assert.equal(restCreditValid('2026-07-31', '2026-09-01', 'MONTH_BRIDGE', working), false, 'chỉ cầu sang đúng tháng sau');
   assert.equal(restCreditValid('2026-07-29', '2026-07-31', 'MONTH_BRIDGE', working), true, 'trong tháng nhập lúc nào cũng được');
-  assert.equal(restCreditValid('2026-07-29', '2026-08-03', 'MONTH_BRIDGE', working), false, 'Trực Thứ Tư (còn ngày làm việc trong tháng) không cầu sang tháng sau');
+  assert.equal(restCreditValid('2026-07-29', '2026-08-03', 'MONTH_BRIDGE', working), false, 'gọi trực tiếp không biết các ca Trực khác → chỉ xét điều kiện ngày làm việc kế tiếp sang tháng sau');
   assert.equal(restCreditValid('2026-08-31', '2026-09-10', 'MONTH_BRIDGE', working), true, 'Trực 31/08 → tháng 9');
   assert.equal(restCreditValid('2026-07-31', '2026-08-31', 'NEXT_MONTH', working), true);
   assert.equal(restCreditValid('2026-07-31', '2026-09-03', 'NEXT_MONTH', working), false);
@@ -301,14 +301,43 @@ test('hạn nghỉ bù mặc định: ca Trực cuối tháng được bù bởi
   // Ca cuối tháng chưa dùng ở lần đầu (lần đầu là ngày nghỉ → không tính) vẫn chờ lần nghỉ bù ngày làm việc đầu tiên.
   const skipWeekend = allocateAttendanceRest({ codes, isWorkingDay: working, entries: [{ date: '2026-07-31', code: 'T' }, { date: '2026-08-08', code: 'NB' }, { date: '2026-08-12', code: 'NB' }] });
   assert.deepEqual(skipWeekend.days.map((d) => [d.date, d.paired, d.reason]), [['2026-08-08', 0, 'NON_WORKING_DAY'], ['2026-08-12', 1, null]]);
-  // Trực Thứ Tư 29/07 không phải ca cuối tháng → hết hạn khi sang tháng 8.
+  // Trực Thứ Tư 29/07 là ca Trực cuối cùng của tháng 7 (không còn ca nào sau đó trong tháng) → được cầu sang lần
+  // nghỉ bù đầu tiên tháng 8 dù không rơi vào ngày cuối tháng.
   const midweek = calculateAttendanceMetrics({ monthDates: monthDates('2026-08'), holidayDates: [], codes, entries: [{ date: '2026-07-29', code: 'T' }, { date: '2026-08-03', code: 'NB' }] });
-  assert.equal(midweek.values.SYS_NGHI_BU_CHUA_GAN, 1);
+  assert.equal(midweek.values.SYS_NGHI_BU_TRUC_NGAY_THUONG, 1);
+  assert.equal(midweek.values.SYS_NGHI_BU_CHUA_GAN, 0);
   const nextMonth = calculateAttendanceMetrics({ monthDates: monthDates('2026-08'), holidayDates: [], codes, entries, restExpiry: 'NEXT_MONTH' });
   assert.equal(nextMonth.values.SYS_NGHI_BU_TRUC_NGAY_THUONG, 1.5);
   assert.equal(nextMonth.values.SYS_NGHI_BU_CHUA_GAN, 1, 'NEXT_MONTH: trừ ca gần nhất — 07/08 lấy 03/08, 10/08 lấy 31/07, 11/08 hết');
   const unlimited = calculateAttendanceMetrics({ monthDates: monthDates('2026-08'), holidayDates: [], codes, restExpiry: 'NONE', entries: [{ date: '2026-01-05', code: 'T' }, { date: '2026-08-03', code: 'NB' }] });
   assert.equal(unlimited.values.SYS_NGHI_BU_TRUC_NGAY_THUONG, 1);
+});
+
+test('ca Trực cuối cùng của tháng (không phải ngày cuối tháng) được cầu sang lần nghỉ bù đầu tiên tháng sau; ca không cuối cùng thì không', () => {
+  const holidays = new Set(['2026-09-01', '2026-09-02']);
+  const working = (date: string) => attendanceDayClass(date, holidays) === 'WEEKDAY';
+  // Trực Thứ Ba 28/07 là ca cuối cùng của tháng 7 (29–31/07 là ngày làm việc nhưng không có ca Trực) → cầu được.
+  const lastMidMonth = allocateAttendanceRest({ codes, isWorkingDay: working, entries: [
+    { date: '2026-07-28', code: 'T' }, { date: '2026-08-03', code: 'NB' }, { date: '2026-08-04', code: 'NB' },
+  ] });
+  assert.deepEqual(lastMidMonth.days.map((d) => [d.date, d.allocations.map((a) => a.dutyDate), d.reason]), [
+    ['2026-08-03', ['2026-07-28'], null], ['2026-08-04', [], 'NO_CREDIT'],
+  ]);
+  // Có ca Trực sau đó trong tháng (30/07) → 28/07 không phải ca cuối cùng, hết hạn khi sang tháng 8; chỉ 30/07 được cầu.
+  const notLast = allocateAttendanceRest({ codes, isWorkingDay: working, entries: [
+    { date: '2026-07-28', code: 'T' }, { date: '2026-07-30', code: 'T' }, { date: '2026-08-03', code: 'NB' }, { date: '2026-08-04', code: 'NB' },
+  ] });
+  assert.deepEqual(notLast.days.map((d) => [d.date, d.allocations.map((a) => a.dutyDate), d.reason]), [
+    ['2026-08-03', ['2026-07-30'], null], ['2026-08-04', [], 'NO_CREDIT'],
+  ]);
+  assert.equal(notLast.remaining.get('2026-07-28'), 1, 'ca 28/07 không được cầu → còn chưa bù nhưng đã hết hạn');
+  // Giao diện: các ngày tháng 8 đều mở NB cho tới lần nghỉ bù đầu tiên, trừ vào ca cuối cùng của tháng 7.
+  const credits = attendanceRestCredits({ codes, isWorkingDay: working, entries: [{ date: '2026-07-28', code: 'T' }], dates: ['2026-08-03', '2026-08-04', '2026-08-05'] });
+  assert.equal(credits['2026-08-03']?.dutyDate, '2026-07-28');
+  assert.equal(credits['2026-08-04']?.dutyDate, '2026-07-28', 'chưa có nghỉ bù nào → mọi ngày làm việc tới lần đầu đều mở');
+  // restCreditValid trực tiếp với cờ ca cuối cùng của tháng.
+  assert.equal(restCreditValid('2026-07-28', '2026-08-03', 'MONTH_BRIDGE', working, undefined, true), true);
+  assert.equal(restCreditValid('2026-07-28', '2026-08-03', 'MONTH_BRIDGE', working, undefined, false), false);
 });
 
 test('Trực chưa nghỉ bù: tính số ca Trực trong tháng của khoa này còn chưa bù, kể cả bù ở tháng sau', () => {

@@ -416,12 +416,14 @@ Khi máy tính phòng khám gặp sự cố, kỹ thuật viên có thể dùng 
 - **Mỗi lần nghỉ bù dùng hết một ca Trực**, kể cả NB2: nghỉ bù nửa ngày thì ca Trực đó cũng coi như đã bù xong, không
   còn nửa ca để bù tiếp (số ngày nghỉ bù vẫn tính 0,5). Mỗi ngày chỉ nhập NB hoặc NB2, không cả hai.
 - **Hạn nghỉ bù** (Quản trị → Cấu hình → Chấm công → *Hạn nghỉ bù trực*):
-  - *Trong tháng; ca Trực cuối tháng được bù vào lần nghỉ bù đầu tiên tháng sau* (**mặc định, khuyến nghị**): ca
-    Trực chỉ được bù trong tháng của nó. Riêng ca Trực cuối tháng — ngày làm việc kế tiếp đã sang tháng mới (VD Trực
-    Thứ Sáu/Thứ Bảy/Chủ nhật cuối tháng, hoặc Trực ngày cuối tháng) — được bù bằng **lần nhập NB/NB2 đầu tiên của
-    tháng sau**, vào ngày làm việc nào cũng được (không bắt buộc ngày đầu tháng). Lần nghỉ bù đầu tiên đó **ưu tiên
-    trừ ca Trực cuối tháng trước** (để không mất ca này), kể cả khi trong tháng mới đã có ca Trực khác; các lần sau
-    trừ ca gần nhất như thường. Sau lần đầu tiên, ca cuối tháng trước (nếu còn) hết hạn.
+  - *Trong tháng; ca Trực cuối cùng của tháng được bù vào lần nghỉ bù đầu tiên tháng sau* (**mặc định, khuyến nghị**): ca
+    Trực chỉ được bù trong tháng của nó. Riêng **ca Trực cuối cùng của tháng** — ca Trực mới nhất của tháng đó, không
+    nhất thiết rơi vào ngày cuối tháng (VD Trực Thứ Ba 28/07 là ca cuối cùng của tháng 7 nếu sau đó không còn ca Trực
+    nào trong tháng; Trực Thứ Sáu/Thứ Bảy/Chủ nhật cuối tháng hoặc Trực ngày cuối tháng cũng thuộc diện này) — được
+    bù bằng **lần nhập NB/NB2 đầu tiên của tháng sau**, vào ngày làm việc nào cũng được (không bắt buộc ngày đầu tháng).
+    Lần nghỉ bù đầu tiên đó **ưu tiên trừ ca Trực cuối cùng của tháng trước** (để không mất ca này), kể cả khi trong
+    tháng mới đã có ca Trực khác; các lần sau trừ ca gần nhất như thường. Sau lần đầu tiên, ca cuối cùng của tháng
+    trước (nếu còn) hết hạn. Các ca Trực không phải ca cuối cùng của tháng thì hết hạn khi sang tháng mới.
   - *Đến hết tháng sau*: ca Trực được bù đến hết tháng liền sau.
   - *Không giới hạn*: cộng dồn (chỉ dùng khi đơn vị có quy định riêng).
 - Ca Trực chưa được nghỉ bù hiện ở biến **Trực chưa nghỉ bù** (`[SYS_TRUC_CHUA_NGHI_BU]`) — có thể thêm cột
