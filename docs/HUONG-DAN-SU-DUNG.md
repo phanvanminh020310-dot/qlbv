@@ -162,6 +162,13 @@ Menu **Quản lý tài sản**: Tổng quan · Danh sách · Chứng từ · Ki�
 6. **Quét mã**: máy quét USB/Bluetooth gõ mã + Enter, hoặc bấm biểu tượng camera (Chrome/Edge/Android).
 7. Hồ sơ tài sản đã phát sinh chứng từ/khấu hao sẽ **khoá** nguyên giá, khoa, người giữ, trạng thái — muốn đổi phải lập chứng từ để đảm bảo sổ sách.
 
+**Xoá một tài sản đã lỡ tạo.** Hệ thống chỉ xoá được tài sản **chưa** phát sinh chứng từ đã duyệt và **chưa** chốt kỳ khấu hao. Khi bị chặn, thông báo nêu rõ đang vướng chứng từ/kỳ khấu hao nào. Cách xử lý theo thứ tự:
+
+1. Mở chứng từ vướng ở **Quản lý tài sản → Nghiệp vụ** (bấm mã chứng từ trong thông báo). Nếu chứng từ đang **Đã duyệt**, bấm **Huỷ chứng từ đã duyệt**, nhập lý do → hệ thống **hoàn tác** đúng các thay đổi đã áp dụng lên tài sản (trả trạng thái, khoa, người giữ, nguyên giá, hạn kiểm định… về ảnh chụp trước khi duyệt), chứng từ chuyển *Đã huỷ* và người lập nhận thông báo. Chỉ người có quyền **duyệt** chứng từ mới huỷ được; nếu tài sản còn chứng từ duyệt **sau đó** thì phải huỷ chứng từ mới nhất trước. Chứng từ **Ghi tăng** không huỷ theo đường này — sửa trực tiếp hồ sơ.
+2. Nếu vướng **kỳ khấu hao đã chốt**: vào **Khấu hao**, huỷ kỳ khấu hao đó (huỷ từ kỳ mới nhất trở về trước).
+3. Quay lại hồ sơ tài sản và bấm **Xoá**. Tài sản được xoá mềm (biến khỏi danh sách/báo cáo), mã được giải phóng để dùng cho tài sản khác; toàn bộ lịch sử vẫn còn trong CSDL để đối chiếu.
+4. Nếu tài sản **đã đưa vào sử dụng thật** thì không nên xoá — hãy lập chứng từ **Thanh lý** hoặc **Báo mất** để giữ đúng dấu vết kế toán.
+
 ## 8c. Bảng điều khiển & báo cáo tuỳ biến (Studio)
 
 Hệ thống có sẵn **bộ công cụ kéo-thả** (giống Power BI thu nhỏ): mọi người đều tự

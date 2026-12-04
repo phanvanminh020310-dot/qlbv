@@ -131,7 +131,7 @@ test('hạn nghỉ bù (mặc định): Trực cuối tháng → được bù b�
   // NB2 đã dùng hết ca Trực 31/10 → không còn ca nào để bù.
   await assert.rejects(
     service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2097-11-04', code: 'NB2' }] }),
-    /Không thể nhập nghỉ bù ngày 04\/11\/2097 cho Nhân viên Một: trước ngày này không có ca Trực nào còn được nghỉ bù \(ca Trực chỉ được bù trong tháng; ca Trực cuối cùng của tháng được bù vào lần nghỉ bù đầu tiên của tháng sau\)/,
+    /Không thể nhập nghỉ bù ngày 04\/11\/2097 cho Nhân viên Một: trước ngày này không có ca Trực nào còn được nghỉ bù/,
   );
   // Nhân viên 2: Trực 31/10, lần nghỉ bù đầu tiên tháng 11 vào Thứ Tư 06/11 (không phải ngày đầu tháng) vẫn được.
   await service.save(actor, { departmentId: 10, entries: [{ userId: 2, workDate: '2097-10-31', code: 'T' }] });

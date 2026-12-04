@@ -717,7 +717,27 @@ export class AssetsService implements OnModuleInit {
   async remove(id: number, user: AccessContext) {
     const cur = await this.getRaw(id, user);
     if (await this.hasHistory(id)) {
-      throw new ConflictException('Tài sản đã phát sinh nghiệp vụ/khấu hao — không xoá được. Hãy lập chứng từ Thanh lý hoặc Báo mất.');
+      // Nêu rõ đang vướng chứng từ/kỳ khấu hao nào để người dùng biết đường xử lý.
+      const blockers = await this.db.db.execute<{ kind: string; code: string; when: string | null }>(sql`
+        select 'tx'::text as kind, t.code as code, t.tx_date::text as when
+          from ${assetTransactionItems} i join ${assetTransactions} t on t.id = i.transaction_id
+         where i.asset_id = ${id} and t.status = 'DA_DUYET' and t.type <> 'GHI_TANG'
+        union all
+        select 'dep'::text as kind, r.period as code, null as when
+          from ${assetDepreciationLines} l join ${assetDepreciationRuns} r on r.id = l.run_id
+         where l.asset_id = ${id} and r.status = 'DA_CHOT'
+        order by 1, 3`).then((r) => r.rows);
+      const txs = blockers.filter((b) => b.kind === 'tx').map((b) => b.code);
+      const deps = blockers.filter((b) => b.kind === 'dep').map((b) => b.code);
+      const parts = [
+        txs.length ? `chứng từ đã duyệt ${txs.join(', ')}` : '',
+        deps.length ? `kỳ khấu hao đã chốt ${deps.join(', ')}` : '',
+      ].filter(Boolean).join(' và ');
+      throw new ConflictException(
+        `Không xoá được tài sản ${cur.code} vì đã phát sinh ${parts}. ` +
+        'Cách xử lý: mở chứng từ ở mục Nghiệp vụ → bấm “Huỷ chứng từ đã duyệt” (nhập lý do) và huỷ kỳ khấu hao tương ứng, sau đó xoá lại tài sản. ' +
+        'Nếu tài sản đã đưa vào sử dụng thật, hãy lập chứng từ Thanh lý hoặc Báo mất thay vì xoá.',
+      );
     }
     const [pending] = await this.db.db
       .select({ code: assetTransactions.code })

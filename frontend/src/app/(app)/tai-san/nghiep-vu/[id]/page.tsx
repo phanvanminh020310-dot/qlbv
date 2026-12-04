@@ -28,7 +28,7 @@ interface Tx {
   fromDepartmentName: string | null; toDepartmentName: string | null; toLocationName: string | null; toCustodianFullName: string | null; supplierName: string | null;
   createdByName: string | null; approvedByName: string | null;
   items: Item[];
-  can: { edit: boolean; submit: boolean; approve: boolean; reject: boolean; cancel: boolean };
+  can: { edit: boolean; submit: boolean; approve: boolean; reject: boolean; cancel: boolean; cancelApproved?: boolean };
 }
 
 const FIELD_LABEL: Record<string, string> = {
@@ -49,6 +49,7 @@ export default function TxDetailPage() {
   const qc = useQueryClient();
   const [confirm, setConfirm] = useState<null | 'approve' | 'cancel' | 'submit'>(null);
   const [reject, setReject] = useState(false);
+  const [unapprove, setUnapprove] = useState(false);
   const [why, setWhy] = useState('');
 
   const { data: t, isLoading, error } = useQuery({
@@ -58,11 +59,19 @@ export default function TxDetailPage() {
   });
 
   const act = useMutation({
-    mutationFn: (a: 'approve' | 'cancel' | 'submit' | 'reject') => apiFetch(`/asset-transactions/${id}/${a}`, { method: 'POST', body: a === 'reject' ? { reason: why } : undefined }),
+    mutationFn: (a: 'approve' | 'cancel' | 'submit' | 'reject' | 'cancel-approved') =>
+      apiFetch(`/asset-transactions/${id}/${a}`, { method: 'POST', body: a === 'reject' || a === 'cancel-approved' ? { reason: why } : undefined }),
     onSuccess: (_r, a) => {
-      toast.success({ approve: 'Đã duyệt — tài sản đã được cập nhật', cancel: 'Đã huỷ chứng từ', submit: 'Đã gửi duyệt', reject: 'Đã từ chối chứng từ' }[a]);
+      toast.success({
+        approve: 'Đã duyệt — tài sản đã được cập nhật',
+        cancel: 'Đã huỷ chứng từ',
+        'cancel-approved': 'Đã huỷ chứng từ đã duyệt — tài sản được khôi phục như trước khi duyệt',
+        submit: 'Đã gửi duyệt',
+        reject: 'Đã từ chối chứng từ',
+      }[a]);
       setConfirm(null);
       setReject(false);
+      setUnapprove(false);
       qc.invalidateQueries({ queryKey: ['asset-tx-detail', id] });
       qc.invalidateQueries({ queryKey: ['asset-tx'] });
       qc.invalidateQueries({ queryKey: ['assets'] });
@@ -140,6 +149,11 @@ export default function TxDetailPage() {
             {t.can.cancel ? (
               <Button variant="ghost" className="text-red-600" onClick={() => setConfirm('cancel')} title="Huỷ chứng từ">
                 <Ban className="size-4" />
+              </Button>
+            ) : null}
+            {t.can.cancelApproved ? (
+              <Button variant="outline" className="text-red-600" onClick={() => (setWhy(''), setUnapprove(true))} title="Huỷ chứng từ đã duyệt (hoàn tác thay đổi trên tài sản)">
+                <Ban className="size-4" /> Huỷ chứng từ đã duyệt
               </Button>
             ) : null}
           </div>
@@ -253,6 +267,33 @@ export default function TxDetailPage() {
         onConfirm={() => confirm && act.mutate(confirm)}
         onClose={() => setConfirm(null)}
       />
+      <Dialog
+        open={unapprove}
+        onClose={() => setUnapprove(false)}
+        title={`Huỷ chứng từ đã duyệt ${t.code}?`}
+        size="sm"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setUnapprove(false)}>
+              Đóng
+            </Button>
+            <Button variant="danger" disabled={!why.trim()} loading={act.isPending} onClick={() => act.mutate('cancel-approved')}>
+              Huỷ chứng từ & hoàn tác
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-2 text-sm">
+          <p>
+            Hệ thống sẽ <b>hoàn tác</b> thay đổi của “{t.typeLabel}” trên {t.items.length} tài sản (trả trạng thái, khoa, người giữ, nguyên giá,
+            hạn kiểm định… về đúng giá trị đã lưu trước khi duyệt) và đánh dấu chứng từ là <b>Đã huỷ</b>.
+          </p>
+          <p className="text-[var(--muted-foreground)]">
+            Chỉ huỷ khi duyệt nhầm. Nếu tài sản đã chốt khấu hao hoặc còn chứng từ duyệt sau đó, hệ thống sẽ chặn và báo cần huỷ mục đó trước.
+          </p>
+          <Textarea rows={3} autoFocus placeholder="Lý do huỷ (bắt buộc) — lưu vào nhật ký và gửi cho người lập" value={why} onChange={(e) => setWhy(e.target.value)} />
+        </div>
+      </Dialog>
       <Dialog
         open={reject}
         onClose={() => setReject(false)}

@@ -12,6 +12,8 @@ import { DbService, type Executor } from '../../db/db.service';
 import {
   assetBookMembers,
   assetBooks,
+  assetDepreciationLines,
+  assetDepreciationRuns,
   assetLocations,
   assets,
   assetSuppliers,
@@ -252,6 +254,7 @@ export class AssetTransactionsService {
         approve: ['CHO_DUYET', 'NHAP'].includes(t.tx.status) && canApprove,
         reject: t.tx.status === 'CHO_DUYET' && canApprove,
         cancel: ['NHAP', 'CHO_DUYET', 'TU_CHOI'].includes(t.tx.status) && (isOwner || canApprove),
+        cancelApproved: t.tx.status === 'DA_DUYET' && t.tx.type !== 'GHI_TANG' && canApprove,
       },
     };
   }
@@ -460,9 +463,86 @@ export class AssetTransactionsService {
   }
 
   async cancel(id: number, user: AccessContext) {
-    await this.loadForAction(id, user, ['NHAP', 'CHO_DUYET', 'TU_CHOI']);
+    const t = await this.loadForAction(id, user, ['NHAP', 'CHO_DUYET', 'TU_CHOI']);
     await this.db.db.update(assetTransactions).set({ status: 'DA_HUY', updatedAt: new Date() }).where(eq(assetTransactions.id, id));
-    this.pingChanged('transaction.cancelled', { id });
+    this.pingChanged('transaction.cancelled', { id, code: t.code });
+    return this.detail(id, user);
+  }
+
+  /**
+   * Huỷ chứng từ ĐÃ DUYỆT (hoàn tác nghiệp vụ đã áp dụng vào tài sản).
+   *
+   * Chỉ dùng khi lỡ duyệt sai — sau khi huỷ, tài sản mới được phép xoá hoặc lập chứng từ khác.
+   * Nguyên tắc an toàn:
+   * - Chỉ chứng từ ĐÃ DUYỆT (chưa huỷ) và không phải Ghi tăng (Ghi tăng chỉ bổ sung hồ sơ, không khoá xoá).
+   * - Phải là người duyệt sổ (hoặc Super Admin) — không cho người lập tự huỷ chứng từ đã duyệt.
+   * - Mỗi tài sản phải là chứng từ áp dụng GẦN NHẤT còn hiệu lực: nếu phía sau còn chứng từ đã duyệt khác thì
+   *   phải huỷ chứng từ đó trước (tránh khôi phục đè lên thay đổi mới hơn).
+   * - Khôi phục bằng ảnh chụp `before` đã lưu lúc duyệt, không đoán lại giá trị.
+   * - Chặn nếu tài sản đã phát sinh nghỉ/khấu hao sau mốc chứng từ (không tự ý đảo số khấu hao).
+   */
+  async cancelApproved(id: number, user: AccessContext, reason: string) {
+    if (!this.canApprove(user)) throw new ForbiddenException('Bạn không có quyền huỷ chứng từ đã duyệt');
+    const why = String(reason ?? '').trim();
+    if (!why) throw new BadRequestException('Hãy nhập lý do huỷ chứng từ đã duyệt');
+    const [cur] = await this.db.db.select().from(assetTransactions).where(eq(assetTransactions.id, id));
+    if (!cur) throw new NotFoundException('Không tìm thấy chứng từ');
+    if (cur.status !== 'DA_DUYET') throw new ConflictException(`Chứng từ đang "${TX_STATUS[cur.status]?.label ?? cur.status}" — chỉ huỷ được chứng từ đã duyệt`);
+    if (cur.type === 'GHI_TANG') throw new ConflictException('Chứng từ Ghi tăng đã duyệt không huỷ được; hãy sửa trực tiếp hồ sơ tài sản');
+    await this.assetsService.books.assertRole(user, cur.bookId, 'DUYET', this.db.db);
+
+    await this.db.db.transaction(async (tx) => {
+      const [t] = await tx.select().from(assetTransactions).where(eq(assetTransactions.id, id)).for('update');
+      if (!t || t.status !== 'DA_DUYET') throw new ConflictException('Chứng từ vừa được thay đổi bởi người khác — tải lại trang');
+      const items = await tx.select().from(assetTransactionItems).where(eq(assetTransactionItems.transactionId, id));
+      for (const item of items) {
+        const [a] = await tx.select().from(assets).where(eq(assets.id, item.assetId)).for('update');
+        if (!a) continue;
+        // Phải là chứng từ đã duyệt GẦN NHẤT của tài sản (so theo ngày chứng từ, rồi id).
+        const [later] = await tx
+          .select({ code: assetTransactions.code, txDate: assetTransactions.txDate })
+          .from(assetTransactionItems)
+          .innerJoin(assetTransactions, eq(assetTransactions.id, assetTransactionItems.transactionId))
+          .where(and(
+            eq(assetTransactionItems.assetId, item.assetId),
+            eq(assetTransactions.status, 'DA_DUYET'),
+            ne(assetTransactions.id, id),
+            or(
+              sql`${assetTransactions.txDate} > ${t.txDate}`,
+              and(eq(assetTransactions.txDate, t.txDate), sql`${assetTransactions.id} > ${id}`),
+            ),
+          ))
+          .limit(1);
+        if (later) throw new ConflictException(`Tài sản "${a.code}" còn chứng từ đã duyệt sau đó (${later.code}) — hãy huỷ chứng từ ${later.code} trước`);
+        // Không tự đảo số khấu hao đã chốt sau mốc chứng từ.
+        const [dep] = await tx.execute<{ period: string }>(sql`
+          select r.period from ${assetDepreciationRuns} r
+          where r.status = 'DA_CHOT' and r.period > ${t.txDate}
+            and exists(select 1 from ${assetDepreciationLines} l where l.run_id = r.id and l.asset_id = ${item.assetId})
+          order by r.period limit 1`).then((r) => r.rows);
+        if (dep) throw new ConflictException(`Tài sản "${a.code}" đã chốt khấu hao kỳ ${dep.period} sau ngày chứng từ (${t.txDate}) — hãy huỷ kỳ khấu hao đó trước`);
+        // Khôi phục đúng ảnh chụp trước khi duyệt.
+        const patch = (item.before ?? {}) as Record<string, unknown>;
+        const restore: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(patch)) restore[k] = v === null ? null : v;
+        if (!Object.keys(restore).length) continue;
+        const next = { ...a, ...restore } as AssetRow;
+        await tx.update(assets).set({ ...restore, searchText: this.assetsService.buildSearch(next), updatedBy: user.id, updatedAt: new Date() } as never).where(eq(assets.id, a.id));
+        await this.assetsService.addEvent(tx, a.id, 'TRANSACTION_CANCEL', `Huỷ chứng từ đã duyệt ${t.code} — hoàn tác ${TX_TYPES[t.type]?.label ?? t.type}`, { reason: why, restored: restore }, user, t.id);
+      }
+      await tx.update(assetTransactions).set({
+        status: 'DA_HUY', updatedAt: new Date(),
+        note: `${t.note}${t.note ? ' · ' : ''}Huỷ chứng từ đã duyệt bởi ${user.fullName}: ${why}`.slice(0, 2000),
+      }).where(eq(assetTransactions.id, id));
+    });
+    if (cur.createdBy && cur.createdBy !== user.id) {
+      await this.db.db.insert(notifications).values({
+        userId: cur.createdBy, title: `Chứng từ ${cur.code} đã bị huỷ`, body: `${user.fullName}: ${why}`, level: 'WARNING',
+        link: `/tai-san/nghiep-vu/${id}`, module: 'ASSET', entityId: String(id),
+      });
+      this.realtime.publish({ topic: 'notification', type: 'new', userIds: [cur.createdBy] });
+    }
+    this.pingChanged('transaction.cancelled', { id, code: cur.code });
     return this.detail(id, user);
   }
 

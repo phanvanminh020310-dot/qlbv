@@ -306,6 +306,14 @@ export class AssetTransactionsController {
   cancel(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AccessContext) {
     return this.service.cancel(id, user);
   }
+
+  /** Huỷ chứng từ ĐÃ DUYỆT (hoàn tác nghiệp vụ đã áp dụng) — cần quyền duyệt chứng từ */
+  @Post(':id/cancel-approved')
+  @RequirePermissions('asset.transaction.approve')
+  @Audit({ module: 'ASSET', action: 'CANCEL', entity: 'asset_transaction', description: 'Huỷ chứng từ tài sản đã duyệt (hoàn tác)' })
+  cancelApproved(@Param('id', ParseIntPipe) id: number, @Body() body: { reason?: string }, @CurrentUser() user: AccessContext) {
+    return this.service.cancelApproved(id, user, body?.reason ?? '');
+  }
 }
 
 /* ================================================================== Khấu hao */

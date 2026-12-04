@@ -104,6 +104,66 @@ test('thành viên sổ: chỉ người quản lý sổ lập được, chỉ ng
   assert.equal((await db.select({ n: sql<number>`count(*)::int` }).from(schema.assetTransactions))[0].n, 2);
 });
 
+test('xoá tài sản đã phát sinh: chặn và nêu rõ chứng từ đã duyệt; huỷ chứng từ đã duyệt thì hoàn tác và xoá được', async (t) => {
+  const { db, assets, books, txs, pg } = await setup(t);
+  await pg.exec(`INSERT INTO users (id, username, full_name, password_hash) VALUES (1, 'admin', 'Quản trị', 'x'), (501, 'ql', 'Người quản lý', 'x'), (502, 'duyet', 'Người duyệt', 'x')`);
+  const [duoc] = await db.select().from(schema.assetBooks).where(eq(schema.assetBooks.code, 'DUOC_TB'));
+  await books.update(duoc.id, { members: [{ userId: 501, role: 'QUAN_LY' }, { userId: 502, role: 'DUYET' }] });
+  const staff = (id: number) => ({ id, fullName: `U${id}`, permissions: ['asset.view', 'asset.view-all', 'asset.create', 'asset.update', 'asset.delete', 'asset.transaction.create', 'asset.transaction.approve'], departmentIds: [], isSuperAdmin: false }) as unknown as AccessContext;
+  const created = (await assets.create({ name: 'Máy niêm cất', bookId: duoc.id, status: 'TRONG_KHO' }, admin)) as { id: number; code: string };
+
+  // Chứng từ niêm cất được duyệt → tài sản bị khoá, xoá bị chặn kèm hướng dẫn.
+  const tx = (await txs.create({ type: 'NIEM_CAT', items: [{ assetId: created.id }] }, staff(501))) as { id: number; code: string };
+  await txs.approve(tx.id, staff(502));
+  let [a] = await db.select().from(schema.assets).where(eq(schema.assets.id, created.id));
+  assert.equal(a.status, 'NIEM_CAT');
+  await assert.rejects(
+    () => assets.remove(created.id, staff(502)),
+    (e: Error) => new RegExp(`Không xoá được tài sản ${created.code}.*${tx.code}.*Huỷ chứng từ đã duyệt`).test(e.message),
+    'thông báo phải nêu mã chứng từ và cách xử lý',
+  );
+
+  // Không có lý do → chặn; người không có quyền duyệt → chặn.
+  await assert.rejects(() => txs.cancelApproved(tx.id, staff(502), '  '), /lý do/i);
+  const onlyCreate = { ...staff(503), permissions: ['asset.transaction.create'] } as unknown as AccessContext;
+  await assert.rejects(() => txs.cancelApproved(tx.id, onlyCreate, 'nhầm'), /quyền/i);
+  // Ghi tăng không huỷ theo đường này.
+  await assert.rejects(() => txs.cancelApproved(tx.id, admin, ''), /lý do/i);
+
+  // Huỷ chứng từ đã duyệt → trạng thái tài sản trở lại như trước khi duyệt, chứng từ Đã huỷ.
+  const after = (await txs.cancelApproved(tx.id, staff(502), 'Duyệt nhầm tài sản')) as { status: string };
+  assert.equal(after.status, 'DA_HUY');
+  [a] = await db.select().from(schema.assets).where(eq(schema.assets.id, created.id));
+  assert.equal(a.status, 'TRONG_KHO', 'trả lại trạng thái trước khi duyệt');
+  assert.equal((a.attributes as Record<string, unknown>)._statusBeforeStorage, undefined, 'bỏ cờ tạm do chứng từ sinh ra');
+  const events = await db.select().from(schema.assetEvents).where(eq(schema.assetEvents.assetId, created.id));
+  assert.ok(events.some((e) => e.eventType === 'TRANSACTION_CANCEL'), 'ghi dòng thời gian hoàn tác');
+  // Đã huỷ rồi thì không huỷ lại và cũng không còn khoá xoá.
+  await assert.rejects(() => txs.cancelApproved(tx.id, staff(502), 'lần 2'), /Đã huỷ|chỉ huỷ được/i);
+  await assets.remove(created.id, staff(502));
+  const [gone] = await db.select().from(schema.assets).where(eq(schema.assets.id, created.id));
+  assert.ok(gone.deletedAt, 'xoá mềm thành công sau khi huỷ chứng từ');
+});
+
+test('huỷ chứng từ đã duyệt: chặn khi phía sau còn chứng từ đã duyệt khác', async (t) => {
+  const { db, assets, books, txs, pg } = await setup(t);
+  await pg.exec(`INSERT INTO users (id, username, full_name, password_hash) VALUES (1, 'admin', 'Quản trị', 'x')`);
+  const [duoc] = await db.select().from(schema.assetBooks).where(eq(schema.assetBooks.code, 'DUOC_TB'));
+  const created = (await assets.create({ name: 'Máy A', bookId: duoc.id, status: 'TRONG_KHO' }, admin)) as { id: number };
+  const first = (await txs.create({ type: 'NIEM_CAT', items: [{ assetId: created.id }] }, admin)) as { id: number; code: string };
+  await txs.approve(first.id, admin);
+  const second = (await txs.create({ type: 'MO_NIEM_CAT', items: [{ assetId: created.id }] }, admin)) as { id: number; code: string };
+  await txs.approve(second.id, admin);
+  await assert.rejects(
+    () => txs.cancelApproved(first.id, admin, 'huỷ chứng từ cũ'),
+    new RegExp(`còn chứng từ đã duyệt sau đó \\(${second.code}\\)`),
+    'phải yêu cầu huỷ chứng từ mới nhất trước',
+  );
+  // Huỷ chứng từ mới nhất thì được.
+  const ok = (await txs.cancelApproved(second.id, admin, 'hoàn tác')) as { status: string };
+  assert.equal(ok.status, 'DA_HUY');
+});
+
 test('tệp mẫu chuẩn theo sổ → nhập: mẫu máy, loại mới, tách từng chiếc, vị trí mới, trường riêng, nguyên tử', async (t) => {
   const { db, io, pg } = await setup(t);
   await pg.exec(`INSERT INTO departments (id, code, name) VALUES (901, 'K1', 'Khoa Một');

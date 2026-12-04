@@ -588,7 +588,7 @@ export default function AssetDetailPage() {
       <ConfirmDialog
         open={del}
         title={`Xoá tài sản ${a.code}?`}
-        message="Tài sản bị xoá sẽ không còn trong danh sách và báo cáo. Chỉ xoá được tài sản chưa phát sinh chứng từ đã duyệt / chưa chốt khấu hao."
+        message="Tài sản bị xoá sẽ không còn trong danh sách và báo cáo. Chỉ xoá được tài sản CHƯA phát sinh chứng từ đã duyệt và CHƯA chốt kỳ khấu hao. Nếu đã phát sinh: mở chứng từ ở mục Nghiệp vụ → bấm “Huỷ chứng từ đã duyệt” (nhập lý do), huỷ kỳ khấu hao ở mục Khấu hao, rồi xoá lại. Tài sản đã dùng thật thì nên lập chứng từ Thanh lý/Báo mất."
         confirmText="Xoá"
         loading={remove.isPending}
         onConfirm={() => remove.mutate()}
