@@ -128,8 +128,10 @@ export function nextRestDate(dutyDate: string, isWorkingDay?: (date: string) => 
  * Hạn dùng ca Trực để nghỉ bù (cấu hình `dutyAttendance.restExpiry`):
  * - MONTH_BRIDGE (mặc định): trong tháng của ca Trực; riêng ca Trực "cuối cùng của tháng" — ca Trực mới nhất của
  *   tháng đó (không nhất thiết rơi vào ngày cuối tháng; VD Trực Thứ Ba 28/07 là ca cuối cùng của tháng 7 nếu sau đó
- *   không còn ca Trực nào trong tháng) — còn được bù bởi LẦN NGHỈ BÙ ĐẦU TIÊN của tháng sau (vào bất kỳ ngày làm việc
- *   nào), không bắt buộc đúng ngày đầu tháng; lần đó ưu tiên trừ ca cuối cùng của tháng trước. Sau lần đó thì hết hạn.
+ *   không còn ca Trực nào trong tháng) — còn được bù bởi LẦN NHẬP GHÉP ĐẦU TIÊN của tháng sau (một ca Trực hoặc một
+ *   lần nghỉ bù, vào bất kỳ ngày làm việc nào), không bắt buộc đúng ngày đầu tháng. Nếu lần đó là nghỉ bù thì nó ưu
+ *   tiên trừ ca cuối cùng của tháng trước. Nếu lần đó là ca TRỰC thì ca cuối tháng trước HẾT HẠN ngay (không cộng dồn
+ *   với ca Trực tháng mới): các lần nghỉ bù sau đó chỉ trừ ca Trực của tháng mới.
  *   (Trước đây chỉ ca có ngày làm việc kế tiếp sang tháng sau mới được cầu — nay mở rộng cho ca Trực cuối cùng của
  *   tháng dù còn ngày làm việc sau nó trong tháng.)
  * - NEXT_MONTH: đến hết tháng liền sau tháng của ca Trực.
@@ -145,14 +147,15 @@ export const restExpiryOf = (value: unknown): AttendanceRestExpiry => {
 export const restExpiryLabel = (policy: AttendanceRestExpiry) =>
   policy === 'NONE' ? 'ca Trực được bù không giới hạn thời gian'
   : policy === 'NEXT_MONTH' ? 'ca Trực được bù đến hết tháng sau'
-  : 'ca Trực chỉ được bù trong tháng; ca Trực cuối cùng của tháng được bù vào lần nghỉ bù đầu tiên của tháng sau';
+  : 'ca Trực chỉ được bù trong tháng; ca Trực cuối cùng của tháng được bù vào lần nhập đầu tiên của tháng sau (nếu lần đó là ca Trực thì ca tháng cũ hết hạn, không cộng dồn)';
 
 const monthIndex = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
 
 /**
  * Ca Trực ngày `dutyDate` còn được dùng để nghỉ bù vào ngày `restDate` (> dutyDate) không.
- * `firstRestInMonth`: ngày nghỉ bù (ngày làm việc) đầu tiên của người đó trong tháng của `restDate` — với
- * MONTH_BRIDGE, ca Trực cuối cùng của tháng trước chỉ còn hạn tới lần nghỉ bù này. Bỏ trống = coi `restDate` là lần đầu.
+ * `firstRestInMonth`: lần NHẬP GHÉP đầu tiên của người đó trong tháng của `restDate` — ca Trực hoặc nghỉ bù, tính trên
+ * ngày làm việc (nơi gọi truyền mốc này) — với MONTH_BRIDGE, ca Trực cuối cùng của tháng trước chỉ còn hạn tới lần đó.
+ * Bỏ trống = coi `restDate` là lần đầu.
  * `isLastDutyOfMonth`: ca Trực này có phải ca Trực cuối cùng của tháng của nó không (do nơi gọi tính từ toàn bộ
  * lịch Trực) — ca cuối cùng của tháng được cầu sang lần nghỉ bù đầu tiên của tháng sau dù không rơi vào ngày cuối tháng.
  */
@@ -211,6 +214,9 @@ export type AttendanceRestAllocation = {
  * - Mỗi ngày nghỉ bù (NB = 1 hay NB2 = 0,5) dùng hết MỘT ca Trực: nghỉ bù nửa ngày thì ca Trực đó cũng coi như đã bù
  *   xong, không còn nửa ca để bù tiếp. Giá trị tính vào Nghỉ bù trực ngày thường/nghỉ/lễ vẫn theo giá trị đếm.
  * - Một ngày nghỉ bù tối đa `dayLimit` (= 1 ngày, hoặc giá trị lớn nhất của một ký hiệu nghỉ bù) — không NB + NB2 cùng ngày.
+ * - Cầu nối tháng (MONTH_BRIDGE): ca Trực cuối cùng của tháng trước chỉ còn hạn tới LẦN NHẬP GHÉP ĐẦU TIÊN của tháng
+ *   sau. Nếu lần nhập đầu tiên của tháng sau là một ca TRỰC thì coi như ca Trực tháng cũ đã hết hạn — phần mềm chỉ tính
+ *   ca Trực tháng mới (không cộng dồn 1 ca tháng cũ + 1 ca tháng mới), nên các lần nghỉ bù sau đó trừ ca Trực tháng mới.
  * - Ca Trực và nghỉ bù đi theo người qua mọi khoa; `restFilter` chỉ đánh dấu ngày nào thuộc bảng đang xem.
  */
 export function allocateAttendanceRest(input: { codes: AttendancePairingCode[]; entries: AttendancePairingEntry[]; restFilter?: (entry: AttendancePairingEntry) => boolean; isWorkingDay?: (date: string) => boolean; expiry?: AttendanceRestExpiry }): AttendanceRestAllocation {
@@ -235,14 +241,18 @@ export function allocateAttendanceRest(input: { codes: AttendancePairingCode[]; 
   const lastDutyByMonth = new Map<string, string>();
   for (const dutyDate of dutyDates) lastDutyByMonth.set(dutyDate.slice(0, 7), dutyDate);
   const restDays = [...restByDate.entries()].filter(([, value]) => value > 0).sort(([left], [right]) => left.localeCompare(right));
-  // Lần nghỉ bù (ngày làm việc) đầu tiên của từng tháng — hạn của ca Trực cuối cùng của tháng trước (MONTH_BRIDGE).
-  const firstRestByMonth = new Map<string, string>();
-  for (const [date] of restDays) if ((!input.isWorkingDay || input.isWorkingDay(date)) && !firstRestByMonth.has(date.slice(0, 7))) firstRestByMonth.set(date.slice(0, 7), date);
+  // Lần NHẬP GHÉP (ca Trực hoặc nghỉ bù, ngày làm việc) ĐẦU TIÊN của từng tháng — hạn của ca Trực cuối cùng của tháng
+  // trước (MONTH_BRIDGE). Nếu lần nhập đầu tiên của tháng mới là ca Trực thì ca Trực cuối tháng cũ hết hạn ngay: phần
+  // nghỉ bù sau đó chỉ trừ ca Trực của tháng mới, không cộng dồn sang ca tháng cũ.
+  const firstPairingByMonth = new Map<string, string>();
+  // Ca Trực tính mọi ngày (kể cả Trực Thứ Bảy/Chủ nhật); nghỉ bù chỉ tính ngày làm việc (nghỉ bù ngày nghỉ là dữ liệu sai).
+  const pairingDates = [...new Set([...dutyDates, ...restDays.filter(([date]) => !input.isWorkingDay || input.isWorkingDay(date)).map(([date]) => date)])].sort();
+  for (const date of pairingDates) { const month = date.slice(0, 7); if (!firstPairingByMonth.has(month)) firstPairingByMonth.set(month, date); }
   const days: AttendanceRestAllocation['days'] = [];
   for (const [date, rest] of restDays) {
     const nonWorkingDay = input.isWorkingDay ? !input.isWorkingDay(date) : false;
     const before = dutyDates.filter((dutyDate) => dutyDate < date);
-    const valid = before.filter((dutyDate) => restCreditValid(dutyDate, date, expiry, input.isWorkingDay, firstRestByMonth.get(date.slice(0, 7)), lastDutyByMonth.get(dutyDate.slice(0, 7)) === dutyDate));
+    const valid = before.filter((dutyDate) => restCreditValid(dutyDate, date, expiry, input.isWorkingDay, firstPairingByMonth.get(date.slice(0, 7)), lastDutyByMonth.get(dutyDate.slice(0, 7)) === dutyDate));
     const creditTotal = valid.reduce((sum, dutyDate) => sum + (dutyByDate.get(dutyDate) ?? 0), 0);
     const available = valid.reduce((sum, dutyDate) => sum + (remaining.get(dutyDate) ?? 0), 0);
     const allocations: AttendanceRestDay['allocations'] = [];
@@ -250,7 +260,7 @@ export function allocateAttendanceRest(input: { codes: AttendancePairingCode[]; 
       // Một ngày nghỉ bù (NB hay NB2) dùng hết MỘT ca Trực — ca gần nhất còn chưa bù. Riêng lần nghỉ bù đầu tiên của
       // tháng (MONTH_BRIDGE) ưu tiên ca Trực cuối tháng trước (sắp hết hạn) để không mất ca đó.
       const month = date.slice(0, 7);
-      const carried = expiry === 'MONTH_BRIDGE' && firstRestByMonth.get(month) === date ? valid.filter((item) => item.slice(0, 7) < month) : [];
+      const carried = expiry === 'MONTH_BRIDGE' && firstPairingByMonth.get(month) === date ? valid.filter((item) => item.slice(0, 7) < month) : [];
       const order = [...carried.reverse(), ...[...valid].reverse().filter((item) => !carried.includes(item))];
       const dutyDate = order.find((item) => (remaining.get(item) ?? 0) > 0);
       if (dutyDate) {

@@ -196,7 +196,7 @@ test('nghỉ bù rơi vào ngày nghỉ (Chủ nhật, Thứ Bảy) hoặc ngày
 const augustHolidays = new Set<string>();
 const isAugustWorkingDay = (date: string) => attendanceDayClass(date, augustHolidays) === 'WEEKDAY';
 
-const BRIDGE_LABEL = 'ca Trực chỉ được bù trong tháng; ca Trực cuối cùng của tháng được bù vào lần nghỉ bù đầu tiên của tháng sau';
+const BRIDGE_LABEL = 'ca Trực chỉ được bù trong tháng; ca Trực cuối cùng của tháng được bù vào lần nhập đầu tiên của tháng sau (nếu lần đó là ca Trực thì ca tháng cũ hết hạn, không cộng dồn)';
 
 test('trừ lần: Trực T2 + T4 → nghỉ bù T6 trừ ca T4, nghỉ bù T2 tuần sau trừ ca T2 tuần trước, nghỉ bù thêm bị vượt', () => {
   const entries = [
@@ -284,17 +284,23 @@ test('hạn nghỉ bù mặc định: ca Trực cuối tháng được bù bởi
   assert.equal(restExpiryOf('next_month'), 'NEXT_MONTH');
   assert.equal(restExpiryOf('bậy'), 'MONTH_BRIDGE');
 
-  // Trực 31/07; tháng 8: Trực Thứ Hai 03/08, nghỉ bù đầu tiên Thứ Sáu 07/08 → ưu tiên ca cuối tháng trước (31/07);
-  // nghỉ bù 10/08 → ca 03/08; nghỉ bù 11/08 → hết (ca 31/07 đã dùng).
+  // Trực 31/07; tháng 8: lần nhập ghép ĐẦU TIÊN là ca Trực Thứ Hai 03/08 → ca 31/07 hết hạn ngay (không cộng dồn với
+  // ca tháng mới). Nghỉ bù 07/08 trừ ca 03/08 (0,5), nghỉ bù 10/08 cũng trừ ca 03/08 nhưng ca đã bù xong bằng NB2 → vượt.
   const entries = [{ date: '2026-07-31', code: 'T' }, { date: '2026-08-03', code: 'T' }, { date: '2026-08-07', code: 'NB2' }, { date: '2026-08-10', code: 'NB' }, { date: '2026-08-11', code: 'NB' }];
   const allocation = allocateAttendanceRest({ codes, entries, isWorkingDay: working });
   assert.deepEqual(allocation.days.map((d) => [d.date, d.allocations.map((a) => a.dutyDate), d.reason]), [
-    ['2026-08-07', ['2026-07-31'], null], ['2026-08-10', ['2026-08-03'], null], ['2026-08-11', [], 'NO_CREDIT'],
+    ['2026-08-07', ['2026-08-03'], null], ['2026-08-10', [], 'NO_CREDIT'], ['2026-08-11', [], 'NO_CREDIT'],
   ]);
+  assert.equal(allocation.remaining.get('2026-07-31'), 1, 'ca tháng 7 đã hết hạn');
   const august = calculateAttendanceMetrics({ monthDates: monthDates('2026-08'), holidayDates: [], codes, entries });
-  assert.equal(august.values.SYS_NGHI_BU_TRUC_NGAY_THUONG, 1.5);
-  assert.equal(august.values.SYS_NGHI_BU_CHUA_GAN, 1);
-  assert.equal(calculateAttendanceMetrics({ monthDates: monthDates('2026-07'), holidayDates: [], codes, entries }).values.SYS_TRUC_CHUA_NGHI_BU, 0, 'ca 31/07 đã được bù ở tháng 8');
+  assert.equal(august.values.SYS_NGHI_BU_TRUC_NGAY_THUONG, 0.5);
+  assert.equal(august.values.SYS_NGHI_BU_CHUA_GAN, 2);
+  assert.equal(calculateAttendanceMetrics({ monthDates: monthDates('2026-07'), holidayDates: [], codes, entries }).values.SYS_TRUC_CHUA_NGHI_BU, 1, 'ca 31/07 hết hạn khi tháng 8 bắt đầu bằng ca Trực');
+  // Khi tháng 8 KHÔNG có ca Trực trước lần nghỉ bù đầu tiên thì ca 31/07 vẫn được bù (cầu nối).
+  const bridged = allocateAttendanceRest({ codes, isWorkingDay: working, entries: [{ date: '2026-07-31', code: 'T' }, { date: '2026-08-07', code: 'NB2' }, { date: '2026-08-10', code: 'NB' }, { date: '2026-08-11', code: 'NB' }] });
+  assert.deepEqual(bridged.days.map((d) => [d.date, d.allocations.map((a) => a.dutyDate), d.reason]), [
+    ['2026-08-07', ['2026-07-31'], null], ['2026-08-10', [], 'NO_CREDIT'], ['2026-08-11', [], 'NO_CREDIT'],
+  ]);
   // Không có NB nào trong tháng 8 dùng ca 31/07 khi lần đầu tiên rơi vào ngày không còn hạn khác: chỉ một lần.
   const once = allocateAttendanceRest({ codes, isWorkingDay: working, entries: [{ date: '2026-07-31', code: 'T' }, { date: '2026-08-14', code: 'NB' }, { date: '2026-08-17', code: 'NB' }] });
   assert.deepEqual(once.days.map((d) => [d.date, d.paired, d.reason]), [['2026-08-14', 1, null], ['2026-08-17', 0, 'NO_CREDIT']]);
@@ -338,6 +344,60 @@ test('ca Trực cuối cùng của tháng (không phải ngày cuối tháng) đ
   // restCreditValid trực tiếp với cờ ca cuối cùng của tháng.
   assert.equal(restCreditValid('2026-07-28', '2026-08-03', 'MONTH_BRIDGE', working, undefined, true), true);
   assert.equal(restCreditValid('2026-07-28', '2026-08-03', 'MONTH_BRIDGE', working, undefined, false), false);
+});
+
+test('cầu nối tháng: lần nhập đầu tiên của tháng mới là nghỉ bù → bù cho ca Trực cuối tháng cũ; là Trực → ca tháng cũ hết hạn, không cộng dồn', () => {
+  const holidays = new Set<string>();
+  const working = (date: string) => attendanceDayClass(date, holidays) === 'WEEKDAY';
+  // (a) Ca Trực cuối cùng tháng 7 (Thứ Sáu 31/07) → lần nhập đầu tiên của tháng 8 là nghỉ bù 03/08 → bù ca 31/07.
+  const bridgeRest = allocateAttendanceRest({ codes, isWorkingDay: working, entries: [
+    { date: '2026-07-31', code: 'T' }, { date: '2026-08-03', code: 'NB' },
+    { date: '2026-08-04', code: 'NB' }, // không còn ca Trực nào chưa bù → vượt
+  ] });
+  assert.deepEqual(bridgeRest.days.map((d) => [d.date, d.allocations.map((a) => a.dutyDate), d.reason]), [
+    ['2026-08-03', ['2026-07-31'], null], ['2026-08-04', [], 'NO_CREDIT'],
+  ]);
+
+  // (b) Lần nhập ĐẦU TIÊN của tháng 8 là ca TRỰC 03/08 → ca 31/07 hết hạn ngay, chỉ tính 1 ca tháng 8 (không cộng dồn
+  // 1 ca tháng 7 + 1 ca tháng 8): nghỉ bù 04/08 trừ ca 03/08, nghỉ bù 05/08 là vượt.
+  const newMonthDutyFirst = allocateAttendanceRest({ codes, isWorkingDay: working, entries: [
+    { date: '2026-07-31', code: 'T' }, { date: '2026-08-03', code: 'T' },
+    { date: '2026-08-04', code: 'NB' }, { date: '2026-08-05', code: 'NB' },
+  ] });
+  assert.deepEqual(newMonthDutyFirst.days.map((d) => [d.date, d.allocations.map((a) => a.dutyDate), d.reason, d.creditTotal]), [
+    ['2026-08-04', ['2026-08-03'], null, 1],
+    ['2026-08-05', [], 'NO_CREDIT', 1],
+  ]);
+  assert.equal(newMonthDutyFirst.remaining.get('2026-07-31'), 1, 'ca tháng cũ không được dùng nữa');
+  assert.equal(newMonthDutyFirst.remaining.get('2026-08-03'), 0);
+  const august = calculateAttendanceMetrics({ monthDates: monthDates('2026-08'), holidayDates: [], codes, entries: [
+    { date: '2026-07-31', code: 'T' }, { date: '2026-08-03', code: 'T' }, { date: '2026-08-04', code: 'NB' }, { date: '2026-08-05', code: 'NB' },
+  ] });
+  assert.equal(august.values.SYS_NGHI_BU_TRUC_NGAY_THUONG, 1);
+  assert.equal(august.values.SYS_NGHI_BU_CHUA_GAN, 1);
+  assert.equal(calculateAttendanceMetrics({ monthDates: monthDates('2026-07'), holidayDates: [], codes, entries: [{ date: '2026-07-31', code: 'T' }] }).values.SYS_TRUC_CHUA_NGHI_BU, 1);
+
+  // (c) Sau ca Trực đầu tháng mới, các nghỉ bù tiếp theo trừ ca tháng mới; ca tháng cũ đã hết hạn.
+  const later = allocateAttendanceRest({ codes, isWorkingDay: working, entries: [
+    { date: '2026-07-31', code: 'T' }, { date: '2026-08-03', code: 'T' },
+    { date: '2026-08-06', code: 'NB' }, { date: '2026-08-10', code: 'T' }, { date: '2026-08-11', code: 'NB' },
+  ] });
+  assert.deepEqual(later.days.map((d) => [d.date, d.allocations.map((a) => a.dutyDate)]), [
+    ['2026-08-06', ['2026-08-03']], ['2026-08-11', ['2026-08-10']],
+  ]);
+
+  // (d) Ngày làm việc đầu tháng mới nhưng KHÔNG nhập gì, nghỉ bù rơi vào giữa tháng → vẫn còn hạn cầu (lần nhập đầu tiên).
+  const stillOpen = allocateAttendanceRest({ codes, isWorkingDay: working, entries: [
+    { date: '2026-07-31', code: 'T' }, { date: '2026-08-12', code: 'NB' },
+  ] });
+  assert.deepEqual(stillOpen.days.map((d) => [d.date, d.allocations.map((a) => a.dutyDate)]), [['2026-08-12', ['2026-07-31']]]);
+
+  // (e) Giao diện: khi lần nhập đầu tiên của tháng 8 đã là ca Trực 03/08 thì ngày 04/08 chỉ mở cho ca 03/08.
+  const credits = attendanceRestCredits({ codes, isWorkingDay: working, entries: [
+    { date: '2026-07-31', code: 'T' }, { date: '2026-08-03', code: 'T' },
+  ], dates: ['2026-08-04', '2026-08-05'] });
+  assert.equal(credits['2026-08-04']?.dutyDate, '2026-08-03');
+  assert.equal(credits['2026-08-05']?.dutyDate, '2026-08-03', 'chưa nghỉ bù ngày nào → ca 03/08 còn 1 lượt');
 });
 
 test('Trực chưa nghỉ bù: tính số ca Trực trong tháng của khoa này còn chưa bù, kể cả bù ở tháng sau', () => {

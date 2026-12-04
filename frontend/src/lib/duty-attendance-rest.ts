@@ -44,7 +44,7 @@ const weekdayName = (date: string) => ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 
 const num = (value: number) => String(Math.round(value * 1000) / 1000).replace('.', ',');
 
 export const REST_EXPIRY_LABEL: Record<string, string> = {
-  MONTH_BRIDGE: 'ca Trực chỉ được bù trong tháng; ca Trực cuối cùng của tháng được bù vào lần nghỉ bù đầu tiên của tháng sau',
+  MONTH_BRIDGE: 'ca Trực chỉ được bù trong tháng; ca Trực cuối cùng của tháng được bù vào lần nhập đầu tiên của tháng sau (nếu lần đó là ca Trực thì ca tháng cũ hết hạn, không cộng dồn)',
   NEXT_MONTH: 'ca Trực được bù đến hết tháng sau',
   NONE: 'ca Trực được bù không giới hạn thời gian',
 };

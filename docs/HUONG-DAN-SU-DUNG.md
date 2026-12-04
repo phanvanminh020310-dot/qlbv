@@ -420,10 +420,15 @@ Khi máy tính phòng khám gặp sự cố, kỹ thuật viên có thể dùng 
     Trực chỉ được bù trong tháng của nó. Riêng **ca Trực cuối cùng của tháng** — ca Trực mới nhất của tháng đó, không
     nhất thiết rơi vào ngày cuối tháng (VD Trực Thứ Ba 28/07 là ca cuối cùng của tháng 7 nếu sau đó không còn ca Trực
     nào trong tháng; Trực Thứ Sáu/Thứ Bảy/Chủ nhật cuối tháng hoặc Trực ngày cuối tháng cũng thuộc diện này) — được
-    bù bằng **lần nhập NB/NB2 đầu tiên của tháng sau**, vào ngày làm việc nào cũng được (không bắt buộc ngày đầu tháng).
-    Lần nghỉ bù đầu tiên đó **ưu tiên trừ ca Trực cuối cùng của tháng trước** (để không mất ca này), kể cả khi trong
-    tháng mới đã có ca Trực khác; các lần sau trừ ca gần nhất như thường. Sau lần đầu tiên, ca cuối cùng của tháng
-    trước (nếu còn) hết hạn. Các ca Trực không phải ca cuối cùng của tháng thì hết hạn khi sang tháng mới.
+    bù bằng **lần nhập đầu tiên của tháng sau** — lần nhập đó có thể là **Trực** hoặc **NB/NB2** — vào ngày làm việc
+    nào cũng được (không bắt buộc ngày đầu tháng):
+    - Nếu lần nhập đầu tiên của tháng mới là **NB/NB2** thì lần đó **bù cho ca Trực cuối cùng của tháng cũ** (ưu tiên
+      trừ ca này để không mất ca). Các lần nghỉ bù sau đó trừ ca gần nhất như thường.
+    - Nếu lần nhập đầu tiên của tháng mới là **ca Trực** thì ca Trực cuối cùng của tháng cũ **hết hạn ngay** — phần mềm
+      chỉ tính **1 ca Trực của tháng mới**, **không cộng dồn** với 1 ca Trực của tháng cũ. Các lần nghỉ bù sau đó chỉ trừ
+      ca Trực của tháng mới; ca Trực tháng cũ coi như đã hết hạn (vẫn hiện ở *Trực chưa nghỉ bù* của tháng cũ).
+    - Nếu trong tháng mới chưa nhập gì ở các ngày đầu tháng thì ca cuối tháng cũ vẫn còn hạn cho tới **lần nhập đầu
+      tiên** của tháng đó. Các ca Trực không phải ca cuối cùng của tháng thì hết hạn ngay khi sang tháng mới.
   - *Đến hết tháng sau*: ca Trực được bù đến hết tháng liền sau.
   - *Không giới hạn*: cộng dồn (chỉ dùng khi đơn vị có quy định riêng).
 - Ca Trực chưa được nghỉ bù hiện ở biến **Trực chưa nghỉ bù** (`[SYS_TRUC_CHUA_NGHI_BU]`) — có thể thêm cột

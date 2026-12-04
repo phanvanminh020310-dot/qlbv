@@ -190,6 +190,39 @@ test('hạn nghỉ bù (mặc định): ca Trực cuối cùng của tháng khô
   assert.equal(october.rowValues['2']?.SYS_TRUC_CHUA_NGHI_BU, 1, 'ca 28/10 hết hạn chưa bù; ca 30/10 đã bù ở tháng 11');
 });
 
+test('cầu nối tháng theo lần nhập đầu tiên: NB đầu tháng bù ca tháng cũ; nếu nhập Trực trước thì ca tháng cũ hết hạn, không cộng dồn', async (t) => {
+  const { pg, service } = await fixture();
+  t.after(() => pg.close());
+  await withRestCodes(service);
+  // (a) Nhân viên 1: ca cuối tháng 10 là Trực Thứ Sáu 31/10; lần nhập đầu tiên của tháng 11 là nghỉ bù 04/11 → bù ca 31/10.
+  await service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2097-10-31', code: 'T' }] });
+  const nov = await service.month(actor, { departmentId: 10, month: '2097-11' });
+  assert.equal(nov.restCredits['1']?.['2097-11-04']?.dutyDate, '2097-10-31');
+  await service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2097-11-04', code: 'NB' }] });
+  const novAfter = await service.month(actor, { departmentId: 10, month: '2097-11' });
+  assert.equal(novAfter.rowValues['1']?.SYS_NGHI_BU_TRUC_NGAY_THUONG, 1);
+  assert.equal((await service.month(actor, { departmentId: 10, month: '2097-10' })).rowValues['1']?.SYS_TRUC_CHUA_NGHI_BU, 0, 'ca 31/10 đã bù ở tháng 11');
+
+  // (b) Nhân viên 2: ca cuối tháng 10 là Trực 30/10; tháng 11 nhập TRỰC 03/11 trước → ca 30/10 hết hạn (không cộng dồn
+  // thành 2 ca). Nghỉ bù 04/11 trừ ca 03/11; nghỉ bù 05/11 bị chặn vì chỉ còn 1 ca tháng 11.
+  await service.save(actor, { departmentId: 10, entries: [{ userId: 2, workDate: '2097-10-30', code: 'T' }] });
+  await service.save(actor, { departmentId: 10, entries: [{ userId: 2, workDate: '2097-11-03', code: 'T' }] });
+  const novDutyFirst = await service.month(actor, { departmentId: 10, month: '2097-11' });
+  assert.equal(novDutyFirst.restCredits['2']?.['2097-11-04']?.dutyDate, '2097-11-03', 'chỉ tính ca Trực tháng 11');
+  await service.save(actor, { departmentId: 10, entries: [{ userId: 2, workDate: '2097-11-04', code: 'NB' }] });
+  await assert.rejects(
+    service.save(actor, { departmentId: 10, entries: [{ userId: 2, workDate: '2097-11-05', code: 'NB' }] }),
+    /Không thể nhập nghỉ bù ngày 05\/11\/2097 cho Nhân viên Hai/,
+    'không cộng dồn 1 ca tháng 10 + 1 ca tháng 11',
+  );
+  const board = await service.month(actor, { departmentId: 10, month: '2097-11' });
+  assert.equal(board.rowValues['2']?.SYS_NGHI_BU_TRUC_NGAY_NGHI, 1, 'Trực 03/11 là Chủ nhật → nghỉ bù trực ngày nghỉ');
+  assert.equal(board.rowValues['2']?.SYS_NGHI_BU_TRUC_NGAY_THUONG, 0);
+  assert.equal(board.rowValues['2']?.SYS_NGHI_BU_CHUA_GAN, 0, 'nb 05/11 bị chặn, không lưu');
+  const october2 = await service.month(actor, { departmentId: 10, month: '2097-10' });
+  assert.equal(october2.rowValues['2']?.SYS_TRUC_CHUA_NGHI_BU, 1, 'ca 30/10 hết hạn, chưa bù');
+});
+
 test('hạn nghỉ bù theo cấu hình: "đến hết tháng sau" và "không giới hạn"', async (t) => {
   const { pg, service: base } = await fixture();
   t.after(() => pg.close());
@@ -244,8 +277,10 @@ test('nghỉ bù không nhập vào ngày nghỉ: Trực Thứ Bảy → Chủ n
   assert.equal(february.entries['1:2098-02-11']?.codes?.includes('NB2') ?? false, false);
   assert.equal(february.entries['2:2098-02-10'], undefined, 'không lưu dở một phần');
   assert.equal(february.rowValues['1']?.SYS_NGHI_BU_TRUC_NGAY_THUONG, 1, 'nghỉ bù vào ngày làm bù 15/02');
-  assert.equal(february.rowValues['1']?.SYS_NGHI_BU_TRUC_NGAY_NGHI, 1, 'nghỉ bù 12/02 (lần đầu tháng 2) ưu tiên ca Trực cuối cùng của tháng 1 (04/01)');
-  assert.equal(february.rowValues['1']?.SYS_NGHI_BU_TRUC_NGAY_LE, 0, 'ca Trực ngày lễ 11/02 chưa được bù vì lần đầu tháng 2 đã trừ ca cuối cùng tháng 1');
+  // Lần nhập ghép đầu tiên của tháng 2 là ca TRỰC 10/02 → ca Trực cuối cùng của tháng 1 (04/01) hết hạn, không cộng dồn:
+  // nghỉ bù 12/02 trừ ca Trực ngày lễ 11/02 (ca gần nhất còn chưa bù của tháng 2).
+  assert.equal(february.rowValues['1']?.SYS_NGHI_BU_TRUC_NGAY_NGHI, 0, 'ca Trực 04/01 (tháng 1) đã hết hạn khi tháng 2 mở đầu bằng ca Trực');
+  assert.equal(february.rowValues['1']?.SYS_NGHI_BU_TRUC_NGAY_LE, 1, 'nghỉ bù 12/02 trừ ca Trực ngày lễ 11/02');
   assert.equal(february.rowValues['1']?.SYS_NGHI_BU_CHUA_GAN, 0);
   assert.equal(february.dates.find((day) => day.date === '2098-02-11')?.isRest, true, 'giao diện biết ngày lễ để ẩn nghỉ bù');
   assert.equal(february.dates.find((day) => day.date === '2098-02-15')?.isRest, false, 'ngày làm bù vẫn cho nhập nghỉ bù');
