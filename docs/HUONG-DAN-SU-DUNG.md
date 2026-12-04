@@ -98,7 +98,7 @@ danh sách khoa chưa nhập số liệu trong kỳ.
 ## 8. Quản trị hệ thống (vai trò `ADMIN`)
 
 Menu **Quản trị hệ thống** gom thành 5 nhóm con bấm để mở/đóng (nhớ trạng thái):
-**Tổ chức & danh mục** (Khoa phòng, Chức danh, Chức vụ) · **Người dùng & phân quyền** (Người
+**Tổ chức & danh mục** (Khoa phòng, Chức danh, Chức vụ, Loại nhân viên) · **Người dùng & phân quyền** (Người
 dùng, Vai trò, Nhật ký) · **Biểu mẫu & tiện ích** (Mẫu in, Tiện ích) · **Vận hành hệ thống**
 (Cấu hình, Tác vụ, Sao lưu, Kiosk khẩn cấp) · **Công cụ dữ liệu** (Sơ đồ quan hệ CSDL, SQL Console).
 
@@ -115,6 +115,8 @@ và xem chi tiết cột (nhãn tiếng Việt), liên kết đi/đến; ô tìm
 | Vai trò & quyền: tạo vai trò, tích chọn từng quyền, đặt phạm vi dữ liệu | **Quản trị → Vai trò** |
 | Cây khoa phòng: thêm/sửa/xoá nhiều cấp, bật nhập báo cáo, gán mẫu báo cáo | **Quản trị → Danh mục → Khoa phòng** |
 | Chức danh (Bác sĩ, Điều dưỡng…): dùng cho ô chọn chức danh; đổi tên sẽ cập nhật cho mọi người đang mang chức danh đó | **Quản trị → Danh mục → Chức danh** |
+| **Loại nhân viên** (Quân nhân, Nhân viên hợp đồng… — thêm loại mới tuỳ ý: mã, tên, thứ tự, đang dùng). Cột *Số người* cho biết bao nhiêu người đang thuộc loại đó; không xoá được loại đang có người (chuyển sang *Ngừng dùng* hoặc đổi loại cho người dùng trước). Quyền `employee_type.*` (vai trò có quyền Chức danh được cấp tương ứng khi cập nhật) | **Quản trị → Tổ chức & danh mục → Loại nhân viên** |
+| Gán loại nhân viên cho người dùng: ô **Loại nhân viên** trong form sửa người dùng; danh sách người dùng có cột *Loại nhân viên* (lọc/sắp xếp được). Người dùng cũ để trống, không ảnh hưởng gì cho tới khi được chọn | **Quản trị → Người dùng → Sửa** |
 | Quy trình ký phiếu HSBA: số bước, loại người ký, cho trả lại, bắt buộc ý kiến | **Hồ sơ bệnh án → Quy trình ký** |
 | Mẫu báo cáo: mục, nhóm, dòng, cột nhập/công thức, chỉ tiêu tổng hợp | **Báo cáo → Mẫu báo cáo** |
 | Mẫu in: khổ giấy, lề, font, ảnh, chữ ký, phiên bản đang ban hành | **Quản trị → Mẫu in** |
@@ -411,12 +413,15 @@ Khi máy tính phòng khám gặp sự cố, kỹ thuật viên có thể dùng 
 - **Không vượt số ca Trực:** khi số lần nghỉ bù đã bằng số ca Trực (còn hạn), nhập thêm thì hệ thống báo lỗi
   "đã nghỉ bù hết số ca Trực" và **không lưu**. Trong hộp chọn ký hiệu, NB/NB2 bị mờ ở ngày không còn ca để trừ; khi
   rê vào sẽ thấy "Nghỉ bù ngày này sẽ trừ vào ca Trực …".
-- NB2 trừ nửa ca, nửa còn lại vẫn bù sau được. Mỗi ngày nghỉ bù tối đa 1 ngày (không NB + NB2 cùng ngày).
+- **Mỗi lần nghỉ bù dùng hết một ca Trực**, kể cả NB2: nghỉ bù nửa ngày thì ca Trực đó cũng coi như đã bù xong, không
+  còn nửa ca để bù tiếp (số ngày nghỉ bù vẫn tính 0,5). Mỗi ngày chỉ nhập NB hoặc NB2, không cả hai.
 - **Hạn nghỉ bù** (Quản trị → Cấu hình → Chấm công → *Hạn nghỉ bù trực*):
-  - *Trong tháng; ca Trực cuối tháng được bù ngày làm việc đầu tiên tháng sau* (**mặc định, khuyến nghị**): ca Trực
-    chỉ được bù trong tháng của nó. Riêng ca Trực mà ngày làm việc kế tiếp đã sang tháng mới (VD Trực Thứ Sáu/Thứ
-    Bảy/Chủ nhật cuối tháng, hoặc Trực ngày cuối tháng) được bù đúng ngày làm việc đầu tiên của tháng mới. Hết hạn
-    mà chưa nghỉ thì không còn được bù.
+  - *Trong tháng; ca Trực cuối tháng được bù vào lần nghỉ bù đầu tiên tháng sau* (**mặc định, khuyến nghị**): ca
+    Trực chỉ được bù trong tháng của nó. Riêng ca Trực cuối tháng — ngày làm việc kế tiếp đã sang tháng mới (VD Trực
+    Thứ Sáu/Thứ Bảy/Chủ nhật cuối tháng, hoặc Trực ngày cuối tháng) — được bù bằng **lần nhập NB/NB2 đầu tiên của
+    tháng sau**, vào ngày làm việc nào cũng được (không bắt buộc ngày đầu tháng). Lần nghỉ bù đầu tiên đó **ưu tiên
+    trừ ca Trực cuối tháng trước** (để không mất ca này), kể cả khi trong tháng mới đã có ca Trực khác; các lần sau
+    trừ ca gần nhất như thường. Sau lần đầu tiên, ca cuối tháng trước (nếu còn) hết hạn.
   - *Đến hết tháng sau*: ca Trực được bù đến hết tháng liền sau.
   - *Không giới hạn*: cộng dồn (chỉ dùng khi đơn vị có quy định riêng).
 - Ca Trực chưa được nghỉ bù hiện ở biến **Trực chưa nghỉ bù** (`[SYS_TRUC_CHUA_NGHI_BU]`) — có thể thêm cột
@@ -442,6 +447,10 @@ Chữ và ký hiệu giữ nguyên độ rõ. Hoạt động cả khi bấm *To�
 
 Dữ liệu cũ nhập trước quy tắc này (nghỉ bù vượt số ca Trực chưa bù/quá hạn, hoặc rơi vào ngày nghỉ/lễ) vẫn được giữ nguyên, hiện ở khung
 **Cần kiểm tra nghỉ bù** và cột *Nghỉ bù không đúng quy tắc* (`[SYS_NGHI_BU_CHUA_GAN]`) để rà soát.
+
+**Cột Loại nhân viên**: bảng chấm công (màn hình, Excel, Word, PDF) có cột *Loại nhân viên* đứng ngay sau cột
+*Chức vụ*, lấy theo hồ sơ người dùng (để trống nếu chưa chọn). Tắt/bật ở **Quản trị → Cấu hình → Chấm công →
+Hiện cột Loại nhân viên**.
 
 **Ngày công** (`[SYS_NGAY_CONG]`) chỉ tính những ngày nhân viên thuộc khoa/phòng của dòng đó. Chuyển
 khoa giữa tháng (VD khoa A từ 01–15/11, khoa B từ 16/11) thì bảng khoa A chỉ tính các ngày làm việc

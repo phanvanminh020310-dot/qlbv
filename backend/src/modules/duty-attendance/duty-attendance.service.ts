@@ -146,6 +146,13 @@ export class DutyAttendanceService {
     return restExpiryOf(this.settings ? await this.settings.get<string>('dutyAttendance.restExpiry', 'MONTH_BRIDGE') : 'MONTH_BRIDGE');
   }
 
+  /** Có hiện cột Loại nhân viên cạnh cột Chức vụ không (mặc định có). */
+  private async attendanceShowEmployeeType(): Promise<boolean> {
+    if (!this.settings) return true;
+    const value = await this.settings.get<unknown>('dutyAttendance.showEmployeeType', true);
+    return !(value === false || value === 'false' || value === 0);
+  }
+
   private async attendanceStaffOrderMode(): Promise<AttendanceStaffOrderMode> {
     return staffOrderModeOf(this.settings ? await this.settings.get<string>('dutyAttendance.staffOrderMode', 'MANAGEMENT_THEN_PROFESSIONAL') : 'MANAGEMENT_THEN_PROFESSIONAL');
   }
@@ -326,7 +333,7 @@ export class DutyAttendanceService {
   /** Xây dựng bảng của một khoa, bao gồm mốc chuyển khoa và dữ liệu lịch sử đã ghi. */
   private async buildSingleBoard(departmentId: number, month: string, overrides = new Map<string, string | null>()) {
     this.assertMonth(month);
-    const [lockPolicy, staffOrderMode, restExpiry] = await Promise.all([this.attendanceLockPolicy(), this.attendanceStaffOrderMode(), this.attendanceRestExpiry()]);
+    const [lockPolicy, staffOrderMode, restExpiry, showEmployeeType] = await Promise.all([this.attendanceLockPolicy(), this.attendanceStaffOrderMode(), this.attendanceRestExpiry(), this.attendanceShowEmployeeType()]);
     const { from, to } = monthBounds(month);
     const layout = await this.activeLayout();
     const [department, allCodes, metricHolidayRows, metricWorkdayRows, dailyCodeRows, legacyCodeRows, dailyNotes, manualRows, departmentAssignmentRows, currentDepartmentUsers] = await Promise.all([
@@ -361,7 +368,7 @@ export class DutyAttendanceService {
     ])];
     const people = candidateIds.length
       ? await this.db.db
-        .select({ id: users.id, fullName: users.fullName, title: users.title, managementPosition: users.managementPosition, manv: users.manv, username: users.username, departmentId: users.departmentId, active: users.active, deletedAt: users.deletedAt, titleSortOrder: jobTitles.sortOrder })
+        .select({ id: users.id, fullName: users.fullName, title: users.title, managementPosition: users.managementPosition, employeeType: sql<string>`coalesce((select et.name from employee_types et where et.id = "users"."employee_type_id"), '')`, manv: users.manv, username: users.username, departmentId: users.departmentId, active: users.active, deletedAt: users.deletedAt, titleSortOrder: jobTitles.sortOrder })
         .from(users)
         // users.title lưu tên; bỏ khoảng trắng thừa và không phân biệt hoa/thường để dữ liệu cũ vẫn lấy đúng thứ tự danh mục.
         .leftJoin(jobTitles, sql`lower(btrim(${jobTitles.name})) = lower(btrim(${users.title}))`)
@@ -523,12 +530,12 @@ export class DutyAttendanceService {
       }
     }
     return {
-      month, today, lockPolicy, staffOrderMode, manualLocked: isManualMonthLocked(month, today, lockPolicy),
+      month, today, lockPolicy, staffOrderMode, showEmployeeType, manualLocked: isManualMonthLocked(month, today, lockPolicy),
       department: { id: currentDepartment.id, name: currentDepartment.name, hospital: currentDepartment.hospital },
       departments: [{ id: currentDepartment.id, name: currentDepartment.name }], multiDepartment: false,
       dates, codes, sections: layout.sections, columns: layout.columns, validations: layout.validations,
       systemMetrics: ATTENDANCE_SYSTEM_METRICS, columnGroups: layout.groups,
-      staff: staff.map((person, index) => ({ stt: index + 1, id: person.id, fullName: person.fullName, title: person.title, titleSortOrder: person.titleSortOrder, managementPosition: person.managementPosition, managementPositionSortOrder: person.managementPositionSortOrder, managementPositions: person.managementPositions, manv: person.manv, username: person.username, key: String(person.id), departmentId, departmentName: currentDepartment.name })),
+      staff: staff.map((person, index) => ({ stt: index + 1, id: person.id, fullName: person.fullName, title: person.title, titleSortOrder: person.titleSortOrder, managementPosition: person.managementPosition, managementPositionSortOrder: person.managementPositionSortOrder, managementPositions: person.managementPositions, employeeType: person.employeeType, manv: person.manv, username: person.username, key: String(person.id), departmentId, departmentName: currentDepartment.name })),
       entries, manualValues, manualViolations, calculationWarnings, rowValues, holidays, workdayOverrides, dutyDates, memberDays, restCredits, restExpiry,
     };
   }
@@ -1166,6 +1173,7 @@ export class DutyAttendanceService {
     for (const section of data.sections) {
       if (section.kind === 'ADMIN') columns.push(...[
         { key: 'STT', name: 'STT', source: 'ADMIN', section, path: [] }, { key: 'USERNAME', name: 'MANV', source: 'ADMIN', section, path: [] }, { key: 'FULL_NAME', name: 'Họ và tên', source: 'ADMIN', section, path: [] }, { key: 'TITLE', name: 'Chức vụ', source: 'ADMIN', section, path: [] },
+        ...(data.showEmployeeType !== false ? [{ key: 'EMPLOYEE_TYPE', name: 'Loại nhân viên', source: 'ADMIN' as const, section, path: [] }] : []),
         ...(data.multiDepartment ? [{ key: 'DEPARTMENT', name: 'Khoa/Phòng', source: 'ADMIN' as const, section, path: [] }] : []),
       ] as DisplayColumn[]);
       if (section.kind === 'DAYS') columns.push(...data.dates.map((day) => ({ key: `DAY:${day.date}`, name: String(day.day), source: 'DAY' as const, section, day, path: [] })));
@@ -1182,7 +1190,7 @@ export class DutyAttendanceService {
   private cellValue(person: Board['staff'][number], column: DisplayColumn, data: Board) {
     if (column.source === 'DAY') return data.entries[`${person.key}:${column.day!.date}`]?.code ?? '';
     if (column.source === 'VALUE') return data.rowValues[person.key]?.[column.key] ?? '';
-    if (column.key === 'STT') return person.stt; if (column.key === 'FULL_NAME') return person.fullName; if (column.key === 'TITLE') return person.managementPosition || person.title; if (column.key === 'DEPARTMENT') return person.departmentName; return person.manv;
+    if (column.key === 'STT') return person.stt; if (column.key === 'FULL_NAME') return person.fullName; if (column.key === 'TITLE') return person.managementPosition || person.title; if (column.key === 'EMPLOYEE_TYPE') return person.employeeType ?? ''; if (column.key === 'DEPARTMENT') return person.departmentName; return person.manv;
   }
   private matrix(data: Board) { const columns = this.displayColumns(data); return data.staff.map((person) => columns.map((column) => this.cellValue(person, column, data))); }
   private async exportData(user: AccessContext, month: string, departmentId?: number, departmentIds?: number[]) { return this.month(user, { month, departmentId, departmentIds }); }
@@ -1229,7 +1237,7 @@ export class DutyAttendanceService {
       }
     }
     sheet.views = [{ state: 'frozen', xSplit: Math.min(4, total), ySplit: infoRow }];
-    columns.forEach((column, index) => { sheet.getColumn(index + 1).width = column.key === 'FULL_NAME' ? 28 : column.key === 'TITLE' ? 20 : column.key === 'USERNAME' ? 16 : column.source === 'DAY' ? 5 : 13; });
+    columns.forEach((column, index) => { sheet.getColumn(index + 1).width = column.key === 'FULL_NAME' ? 28 : column.key === 'TITLE' ? 20 : column.key === 'EMPLOYEE_TYPE' ? 16 : column.key === 'USERNAME' ? 16 : column.source === 'DAY' ? 5 : 13; });
     for (let row = headerTop + 1; row < infoRow; row++) sheet.getRow(row).height = 30;
     for (let row = firstDataRow; row <= sheet.rowCount; row++) {
       const isDailyNoteRow = dailyNoteRows.has(row); const excelRow = sheet.getRow(row);
@@ -1259,7 +1267,7 @@ export class DutyAttendanceService {
       { id: 'org', type: 'text', x: L, y: 7, w: W, h: 5, text: data.department.hospital.toUpperCase(), style: { bold: true, align: 'center', fontSize: 9 } },
       { id: 'title', type: 'text', x: L, y: 13, w: W, h: 7, text: 'BẢNG CHẤM CÔNG TRỰC VÀ CHẤM CÔNG KHÁC', style: { bold: true, align: 'center', fontSize: 12 } },
       { id: 'sub', type: 'text', x: L, y: 21, w: W, h: 5, text: `Khoa/Phòng: ${data.department.name} — Tháng ${month.slice(5)}/${month.slice(0, 4)}`, style: { italic: true, align: 'center', fontSize: 8 } },
-      { id: 'table', type: 'table', x: L, y: 29, w: W, h: 10, style: { fontSize: 5.8 }, table: { dataSource: 'rows', repeatHeader: true, minRowHeight: 5, columns: columns.map((column, index) => ({ id: `c${index}`, title: column.source === 'DAY' ? `${column.name}\n${column.day!.weekday}` : column.path.length ? `${column.path.map((group) => group.name).join(' › ')}\n${column.name}` : column.name, width: column.key === 'FULL_NAME' ? 24 : column.key === 'TITLE' ? 17 : width, align: ['FULL_NAME', 'TITLE'].includes(column.key) ? 'left' : 'center', binding: { source: 'row', path: `c${index}` } })) } },
+      { id: 'table', type: 'table', x: L, y: 29, w: W, h: 10, style: { fontSize: 5.8 }, table: { dataSource: 'rows', repeatHeader: true, minRowHeight: 5, columns: columns.map((column, index) => ({ id: `c${index}`, title: column.source === 'DAY' ? `${column.name}\n${column.day!.weekday}` : column.path.length ? `${column.path.map((group) => group.name).join(' › ')}\n${column.name}` : column.name, width: column.key === 'FULL_NAME' ? 24 : column.key === 'TITLE' ? 17 : column.key === 'EMPLOYEE_TYPE' ? 14 : width, align: ['FULL_NAME', 'TITLE', 'EMPLOYEE_TYPE'].includes(column.key) ? 'left' : 'center', binding: { source: 'row', path: `c${index}` } })) } },
       { id: 'legend', type: 'text', x: L, y: 185, w: W, h: 5, text: `Ký hiệu: ${data.codes.map((code) => `${code.code} – ${code.name} (${code.countValue})`).join('; ')}`, style: { fontSize: 7, wrap: true } },
     ] }] } as any;
     const output = await renderPrintDocument(doc, { data: { rows }, fileName: `BANG_CHAM_CONG_${month}` }); return { buffer: output.buffer, fileName: `BANG_CHAM_CONG_${month}_${data.department.id}.pdf`, mime: 'application/pdf' };

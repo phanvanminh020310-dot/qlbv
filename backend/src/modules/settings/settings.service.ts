@@ -319,6 +319,14 @@ export function defaultSettings(): SettingItem[] {
       valueType: 'attendance-lock-policy',
     },
     {
+      key: 'dutyAttendance.showEmployeeType',
+      value: true,
+      group: 'attendance',
+      label: 'Hiện cột Loại nhân viên',
+      description: 'Bảng chấm công trực (màn hình, Excel, Word, PDF) có thêm cột Loại nhân viên (Quân nhân, Nhân viên hợp đồng…) cạnh cột Chức vụ. Loại nhân viên khai báo ở hồ sơ người dùng.',
+      valueType: 'boolean',
+    },
+    {
       key: 'dutyAttendance.restExpiry',
       value: 'MONTH_BRIDGE',
       group: 'attendance',

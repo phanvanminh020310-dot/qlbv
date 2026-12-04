@@ -18,7 +18,7 @@ import {
   timestamp,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
-import { departments, managementPositions } from './org';
+import { departments, employeeTypes, managementPositions } from './org';
 import type { DataScope } from './types';
 
 /* --------------------------------------------------------------------------- Người dùng */
@@ -35,6 +35,8 @@ export const users = pgTable(
     title: text('title').default('').notNull(),
     /** Chuỗi hiển thị tương thích các chức vụ kiêm nhiệm; dữ liệu chuẩn nằm ở userManagementPositions. */
     managementPosition: text('management_position').default('').notNull(),
+    /** Loại nhân viên (Quân nhân, Nhân viên hợp đồng…) — trống với hồ sơ chưa khai báo. */
+    employeeTypeId: integer('employee_type_id').references(() => employeeTypes.id, { onDelete: 'set null' }),
     email: text('email').default('').notNull(),
     phone: text('phone').default('').notNull(),
     /** Khoa công tác chính */

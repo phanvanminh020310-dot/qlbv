@@ -210,6 +210,13 @@ export default function UsersPage() {
     refetchOnMount: 'always',
   });
 
+  const { data: employeeTypes } = useQuery({
+    queryKey: ['employee-types-options'],
+    queryFn: () => apiFetch<{ id: number; code: string; name: string; sortOrder: number }[]>('/employee-types/options'),
+    staleTime: 0,
+    refetchOnMount: 'always',
+  });
+
   const fields: CrudField[] = [
     { name: 'manv', label: 'MANV', required: true, placeholder: 'bsng', help: 'Mã nhân viên liên thông. Dữ liệu cũ được lấy từ 4 ký tự đầu tên đăng nhập.' },
     { name: 'username', label: 'Tên đăng nhập', required: true, createOnly: true, placeholder: 'bs.nguyenvana' },
@@ -227,6 +234,13 @@ export default function UsersPage() {
       type: 'multi-select',
       options: (managementPositions ?? []).map((position) => ({ value: position.id, label: `${position.sortOrder}. ${position.name}` })),
       help: 'Có thể chọn nhiều chức vụ. Giữ Ctrl/Cmd để chọn nhiều mục; chức vụ được lưu riêng và không thay thế chức danh Bác sĩ khi xếp lịch.',
+    },
+    {
+      name: 'employeeTypeId',
+      label: 'Loại nhân viên',
+      type: 'select',
+      options: (employeeTypes ?? []).map((item) => ({ value: item.id, label: item.name })),
+      help: 'Quân nhân, Nhân viên hợp đồng… (thêm loại mới ở Quản trị → Tổ chức & danh mục → Loại nhân viên). Để trống nếu chưa xác định.',
     },
     { name: 'departmentId', label: 'Khoa công tác', type: 'select', options: (departments ?? []).map((d) => ({ value: d.id, label: `${'— '.repeat(Math.max(0, d.level - 1))}${d.name}` })) },
     { name: 'departmentEffectiveFrom', label: 'Áp dụng chuyển khoa từ ngày', type: 'date', hideInTable: true, help: 'Chỉ dùng khi đổi khoa công tác; để trống sẽ lấy ngày hiện tại. Mốc này giữ nguyên dữ liệu chấm công ở khoa cũ.' },
@@ -358,7 +372,7 @@ export default function UsersPage() {
               </div>
 
               <div className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl bg-[var(--muted)]/45 px-3 py-2.5 text-xs">
-                <div className="min-w-0"><div className="text-[10px] font-medium uppercase tracking-wide text-[var(--muted-foreground)]">Chức danh / chức vụ</div><div className="mt-0.5 truncate font-medium">{String(row.title || '—')}{row.managementPosition ? ` · ${String(row.managementPosition)}` : ''}</div></div>
+                <div className="min-w-0"><div className="text-[10px] font-medium uppercase tracking-wide text-[var(--muted-foreground)]">Chức danh / chức vụ</div><div className="mt-0.5 truncate font-medium">{String(row.title || '—')}{row.managementPosition ? ` · ${String(row.managementPosition)}` : ''}{row.employeeTypeName ? ` · ${String(row.employeeTypeName)}` : ''}</div></div>
                 <div className="min-w-0"><div className="text-[10px] font-medium uppercase tracking-wide text-[var(--muted-foreground)]">Khoa</div><div className="mt-0.5 truncate font-medium">{String(row.departmentName || '—')}</div></div>
                 <div className="col-span-2 min-w-0">
                   <div className="text-[10px] font-medium uppercase tracking-wide text-[var(--muted-foreground)]">Vai trò</div>
@@ -383,6 +397,7 @@ export default function UsersPage() {
           { key: 'fullName', label: 'Họ và tên' },
           { key: 'title', label: 'Chức danh chuyên môn' },
           { key: 'managementPosition', label: 'Chức vụ kiêm nhiệm' },
+          { key: 'employeeTypeName', label: 'Loại nhân viên' },
           { key: 'departmentName', label: 'Khoa' },
           {
             key: 'roles',

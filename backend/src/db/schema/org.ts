@@ -86,6 +86,29 @@ export const jobTitles = pgTable(
 );
 
 /**
+ * Danh mục loại nhân viên (Quân nhân, Nhân viên hợp đồng…). Mỗi người dùng thuộc tối đa một loại
+ * (users.employee_type_id, cho phép trống với hồ sơ cũ).
+ */
+export const employeeTypes = pgTable(
+  'employee_types',
+  {
+    id: serial('id').primaryKey(),
+    code: text('code').notNull(),
+    name: text('name').notNull(),
+    sortOrder: integer('sort_order').default(0).notNull(),
+    active: boolean('active').default(true).notNull(),
+    note: text('note').default('').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('employee_types_code_uq').on(t.code),
+    uniqueIndex('employee_types_name_uq').on(sql`lower(${t.name})`),
+    index('employee_types_sort_idx').on(t.sortOrder, t.name),
+  ],
+);
+
+/**
  * Danh mục chức vụ quản lý/kiêm nhiệm (Chủ nhiệm khoa, Phó chủ nhiệm…).
  * Khác với job_titles: một người có thể được gán nhiều chức vụ qua user_management_positions.
  */

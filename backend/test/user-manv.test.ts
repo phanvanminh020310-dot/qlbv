@@ -40,6 +40,7 @@ async function setup() {
   await pg.exec(migration('0034_ma_nhan_vien_lien_thong.sql'));
   await pg.exec(migration('0036_tach_chuc_danh_chuyen_mon_va_chuc_vu.sql'));
   await pg.exec(migration('0037_danh_muc_chuc_vu_va_thu_tu_cham_cong.sql'));
+  await pg.exec(migration('0052_danh_muc_loai_nhan_vien.sql'));
   await pg.exec(migration('0045_tong_hop_cong_viec_hang_tuan.sql'));
   const db = drizzle(pg, { schema });
   const dbService = { db, transaction: db.transaction.bind(db) } as unknown as DbService;
@@ -109,7 +110,9 @@ test('migration danh mục chức vụ giữ title chuyên môn, chuyển chức
   await pg.exec(migration('0036_tach_chuc_danh_chuyen_mon_va_chuc_vu.sql'));
   await pg.exec("INSERT INTO users (id, username, password_hash, full_name, title, management_position) VALUES (1, 'doctor-chief', 'hash', 'Bác sĩ kiêm nhiệm', 'Bác sĩ', 'Chủ nhiệm khoa')");
   await pg.exec(migration('0037_danh_muc_chuc_vu_va_thu_tu_cham_cong.sql'));
+  await pg.exec(migration('0052_danh_muc_loai_nhan_vien.sql'));
   await pg.exec(migration('0037_danh_muc_chuc_vu_va_thu_tu_cham_cong.sql'));
+  await pg.exec(migration('0052_danh_muc_loai_nhan_vien.sql'));
   const linked = await pg.query<{ title: string; name: string; sort_order: number }>(`
     SELECT u.title, mp.name, mp.sort_order
     FROM users u

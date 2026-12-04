@@ -44,7 +44,7 @@ const weekdayName = (date: string) => ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 
 const num = (value: number) => String(Math.round(value * 1000) / 1000).replace('.', ',');
 
 export const REST_EXPIRY_LABEL: Record<string, string> = {
-  MONTH_BRIDGE: 'ca Trực chỉ được bù trong tháng; ca Trực cuối tháng được bù ngày làm việc đầu tiên tháng sau',
+  MONTH_BRIDGE: 'ca Trực chỉ được bù trong tháng; ca Trực cuối tháng được bù vào lần nghỉ bù đầu tiên của tháng sau',
   NEXT_MONTH: 'ca Trực được bù đến hết tháng sau',
   NONE: 'ca Trực được bù không giới hạn thời gian',
 };
@@ -58,7 +58,7 @@ export function restEntryState(day: RestDayInfo, credit: RestCredit | undefined,
   }
   return {
     allowed: true, reason: null, credit,
-    message: `Còn ${num(credit.available)} ca Trực chưa nghỉ bù. Nghỉ bù ngày này sẽ trừ vào ca Trực gần nhất: ${credit.dutyDate ? `${weekdayName(credit.dutyDate)} ${shortDay(credit.dutyDate)}` : '—'}${credit.amount < 1 ? ` (chỉ còn ${num(credit.amount)} — chọn NB2)` : ''}.`,
+    message: `Còn ${num(credit.available)} ca Trực chưa nghỉ bù. Nghỉ bù ngày này sẽ trừ vào ca Trực gần nhất: ${credit.dutyDate ? `${weekdayName(credit.dutyDate)} ${shortDay(credit.dutyDate)}` : '—'}. NB và NB2 đều dùng hết trọn 1 ca Trực.`,
   };
 }
 

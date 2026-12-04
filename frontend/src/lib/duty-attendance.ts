@@ -23,7 +23,7 @@ export interface AttendanceLayout { sections: AttendanceSection[]; columns: Atte
 export type AttendanceLockPolicy = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
 export type AttendanceStaffOrderMode = 'PROFESSIONAL' | 'MANAGEMENT_THEN_PROFESSIONAL';
 export interface AttendanceDate { date: string; day: number; weekday: string; isWeekend: boolean; isPast: boolean; isLocked: boolean; isRest: boolean; holidayName: string; workdayName: string; isWorkingOverride: boolean; }
-export interface AttendanceStaff { stt: number; id: number; key: string; departmentId: number; departmentName: string; fullName: string; title: string; /** job_titles.sort_order; null khi title là dữ liệu cũ/chưa có trong danh mục. */ titleSortOrder: number | null; managementPosition: string; /** management_positions.sort_order nhỏ nhất của các chức vụ; null khi không kiêm nhiệm. */ managementPositionSortOrder: number | null; managementPositions: Array<{ id: number; code: string; name: string; sortOrder: number }>; manv: string; username: string }
+export interface AttendanceStaff { stt: number; id: number; key: string; departmentId: number; departmentName: string; fullName: string; title: string; /** job_titles.sort_order; null khi title là dữ liệu cũ/chưa có trong danh mục. */ titleSortOrder: number | null; managementPosition: string; /** Loại nhân viên (Quân nhân, Nhân viên hợp đồng…); trống nếu chưa khai báo. */ employeeType?: string; /** management_positions.sort_order nhỏ nhất của các chức vụ; null khi không kiêm nhiệm. */ managementPositionSortOrder: number | null; managementPositions: Array<{ id: number; code: string; name: string; sortOrder: number }>; manv: string; username: string }
 export interface AttendanceDepartment { id: number; name: string; code: string; shortName: string }
 export interface AttendanceDepartmentScope { canSelect: boolean; items: AttendanceDepartment[] }
 export interface AttendanceMonth {
@@ -32,6 +32,8 @@ export interface AttendanceMonth {
   lockPolicy: AttendanceLockPolicy;
   /** Quy tắc ưu tiên thứ tự nhân sự được cấu hình tại Quản trị → Cấu hình hệ thống. */
   staffOrderMode: AttendanceStaffOrderMode;
+  /** Hiện cột Loại nhân viên cạnh cột Chức vụ (Cấu hình → Chấm công). */
+  showEmployeeType?: boolean;
   /** Cột tự nhập đại diện cho cả tháng, nên có khóa riêng theo tháng/năm. */
   manualLocked: boolean;
   department: { id: number; name: string; hospital: string };

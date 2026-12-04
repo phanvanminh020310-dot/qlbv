@@ -14,6 +14,7 @@ export const TABLE_COMMENTS: Record<string, string> = {
   'job_titles': 'Danh mục chức danh chuyên môn (bác sĩ, điều dưỡng…) dùng khi khai báo người dùng/chữ ký và sắp xếp chấm công',
   'management_positions': 'Danh mục chức vụ quản lý/kiêm nhiệm (Chủ nhiệm khoa, Phó chủ nhiệm…) có thứ tự độc lập',
   'user_management_positions': 'Bảng gán nhiều chức vụ kiêm nhiệm cho một người dùng',
+  'employee_types': 'Danh mục loại nhân viên (Quân nhân, Nhân viên hợp đồng…) gán cho người dùng; thêm loại mới được',
   'users': 'Tài khoản người dùng hệ thống',
   'roles': 'Vai trò = nhóm quyền gán cho người dùng (kèm phạm vi dữ liệu OWN/DEPT/ALL)',
   'permissions': 'Danh mục quyền chi tiết theo dạng <mô-đun>.<hành-động>',
@@ -386,6 +387,12 @@ export const COLUMN_COMMENTS: Record<string, Record<string, string>> = {
     'sort_order': 'Thứ tự hiển thị và ưu tiên khi bảng chấm công cấu hình ưu tiên chức vụ',
     'active': 'Còn cho phép chọn gán mới hay không',
   },
+  'employee_types': {
+    'code': 'Mã loại nhân viên duy nhất',
+    'name': 'Tên loại nhân viên',
+    'sort_order': 'Thứ tự hiển thị',
+    'active': 'Còn cho phép chọn gán mới hay không',
+  },
   'user_management_positions': {
     'user_id': 'Người dùng được gán chức vụ',
     'management_position_id': 'Chức vụ từ danh mục management_positions',
@@ -400,6 +407,7 @@ export const COLUMN_COMMENTS: Record<string, Record<string, string>> = {
     'title': 'Chức danh chuyên môn: Bác sĩ, Điều dưỡng, Kế toán…; dùng để xét điều kiện vai trò khám.',
     'management_position': 'Chuỗi hiển thị tương thích các chức vụ quản lý/kiêm nhiệm; dữ liệu chuẩn là bảng user_management_positions, độc lập với chức danh chuyên môn.',
     'department_id': 'Khoa công tác chính',
+    'employee_type_id': 'Loại nhân viên (employee_types); trống = chưa khai báo',
     'avatar': 'Ảnh đại diện (đường dẫn tương đối trong storage)',
     'signature_image': 'Chữ ký số dạng ảnh (base64/đường dẫn) để chèn vào bản in',
     'must_change_password': 'Bắt buộc đổi mật khẩu ở lần đăng nhập kế tiếp',

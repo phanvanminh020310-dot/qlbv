@@ -54,6 +54,12 @@ export const PERMISSIONS: PermissionSeed[] = [
   P('management_position', 'update', 'Sửa chức vụ'),
   P('management_position', 'delete', 'Xoá chức vụ'),
 
+  // Danh mục loại nhân viên
+  P('employee_type', 'view', 'Xem danh mục loại nhân viên'),
+  P('employee_type', 'create', 'Thêm loại nhân viên'),
+  P('employee_type', 'update', 'Sửa loại nhân viên'),
+  P('employee_type', 'delete', 'Xoá loại nhân viên'),
+
   // Người dùng
   P('user', 'view', 'Xem danh sách người dùng'),
   P('user', 'create', 'Thêm người dùng'),
@@ -255,6 +261,7 @@ export const ROLES: RoleSeed[] = [
       'department.view', 'department.create', 'department.update', 'department.delete',
       'job_title.view', 'job_title.create', 'job_title.update', 'job_title.delete',
       'management_position.view', 'management_position.create', 'management_position.update', 'management_position.delete',
+      'employee_type.view', 'employee_type.create', 'employee_type.update', 'employee_type.delete',
       'user.view', 'user.create', 'user.update', 'user.delete',
       'user.reset-password', 'user.assign-role', 'user.import', 'user.export',
       'role.view', 'role.create', 'role.update', 'role.delete',

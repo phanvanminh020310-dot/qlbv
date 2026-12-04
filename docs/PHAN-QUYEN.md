@@ -195,3 +195,17 @@ Các quyền lịch trực được tạo bởi migration `0015_lich_truc.sql`; 
 - Bỏ qua ràng buộc khi xếp người (`force`) chỉ dành cho `duty.manage-all` và bắt buộc ghi lý do.
 - Bản nháp kỳ lịch và nhật ký thay đổi chỉ người quản lý (`duty.manage` hoặc `duty.manage-all`) thấy.
 - Danh sách ứng viên khi xếp trực chỉ hiển thị cho người có quyền quản lý lịch; phạm vi nhân sự luôn được kiểm tra lại ở máy chủ.
+
+## 9. Danh mục Loại nhân viên (`employee_type.*`)
+
+Tạo bởi migration `0052_danh_muc_loai_nhan_vien.sql` (sort 1011–1014).
+
+| Quyền | Ý nghĩa | Vai trò mặc định |
+|---|---|---|
+| `employee_type.view` | Xem danh mục loại nhân viên, ô chọn loại ở form người dùng | Vai trò đang có `job_title.view` |
+| `employee_type.create` | Thêm loại nhân viên mới | Vai trò đang có `job_title.create` |
+| `employee_type.update` | Sửa mã/tên/thứ tự/ngừng dùng | Vai trò đang có `job_title.update` |
+| `employee_type.delete` | Xoá loại chưa có người dùng | Vai trò đang có `job_title.delete` |
+
+- Gán loại cho một người dùng đi theo quyền `user.update` (form sửa người dùng), không cần `employee_type.*`.
+- `SUPER_ADMIN` luôn có đủ quyền; vai trò tự tạo được cấp theo quyền Chức danh tương ứng khi chạy migration.

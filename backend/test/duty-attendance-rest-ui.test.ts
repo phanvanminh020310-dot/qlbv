@@ -34,7 +34,9 @@ test('giao diện: nghỉ bù trực ẩn ở ngày nghỉ/lễ, mờ khi hết 
   const ok = restEntryState(day('2026-12-04'), credit);
   assert.equal(ok.allowed, true);
   assert.match(ok.message, /Còn 2 ca Trực chưa nghỉ bù\. Nghỉ bù ngày này sẽ trừ vào ca Trực gần nhất: Thứ Tư 02\/12\./);
-  assert.match(restEntryState(day('2026-12-04'), { amount: 0.5, dutyDate: '2026-11-30', available: 0.5 }).message, /Thứ Hai 30\/11 \(chỉ còn 0,5 — chọn NB2\)/);
+  const whole = restEntryState(day('2026-12-04'), { amount: 1, dutyDate: '2026-11-30', available: 1 }).message;
+  assert.match(whole, /Thứ Hai 30\/11\. NB và NB2 đều dùng hết trọn 1 ca Trực/);
+  assert.doesNotMatch(whole, /chỉ còn 0,5|chọn NB2/, 'không còn kiểu "nửa ca chờ bù sau"');
   assert.equal(prevDay('2027-01-01'), '2026-12-31');
 });
 test('giao diện: giao điểm nhân viên × ngày — dòng có vạch trái/phải, cột có vạch trên/dưới, ô đang nhập có khung', () => {

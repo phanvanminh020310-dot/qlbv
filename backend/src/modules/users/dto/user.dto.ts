@@ -84,6 +84,13 @@ export class CreateUserDto {
   @IsInt({ each: true })
   managementPositionIds?: number[];
 
+  @ApiPropertyOptional({ example: 1, nullable: true, description: 'Loại nhân viên (danh mục employee_types); null = bỏ trống.' })
+  @IsOptional()
+  @Transform(({ value }) => (value === undefined ? undefined : value === '' || value === null ? null : Number(value)))
+  @ValidateIf((o: { employeeTypeId?: unknown }) => o.employeeTypeId !== null)
+  @IsInt({ message: 'Loại nhân viên không hợp lệ' })
+  employeeTypeId?: number | null;
+
   @ApiPropertyOptional({ description: 'Không bắt buộc' })
   @Transform(trimString)
   @ValidateIf((o: { email?: unknown }) => hasValue(o.email))

@@ -126,9 +126,10 @@ export function nextRestDate(dutyDate: string, isWorkingDay?: (date: string) => 
 
 /**
  * Hạn dùng ca Trực để nghỉ bù (cấu hình `dutyAttendance.restExpiry`):
- * - MONTH_BRIDGE (mặc định): trong tháng của ca Trực; riêng ca Trực mà ngày làm việc đầu tiên sau nó rơi sang
- *   tháng sau (Trực Thứ Sáu/cuối tuần cuối tháng…) thì còn được bù đúng ngày làm việc đầu tiên đó. Hết tháng không
- *   nghỉ bù thì ca Trực hết hạn (không cộng dồn sang tháng sau).
+ * - MONTH_BRIDGE (mặc định): trong tháng của ca Trực; riêng ca Trực "cuối tháng" — ngày làm việc kế tiếp sau nó đã
+ *   sang tháng sau (Trực Thứ Sáu/cuối tuần cuối tháng, Trực ngày cuối tháng…) — còn được bù bởi LẦN NGHỈ BÙ ĐẦU TIÊN
+ *   của tháng sau (vào bất kỳ ngày làm việc nào), không bắt buộc đúng ngày đầu tháng; lần đó ưu tiên trừ ca cuối tháng
+ *   trước. Sau lần đó thì hết hạn.
  * - NEXT_MONTH: đến hết tháng liền sau tháng của ca Trực.
  * - NONE: không giới hạn (cộng dồn mãi — chỉ dùng khi đơn vị có quy định riêng).
  */
@@ -142,17 +143,23 @@ export const restExpiryOf = (value: unknown): AttendanceRestExpiry => {
 export const restExpiryLabel = (policy: AttendanceRestExpiry) =>
   policy === 'NONE' ? 'ca Trực được bù không giới hạn thời gian'
   : policy === 'NEXT_MONTH' ? 'ca Trực được bù đến hết tháng sau'
-  : 'ca Trực chỉ được bù trong tháng; ca Trực cuối tháng được bù vào ngày làm việc đầu tiên của tháng sau';
+  : 'ca Trực chỉ được bù trong tháng; ca Trực cuối tháng được bù vào lần nghỉ bù đầu tiên của tháng sau';
 
 const monthIndex = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
 
-/** Ca Trực ngày `dutyDate` còn được dùng để nghỉ bù vào ngày `restDate` (> dutyDate) không. */
-export function restCreditValid(dutyDate: string, restDate: string, policy: AttendanceRestExpiry = 'MONTH_BRIDGE', isWorkingDay?: (date: string) => boolean): boolean {
+/**
+ * Ca Trực ngày `dutyDate` còn được dùng để nghỉ bù vào ngày `restDate` (> dutyDate) không.
+ * `firstRestInMonth`: ngày nghỉ bù (ngày làm việc) đầu tiên của người đó trong tháng của `restDate` — với
+ * MONTH_BRIDGE, ca Trực cuối tháng trước chỉ còn hạn tới lần nghỉ bù này. Bỏ trống = coi `restDate` là lần đầu.
+ */
+export function restCreditValid(dutyDate: string, restDate: string, policy: AttendanceRestExpiry = 'MONTH_BRIDGE', isWorkingDay?: (date: string) => boolean, firstRestInMonth?: string): boolean {
   if (restDate <= dutyDate) return false;
   if (policy === 'NONE') return true;
   const gap = monthIndex(restDate) - monthIndex(dutyDate);
   if (policy === 'NEXT_MONTH') return gap <= 1;
-  return gap === 0 || restDate <= nextRestDate(dutyDate, isWorkingDay);
+  if (gap === 0) return true;
+  const monthEndDuty = monthIndex(nextRestDate(dutyDate, isWorkingDay)) > monthIndex(dutyDate);
+  return gap === 1 && monthEndDuty && (!firstRestInMonth || restDate <= firstRestInMonth);
 }
 
 export type AttendanceRestDay = {
@@ -196,7 +203,8 @@ export type AttendanceRestAllocation = {
  * - Xét nghỉ bù theo thứ tự ngày; mỗi lần nghỉ bù trừ vào ca Trực GẦN NHẤT trước đó còn chưa được bù và còn hạn
  *   (`restCreditValid`), rồi tới ca xa hơn. Phân loại ngày thường/nghỉ/lễ theo ca Trực được trừ. Ví dụ Trực T2, T4 →
  *   nghỉ bù T6 trừ ca T4 (nghỉ bù trực ngày thường); nghỉ bù T2 tuần sau trừ ca T2 tuần trước; nghỉ bù nữa → không hợp lệ.
- * - Tính theo giá trị đếm (NB = 1, NB2 = 0,5): NB2 trừ nửa ca, nửa còn lại vẫn được bù sau.
+ * - Mỗi ngày nghỉ bù (NB = 1 hay NB2 = 0,5) dùng hết MỘT ca Trực: nghỉ bù nửa ngày thì ca Trực đó cũng coi như đã bù
+ *   xong, không còn nửa ca để bù tiếp. Giá trị tính vào Nghỉ bù trực ngày thường/nghỉ/lễ vẫn theo giá trị đếm.
  * - Một ngày nghỉ bù tối đa `dayLimit` (= 1 ngày, hoặc giá trị lớn nhất của một ký hiệu nghỉ bù) — không NB + NB2 cùng ngày.
  * - Ca Trực và nghỉ bù đi theo người qua mọi khoa; `restFilter` chỉ đánh dấu ngày nào thuộc bảng đang xem.
  */
@@ -204,39 +212,47 @@ export function allocateAttendanceRest(input: { codes: AttendancePairingCode[]; 
   const expiry = input.expiry ?? 'MONTH_BRIDGE';
   const codes = new Map(input.codes.map((code) => [code.code.toUpperCase(), code]));
   const dayLimit = Math.max(1, ...input.codes.filter((code) => code.calculationRole === 'REST').map((code) => count(code.countValue)));
+  // Số CA Trực theo ngày (mỗi ký hiệu Trực là một ca) — nghỉ bù trừ theo ca, không theo giá trị đếm.
   const dutyByDate = new Map<string, number>();
   const restByDate = new Map<string, number>();
   const includedDates = new Set<string>();
   for (const entry of input.entries) {
     const code = codes.get(entry.code.toUpperCase());
-    if (code?.calculationRole === 'DUTY') dutyByDate.set(entry.date, rounded((dutyByDate.get(entry.date) ?? 0) + count(code.countValue)));
+    if (code?.calculationRole === 'DUTY') { if (count(code.countValue) > 0) dutyByDate.set(entry.date, (dutyByDate.get(entry.date) ?? 0) + 1); }
     else if (code?.calculationRole === 'REST') {
       restByDate.set(entry.date, rounded((restByDate.get(entry.date) ?? 0) + count(code.countValue)));
       if (!input.restFilter || input.restFilter(entry)) includedDates.add(entry.date);
     }
   }
-  const remaining = new Map([...dutyByDate].filter(([, value]) => value > 0));
+  const remaining = new Map(dutyByDate);
   const dutyDates = [...remaining.keys()].sort();
+  const restDays = [...restByDate.entries()].filter(([, value]) => value > 0).sort(([left], [right]) => left.localeCompare(right));
+  // Lần nghỉ bù (ngày làm việc) đầu tiên của từng tháng — hạn của ca Trực cuối tháng trước (MONTH_BRIDGE).
+  const firstRestByMonth = new Map<string, string>();
+  for (const [date] of restDays) if ((!input.isWorkingDay || input.isWorkingDay(date)) && !firstRestByMonth.has(date.slice(0, 7))) firstRestByMonth.set(date.slice(0, 7), date);
   const days: AttendanceRestAllocation['days'] = [];
-  for (const [date, rest] of [...restByDate.entries()].filter(([, value]) => value > 0).sort(([left], [right]) => left.localeCompare(right))) {
+  for (const [date, rest] of restDays) {
     const nonWorkingDay = input.isWorkingDay ? !input.isWorkingDay(date) : false;
     const before = dutyDates.filter((dutyDate) => dutyDate < date);
-    const valid = before.filter((dutyDate) => restCreditValid(dutyDate, date, expiry, input.isWorkingDay));
-    const creditTotal = rounded(valid.reduce((sum, dutyDate) => sum + (dutyByDate.get(dutyDate) ?? 0), 0));
-    const available = rounded(valid.reduce((sum, dutyDate) => sum + (remaining.get(dutyDate) ?? 0), 0));
+    const valid = before.filter((dutyDate) => restCreditValid(dutyDate, date, expiry, input.isWorkingDay, firstRestByMonth.get(date.slice(0, 7))));
+    const creditTotal = valid.reduce((sum, dutyDate) => sum + (dutyByDate.get(dutyDate) ?? 0), 0);
+    const available = valid.reduce((sum, dutyDate) => sum + (remaining.get(dutyDate) ?? 0), 0);
     const allocations: AttendanceRestDay['allocations'] = [];
-    let left = nonWorkingDay ? 0 : Math.min(rest, dayLimit);
-    for (const dutyDate of [...valid].reverse()) {
-      if (left <= 0) break;
-      const take = rounded(Math.min(left, remaining.get(dutyDate) ?? 0));
-      if (take <= 0) continue;
-      allocations.push({ dutyDate, paired: take });
-      remaining.set(dutyDate, rounded((remaining.get(dutyDate) ?? 0) - take));
-      left = rounded(left - take);
+    if (!nonWorkingDay) {
+      // Một ngày nghỉ bù (NB hay NB2) dùng hết MỘT ca Trực — ca gần nhất còn chưa bù. Riêng lần nghỉ bù đầu tiên của
+      // tháng (MONTH_BRIDGE) ưu tiên ca Trực cuối tháng trước (sắp hết hạn) để không mất ca đó.
+      const month = date.slice(0, 7);
+      const carried = expiry === 'MONTH_BRIDGE' && firstRestByMonth.get(month) === date ? valid.filter((item) => item.slice(0, 7) < month) : [];
+      const order = [...carried.reverse(), ...[...valid].reverse().filter((item) => !carried.includes(item))];
+      const dutyDate = order.find((item) => (remaining.get(item) ?? 0) > 0);
+      if (dutyDate) {
+        allocations.push({ dutyDate, paired: rounded(Math.min(rest, dayLimit)) });
+        remaining.set(dutyDate, (remaining.get(dutyDate) ?? 0) - 1);
+      }
     }
     const paired = rounded(allocations.reduce((sum, item) => sum + item.paired, 0));
     const excess = rounded(rest - paired);
-    const reason = excess <= 0 ? null : nonWorkingDay ? 'NON_WORKING_DAY' : rest > dayLimit && available >= dayLimit ? 'DAY_LIMIT' : 'NO_CREDIT';
+    const reason = excess <= 0 ? null : nonWorkingDay ? 'NON_WORKING_DAY' : paired > 0 ? 'DAY_LIMIT' : 'NO_CREDIT';
     days.push({ date, rest, paired, allocations, excess, nonWorkingDay, reason, creditTotal, available, dutyDays: before, included: includedDates.has(date) });
   }
   return { days, remaining, dutyByDate, dayLimit };
@@ -258,7 +274,8 @@ export function attendanceRestCredits(input: { codes: AttendancePairingCode[]; e
   const dutyDates = [...new Set(input.entries.filter((entry) => dutyCodes.has(entry.code.toUpperCase())).map((entry) => entry.date))];
   if (!dutyDates.length) return {};
   const codes = [...input.codes, { code: PROBE, countValue: 1, calculationRole: 'REST' as const, deductsWorkday: false }];
-  const paired = (allocation: AttendanceRestAllocation) => allocation.days.reduce((sum, day) => sum + day.paired, 0);
+  // Số ca Trực đã được dùng (mỗi ngày nghỉ bù hợp lệ dùng một ca).
+  const used = (allocation: AttendanceRestAllocation) => allocation.days.reduce((sum, day) => sum + day.allocations.length, 0);
   const result: Record<string, { amount: number; dutyDate: string; available: number }> = {};
   for (const date of input.dates) {
     if (input.isWorkingDay && !input.isWorkingDay(date)) continue;
@@ -267,8 +284,8 @@ export function attendanceRestCredits(input: { codes: AttendancePairingCode[]; e
     const others = input.entries.filter((entry) => entry.date !== date || !restCodes.has(entry.code.toUpperCase()));
     const base = allocateAttendanceRest({ ...input, codes, entries: others });
     const probe = allocateAttendanceRest({ ...input, codes, entries: [...others, { date, code: PROBE }] });
-    const amount = rounded(Math.min(1, paired(probe) - paired(base)));
-    if (amount <= 0) continue;
+    if (used(probe) - used(base) < 1) continue;
+    const amount = probe.dayLimit;
     const day = probe.days.find((item) => item.date === date)!;
     result[date] = { amount, dutyDate: day.allocations[0]?.dutyDate ?? '', available: day.available };
   }
@@ -354,7 +371,7 @@ export function calculateAttendanceMetrics(input: {
   const currentDuty = new Map<string, number>();
   for (const entry of currentEntries) {
     const code = codes.get(entry.code.toUpperCase());
-    if (code?.calculationRole === 'DUTY') currentDuty.set(entry.date, rounded((currentDuty.get(entry.date) ?? 0) + count(code.countValue)));
+    if (code?.calculationRole === 'DUTY' && count(code.countValue) > 0) currentDuty.set(entry.date, (currentDuty.get(entry.date) ?? 0) + 1);
   }
   for (const [date, value] of currentDuty) {
     const total = allocation.dutyByDate.get(date) ?? 0;

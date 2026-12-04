@@ -16,6 +16,7 @@ import { SettingsService } from '../settings/settings.service';
 import {
   departments,
   dutyAttendanceDepartmentAssignments,
+  employeeTypes,
   loginLogs,
   managementPositions,
   permissions,
@@ -41,6 +42,9 @@ import type {
   UserQueryDto,
 } from './dto/user.dto';
 
+/** Tên loại nhân viên của người dùng (trống nếu chưa khai báo) — biểu thức dùng chung cho chọn/lọc/sắp xếp. */
+const employeeTypeNameExpr = sql<string>`coalesce((select et.name from employee_types et where et.id = "users"."employee_type_id"), '')`;
+
 const DEFAULT_RESET_PASSWORD = '1'; // Mật khẩu mặc định khi tạo/đặt lại tài khoản mà không nhập mật khẩu
 
 import { pushFilters, type FilterTarget } from '../../common/filters/apply-filter';
@@ -51,6 +55,7 @@ const USER_FILTERS: Record<string, FilterTarget> = {
   fullName: { expr: users.fullName, type: 'text' },
   title: { expr: users.title, type: 'text' },
   managementPosition: { expr: users.managementPosition, type: 'text' },
+  employeeTypeName: { expr: employeeTypeNameExpr, type: 'text' },
   active: { expr: users.active, type: 'bool' },
 };
 
@@ -62,6 +67,7 @@ const USER_SORTABLE = {
   fullName: users.fullName,
   title: users.title,
   managementPosition: users.managementPosition,
+  employeeTypeName: employeeTypeNameExpr,
   email: users.email,
   phone: users.phone,
   departmentName: departments.name,
@@ -105,6 +111,7 @@ export class UsersService {
           ilike(users.username, like),
           ilike(users.title, like),
           ilike(users.managementPosition, like),
+          ilike(employeeTypeNameExpr, like),
           ilike(users.email, like),
           ilike(users.phone, like),
         ) as SQL,
@@ -136,6 +143,8 @@ export class UsersService {
         fullName: users.fullName,
         title: users.title,
         managementPosition: users.managementPosition,
+        employeeTypeId: users.employeeTypeId,
+        employeeTypeName: employeeTypeNameExpr,
         email: users.email,
         phone: users.phone,
         departmentId: users.departmentId,
@@ -204,6 +213,8 @@ export class UsersService {
         fullName: users.fullName,
         title: users.title,
         managementPosition: users.managementPosition,
+        employeeTypeId: users.employeeTypeId,
+        employeeTypeName: employeeTypeNameExpr,
         email: users.email,
         phone: users.phone,
         avatar: users.avatar,
@@ -367,6 +378,7 @@ export class UsersService {
         fullName: dto.fullName.trim(),
         title: dto.title ?? '',
         managementPosition: dto.managementPosition ?? '',
+        employeeTypeId: await this.resolveEmployeeType(dto.employeeTypeId),
         email: dto.email ?? '',
         phone: dto.phone ?? '',
         departmentId: dto.departmentId ?? null,
@@ -460,6 +472,7 @@ export class UsersService {
           ...(dto.username !== undefined ? { username: dto.username.trim().toLowerCase() } : {}),
           ...(dto.fullName !== undefined ? { fullName: dto.fullName.trim() } : {}),
           ...(dto.title !== undefined ? { title: dto.title } : {}),
+          ...(dto.employeeTypeId !== undefined ? { employeeTypeId: await this.resolveEmployeeType(dto.employeeTypeId, tx) } : {}),
           ...(dto.email !== undefined ? { email: dto.email } : {}),
           ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
           ...(dto.departmentId !== undefined ? { departmentId: dto.departmentId ?? null } : {}),
@@ -486,6 +499,14 @@ export class UsersService {
 
 
   /** Bác sĩ luôn được bổ sung vai trò xem lịch trực; không tự gỡ vai trò khác. */
+  /** Kiểm tra loại nhân viên được chọn có trong danh mục; null/0 = bỏ trống. */
+  private async resolveEmployeeType(id: number | null | undefined, executor: Pick<DbService['db'], 'select'> = this.db.db): Promise<number | null> {
+    if (id === undefined || id === null || !Number(id)) return null;
+    const [row] = await executor.select({ id: employeeTypes.id }).from(employeeTypes).where(eq(employeeTypes.id, Number(id))).limit(1);
+    if (!row) throw new BadRequestException('Loại nhân viên không tồn tại trong danh mục');
+    return row.id;
+  }
+
   private async assignDutyStaffRoleIfDoctor(userId: number, title: string | null | undefined): Promise<void> {
     if (!isDoctorTitle(title)) return;
     const [role] = await this.db.db
