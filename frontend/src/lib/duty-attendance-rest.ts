@@ -1,12 +1,11 @@
 /**
  * Quy tắc hiển thị ô chấm công dùng chung cho bảng chấm công trực (thuần, không phụ thuộc React để kiểm thử).
  *
- * Nghỉ bù trực (ký hiệu vai trò REST: NB, NB2…) chỉ nhập được khi CẢ HAI điều kiện đúng:
- *   1. Ngày đó là NGÀY LÀM VIỆC — không phải Thứ Bảy/Chủ nhật (trừ ngày làm bù) và không phải ngày lễ.
- *   2. Đó là ngày làm việc ĐẦU TIÊN sau một ca Trực (kể cả ở tháng trước, ở khoa khác): các ngày nghỉ/lễ
- *      ngay sau ca Trực được bỏ qua — Trực T6/T7/CN → nghỉ bù Thứ Hai (Thứ Ba là quá hạn); Trực Thứ Hai,
- *      T3–T5 là lễ → nghỉ bù Thứ Sáu. Máy chủ tính sẵn `restDutyDates` (các ngày Trực được bù vào ngày này).
- * Máy chủ kiểm tra lại đúng hai điều kiện này khi lưu.
+ * Nghỉ bù trực (ký hiệu vai trò REST: NB, NB2…) theo kiểu "trừ lần":
+ *   1. Ngày nghỉ bù phải là NGÀY LÀM VIỆC — không phải Thứ Bảy/Chủ nhật (trừ ngày làm bù), không phải ngày lễ.
+ *   2. Nhập tự do (không bắt buộc liền sau ca Trực), miễn còn ca Trực chưa được bù và còn hạn. Mỗi lần nghỉ bù trừ
+ *      vào ca Trực GẦN NHẤT còn chưa bù; nghỉ bù tính vào ngày thường/nghỉ/lễ theo ca Trực đó.
+ * Máy chủ tính sẵn `restCredits` (ngày nào còn nhập được và sẽ trừ ca Trực nào) và kiểm tra lại khi lưu.
  */
 export interface RestDayInfo {
   date: string;
@@ -14,13 +13,16 @@ export interface RestDayInfo {
   isRest: boolean;
   isWeekend?: boolean;
   holidayName?: string;
-  /** Các ngày có ca Trực được nghỉ bù vào ngày này (xa → gần). Máy chủ cũ không gửi → chỉ ngày liền trước. */
+  /** (Máy chủ cũ) các ngày có ca Trực được nghỉ bù vào ngày này. */
   restDutyDates?: readonly string[];
 }
 
+/** Ca Trực còn được bù tại một ngày (máy chủ tính). */
+export interface RestCredit { amount: number; dutyDate: string; available: number }
+
 export type RestEntryState =
-  | { allowed: true; dutyBefore: string; dutyWindow: string[]; reason: null; message: string }
-  | { allowed: false; dutyBefore: string; dutyWindow: string[]; reason: 'NON_WORKING_DAY' | 'NO_DUTY_BEFORE'; message: string };
+  | { allowed: true; reason: null; message: string; credit?: RestCredit }
+  | { allowed: false; reason: 'NON_WORKING_DAY' | 'NO_CREDIT'; message: string };
 
 /** Ngày liền trước (YYYY-MM-DD), qua được ranh giới tháng/năm. */
 export function prevDay(date: string): string {
@@ -38,26 +40,26 @@ export function restDayLabel(day: RestDayInfo): string {
   return weekday === 0 ? 'Chủ nhật — ngày nghỉ' : weekday === 6 ? 'Thứ Bảy — ngày nghỉ' : 'ngày nghỉ';
 }
 
-/** “05/12” hoặc “04/12–06/12”. */
-export const windowLabel = (dates: readonly string[]) =>
-  dates.length <= 1 ? shortDay(dates[0] ?? '') : `${shortDay(dates[0]!)}–${shortDay(dates[dates.length - 1]!)}`;
+const weekdayName = (date: string) => ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'][new Date(`${date}T00:00:00Z`).getUTCDay()];
+const num = (value: number) => String(Math.round(value * 1000) / 1000).replace('.', ',');
 
-export function restEntryState(day: RestDayInfo, dutyDates: readonly string[] | undefined): RestEntryState {
-  const dutyBefore = prevDay(day.date);
-  const dutyWindow = day.restDutyDates?.length ? [...day.restDutyDates] : [dutyBefore];
+export const REST_EXPIRY_LABEL: Record<string, string> = {
+  MONTH_BRIDGE: 'ca Trực chỉ được bù trong tháng; ca Trực cuối tháng được bù ngày làm việc đầu tiên tháng sau',
+  NEXT_MONTH: 'ca Trực được bù đến hết tháng sau',
+  NONE: 'ca Trực được bù không giới hạn thời gian',
+};
+
+export function restEntryState(day: RestDayInfo, credit: RestCredit | undefined, expiry?: string): RestEntryState {
   if (day.isRest) {
-    return { allowed: false, dutyBefore, dutyWindow, reason: 'NON_WORKING_DAY', message: `Ngày ${shortDay(day.date)} là ${restDayLabel(day)} nên không nhập nghỉ bù trực — nghỉ bù dời sang ngày làm việc đầu tiên sau đó.` };
+    return { allowed: false, reason: 'NON_WORKING_DAY', message: `Ngày ${shortDay(day.date)} là ${restDayLabel(day)} nên không nhập nghỉ bù trực — chọn một ngày làm việc khác.` };
   }
-  const duties = dutyWindow.filter((date) => (dutyDates ?? []).includes(date));
-  if (!duties.length) {
-    return {
-      allowed: false, dutyBefore, dutyWindow, reason: 'NO_DUTY_BEFORE',
-      message: dutyWindow.length > 1
-        ? `Nghỉ bù trực chỉ nhập vào ngày làm việc đầu tiên sau ca Trực — từ ${windowLabel(dutyWindow)} chưa có Trực.`
-        : `Nghỉ bù trực chỉ nhập được ngay ngày làm việc liền sau ca Trực — ngày ${shortDay(dutyBefore)} chưa có Trực.`,
-    };
+  if (!credit || credit.amount <= 0) {
+    return { allowed: false, reason: 'NO_CREDIT', message: `Không còn ca Trực nào chưa được nghỉ bù trước ngày ${shortDay(day.date)} (${REST_EXPIRY_LABEL[expiry ?? 'MONTH_BRIDGE'] ?? REST_EXPIRY_LABEL.MONTH_BRIDGE}).` };
   }
-  return { allowed: true, dutyBefore, dutyWindow, reason: null, message: `Ngày ${duties.map(shortDay).join(', ')} có ca Trực → ngày này (ngày làm việc đầu tiên sau đó) được nhập nghỉ bù trực (NB / NB2), tính theo loại ngày của ca Trực.${duties.length > 1 ? ' Nhiều ca Trực trước không cộng dồn: chỉ nhập nghỉ bù một lần (NB hoặc NB2).' : ''}` };
+  return {
+    allowed: true, reason: null, credit,
+    message: `Còn ${num(credit.available)} ca Trực chưa nghỉ bù. Nghỉ bù ngày này sẽ trừ vào ca Trực gần nhất: ${credit.dutyDate ? `${weekdayName(credit.dutyDate)} ${shortDay(credit.dutyDate)}` : '—'}${credit.amount < 1 ? ` (chỉ còn ${num(credit.amount)} — chọn NB2)` : ''}.`,
+  };
 }
 
 /* ------------------------------------------------------------------------------------------------

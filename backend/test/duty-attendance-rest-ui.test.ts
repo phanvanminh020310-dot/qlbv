@@ -14,30 +14,29 @@ import {
 
 const day = (date: string, extra: { isRest?: boolean; holidayName?: string } = {}) => ({ date, isRest: false, ...extra });
 
-test('giao diện: nghỉ bù trực ẩn ở ngày nghỉ/lễ, mờ khi hôm trước chưa Trực, mở khi hôm trước có Trực', () => {
-  // Trực Thứ Bảy 05/12/2026 → Chủ nhật 06/12 là ngày nghỉ.
-  const sunday = restEntryState(day('2026-12-06', { isRest: true }), ['2026-12-05']);
+test('giao diện: nghỉ bù trực ẩn ở ngày nghỉ/lễ, mờ khi hết ca Trực chưa bù, mở khi còn — báo ca Trực sẽ bị trừ', () => {
+  const credit = { amount: 1, dutyDate: '2026-12-02', available: 2 };
+  const sunday = restEntryState(day('2026-12-06', { isRest: true }), credit);
   assert.equal(sunday.allowed, false);
   assert.equal(sunday.reason, 'NON_WORKING_DAY');
   assert.match(sunday.message, /06\/12 là Chủ nhật — ngày nghỉ nên không nhập nghỉ bù trực/);
-  // Trực Thứ Sáu → Thứ Bảy cũng là ngày nghỉ.
-  assert.match(restEntryState(day('2026-12-05', { isRest: true }), ['2026-12-04']).message, /Thứ Bảy — ngày nghỉ/);
-  // Trực Thứ Hai → Thứ Ba ngày lễ.
-  const holiday = restEntryState(day('2026-09-02', { isRest: true, holidayName: 'Quốc khánh' }), ['2026-09-01']);
+  assert.match(restEntryState(day('2026-12-05', { isRest: true }), credit).message, /Thứ Bảy — ngày nghỉ/);
+  const holiday = restEntryState(day('2026-09-02', { isRest: true, holidayName: 'Quốc khánh' }), credit);
   assert.equal(holiday.reason, 'NON_WORKING_DAY');
   assert.match(holiday.message, /ngày lễ \(Quốc khánh\)/);
-  // Ngày làm việc nhưng hôm trước không có Trực.
-  const noDuty = restEntryState(day('2026-12-08'), ['2026-12-05']);
-  assert.equal(noDuty.reason, 'NO_DUTY_BEFORE');
-  assert.match(noDuty.message, /ngày 07\/12 chưa có Trực/);
-  // Hợp lệ, kể cả qua tháng.
-  const ok = restEntryState(day('2026-12-01'), ['2026-11-30']);
+  // Ngày làm việc nhưng không còn ca Trực chưa bù (hoặc đã hết hạn).
+  const noCredit = restEntryState(day('2026-12-08'), undefined);
+  assert.equal(noCredit.reason, 'NO_CREDIT');
+  assert.match(noCredit.message, /Không còn ca Trực nào chưa được nghỉ bù trước ngày 08\/12 \(ca Trực chỉ được bù trong tháng/);
+  assert.match(restEntryState(day('2026-12-08'), undefined, 'NEXT_MONTH').message, /bù đến hết tháng sau/);
+  assert.equal(restEntryState(day('2026-12-08'), { amount: 0, dutyDate: '', available: 0 }).allowed, false);
+  // Hợp lệ: Trực Thứ Tư 02/12 → nghỉ bù Thứ Sáu 04/12 (không cần liền sau), báo trừ ca gần nhất.
+  const ok = restEntryState(day('2026-12-04'), credit);
   assert.equal(ok.allowed, true);
-  assert.equal(ok.dutyBefore, '2026-11-30');
-  assert.equal(restEntryState(day('2026-12-01'), undefined).allowed, false);
+  assert.match(ok.message, /Còn 2 ca Trực chưa nghỉ bù\. Nghỉ bù ngày này sẽ trừ vào ca Trực gần nhất: Thứ Tư 02\/12\./);
+  assert.match(restEntryState(day('2026-12-04'), { amount: 0.5, dutyDate: '2026-11-30', available: 0.5 }).message, /Thứ Hai 30\/11 \(chỉ còn 0,5 — chọn NB2\)/);
   assert.equal(prevDay('2027-01-01'), '2026-12-31');
 });
-
 test('giao diện: giao điểm nhân viên × ngày — dòng có vạch trái/phải, cột có vạch trên/dưới, ô đang nhập có khung', () => {
   const css = attendanceHoverCss(['2026-12-01', '2026-12-02', '2026-12-01', 'x"];bad']);
   const rules = css.split('\n');
@@ -86,20 +85,6 @@ test('giao diện: bảng chấm công gắn đủ thuộc tính để làm nổ
   assert.doesNotMatch(page, /group-hover|group\/row|ROW_HOVER/, 'bỏ cách làm cũ (viền trên/dưới của dòng)');
   // Bảng (và thẻ <style>) nằm trong phần tử toàn màn hình → hiệu ứng giữ nguyên khi bấm Toàn màn hình.
   assert.match(page, /ref=\{boardFullScreenRef\}/);
-  assert.match(page, /restEntryState\(date, data\.dutyDates/);
+  assert.match(page, /restEntryState\(date, data\.restCredits\?\.\[person\.key\]\?\.\[date\.date\], data\.restExpiry\)/, 'mở nghỉ bù theo ca Trực chưa bù do máy chủ tính');
   assert.match(page, /filter\(\(code\) => !restHidden\(code\)\)/, 'ngày nghỉ/lễ ẩn ký hiệu nghỉ bù');
-});
-
-test('giao diện: Trực T6/T7/CN mở nghỉ bù Thứ Hai, Thứ Ba thì không; chuỗi lễ dời sang ngày làm việc kế tiếp', () => {
-  const monday = { date: '2026-12-07', isRest: false, restDutyDates: ['2026-12-04', '2026-12-05', '2026-12-06'] };
-  for (const duty of ['2026-12-04', '2026-12-05', '2026-12-06']) assert.equal(restEntryState(monday, [duty]).allowed, true, `Trực ${duty} → Thứ Hai`);
-  assert.match(restEntryState(monday, ['2026-12-04']).message, /Ngày 04\/12 có ca Trực/);
-  assert.match(restEntryState(monday, ['2026-12-04', '2026-12-06']).message, /không cộng dồn: chỉ nhập nghỉ bù một lần \(NB hoặc NB2\)/);
-  const none = restEntryState(monday, ['2026-12-03']);
-  assert.equal(none.reason, 'NO_DUTY_BEFORE');
-  assert.match(none.message, /từ 04\/12–06\/12 chưa có Trực/);
-  assert.equal(restEntryState({ date: '2026-12-08', isRest: false, restDutyDates: ['2026-12-07'] }, ['2026-12-04']).allowed, false, 'Thứ Ba là quá hạn');
-  const afterHolidays = { date: '2026-09-04', isRest: false, restDutyDates: ['2026-08-31', '2026-09-01', '2026-09-02', '2026-09-03'] };
-  assert.equal(restEntryState(afterHolidays, ['2026-08-31']).allowed, true);
-  assert.match(restEntryState({ date: '2026-12-05', isRest: true, restDutyDates: [] }, ['2026-12-04']).message, /dời sang ngày làm việc đầu tiên/);
 });

@@ -61,10 +61,10 @@ test('cột công thức nghiệp vụ mặc định và công thức cũ cùng 
     { userId: 1, workDate: '2026-10-12', code: 'N' },
     { userId: 1, workDate: '2026-10-13', code: 'TC' },
     { userId: 1, workDate: '2026-10-15', code: 'T' },
-    // Nghỉ bù ngay ngày liền sau ca Trực thứ Năm.
+    // Nghỉ bù trừ ca Trực thứ Năm gần nhất.
     { userId: 1, workDate: '2026-10-16', code: 'N' },
   ] });
-  await assert.rejects(service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2026-10-14', code: 'N' }] }), /chỉ được nhập vào ngày làm việc đầu tiên sau ca Trực/, 'Tăng cường không được tính để nghỉ bù');
+  await assert.rejects(service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2026-10-14', code: 'N' }] }), /đã nghỉ bù hết số ca Trực \(1 ca Trực trong hạn, đã nghỉ bù 1\)/, 'Tăng cường không được tính để nghỉ bù');
 
   const beforeRetiringT = await service.month(actor, { departmentId: 10, month: '2026-10' });
   assert.equal(beforeRetiringT.rowValues['1']?.SYS_NGAY_CONG, 20, '22 ngày làm việc trong tháng, trừ hai ngày nghỉ bù');

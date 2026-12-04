@@ -195,6 +195,10 @@ export class SettingsService implements OnModuleInit {
       const policy = String(value ?? '').trim().toUpperCase();
       return ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'].includes(policy) ? policy : 'DAILY';
     }
+    if (key === 'dutyAttendance.restExpiry') {
+      const policy = String(value ?? '').trim().toUpperCase();
+      return ['MONTH_BRIDGE', 'NEXT_MONTH', 'NONE'].includes(policy) ? policy : 'MONTH_BRIDGE';
+    }
     if (key === 'dutyAttendance.staffOrderMode') {
       const mode = String(value ?? '').trim().toUpperCase();
       return ['PROFESSIONAL', 'MANAGEMENT_THEN_PROFESSIONAL'].includes(mode) ? mode : 'MANAGEMENT_THEN_PROFESSIONAL';
@@ -313,6 +317,14 @@ export function defaultSettings(): SettingItem[] {
       label: 'Chế độ khóa bảng chấm công',
       description: 'Chọn thời điểm dữ liệu chấm công không còn được sửa: qua ngày, hết tuần, hết tháng hoặc hết năm. Số liệu tự nhập theo tháng được khóa khi tháng/kỳ năm đã qua.',
       valueType: 'attendance-lock-policy',
+    },
+    {
+      key: 'dutyAttendance.restExpiry',
+      value: 'MONTH_BRIDGE',
+      group: 'attendance',
+      label: 'Hạn nghỉ bù trực',
+      description: 'Nghỉ bù trực nhập tự do vào ngày làm việc bất kỳ sau ca Trực; mỗi lần nghỉ bù trừ ca Trực gần nhất còn chưa bù. Chọn ca Trực còn được bù đến khi nào — quá hạn mà chưa nghỉ thì không còn được bù (xem cột Trực chưa nghỉ bù để đối chiếu/thanh toán).',
+      valueType: 'attendance-rest-expiry',
     },
     {
       key: 'dutyAttendance.staffOrderMode',

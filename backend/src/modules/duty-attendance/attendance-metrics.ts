@@ -23,13 +23,14 @@ export const ATTENDANCE_SYSTEM_METRICS = [
   { key: 'SYS_TRUC_NGAY_THUONG', label: 'Trực ngày thường', description: 'Ký hiệu vai trò Trực vào ngày làm việc.' },
   { key: 'SYS_TRUC_NGAY_NGHI', label: 'Trực ngày nghỉ', description: 'Ký hiệu vai trò Trực vào Thứ Bảy/Chủ nhật không phải ngày lễ.' },
   { key: 'SYS_TRUC_NGAY_LE', label: 'Trực ngày lễ', description: 'Ký hiệu vai trò Trực vào ngày lễ; ngày lễ luôn ưu tiên hơn cuối tuần.' },
-  { key: 'SYS_NGHI_BU_TRUC_NGAY_THUONG', label: 'Nghỉ bù trực ngày thường', description: 'Nghỉ bù (NB = 1, NB2 = 0,5…) nhập vào ngày làm việc đầu tiên sau một ca Trực ngày thường — kể cả ca Trực ở tháng trước.' },
-  { key: 'SYS_NGHI_BU_TRUC_NGAY_NGHI', label: 'Nghỉ bù trực ngày nghỉ', description: 'Nghỉ bù nhập vào ngày làm việc đầu tiên sau một ca Trực ngày nghỉ (Trực Thứ Bảy/Chủ nhật → nghỉ bù Thứ Hai).' },
-  { key: 'SYS_NGHI_BU_TRUC_NGAY_LE', label: 'Nghỉ bù trực ngày lễ', description: 'Nghỉ bù nhập vào ngày làm việc đầu tiên sau một ca Trực ngày lễ.' },
+  { key: 'SYS_NGHI_BU_TRUC_NGAY_THUONG', label: 'Nghỉ bù trực ngày thường', description: 'Nghỉ bù (NB = 1, NB2 = 0,5…) trong tháng được trừ vào một ca Trực ngày thường — mỗi lần nghỉ bù trừ ca Trực gần nhất còn chưa bù, kể cả ca Trực cuối tháng trước (trong hạn).' },
+  { key: 'SYS_NGHI_BU_TRUC_NGAY_NGHI', label: 'Nghỉ bù trực ngày nghỉ', description: 'Nghỉ bù trong tháng được trừ vào một ca Trực Thứ Bảy/Chủ nhật.' },
+  { key: 'SYS_NGHI_BU_TRUC_NGAY_LE', label: 'Nghỉ bù trực ngày lễ', description: 'Nghỉ bù trong tháng được trừ vào một ca Trực ngày lễ.' },
   { key: 'SYS_TANG_CUONG_NGAY_THUONG', label: 'Tăng cường ngày thường', description: 'Ký hiệu vai trò Tăng cường vào ngày làm việc.' },
   { key: 'SYS_TANG_CUONG_NGAY_NGHI', label: 'Tăng cường ngày nghỉ', description: 'Ký hiệu vai trò Tăng cường vào ngày nghỉ.' },
   { key: 'SYS_TANG_CUONG_NGAY_LE', label: 'Tăng cường ngày lễ', description: 'Ký hiệu vai trò Tăng cường vào ngày lễ.' },
-  { key: 'SYS_NGHI_BU_CHUA_GAN', label: 'Nghỉ bù không đúng quy tắc', description: 'Nghỉ bù trong tháng mà ngày liền trước không có ca Trực (hoặc vượt số ca Trực ngày đó) — chỉ còn ở dữ liệu cũ; cần rà soát.' },
+  { key: 'SYS_NGHI_BU_CHUA_GAN', label: 'Nghỉ bù không đúng quy tắc', description: 'Nghỉ bù trong tháng vượt số ca Trực còn chưa bù (trong hạn), hoặc nhập vào ngày nghỉ/lễ — chỉ còn ở dữ liệu cũ; cần rà soát.' },
+  { key: 'SYS_TRUC_CHUA_NGHI_BU', label: 'Trực chưa nghỉ bù', description: 'Ca Trực trong tháng (ở khoa/phòng này) chưa được trừ bởi nghỉ bù nào, tính đến hiện tại — để đối chiếu/thanh toán ca Trực không nghỉ bù.' },
   { key: 'SYS_TRUC_TICH_LUY', label: 'Tổng Trực tích lũy', description: 'Tổng ca Trực (theo giá trị đếm) của nhân viên từ trước đến nay, mọi khoa/phòng — chỉ để tham khảo.' },
   { key: 'SYS_NGHI_BU_TICH_LUY', label: 'Tổng nghỉ bù tích lũy', description: 'Tổng nghỉ bù (NB = 1, NB2 = 0,5…) của nhân viên từ trước đến nay, mọi khoa/phòng — chỉ để tham khảo.' },
 ] as const;
@@ -98,36 +99,6 @@ export function attendanceRestBalance(input: { codes: AttendancePairingCode[]; e
   return { duty: rounded(duty), rest: rounded(rest), remaining: rounded(duty - rest) };
 }
 
-export type AttendanceRestDay = {
-  /** Ngày nghỉ bù */
-  date: string;
-  /** Ngày liền trước ngày nghỉ bù (ngày ca Trực theo quy tắc gốc) */
-  dutyDate: string;
-  /**
-   * Các ngày có ca Trực được bù vào ngày này, từ gần đến xa: ngày liền trước, rồi lùi tiếp qua các
-   * ngày nghỉ/lễ liền kề tới (và gồm) ngày làm việc gần nhất — vd nghỉ bù Thứ Hai ← Trực CN, T7, T6.
-   */
-  dutyDates: string[];
-  /** Các ngày trong `dutyDates` thực sự có ca Trực (xa → gần) */
-  dutyDays: string[];
-  /** Tổng giá trị nghỉ bù trong ngày (NB = 1, NB2 = 0,5…) */
-  rest: number;
-  /**
-   * Mức nghỉ bù tối đa của ngày này = giá trị ca Trực của MỘT ngày (ngày có nhiều ca nhất) trong `dutyDates`.
-   * Nhiều ngày Trực trước cùng một ngày nghỉ bù (vd Trực T6 và CN → Thứ Hai) KHÔNG cộng dồn: chỉ mở quyền
-   * nhập nghỉ bù ngày đó, người dùng tự chọn NB hoặc NB2.
-   */
-  duty: number;
-  /** Phần nghỉ bù hợp lệ = min(rest, duty) */
-  paired: number;
-  /** Phân bổ phần hợp lệ cho từng ngày Trực (ưu tiên ngày gần nhất) — để phân loại ngày thường/nghỉ/lễ */
-  allocations: Array<{ dutyDate: string; paired: number }>;
-  /** Phần nghỉ bù không hợp lệ: không có ca Trực trong khoảng được bù, hoặc rơi vào ngày nghỉ/lễ */
-  excess: number;
-  /** Ngày nghỉ bù là ngày nghỉ (Thứ Bảy/Chủ nhật không làm bù) hoặc ngày lễ → không được nghỉ bù */
-  nonWorkingDay: boolean;
-};
-
 /** Giới hạn số ngày lùi/tiến qua chuỗi ngày nghỉ liên tiếp (an toàn với lịch nghỉ dài như Tết). */
 const REST_WINDOW_LIMIT = 31;
 
@@ -154,45 +125,154 @@ export function nextRestDate(dutyDate: string, isWorkingDay?: (date: string) => 
 }
 
 /**
- * Quy tắc nghỉ bù trực: nghỉ bù chỉ được nhập vào NGÀY LÀM VIỆC ĐẦU TIÊN sau một ca Trực (Trực thứ Hai →
- * nghỉ bù thứ Ba; để sang thứ Tư là không hợp lệ). Ngày nghỉ/lễ ngay sau ca Trực được bỏ qua: Trực Thứ Sáu,
- * Thứ Bảy, Chủ nhật → nghỉ bù Thứ Hai tuần sau (sang Thứ Ba là quá hạn); Trực Thứ Hai mà Thứ Ba–Thứ Năm là
- * lễ → nghỉ bù Thứ Sáu. Ngày nghỉ bù có thể thuộc tháng sau hoặc khoa khác (chuyển khoa). Tổng nghỉ bù trong
- * ngày không vượt giá trị ca Trực của một ngày trong khoảng được bù (`restDutyWindow`) — nhiều ngày Trực trong
- * khoảng KHÔNG cộng dồn; phần hợp lệ được gán cho ca Trực gần nhất trước (giữ nguyên kết quả cũ của quy tắc ngày
- * liền sau) và phân loại theo loại ngày của ca Trực đó.
- * Nghỉ bù vào ngày nghỉ/lễ (`isWorkingDay(date) = false`) luôn không hợp lệ.
- * `entries` là toàn bộ ký hiệu của MỘT nhân viên; `restFilter` chọn ký hiệu nghỉ bù được xét
- * (vd chỉ của khoa đang xem), còn ca Trực luôn lấy mọi khoa.
+ * Hạn dùng ca Trực để nghỉ bù (cấu hình `dutyAttendance.restExpiry`):
+ * - MONTH_BRIDGE (mặc định): trong tháng của ca Trực; riêng ca Trực mà ngày làm việc đầu tiên sau nó rơi sang
+ *   tháng sau (Trực Thứ Sáu/cuối tuần cuối tháng…) thì còn được bù đúng ngày làm việc đầu tiên đó. Hết tháng không
+ *   nghỉ bù thì ca Trực hết hạn (không cộng dồn sang tháng sau).
+ * - NEXT_MONTH: đến hết tháng liền sau tháng của ca Trực.
+ * - NONE: không giới hạn (cộng dồn mãi — chỉ dùng khi đơn vị có quy định riêng).
  */
-export function pairAttendanceRest(input: { codes: AttendancePairingCode[]; entries: AttendancePairingEntry[]; restFilter?: (entry: AttendancePairingEntry) => boolean; isWorkingDay?: (date: string) => boolean }): AttendanceRestDay[] {
+export const ATTENDANCE_REST_EXPIRY_POLICIES = ['MONTH_BRIDGE', 'NEXT_MONTH', 'NONE'] as const;
+export type AttendanceRestExpiry = (typeof ATTENDANCE_REST_EXPIRY_POLICIES)[number];
+export const restExpiryOf = (value: unknown): AttendanceRestExpiry => {
+  const candidate = String(value ?? '').trim().toUpperCase();
+  return (ATTENDANCE_REST_EXPIRY_POLICIES as readonly string[]).includes(candidate) ? candidate as AttendanceRestExpiry : 'MONTH_BRIDGE';
+};
+/** Diễn giải hạn nghỉ bù để đưa vào thông báo. */
+export const restExpiryLabel = (policy: AttendanceRestExpiry) =>
+  policy === 'NONE' ? 'ca Trực được bù không giới hạn thời gian'
+  : policy === 'NEXT_MONTH' ? 'ca Trực được bù đến hết tháng sau'
+  : 'ca Trực chỉ được bù trong tháng; ca Trực cuối tháng được bù vào ngày làm việc đầu tiên của tháng sau';
+
+const monthIndex = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
+
+/** Ca Trực ngày `dutyDate` còn được dùng để nghỉ bù vào ngày `restDate` (> dutyDate) không. */
+export function restCreditValid(dutyDate: string, restDate: string, policy: AttendanceRestExpiry = 'MONTH_BRIDGE', isWorkingDay?: (date: string) => boolean): boolean {
+  if (restDate <= dutyDate) return false;
+  if (policy === 'NONE') return true;
+  const gap = monthIndex(restDate) - monthIndex(dutyDate);
+  if (policy === 'NEXT_MONTH') return gap <= 1;
+  return gap === 0 || restDate <= nextRestDate(dutyDate, isWorkingDay);
+}
+
+export type AttendanceRestDay = {
+  /** Ngày nghỉ bù */
+  date: string;
+  /** Tổng giá trị nghỉ bù trong ngày (NB = 1, NB2 = 0,5…) */
+  rest: number;
+  /** Phần nghỉ bù hợp lệ (đã trừ vào ca Trực) */
+  paired: number;
+  /** Phân bổ phần hợp lệ cho từng ca Trực — ca Trực GẦN NHẤT còn chưa bù được trừ trước; để phân loại ngày thường/nghỉ/lễ */
+  allocations: Array<{ dutyDate: string; paired: number }>;
+  /** Phần nghỉ bù không hợp lệ */
+  excess: number;
+  /** Ngày nghỉ bù là ngày nghỉ (Thứ Bảy/Chủ nhật không làm bù) hoặc ngày lễ → không được nghỉ bù */
+  nonWorkingDay: boolean;
+  /** Lý do có phần không hợp lệ */
+  reason: null | 'NON_WORKING_DAY' | 'NO_CREDIT' | 'DAY_LIMIT';
+  /** Tổng ca Trực còn trong hạn trước ngày này (đã và chưa bù) */
+  creditTotal: number;
+  /** Ca Trực còn chưa bù (trong hạn) ngay trước khi xét nghỉ bù của ngày này */
+  available: number;
+  /** Ngày có ca Trực trước ngày này (mọi khoa) — để báo lỗi */
+  dutyDays: string[];
+};
+
+export type AttendanceRestAllocation = {
+  /** Mọi ngày nghỉ bù (cả ngoài `restFilter`), theo thứ tự ngày */
+  days: Array<AttendanceRestDay & { included: boolean }>;
+  /** Phần ca Trực chưa được bù theo từng ngày Trực (sau khi ghép toàn bộ nghỉ bù) */
+  remaining: Map<string, number>;
+  /** Giá trị ca Trực theo ngày (mọi khoa) */
+  dutyByDate: Map<string, number>;
+  /** Mức nghỉ bù tối đa trong một ngày */
+  dayLimit: number;
+};
+
+/**
+ * Ghép nghỉ bù trực với ca Trực theo kiểu "trừ lần" (sổ ca Trực chưa bù):
+ * - Nghỉ bù nhập TỰ DO vào bất kỳ NGÀY LÀM VIỆC nào sau ca Trực, không bắt buộc liền sau. Thứ Bảy/Chủ nhật (trừ ngày
+ *   làm bù) và ngày lễ không nghỉ bù được.
+ * - Xét nghỉ bù theo thứ tự ngày; mỗi lần nghỉ bù trừ vào ca Trực GẦN NHẤT trước đó còn chưa được bù và còn hạn
+ *   (`restCreditValid`), rồi tới ca xa hơn. Phân loại ngày thường/nghỉ/lễ theo ca Trực được trừ. Ví dụ Trực T2, T4 →
+ *   nghỉ bù T6 trừ ca T4 (nghỉ bù trực ngày thường); nghỉ bù T2 tuần sau trừ ca T2 tuần trước; nghỉ bù nữa → không hợp lệ.
+ * - Tính theo giá trị đếm (NB = 1, NB2 = 0,5): NB2 trừ nửa ca, nửa còn lại vẫn được bù sau.
+ * - Một ngày nghỉ bù tối đa `dayLimit` (= 1 ngày, hoặc giá trị lớn nhất của một ký hiệu nghỉ bù) — không NB + NB2 cùng ngày.
+ * - Ca Trực và nghỉ bù đi theo người qua mọi khoa; `restFilter` chỉ đánh dấu ngày nào thuộc bảng đang xem.
+ */
+export function allocateAttendanceRest(input: { codes: AttendancePairingCode[]; entries: AttendancePairingEntry[]; restFilter?: (entry: AttendancePairingEntry) => boolean; isWorkingDay?: (date: string) => boolean; expiry?: AttendanceRestExpiry }): AttendanceRestAllocation {
+  const expiry = input.expiry ?? 'MONTH_BRIDGE';
   const codes = new Map(input.codes.map((code) => [code.code.toUpperCase(), code]));
+  const dayLimit = Math.max(1, ...input.codes.filter((code) => code.calculationRole === 'REST').map((code) => count(code.countValue)));
   const dutyByDate = new Map<string, number>();
   const restByDate = new Map<string, number>();
+  const includedDates = new Set<string>();
   for (const entry of input.entries) {
     const code = codes.get(entry.code.toUpperCase());
     if (code?.calculationRole === 'DUTY') dutyByDate.set(entry.date, rounded((dutyByDate.get(entry.date) ?? 0) + count(code.countValue)));
-    else if (code?.calculationRole === 'REST' && (!input.restFilter || input.restFilter(entry))) restByDate.set(entry.date, rounded((restByDate.get(entry.date) ?? 0) + count(code.countValue)));
+    else if (code?.calculationRole === 'REST') {
+      restByDate.set(entry.date, rounded((restByDate.get(entry.date) ?? 0) + count(code.countValue)));
+      if (!input.restFilter || input.restFilter(entry)) includedDates.add(entry.date);
+    }
   }
-  return [...restByDate.entries()]
-    .filter(([, rest]) => rest > 0)
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([date, rest]) => {
-      const dutyDates = restDutyWindow(date, input.isWorkingDay);
-      const duty = rounded(Math.max(0, ...dutyDates.map((item) => dutyByDate.get(item) ?? 0)));
-      const nonWorkingDay = input.isWorkingDay ? !input.isWorkingDay(date) : false;
-      const paired = nonWorkingDay ? 0 : rounded(Math.min(rest, duty));
-      const allocations: AttendanceRestDay['allocations'] = [];
-      let left = paired;
-      for (const dutyDate of dutyDates) {
-        const take = rounded(Math.min(left, dutyByDate.get(dutyDate) ?? 0));
-        if (take > 0) allocations.push({ dutyDate, paired: take });
-        left = rounded(left - take);
-        if (left <= 0) break;
-      }
-      const dutyDays = dutyDates.filter((item) => (dutyByDate.get(item) ?? 0) > 0).reverse();
-      return { date, dutyDate: dutyDates[0]!, dutyDates, dutyDays, rest, duty, paired, allocations, excess: rounded(rest - paired), nonWorkingDay };
-    });
+  const remaining = new Map([...dutyByDate].filter(([, value]) => value > 0));
+  const dutyDates = [...remaining.keys()].sort();
+  const days: AttendanceRestAllocation['days'] = [];
+  for (const [date, rest] of [...restByDate.entries()].filter(([, value]) => value > 0).sort(([left], [right]) => left.localeCompare(right))) {
+    const nonWorkingDay = input.isWorkingDay ? !input.isWorkingDay(date) : false;
+    const before = dutyDates.filter((dutyDate) => dutyDate < date);
+    const valid = before.filter((dutyDate) => restCreditValid(dutyDate, date, expiry, input.isWorkingDay));
+    const creditTotal = rounded(valid.reduce((sum, dutyDate) => sum + (dutyByDate.get(dutyDate) ?? 0), 0));
+    const available = rounded(valid.reduce((sum, dutyDate) => sum + (remaining.get(dutyDate) ?? 0), 0));
+    const allocations: AttendanceRestDay['allocations'] = [];
+    let left = nonWorkingDay ? 0 : Math.min(rest, dayLimit);
+    for (const dutyDate of [...valid].reverse()) {
+      if (left <= 0) break;
+      const take = rounded(Math.min(left, remaining.get(dutyDate) ?? 0));
+      if (take <= 0) continue;
+      allocations.push({ dutyDate, paired: take });
+      remaining.set(dutyDate, rounded((remaining.get(dutyDate) ?? 0) - take));
+      left = rounded(left - take);
+    }
+    const paired = rounded(allocations.reduce((sum, item) => sum + item.paired, 0));
+    const excess = rounded(rest - paired);
+    const reason = excess <= 0 ? null : nonWorkingDay ? 'NON_WORKING_DAY' : rest > dayLimit && available >= dayLimit ? 'DAY_LIMIT' : 'NO_CREDIT';
+    days.push({ date, rest, paired, allocations, excess, nonWorkingDay, reason, creditTotal, available, dutyDays: before, included: includedDates.has(date) });
+  }
+  return { days, remaining, dutyByDate, dayLimit };
+}
+
+/** Các ngày nghỉ bù thuộc bảng đang xem (`restFilter`), đã ghép theo `allocateAttendanceRest`. */
+export function pairAttendanceRest(input: Parameters<typeof allocateAttendanceRest>[0]): AttendanceRestDay[] {
+  return allocateAttendanceRest(input).days.filter((day) => day.included).map(({ included: _included, ...day }) => day);
+}
+
+/**
+ * Mức nghỉ bù còn nhập thêm được vào từng ngày (để giao diện mở/khóa ký hiệu NB): thử thêm một ngày nghỉ bù và xem
+ * phần hợp lệ tăng bao nhiêu — không "lấy" ca Trực của một ngày nghỉ bù khác. Kèm ca Trực sẽ bị trừ (gần nhất).
+ */
+export function attendanceRestCredits(input: { codes: AttendancePairingCode[]; entries: AttendancePairingEntry[]; isWorkingDay?: (date: string) => boolean; expiry?: AttendanceRestExpiry; dates: string[] }): Record<string, { amount: number; dutyDate: string; available: number }> {
+  const PROBE = '\u0000NB_THU';
+  const restCodes = new Set(input.codes.filter((code) => code.calculationRole === 'REST').map((code) => code.code.toUpperCase()));
+  const dutyCodes = new Set(input.codes.filter((code) => code.calculationRole === 'DUTY').map((code) => code.code.toUpperCase()));
+  const dutyDates = [...new Set(input.entries.filter((entry) => dutyCodes.has(entry.code.toUpperCase())).map((entry) => entry.date))];
+  if (!dutyDates.length) return {};
+  const codes = [...input.codes, { code: PROBE, countValue: 1, calculationRole: 'REST' as const, deductsWorkday: false }];
+  const paired = (allocation: AttendanceRestAllocation) => allocation.days.reduce((sum, day) => sum + day.paired, 0);
+  const result: Record<string, { amount: number; dutyDate: string; available: number }> = {};
+  for (const date of input.dates) {
+    if (input.isWorkingDay && !input.isWorkingDay(date)) continue;
+    if (!dutyDates.some((dutyDate) => dutyDate < date)) continue;
+    // Bỏ nghỉ bù đang có của chính ngày này để biết ngày này được nhập tối đa bao nhiêu (đổi NB ↔ NB2 vẫn được).
+    const others = input.entries.filter((entry) => entry.date !== date || !restCodes.has(entry.code.toUpperCase()));
+    const base = allocateAttendanceRest({ ...input, codes, entries: others });
+    const probe = allocateAttendanceRest({ ...input, codes, entries: [...others, { date, code: PROBE }] });
+    const amount = rounded(Math.min(1, paired(probe) - paired(base)));
+    if (amount <= 0) continue;
+    const day = probe.days.find((item) => item.date === date)!;
+    result[date] = { amount, dutyDate: day.allocations[0]?.dutyDate ?? '', available: day.available };
+  }
+  return result;
 }
 
 /** Mô tả khoảng ngày Trực được bù: “05/12/2026” hoặc “từ 04/12/2026 đến 06/12/2026”. */
@@ -219,8 +299,10 @@ export function calculateAttendanceMetrics(input: {
    */
   memberDates?: Iterable<string>;
   codes: MetricCode[];
-  /** Toàn bộ ký hiệu của nhân viên (mọi tháng, mọi khoa): cần cho ca Trực ngày liền trước và số tích lũy. */
+  /** Toàn bộ ký hiệu của nhân viên (mọi tháng, mọi khoa): cần cho sổ ca Trực chưa bù và số tích lũy. */
   entries: MetricEntry[];
+  /** Hạn dùng ca Trực để nghỉ bù (mặc định MONTH_BRIDGE). */
+  restExpiry?: AttendanceRestExpiry;
 }) {
   const holidaySet = new Set(input.holidayDates);
   const workdaySet = new Set(input.workdayDates ?? []);
@@ -253,20 +335,30 @@ export function calculateAttendanceMetrics(input: {
   values.SYS_NGHI_BU_TICH_LUY = balance.rest;
   values.SYS_CON_DUOC_BU = balance.remaining;
   const isWorkingDay = (date: string) => attendanceDayClass(date, holidaySet, workdaySet) === 'WEEKDAY';
-  for (const day of pairAttendanceRest({ codes: input.codes, entries: input.entries, restFilter: isCurrent, isWorkingDay })) {
+  const allocation = allocateAttendanceRest({ codes: input.codes, entries: input.entries, restFilter: isCurrent, isWorkingDay, expiry: input.restExpiry });
+  for (const day of allocation.days) {
+    if (!day.included) continue;
     for (const item of day.allocations) values[metricKey('SYS_NGHI_BU_TRUC', attendanceDayClass(item.dutyDate, holidaySet, workdaySet))] += item.paired;
     if (day.excess > 0) {
       values.SYS_NGHI_BU_CHUA_GAN += day.excess;
-      warnings.push(day.nonWorkingDay
+      warnings.push(day.reason === 'NON_WORKING_DAY'
         ? `Ngày ${formatDay(day.date)}: nghỉ bù vào ${holidaySet.has(day.date) ? 'ngày lễ' : 'ngày nghỉ cuối tuần'} — nghỉ bù trực chỉ nhập vào ngày làm việc`
-        : day.duty > 0
-        ? day.dutyDays.length > 1
-          ? `Ngày ${formatDay(day.date)}: nghỉ bù ${formatNumber(day.rest)} vượt mức được bù (${formatNumber(day.duty)}) cho ca Trực ngày ${day.dutyDays.map(formatDay).join(', ')} — nhiều ca Trực chỉ bù một lần`
-          : `Ngày ${formatDay(day.date)}: nghỉ bù ${formatNumber(day.rest)} vượt số ca Trực ngày ${formatDay(day.dutyDays[0] ?? day.dutyDate)} (${formatNumber(day.duty)})`
-        : day.dutyDates.length > 1
-        ? `Ngày ${formatDay(day.date)}: nghỉ bù nhưng ${restWindowLabel(day.dutyDates, formatDay)} không có ca Trực`
-        : `Ngày ${formatDay(day.date)}: nghỉ bù nhưng ngày liền trước (${formatDay(day.dutyDate)}) không có ca Trực`);
+        : day.reason === 'DAY_LIMIT'
+        ? `Ngày ${formatDay(day.date)}: nghỉ bù ${formatNumber(day.rest)} trong một ngày — mỗi ngày chỉ nghỉ bù tối đa ${formatNumber(allocation.dayLimit)} (chọn NB hoặc NB2)`
+        : day.creditTotal > 0
+        ? `Ngày ${formatDay(day.date)}: nghỉ bù ${formatNumber(day.rest)} vượt số ca Trực còn chưa bù (${formatNumber(day.available)}) — ${restExpiryLabel(input.restExpiry ?? 'MONTH_BRIDGE')}`
+        : `Ngày ${formatDay(day.date)}: nghỉ bù nhưng trước đó không có ca Trực nào còn trong hạn — ${restExpiryLabel(input.restExpiry ?? 'MONTH_BRIDGE')}`);
     }
+  }
+  // Ca Trực trong tháng ở khoa này chưa được nghỉ bù (chia theo tỉ lệ nếu ngày đó có ca Trực ở nhiều khoa).
+  const currentDuty = new Map<string, number>();
+  for (const entry of currentEntries) {
+    const code = codes.get(entry.code.toUpperCase());
+    if (code?.calculationRole === 'DUTY') currentDuty.set(entry.date, rounded((currentDuty.get(entry.date) ?? 0) + count(code.countValue)));
+  }
+  for (const [date, value] of currentDuty) {
+    const total = allocation.dutyByDate.get(date) ?? 0;
+    if (total > 0) values.SYS_TRUC_CHUA_NGHI_BU += (allocation.remaining.get(date) ?? 0) * (value / total);
   }
   // Tên cũ của biến nghỉ bù trực — giữ đồng giá trị cho công thức đã lưu trước khi đổi tên.
   values.SYS_NGHI_TRUC_NGAY_THUONG = values.SYS_NGHI_BU_TRUC_NGAY_THUONG;
