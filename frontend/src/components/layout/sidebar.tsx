@@ -3,13 +3,66 @@
 import { useDeferredValue, useEffect, useMemo, useState, type ReactNode, type Ref } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Blocks, ChevronRight, ChevronsDownUp, Hospital, Search, Sparkles, X } from 'lucide-react';
 import { NAV_GROUPS, navHrefs, type NavGroup, type NavItem } from './nav';
 import { apiFetch } from '@/lib/api';
 import { getPublicBranding, PUBLIC_BRANDING_QUERY } from '@/lib/branding';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
+
+/**
+ * Tải trước (prefetch) JavaScript của trang đích khi trình duyệt rảnh.
+ *
+ * Trước đây mọi liên kết menu đặt `prefetch={false}` nên khi đang ở trang A mà bấm sang trang B,
+ * trình duyệt phải tải toàn bộ JS của B (~500 KB) ngay lúc bấm → màn hình trắng 1–2 giây.
+ * Tải trước trong lúc rảnh làm thao tác chuyển trang gần như tức thì, mà không tranh băng thông
+ * của trang đang xem (dùng requestIdleCallback, chờ trang hiện tại tải xong mới chạy).
+ *
+ * Vẫn giữ đường thoát: trình duyệt bật tiết kiệm dữ liệu hoặc mạng chậm (2G/3G) thì KHÔNG tải trước.
+ */
+function useIdlePrefetch(hrefs: string[]): void {
+  const router = useRouter();
+  const key = hrefs.join('|');
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const nav = navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string };
+    };
+    // Tiết kiệm dữ liệu hoặc mạng chậm → không tải trước (tránh tốn 4G của người dùng).
+    if (nav.connection?.saveData) return;
+    if (/^(slow-)?2g$|^3g$/.test(nav.connection?.effectiveType ?? '')) return;
+
+    const list = key.split('|').filter(Boolean);
+    // Giới hạn 20 trang đầu để không mở quá nhiều kết nối cùng lúc.
+    const targets = list.slice(0, 20);
+    let cancelled = false;
+    const idle: IdleRequestCallback = (deadline) => {
+      for (const href of targets) {
+        if (cancelled || deadline.timeRemaining() <= 2) break;
+        router.prefetch(href);
+      }
+    };
+
+    // Safari cũ (và một số trình duyệt nhúng) chưa có requestIdleCallback → dùng setTimeout.
+    const hasIdle = typeof (window as Window & { requestIdleCallback?: unknown }).requestIdleCallback === 'function';
+    let handle: number;
+    if (hasIdle) {
+      handle = window.requestIdleCallback(idle, { timeout: 2500 });
+    } else {
+      handle = window.setTimeout(
+        () => idle({ timeRemaining: () => 8, didTimeout: true } as IdleDeadline),
+        1200,
+      );
+    }
+
+    return () => {
+      cancelled = true;
+      if (hasIdle) window.cancelIdleCallback(handle);
+      else clearTimeout(handle);
+    };
+  }, [key, router]);
+}
 
 interface UtilityMenuItem {
   id: number;
@@ -110,6 +163,14 @@ export function Sidebar({ onNavigate, searchRef }: { onNavigate?: () => void; se
       });
     return NAV_GROUPS.map(group => ({ ...group, items: visible(group.items) }));
   }, [user, can]);
+
+  // Tải trước JS của các trang người dùng CÓ QUYỀN vào, trong lúc trình duyệt rảnh.
+  // Nhờ vậy bấm menu là chuyển ngay thay vì chờ tải ~500 KB JS (trước đây prefetch={false}).
+  const prefetchTargets = useMemo(
+    () => visibleGroups.flatMap((group) => navHrefs(group.items)).filter((href) => href.startsWith('/')),
+    [visibleGroups],
+  );
+  useIdlePrefetch(prefetchTargets);
   const extraUtilities = (utilities ?? []).filter(
     (u) => u.route && !staticHrefs.has(u.route),
   );
