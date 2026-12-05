@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { SettingsModule } from '../settings/settings.module';
+import { AssetAuditService } from './asset-audit.service';
 import { AssetBooksService } from './asset-books.service';
 import { AssetCatalogsService } from './asset-catalogs.service';
 import { AssetDepreciationService } from './asset-depreciation.service';
@@ -17,7 +18,7 @@ import { AssetsService } from './assets.service';
 @Module({
   imports: [SettingsModule],
   controllers: [AssetBooksController, AssetCatalogsController, AssetsController, AssetTransactionsController, AssetDepreciationController, AssetInventoryController, AssetReportsController],
-  providers: [AssetBooksService, AssetsService, AssetCatalogsService, AssetTransactionsService, AssetDepreciationService, AssetLabelsService, AssetIoService, AssetVoucherService, AssetInventoryService, AssetReportsService],
-  exports: [AssetsService, AssetBooksService],
+  providers: [AssetAuditService, AssetBooksService, AssetsService, AssetCatalogsService, AssetTransactionsService, AssetDepreciationService, AssetLabelsService, AssetIoService, AssetVoucherService, AssetInventoryService, AssetReportsService],
+  exports: [AssetsService, AssetBooksService, AssetAuditService],
 })
 export class AssetsModule {}
