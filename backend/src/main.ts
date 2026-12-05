@@ -4,7 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import * as fs from 'fs';
-import * as compression from 'compression';
+import compression = require('compression');
 import { AppModule } from './app.module';
 import { config } from './config/env';
 import { MaintenanceService } from './infra/maintenance/maintenance.service';
@@ -56,15 +56,16 @@ async function bootstrap(): Promise<void> {
   // Nén phản hồi: bảng chấm công một tháng của khoa đông người ~750 KB JSON → còn ~50 KB.
   // Ngưỡng 1 KB để không tốn CPU cho phản hồi nhỏ; tắt với ảnh/PDF/tệp nén sẵn.
   app.use(
-    (compression as unknown as (opts: Record<string, unknown>) => never)({
+    compression({
       threshold: 1024,
       level: 6,
-      filter: (req: { headers: Record<string, string | undefined> }, res: { getHeader(name: string): unknown }) => {
+      // Không nén thứ đã nén sẵn: ảnh, PDF, zip, font.
+      filter: (req, res) => {
         const type = String(res.getHeader('Content-Type') ?? '');
         if (/^(image\/|audio\/|video\/|application\/(pdf|zip|gzip)|font\/)/i.test(type)) return false;
-        return (compression as unknown as { filter: (a: unknown, b: unknown) => boolean }).filter(req, res);
+        return compression.filter(req, res);
       },
-    }) as never,
+    }),
   );
 
   // Tiêu đề bảo mật cơ bản (thay cho helmet, tránh thêm phụ thuộc)

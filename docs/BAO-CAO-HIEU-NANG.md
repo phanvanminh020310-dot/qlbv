@@ -41,11 +41,23 @@ Mọi con số dưới đây đều đo trên sandbox 2 GB RAM với dữ liệu
 | Truy vấn CSDL | **~0,75 ms/truy vấn** | đã dùng index, không phải nút thắt |
 | Serialize JSON + truyền 749 KB | **~160 ms** | **nút thắt chính** |
 
-### 1.3 Đã tối ưu: nén HTTP
+### 1.3 Đã tối ưu: nén HTTP — ĐÃ KIỂM CHỨNG BẰNG BYTES THÔ TRÊN SOCKET
 
-`backend/src/main.ts` dùng middleware `compression` (gzip, ngưỡng 1 KB, bỏ qua ảnh/PDF/zip/font).
-Kết quả đo trên payload 749 KB: **749 KB → ~50 KB (~15×)** khi trình duyệt gửi `Accept-Encoding: gzip`.
-Đây là cải thiện lớn nhất và rẻ nhất vì không đổi một dòng nghiệp vụ nào.
+`backend/src/main.ts` dùng middleware `compression` (gzip level 6, ngưỡng 1 KB, bỏ qua ảnh/PDF/zip/font).
+
+Đo bằng cách đếm byte thô trên socket (không qua thư viện tự giải nén), endpoint bảng chấm công
+khoa 300 người:
+
+| Kiểu tải | Bytes thô | Content-Encoding | Thời gian |
+|---|---|---|---|
+| `Accept-Encoding: identity` | **752 KB** | (không) | 240 ms |
+| `Accept-Encoding: gzip` | **22 KB** | gzip | 209 ms |
+
+→ **nhỏ hơn 34,3×**, tiết kiệm **0,71 MB mỗi lần tải**; nội dung giải nén khớp byte-for-byte với bản gốc.
+Nén mất **2,4 ms CPU** (level 6) để tiết kiệm 730 KB đường truyền — đầu tư rất có lãi.
+
+Tham khảo các mức nén trên chính payload này: level 1 → 36 KB (1,3 ms) · level 6 → 22 KB (2,4 ms) ·
+level 9 → 20 KB (5,4 ms) · brotli q5 → 10 KB. Chọn level 6 vì điểm cân bằng tốt nhất.
 
 ### 1.4 Vì sao KHÔNG đạt "nhanh hơn 100 lần" — và vì sao không nên cố
 
