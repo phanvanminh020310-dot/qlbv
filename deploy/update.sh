@@ -428,8 +428,20 @@ fi
 
 BUILD=()
 RECREATE=()
-if [[ $FORCE_API -eq 1 ]] || grep -q '^backend/' <<<"$CHANGED"; then BUILD+=(api); fi
-if [[ $FORCE_WEB -eq 1 ]] || grep -q '^frontend/' <<<"$CHANGED"; then BUILD+=(web); fi
+# Build là bước chậm nhất (Next.js 3–6 phút, API 1–2 phút). Nếu chỉ đổi thứ KHÔNG nằm trong ảnh Docker
+# (tài liệu, test, .ai/, deploy/) thì không cần dựng lại. Ngược lại nếu đổi tệp dùng chung thì dựng cả hai.
+SHARED_CHANGED=0
+grep -qE '^(docker-compose\.yml|\.env\.example|package\.json|package-lock\.json)$' <<<"$CHANGED" && SHARED_CHANGED=1
+if [[ $FORCE_API -eq 1 ]] || [[ $SHARED_CHANGED -eq 1 ]] || grep -q '^backend/' <<<"$CHANGED"; then BUILD+=(api); fi
+# Giao diện: chỉ cần build lại khi tệp trong frontend/ thực sự vào bản dựng. Đổi README/test/e2e của
+# frontend không làm đổi HTML/CSS/JS gửi tới trình duyệt → bỏ qua để tiết kiệm vài phút.
+WEB_BUILD_RELEVANT=0
+if grep -q '^frontend/' <<<"$CHANGED"; then
+  if grep -vE '^frontend/(.*\.(md|test\.ts|test\.tsx|spec\.ts|spec\.tsx)|e2e/|__tests__/|tests/|README)' <<<"$CHANGED" | grep -q '^frontend/'; then
+    WEB_BUILD_RELEVANT=1
+  fi
+fi
+if [[ $FORCE_WEB -eq 1 ]] || [[ $SHARED_CHANGED -eq 1 ]] || [[ $WEB_BUILD_RELEVANT -eq 1 ]]; then BUILD+=(web); fi
 # SCAN_BASE_URL/CORS runtime config changed: recreate API, do not need to rebuild its image.
 if [[ $TLS_CHANGED -eq 1 ]]; then RECREATE+=(api); fi
 COMPOSE_CHANGED=0

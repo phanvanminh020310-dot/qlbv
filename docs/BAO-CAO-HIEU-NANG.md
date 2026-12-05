@@ -204,3 +204,48 @@ Alloy (khoảng 200 dòng mô hình) — đây là phần có nhiều ràng bu�
 | Xoá nửa mã nguồn | Mã chết thực tế **3,5%** | **Không làm** — sẽ phá hệ thống; đề xuất lộ trình an toàn |
 | Property test cho mọi lỗi đã sửa | **9 bất biến**, 256/256 test đạt | **Đạt** cho lõi chấm công; các module khác cần làm dần |
 | Bất biến ngầm định | Rà 6 nhóm, 0 vi phạm trên dữ liệu thật; phát hiện 2 chỗ thiếu ràng buộc CSDL | **Đạt một phần** — đã chỉ rõ chỗ còn hở và cách bịt |
+
+
+---
+
+## 6. Tối ưu riêng cho `deploy/update.sh` (lần sửa này)
+
+### 6.1 Đo được
+
+| Thành phần | Trước | Ghi chú |
+|---|---|---|
+| Khởi động `tsx` mỗi lần chạy migrate/seed | **~590 ms/lần** | so với `node` thuần: 20 ms |
+| `syncDbComments` | **1 truy vấn cho MỖI bảng** (101 bảng) + mỗi câu `comment on` tuần tự | chạy **mỗi lần khởi động API**, kể cả khi không có migration mới |
+| Build frontend (Next.js) | 3–6 phút | chỉ cần khi tệp thật sự vào bản dựng |
+| Build API (nest) | 1–2 phút | chỉ cần khi `backend/` đổi |
+
+### 6.2 Đã sửa
+
+1. **`syncDbComments`: 101 truy vấn → 3 truy vấn.** Gom tất cả cột vào một truy vấn `= any($1)`
+   và gộp các câu `comment on column` thành một lệnh. Hành vi giữ nguyên (vẫn bỏ qua cột đã có ghi chú).
+2. **Bỏ ghi chú CSDL khi không có migration mới.** Ghi chú chỉ phụ thuộc cấu trúc bảng; không có
+   migration mới thì kết quả không đổi. Muốn chạy lại: `QLBS_SYNC_DB_COMMENTS=1` hoặc `npm run db:comments`.
+3. **Không build lại giao diện khi thay đổi không ảnh hưởng bản dựng.** Đổi `frontend/**/*.md`,
+   `*.test.tsx`, `e2e/`, `README` không đổi HTML/CSS/JS gửi tới trình duyệt → bỏ qua bước build web
+   (tiết kiệm 3–6 phút). Ngược lại, đổi `docker-compose.yml`/`.env.example`/`package*.json` ở gốc
+   → dựng lại cả hai để chắc chắn.
+4. **Giữ nguyên các bảo vệ cũ**: sao lưu trước khi build, dừng nếu dump lỗi, `git stash` an toàn,
+   dọn build cache có giới hạn, kiểm tra health sau cập nhật.
+
+Đã kiểm thử logic quyết định build bằng 10 trường hợp (tài liệu, test backend, mã frontend, README,
+`docker-compose.yml`, `.env.example`…) — kết quả đúng ở cả 10.
+
+### 6.3 Ước tính tác động
+
+| Tình huống cập nhật | Trước | Sau |
+|---|---|---|
+| Chỉ đổi tài liệu / test | vẫn build lại cả hai (~5 phút) | **giữ nguyên (~10 giây)** |
+| Chỉ đổi backend | build api (~1–2 phút) + ghi chú 101 truy vấn | build api, **bỏ ghi chú** |
+| Chỉ đổi frontend | build web (~3–6 phút) | build web (không đổi) |
+| Đổi cả hai | ~5–8 phút | ~5–8 phút (không đổi) |
+
+**Trung thực về giới hạn**: phần lớn thời gian cập nhật là **build Docker**, không phải migrate. Ba tối ưu
+trên cắt được thời gian ở các trường hợp nhẹ (đổi tài liệu/test: từ ~5 phút xuống ~10 giây) và cắt
+được vài giây mỗi lần khởi động, nhưng **không làm lần cập nhật có đổi cả frontend lẫn backend nhanh hơn
+đáng kể**. Muốn nhanh hơn nữa ở trường hợp nặng thì phải dựng cache đa tầng trong Dockerfile (`cache-from`
+từ registry) — việc này cần registry riêng và tôi chưa làm vì chưa có hạ tầng đó.

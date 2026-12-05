@@ -16,6 +16,8 @@ import * as path from 'path';
 import { Client } from 'pg';
 
 const DRIZZLE_DIR = path.resolve(__dirname, '..', 'drizzle');
+/** Đọc cờ môi trường: '1'/'true'/'yes' = bật. */
+const envFlag = (key: string) => ['1', 'true', 'yes', 'on'].includes(String(process.env[key] ?? '').trim().toLowerCase());
 const TRACKING_TABLE = '_qlbs_migrations';
 
 function connectionString(): string {
@@ -129,10 +131,17 @@ async function main(): Promise<void> {
   );
   await client.end();
 
-  /* Gắn ghi chú tiếng Việt cho bảng/cột (từ điển dữ liệu) */
-  await syncDbComments().catch((err) =>
-    console.warn('⚠ Không gắn được ghi chú CSDL (bỏ qua, không ảnh hưởng dữ liệu):', err?.message ?? err),
-  );
+  /* Gắn ghi chú tiếng Việt cho bảng/cột (từ điển dữ liệu).
+   * Không có migration mới thì CSDL không đổi cấu trúc → ghi chú cũng không cần làm lại; bỏ qua để
+   * mỗi lần khởi động API không phải đi-về CSDL hàng trăm lượt. Chạy lại thủ công khi cần:
+   *   npm run db:comments */
+  if (ran > 0 || envFlag('QLBS_SYNC_DB_COMMENTS')) {
+    await syncDbComments().catch((err) =>
+      console.warn('⚠ Không gắn được ghi chú CSDL (bỏ qua, không ảnh hưởng dữ liệu):', err?.message ?? err),
+    );
+  } else {
+    console.log('· Không có migration mới — bỏ qua ghi chú CSDL (dùng QLBS_SYNC_DB_COMMENTS=1 để chạy lại).');
+  }
 }
 
 main().catch((err) => {

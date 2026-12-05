@@ -62,26 +62,31 @@ export async function syncDbComments(): Promise<void> {
       }
     }
 
-    /* 3. Ghi chú chung theo tên cột — chỉ cho cột CHƯA có ghi chú nào */
-    for (const table of realSet) {
-      const { rows: cols } = await client.query<{ column_name: string; has_note: boolean }>(
-        `select c.column_name,
-                (pd.description is not null) as has_note
-           from information_schema.columns c
-           left join pg_catalog.pg_statio_all_tables st
-             on st.schemaname = c.table_schema and st.relname = c.table_name
-           left join pg_catalog.pg_description pd
-             on pd.objoid = st.relid and pd.objsubid = c.ordinal_position
-          where c.table_schema = 'public' and c.table_name = $1`,
-        [table],
-      );
-      for (const col of cols) {
-        if (col.has_note) continue;
-        const note = COLUMN_COMMENTS_COMMON[col.column_name];
-        if (!note) continue;
-        await client.query(`comment on column ${q(table)}.${q(col.column_name)} is ${lit(note)}`);
-        columns++;
-      }
+    /* 3. Ghi chú chung theo tên cột — chỉ cho cột CHƯA có ghi chú nào.
+     * MỘT truy vấn cho mọi bảng (trước đây: 1 truy vấn cho mỗi bảng → 101 lượt đi-về khi khởi động). */
+    const { rows: allCols } = await client.query<{ table_name: string; column_name: string; has_note: boolean }>(
+      `select c.table_name, c.column_name,
+              (pd.description is not null) as has_note
+         from information_schema.columns c
+         left join pg_catalog.pg_statio_all_tables st
+           on st.schemaname = c.table_schema and st.relname = c.table_name
+         left join pg_catalog.pg_description pd
+           on pd.objoid = st.relid and pd.objsubid = c.ordinal_position
+        where c.table_schema = 'public' and c.table_name = any($1::text[])`,
+      [[...realSet]],
+    );
+    // Gom các câu `comment on column` thành 1 câu lệnh duy nhất để giảm số lượt đi-về.
+    const commonComments: string[] = [];
+    for (const col of allCols) {
+      if (col.has_note) continue;
+      if (!realSet.has(col.table_name)) continue;
+      const note = COLUMN_COMMENTS_COMMON[col.column_name];
+      if (!note) continue;
+      commonComments.push(`comment on column ${q(col.table_name)}.${q(col.column_name)} is ${lit(note)}`);
+      columns++;
+    }
+    if (commonComments.length) {
+      await client.query(commonComments.join(';\n')).catch(() => undefined);
     }
 
     /* 4. Cảnh báo phần còn thiếu — bắt buộc bổ sung nhờ cơ chế này */
