@@ -372,12 +372,30 @@ EOF
     ok 'Lịch gia hạn DNS-01 đã tồn tại; không lặp lại staging renewal trong lần cập nhật code này'
   fi
 
-  # Test through the known LAN interface with SNI/normal CA validation, without Internet payload.
-  if ! curl -fsS --max-time 12 --resolve "$TLS_DOMAIN:443:$TLS_PROBE_IP" "https://$TLS_DOMAIN/health" >/dev/null; then
-    rollback_domain_nginx '' "$old_enabled" "$nginx_bin"
-    die "HTTPS hostname chưa phản hồi qua Nginx tại $TLS_PROBE_IP. Legacy HTTPS IP:3000 vẫn giữ; xem nginx/error.log."
-  fi
-  ok "HTTPS $TLS_DOMAIN/health xác thực CA và phản hồi qua Nginx LAN $TLS_PROBE_IP"
+  # Xác minh ĐƯỜNG TLS/Nginx qua LAN với SNI + CA thật, không cần Internet.
+  #
+  # Bước này CHỈ được đòi hỏi "TLS + Nginx + proxy đã nối đúng chỗ", KHÔNG đòi API khoẻ:
+  # nó chạy TRƯỚC bước dựng lại/khởi động container (xem thứ tự gọi bên dưới). Nếu đòi
+  # /health trả 200 thì một API đang lỗi (hoặc lần cập nhật trước hỏng) sẽ làm script dừng
+  # ngay tại đây — và cách sửa API lại nằm ở bước sau, không bao giờ chạy tới.
+  # 2xx/3xx/4xx/5xx đều chứng minh TLS + proxy thông; 000 = không nối được gì.
+  https_code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 12 \
+    --resolve "$TLS_DOMAIN:443:$TLS_PROBE_IP" "https://$TLS_DOMAIN/health" 2>/dev/null || printf '000')
+  case "$https_code" in
+    000)
+      # Máy mới: container web còn chưa được bật (bước sau). Không coi là lỗi TLS —
+      # để bước "Kiểm tra sau cập nhật" quyết định khi dịch vụ đã lên.
+      warn "Chưa có phản hồi HTTPS tại $TLS_PROBE_IP:443 (dịch vụ web có thể chưa khởi động). Sẽ kiểm tra lại sau khi cập nhật xong."
+      ;;
+    2*|3*)
+      ok "HTTPS $TLS_DOMAIN xác thực CA và phản hồi qua Nginx LAN $TLS_PROBE_IP (HTTP $https_code)"
+      ;;
+    *)
+      # 5xx đến từ ứng dụng/API phía sau, không phải từ TLS. Huỷ cấu hình TLS vừa đúng
+      # vì một API đang lỗi là sai hướng — việc đó thuộc bước kiểm tra sau cập nhật.
+      ok "HTTPS $TLS_DOMAIN xác thực CA và Nginx đã phục vụ qua LAN $TLS_PROBE_IP (HTTP $https_code — ứng dụng phía sau chưa sẵn sàng)"
+      ;;
+  esac
   rm -f "$old_conf"
 
   current_cors=$(env_get CORS_ORIGINS)
@@ -506,11 +524,21 @@ wait_url "http://127.0.0.1:${API_PORT}/health" "API" 180 api || { show_api_failu
 wait_url "http://127.0.0.1:${WEB_PORT}/login" "Giao diện" 120 web || FAIL=1
 wait_url "http://127.0.0.1:${WEB_PORT}/health" "Proxy web → API" 30 web || FAIL=1
 if [[ -n "$TLS_DOMAIN" ]]; then
-  if curl -fsS --max-time 12 --resolve "$TLS_DOMAIN:443:$TLS_PROBE_IP" "https://$TLS_DOMAIN/login" >/dev/null; then
-    ok "HTTPS hostname mới phản hồi qua LAN và certificate được CA tin cậy ($TLS_DOMAIN)"
-  else
-    warn "HTTPS hostname mới không phản hồi qua SNI LAN $TLS_PROBE_IP ($TLS_DOMAIN)"; FAIL=1
-  fi
+  login_code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 12 \
+    --resolve "$TLS_DOMAIN:443:$TLS_PROBE_IP" "https://$TLS_DOMAIN/login" 2>/dev/null || printf '000')
+  case "$login_code" in
+    2*|3*) ok "HTTPS hostname phản hồi qua LAN và certificate được CA tin cậy ($TLS_DOMAIN, HTTP $login_code)" ;;
+    5*)
+      # TLS + Nginx thông, nhưng ứng dụng phía sau lỗi → gần như chắc chắn là container web/API.
+      warn "HTTPS $TLS_DOMAIN trả HTTP $login_code — TLS và Nginx đã thông, lỗi nằm ở ứng dụng phía sau."
+      show_api_failure
+      warn "Xem thêm: ${DC[*]} logs --tail=80 web"
+      FAIL=1
+      ;;
+    *)
+      warn "HTTPS hostname không phản hồi qua SNI LAN $TLS_PROBE_IP ($TLS_DOMAIN, mã $login_code)"; FAIL=1
+      ;;
+  esac
   if [[ "$LEGACY_SCAN_BASE" =~ ^https://[0-9.]+:3000$ ]]; then
     if curl -kfsS --max-time 12 "$LEGACY_SCAN_BASE/health" >/dev/null; then
       ok "HTTPS IP legacy vẫn phản hồi ($LEGACY_SCAN_BASE)"
