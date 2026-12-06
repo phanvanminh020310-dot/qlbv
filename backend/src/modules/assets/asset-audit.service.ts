@@ -1,6 +1,7 @@
 import { Injectable, ConflictException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
-import type { DbService } from '../../db/db.service';
+// KHÔNG dùng `import type`: Nest cần DbService lúc chạy để tiêm phụ thuộc (import type → API sập khi khởi động).
+import { DbService, type Tx } from '../../db/db.service';
 import type { AccessContext } from '../../common/types/access-context';
 
 /**
@@ -87,12 +88,11 @@ export class AssetAuditService {
    * Ghi một dòng nhật ký kiểm toán.
    * Không bao giờ ném lỗi ra ngoài — nhật ký lỗi không được làm hỏng nghiệp vụ.
    */
-  async write(entry: AuditEntry, user?: Pick<AccessContext, 'id' | 'fullName'> | null): Promise<void> {
-    try {
-      const changed = entry.before !== undefined && entry.after !== undefined
-        ? diffKeys(entry.before, entry.after)
-        : [];
-      await this.dbs.db.execute(sql`
+  async write(entry: AuditEntry, user?: Pick<AccessContext, 'id' | 'fullName'> | null, tx?: Tx): Promise<void> {
+    const changed = entry.before !== undefined && entry.after !== undefined
+      ? diffKeys(entry.before, entry.after)
+      : [];
+    const statement = sql`
         insert into audit_logs
           (user_id, username, full_name, action, module, entity, entity_id, description, before_data, after_data, ip)
         values (
@@ -103,7 +103,16 @@ export class AssetAuditService {
           ${entry.before === undefined ? null : JSON.stringify(entry.before)}::jsonb,
           ${entry.after === undefined ? null : JSON.stringify(entry.after)}::jsonb,
           ${entry.ip ?? ''}
-        )`);
+        )`;
+    try {
+      if (tx) {
+        // Đang trong giao dịch nghiệp vụ: ghi CÙNG giao dịch (rollback thì nhật ký cũng rollback, không chiếm thêm
+        // kết nối thứ hai — trước đây dùng kết nối riêng nên nhập Excel hàng loạt có thể cạn pool/treo).
+        // Bọc SAVEPOINT để lỗi ghi nhật ký không làm hỏng (abort) giao dịch nghiệp vụ.
+        await tx.transaction(async (sp) => { await sp.execute(statement); });
+      } else {
+        await this.dbs.db.execute(statement);
+      }
     } catch (err) {
       // Ghi log máy chủ để còn dấu vết, nhưng không chặn nghiệp vụ.
       console.warn('[asset-audit] không ghi được nhật ký kiểm toán:', (err as Error).message);

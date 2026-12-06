@@ -381,6 +381,7 @@ EOF
   # 2xx/3xx/4xx/5xx đều chứng minh TLS + proxy thông; 000 = không nối được gì.
   https_code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 12 \
     --resolve "$TLS_DOMAIN:443:$TLS_PROBE_IP" "https://$TLS_DOMAIN/health" 2>/dev/null || printf '000')
+  https_code=${https_code:-000}
   case "$https_code" in
     000)
       # Máy mới: container web còn chưa được bật (bước sau). Không coi là lỗi TLS —
@@ -501,10 +502,25 @@ API_PORT=$(env_get API_PORT); API_PORT=${API_PORT:-4000}
 WEB_PORT=$(env_get WEB_PORT); WEB_PORT=${WEB_PORT:-3000}
 
 step "Kiểm tra sau cập nhật"
-wait_url() { # wait_url URL tên số-giây
-  local i
+# Không in lỗi curl của từng lần thử: trong lúc container còn chạy migration/seed, curl báo hàng trăm dòng
+# "Failed to connect / Empty reply" dù mọi thứ bình thường → dễ tưởng là lỗi. Chỉ in tiến độ mỗi ~15 giây;
+# nếu container API sập và tự khởi động lại liên tục thì dừng chờ sớm (log lỗi được in ngay sau đó).
+wait_url() { # wait_url URL tên số-giây [service] [container]
+  local i state restarts first=""
   for ((i = 0; i < $3; i += 3)); do
-    if curl -fsS -o /dev/null --max-time 3 "$1"; then ok "$2 phản hồi ($1)"; return 0; fi
+    if curl -fs -o /dev/null --max-time 3 "$1" 2>/dev/null; then ok "$2 phản hồi ($1)"; return 0; fi
+    if [[ -n "${5:-}" ]]; then
+      state=$(docker inspect -f '{{.State.Status}} {{.RestartCount}}' "$5" 2>/dev/null || true)
+      restarts=${state##* }
+      if [[ "$restarts" =~ ^[0-9]+$ ]]; then
+        [[ -z "$first" ]] && first=$restarts
+        if (( restarts - first >= 2 )); then
+          warn "$2: container $5 sập và tự khởi động lại liên tục (đã $((restarts - first)) lần) — dừng chờ"
+          return 1
+        fi
+      fi
+    fi
+    (( i > 0 && i % 15 == 0 )) && printf '  … đang chờ %s khởi động (%ss/%ss)\n' "$2" "$i" "$3"
     sleep 3
   done
   warn "$2 chưa phản hồi sau $3 giây — xem: ${DC[*]} logs --tail=80 ${4:-}"
@@ -515,17 +531,18 @@ wait_url() { # wait_url URL tên số-giây
 # thoát với mã lỗi (Dockerfile chạy `scripts/migrate.ts` TRƯỚC `node dist/main.js`).
 # In thẳng 40 dòng log cuối để người chạy thấy ngay lỗi thật, không phải đoán.
 show_api_failure() {
-  printf '\n%s── 40 dòng log cuối của API (lý do không khởi động) ──%s\n' "$C_Y" "$C_0"
-  "${DC[@]}" logs --tail=40 api 2>&1 | sed 's/^/    /' || true
+  printf '\n%s── 60 dòng log cuối của API (lý do không khởi động) ──%s\n' "$C_Y" "$C_0"
+  "${DC[@]}" logs --no-color --tail=60 api 2>&1 | sed 's/^/    /' || true
   printf '%s── hết log ──%s\n\n' "$C_Y" "$C_0"
 }
 FAIL=0
-wait_url "http://127.0.0.1:${API_PORT}/health" "API" 180 api || { show_api_failure; FAIL=1; }
+wait_url "http://127.0.0.1:${API_PORT}/health" "API" 240 api qlbs-api || { show_api_failure; FAIL=1; }
 wait_url "http://127.0.0.1:${WEB_PORT}/login" "Giao diện" 120 web || FAIL=1
 wait_url "http://127.0.0.1:${WEB_PORT}/health" "Proxy web → API" 30 web || FAIL=1
 if [[ -n "$TLS_DOMAIN" ]]; then
   login_code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 12 \
     --resolve "$TLS_DOMAIN:443:$TLS_PROBE_IP" "https://$TLS_DOMAIN/login" 2>/dev/null || printf '000')
+  login_code=${login_code:-000}
   case "$login_code" in
     2*|3*) ok "HTTPS hostname phản hồi qua LAN và certificate được CA tin cậy ($TLS_DOMAIN, HTTP $login_code)" ;;
     5*)

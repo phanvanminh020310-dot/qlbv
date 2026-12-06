@@ -29,6 +29,7 @@ const MIGRATIONS = [
   '0050_so_thiet_bi_lien_ket.sql',
   '0051_so_quan_ly_tai_san.sql',
   '0053_tang_cuong_toan_ven_tai_san.sql',
+  '0054_bo_rang_buoc_xoa_mem_tai_san.sql',
 ];
 
 /**
@@ -196,11 +197,12 @@ withDb('bất biến: mọi tổ hợp ngày đều phải theo đúng thứ t�
 });
 
 /* =====================================================================================
- * BẤT BIẾN 4 — Tài sản đã xoá mềm không được ở trạng thái đang hoạt động.
+ * BẤT BIẾN 4 — Xoá mềm GIỮ NGUYÊN trạng thái (làm lịch sử) với MỌI trạng thái.
+ * 0053 từng cấm deleted_at khi trạng thái còn hoạt động → chức năng Xoá tài sản nhập nhầm lỗi 500.
+ * 0054 bỏ ràng buộc đó; mọi truy vấn nghiệp vụ đã lọc deleted_at IS NULL.
  * =================================================================================== */
-withDb('bất biến: xoá mềm không đi cùng trạng thái đang hoạt động', async (client) => {
-  const activeStatuses = ['TRONG_KHO', 'DANG_SU_DUNG', 'DANG_SUA_CHUA', 'CHO_THANH_LY', 'NIEM_CAT'];
-  const allStatuses = [...activeStatuses, 'HONG', 'DA_THANH_LY'];
+withDb('bất biến: xoá mềm được ở mọi trạng thái (chức năng Xoá tài sản không bị CSDL chặn)', async (client) => {
+  const allStatuses = ['TRONG_KHO', 'DANG_SU_DUNG', 'DANG_SUA_CHUA', 'CHO_THANH_LY', 'NIEM_CAT', 'HONG', 'DA_THANH_LY', 'MAT'];
   for (const status of allStatuses) {
     const err = await insert(client, {
       code: code('BI4'),
@@ -209,11 +211,7 @@ withDb('bất biến: xoá mềm không đi cùng trạng thái đang hoạt đ�
       status,
       deleted_at: new Date().toISOString(),
     });
-    if (activeStatuses.includes(status)) {
-      assert.ok(err, `phải CHẶN: đã xoá nhưng vẫn ở trạng thái ${status}`);
-    } else {
-      assert.equal(err, null, `phải CHO PHÉP: đã xoá ở trạng thái ${status} → ${err}`);
-    }
+    assert.equal(err, null, `phải CHO PHÉP xoá mềm ở trạng thái ${status} → ${err}`);
   }
 });
 

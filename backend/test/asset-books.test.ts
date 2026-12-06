@@ -27,6 +27,10 @@ async function setup(t: { after(fn: () => unknown): void }, beforeBooks?: (pg: P
   if (beforeBooks) await beforeBooks(pg);
   await run('0051_so_quan_ly_tai_san.sql');
   await run('0051_so_quan_ly_tai_san.sql'); // chạy lại không lỗi, không nhân đôi dữ liệu
+  // 0053 thêm search_text/row_version + ràng buộc mà schema đang dùng — chạy 2 lần để chắc lặp lại an toàn
+  await run('0053_tang_cuong_toan_ven_tai_san.sql');
+  await run('0053_tang_cuong_toan_ven_tai_san.sql');
+  await run('0054_bo_rang_buoc_xoa_mem_tai_san.sql');
   const db = drizzle(pg, { schema });
   const dbs = { db } as unknown as DbService;
   const realtime = { publish() {} } as never;
@@ -243,7 +247,7 @@ test('chuẩn hoá mã DS-… cũ sang mã của sổ: chạy thử, giữ mã c
   });
   const cntt = (await db.select().from(schema.assetBooks)).find((b) => b.code === 'CNTT')!;
   const [busy] = await db.select().from(schema.assets).where(eq(schema.assets.code, 'DS-ab12cd-3'));
-  await pg.exec(`INSERT INTO asset_transactions (code, type, status, tx_date) VALUES ('X-1', 'DIEU_CHUYEN', 'DA_DUYET', '2026-01-01');
+  await pg.exec(`INSERT INTO asset_transactions (code, type, status, tx_date, approved_at) VALUES ('X-1', 'DIEU_CHUYEN', 'DA_DUYET', '2026-01-01', now());
     INSERT INTO asset_transaction_items (transaction_id, asset_id) SELECT id, ${busy.id} FROM asset_transactions WHERE code = 'X-1';`);
   const next = (tx: never, b: string, c: string, n: number) => assets.nextCode(tx, b, c, n);
   const dry = await books.recodeLegacy(cntt.id, true, admin, next);

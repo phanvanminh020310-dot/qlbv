@@ -17,8 +17,14 @@ FAKE = '''#!/usr/bin/env python3
 import os, pathlib, sys
 name=pathlib.Path(sys.argv[0]).name; a=sys.argv[1:]
 with open(os.environ['CALL_LOG'],'a') as f: f.write(name+' '+ ' '.join(a)+'\\n')
+if name=='curl' and '-w' in a and '%{http_code}' in a: sys.stdout.write(os.environ.get('FAKE_HTTP_CODE','200')); sys.exit(0)
+if name=='curl' and os.environ.get('API_CRASH') and any(':4000/' in x for x in a): sys.stderr.write('curl: (7) Failed to connect\\n'); sys.exit(7)
 if name=='docker':
  if 'version' in a: sys.exit(0)
+ if a[:1]==['inspect'] and os.environ.get('API_CRASH') and a[-1]=='qlbs-api':
+  c=pathlib.Path(os.environ['CALL_LOG']+'.restarts'); n=int(c.read_text())+1 if c.exists() else 1; c.write_text(str(n)); print('restarting', n); sys.exit(0)
+ if 'logs' in a and os.environ.get('API_CRASH'):
+  print('qlbs-api  | Nest can\\'t resolve dependencies of the AssetAuditService (?)'); sys.exit(0)
  if a[:2]==['builder','prune']:
   if os.environ.get('PRUNE_OLD_FLAG_FAIL') and '--keep-storage' in a: sys.stderr.write('unknown flag: --keep-storage\\n'); sys.exit(125)
   print('ID\\tRECLAIMABLE\\tSIZE\\nabc\\ttrue\\t1.2GB\\nTotal:\\t1.2GB'); sys.exit(0)
@@ -109,6 +115,16 @@ class UpdateSafetyTests(unittest.TestCase):
             self.assertEqual((self.root / path).read_bytes(), content)
         self.assertEqual((snapshot / '.env').read_bytes(), originals['.env'])
         self.assertEqual((snapshot / 'ssl/server.crt').read_bytes(), originals['data/ssl/server.crt'])
+
+    def test_api_crash_loop_stops_waiting_early_prints_log_and_hides_curl_noise(self):
+        result, calls = self.run_update(API_CRASH='1')
+        out = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 1, out)
+        self.assertIn('khởi động lại liên tục', out)
+        self.assertIn("Nest can't resolve dependencies", out, 'log lỗi thật của container phải được in')
+        self.assertNotIn('Failed to connect', out, 'không in lỗi curl từng lần thử')
+        self.assertLessEqual(calls.count(':4000/health'), 5, 'không chờ đủ 240 giây khi container đang sập')
+        self.assertIn('http://127.0.0.1:3000/login', calls, 'vẫn kiểm tra các dịch vụ còn lại')
 
     def test_build_prunes_buildkit_cache_keeping_recent_5gb(self):
         result, calls = self.run_update()
@@ -206,9 +222,10 @@ class DomainHttpsOrchestrationTests(unittest.TestCase):
             path.write_text(FAKE)
             path.chmod(0o700)
 
-    def run_tls_update(self, renew_fail=False):
+    def run_tls_update(self, renew_fail=False, **extra):
         env = {
             **os.environ,
+            **extra,
             'PATH': str(self.bin) + os.pathsep + os.environ['PATH'],
             'CALL_LOG': str(self.log),
             'DUMP_MODE': 'good',
@@ -225,6 +242,18 @@ class DomainHttpsOrchestrationTests(unittest.TestCase):
             ['unshare', '--user', '--map-root-user', '--', 'bash', 'deploy/update.sh', '--api', '--no-pull'],
             cwd=self.root, env=env, text=True, capture_output=True, timeout=30,
         )
+
+    def test_https_500_from_broken_api_does_not_block_rebuild_that_fixes_it(self):
+        # Sự cố thật: lần cập nhật trước làm API chết → https://domain/health trả 500. Bước kiểm tra TLS
+        # (chạy TRƯỚC dựng lại) không được dừng script, nếu không bản sửa API không bao giờ được dựng.
+        result = self.run_tls_update(FAKE_HTTP_CODE='500')
+        calls = self.log.read_text()
+        out = result.stdout + result.stderr
+        self.assertIn('compose build api', calls, out)
+        self.assertIn('compose up -d --no-deps api', calls, out)
+        self.assertIn('ứng dụng phía sau chưa sẵn sàng', out)
+        self.assertEqual(result.returncode, 1, 'kiểm tra cuối vẫn báo lỗi vì HTTPS /login còn 500')
+        self.assertIn('lỗi nằm ở ứng dụng phía sau', out)
 
     def test_dns01_hostname_config_preserves_legacy_and_recreates_api(self):
         legacy = {p: (self.root / p).read_bytes() for p in ['data/ssl/server.crt', 'data/ssl/server.key']}

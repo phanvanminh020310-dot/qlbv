@@ -143,7 +143,7 @@ test('lịch học trong bản in theo đúng phạm vi xem; tiêu đề lấy t
   const fakeDuty = { grid: async () => ({ period: { startDate: '2026-11-23', endDate: '2026-11-29' }, rooms: [], days: week.map((date) => ({ date, closed: false, closedName: '' })), slots: [] }) } as unknown as DutyService;
   const service = new DutySchedulePrintService(dbService, fakeDuty, learning);
   const input = await service.input(ctx(10, 'ALL', ['duty.view', 'staff-learning.view']), 1);
-  assert.deepEqual(input.header, { parentName: 'CỤC HẬU CẦN - KỸ THUẬT QĐ34', hospitalName: 'BỆNH VIỆN THỬ', place: 'Thành phố Hồ Chí Minh', docNo: '/DS-KHTH', title: 'Bác sĩ ngồi khám bệnh tại khu vực phòng khám' });
+  assert.deepEqual(input.header, { parentName: 'CỤC HẬU CẦN - KỸ THUẬT QĐ34', hospitalName: 'BỆNH VIỆN THỬ', place: 'Thành phố Hồ Chí Minh', docNo: '/DS-KHTH', title: 'Bác sĩ ngồi khám bệnh tại khu vực phòng khám', signerTitle: 'GIÁM ĐỐC', signerName: '' });
   const out = await service.render(ctx(10, 'ALL', ['duty.view', 'staff-learning.view']), 1);
   assert.equal(out.fileName, 'danh-sach-bac-si-kham-2026-11-23_2026-11-29.pdf');
   assert.equal(out.buffer.subarray(0, 5).toString(), '%PDF-');

@@ -793,7 +793,7 @@ export class AssetsService implements OnModuleInit {
     const names = Object.keys(changes).map((k) => LABEL[k] ?? k);
     await this.addEvent(tx, id, 'UPDATED', `Cập nhật hồ sơ: ${names.slice(0, 5).join(', ')}${names.length > 5 ? '…' : ''}`, { changes }, user);
     // Nhật ký kiểm toán: giữ bằng chứng ai đổi gì (không thay thế dòng thời gian nghiệp vụ ở trên).
-    await this.audit.write({ entity: 'ASSET', entityId: id, action: 'UPDATE', before: cur, after: next }, user);
+    await this.audit.write({ entity: 'ASSET', entityId: id, action: 'UPDATE', before: cur, after: next }, user, tx);
     return true;
   }
 
