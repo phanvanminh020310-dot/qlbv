@@ -492,8 +492,17 @@ wait_url() { # wait_url URL tên số-giây
   warn "$2 chưa phản hồi sau $3 giây — xem: ${DC[*]} logs --tail=80 ${4:-}"
   return 1
 }
+
+# Nguyên nhân hay gặp nhất khi API không lên: bước chạy migration/khởi động trong container
+# thoát với mã lỗi (Dockerfile chạy `scripts/migrate.ts` TRƯỚC `node dist/main.js`).
+# In thẳng 40 dòng log cuối để người chạy thấy ngay lỗi thật, không phải đoán.
+show_api_failure() {
+  printf '\n%s── 40 dòng log cuối của API (lý do không khởi động) ──%s\n' "$C_Y" "$C_0"
+  "${DC[@]}" logs --tail=40 api 2>&1 | sed 's/^/    /' || true
+  printf '%s── hết log ──%s\n\n' "$C_Y" "$C_0"
+}
 FAIL=0
-wait_url "http://127.0.0.1:${API_PORT}/health" "API" 180 api || FAIL=1
+wait_url "http://127.0.0.1:${API_PORT}/health" "API" 180 api || { show_api_failure; FAIL=1; }
 wait_url "http://127.0.0.1:${WEB_PORT}/login" "Giao diện" 120 web || FAIL=1
 wait_url "http://127.0.0.1:${WEB_PORT}/health" "Proxy web → API" 30 web || FAIL=1
 if [[ -n "$TLS_DOMAIN" ]]; then

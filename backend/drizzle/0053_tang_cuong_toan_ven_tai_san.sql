@@ -26,39 +26,39 @@ DO $$
 BEGIN
   -- 1.1 Nguyên giá không âm
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'assets_cost_non_negative') THEN
-    ALTER TABLE assets ADD CONSTRAINT assets_cost_non_negative CHECK (original_cost >= 0);
+    ALTER TABLE assets ADD CONSTRAINT assets_cost_non_negative CHECK (original_cost >= 0) NOT VALID;
   END IF;
 
   -- 1.2 Luỹ kế khấu hao không âm và KHÔNG VƯỢT nguyên giá.
   --     Cho phép bằng nguyên giá (khấu hao hết) nhưng không hơn.
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'assets_accumulated_within_cost') THEN
     ALTER TABLE assets ADD CONSTRAINT assets_accumulated_within_cost
-      CHECK (accumulated_depreciation >= 0 AND accumulated_depreciation <= original_cost);
+      CHECK (accumulated_depreciation >= 0 AND accumulated_depreciation <= original_cost) NOT VALID;
   END IF;
 
   -- 1.3 Giá trị thu hồi không âm và không vượt nguyên giá
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'assets_residual_within_cost') THEN
     ALTER TABLE assets ADD CONSTRAINT assets_residual_within_cost
-      CHECK (residual_value >= 0 AND residual_value <= original_cost);
+      CHECK (residual_value >= 0 AND residual_value <= original_cost) NOT VALID;
   END IF;
 
   -- 1.4 Số năm sử dụng / tỉ lệ khấu hao trong khoảng hợp lý
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'assets_useful_life_sane') THEN
     ALTER TABLE assets ADD CONSTRAINT assets_useful_life_sane
-      CHECK (useful_life_months > 0 AND useful_life_months <= 1200); -- tối đa 100 năm
+      CHECK (useful_life_months > 0 AND useful_life_months <= 1200) NOT VALID; -- tối đa 100 năm
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'assets_annual_rate_sane') THEN
     ALTER TABLE assets ADD CONSTRAINT assets_annual_rate_sane
-      CHECK (annual_rate >= 0 AND annual_rate <= 100);
+      CHECK (annual_rate >= 0 AND annual_rate <= 100) NOT VALID;
   END IF;
 
   -- 1.5 Số lượng >= 1, năm sản xuất trong khoảng hợp lý
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'assets_quantity_positive') THEN
-    ALTER TABLE assets ADD CONSTRAINT assets_quantity_positive CHECK (quantity >= 1);
+    ALTER TABLE assets ADD CONSTRAINT assets_quantity_positive CHECK (quantity >= 1) NOT VALID;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'assets_year_sane') THEN
     ALTER TABLE assets ADD CONSTRAINT assets_year_sane
-      CHECK (year_of_manufacture IS NULL OR (year_of_manufacture BETWEEN 1900 AND 2200));
+      CHECK (year_of_manufacture IS NULL OR (year_of_manufacture BETWEEN 1900 AND 2200)) NOT VALID;
   END IF;
 
   -- 1.6 Ngày tháng phải có thứ tự: mua → đưa vào sử dụng → bắt đầu khấu hao
@@ -67,7 +67,7 @@ BEGIN
       (acquisition_date IS NULL OR in_use_date IS NULL OR in_use_date >= acquisition_date)
       AND (depreciation_start_date IS NULL OR acquisition_date IS NULL OR depreciation_start_date >= acquisition_date)
       AND (warranty_until IS NULL OR acquisition_date IS NULL OR warranty_until >= acquisition_date)
-    );
+    ) NOT VALID;
   END IF;
 
   -- 1.7 Bảo dưỡng / hiệu chuẩn: ngày kế tiếp không thể TRƯỚC ngày vừa làm
@@ -75,13 +75,13 @@ BEGIN
     ALTER TABLE assets ADD CONSTRAINT assets_calibration_dates_ordered CHECK (
       next_calibration_date IS NULL OR last_calibration_date IS NULL
       OR next_calibration_date >= last_calibration_date
-    );
+    ) NOT VALID;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'assets_maintenance_dates_ordered') THEN
     ALTER TABLE assets ADD CONSTRAINT assets_maintenance_dates_ordered CHECK (
       next_maintenance_date IS NULL OR last_maintenance_date IS NULL
       OR next_maintenance_date >= last_maintenance_date
-    );
+    ) NOT VALID;
   END IF;
 
   -- 1.8 Tài sản đã xoá (xoá mềm) KHÔNG được ở trạng thái "đang hoạt động".
@@ -89,44 +89,44 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'assets_deleted_not_active') THEN
     ALTER TABLE assets ADD CONSTRAINT assets_deleted_not_active CHECK (
       deleted_at IS NULL OR status NOT IN ('TRONG_KHO', 'DANG_SU_DUNG', 'DANG_SUA_CHUA', 'CHO_THANH_LY', 'NIEM_CAT')
-    );
+    ) NOT VALID;
   END IF;
 
   -- 1.9 Parent (tài sản gắn vào tài sản mẹ) không được là chính nó
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'assets_parent_not_self') THEN
-    ALTER TABLE assets ADD CONSTRAINT assets_parent_not_self CHECK (parent_id IS NULL OR parent_id <> id);
+    ALTER TABLE assets ADD CONSTRAINT assets_parent_not_self CHECK (parent_id IS NULL OR parent_id <> id) NOT VALID;
   END IF;
 
   -- 1.10 Chứng từ: đã duyệt thì phải có người duyệt + thời điểm duyệt
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'asset_tx_approved_complete') THEN
     ALTER TABLE asset_transactions ADD CONSTRAINT asset_tx_approved_complete CHECK (
       status <> 'DA_DUYET' OR (approved_by IS NOT NULL OR approved_at IS NOT NULL)
-    );
+    ) NOT VALID;
   END IF;
 
   -- 1.11 Chứng từ: số tiền không âm
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'asset_tx_amount_non_negative') THEN
-    ALTER TABLE asset_transactions ADD CONSTRAINT asset_tx_amount_non_negative CHECK (amount >= 0);
+    ALTER TABLE asset_transactions ADD CONSTRAINT asset_tx_amount_non_negative CHECK (amount >= 0) NOT VALID;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'asset_tx_item_amount_non_negative') THEN
-    ALTER TABLE asset_transaction_items ADD CONSTRAINT asset_tx_item_amount_non_negative CHECK (amount >= 0);
+    ALTER TABLE asset_transaction_items ADD CONSTRAINT asset_tx_item_amount_non_negative CHECK (amount >= 0) NOT VALID;
   END IF;
 
   -- 1.12 Dòng khấu hao: các con số phải nhất quán nội tại
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'asset_depr_line_amount_non_negative') THEN
     ALTER TABLE asset_depreciation_lines ADD CONSTRAINT asset_depr_line_amount_non_negative
-      CHECK (amount >= 0 AND cost_basis >= 0 AND accumulated_before >= 0 AND accumulated_after >= 0);
+      CHECK (amount >= 0 AND cost_basis >= 0 AND accumulated_before >= 0 AND accumulated_after >= 0) NOT VALID;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'asset_depr_line_running_total') THEN
     -- Luỹ kế sau = luỹ kế trước + số phải trích của kỳ (chống lệch sổ)
     ALTER TABLE asset_depreciation_lines ADD CONSTRAINT asset_depr_line_running_total
-      CHECK (accumulated_after = accumulated_before + amount);
+      CHECK (accumulated_after = accumulated_before + amount) NOT VALID;
   END IF;
 
   -- 1.13 Kỳ khấu hao: số tài sản và tổng tiền không âm
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'asset_depr_run_totals_non_negative') THEN
     ALTER TABLE asset_depreciation_runs ADD CONSTRAINT asset_depr_run_totals_non_negative
-      CHECK (asset_count >= 0 AND total_amount >= 0);
+      CHECK (asset_count >= 0 AND total_amount >= 0) NOT VALID;
   END IF;
 
   -- 1.14 Kho: số lượng/định mức không âm (nếu bảng có các cột này)
@@ -134,9 +134,56 @@ BEGIN
      AND EXISTS (SELECT 1 FROM information_schema.columns
                  WHERE table_schema = 'public' AND table_name = 'asset_locations' AND column_name = 'capacity')
      AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'asset_locations_capacity_non_negative') THEN
-    ALTER TABLE asset_locations ADD CONSTRAINT asset_locations_capacity_non_negative CHECK (capacity >= 0);
+    ALTER TABLE asset_locations ADD CONSTRAINT asset_locations_capacity_non_negative CHECK (capacity >= 0) NOT VALID;
   END IF;
 END $$;
+
+
+-- -------------------------------------------------------------------------------------
+-- 1b. BẬT ràng buộc cho dữ liệu cũ — nhưng KHÔNG làm chết quá trình khởi động.
+--
+--     `NOT VALID` ở trên nghĩa là ràng buộc đã có hiệu lực với mọi bản ghi MỚI/được sửa,
+--     còn dữ liệu lịch sử chưa bị quét. Bước này thử quét:
+--       • dữ liệu sạch → constraint chuyển sang VALID (bảo vệ đầy đủ, không tốn gì thêm);
+--       • dữ liệu cũ có sai sót → GIỮ NGUYÊN `NOT VALID`, ghi cảnh báo, hệ thống vẫn khởi động.
+--
+--     Vì sao phải viết theo kiểu này: Dockerfile chạy `scripts/migrate.ts` TRƯỚC `node dist/main.js`.
+--     Nếu một câu VALIDATE ném lỗi, migrate.ts gọi process.exit(1) → container API chết ngay,
+--     cổng 4000 không mở, giao diện báo "Không kết nối được máy chủ". Một bản ghi lịch sử lệch
+--     vài đồng không đáng để làm sập cả bệnh viện — cảnh báo để người quản trị xử lý sau.
+-- -------------------------------------------------------------------------------------
+DO $$
+DECLARE
+  r record;
+  loi text;
+BEGIN
+  FOR r IN
+    SELECT conname, conrelid::regclass::text AS tbl
+    FROM pg_constraint
+    WHERE connamespace = 'public'::regnamespace
+      AND contype = 'c'
+      AND NOT convalidated
+      AND conname IN (
+        'assets_cost_non_negative','assets_accumulated_within_cost','assets_residual_within_cost',
+        'assets_useful_life_sane','assets_annual_rate_sane','assets_quantity_positive',
+        'assets_year_sane','assets_dates_ordered','assets_calibration_dates_ordered',
+        'assets_maintenance_dates_ordered','assets_deleted_not_active','assets_parent_not_self',
+        'asset_tx_approved_complete','asset_tx_amount_non_negative','asset_tx_item_amount_non_negative',
+        'asset_depr_line_amount_non_negative','asset_depr_line_running_total',
+        'asset_depr_run_totals_non_negative','asset_locations_capacity_non_negative'
+      )
+  LOOP
+    BEGIN
+      EXECUTE format('ALTER TABLE %s VALIDATE CONSTRAINT %I', r.tbl, r.conname);
+      RAISE NOTICE 'Đã bật ràng buộc % (dữ liệu cũ hợp lệ).', r.conname;
+    EXCEPTION WHEN others THEN
+      GET STACKED DIAGNOSTICS loi = MESSAGE_TEXT;
+      RAISE WARNING 'Giữ ràng buộc % ở trạng thái NOT VALID — dữ liệu cũ còn bản ghi chưa hợp lệ: %', r.conname, loi;
+    END;
+  END LOOP;
+END $$;
+
+--> statement-breakpoint
 
 -- -------------------------------------------------------------------------------------
 -- 2. Chỉ mục trigram cho tìm kiếm mờ (tuỳ chọn).
