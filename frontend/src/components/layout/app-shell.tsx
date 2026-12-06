@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Sidebar } from './sidebar';
 import { Topbar } from './topbar';
+import { RouteProgress } from './route-progress';
 
 /** Bố cục chính: menu dọc cố định trên máy tính, dạng ngăn kéo trên điện thoại. */
 export function AppShell({ children }: { children: ReactNode }) {
@@ -31,6 +32,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="app-shell flex min-h-svh bg-[var(--background)]">
+      {/* Thanh tiến trình đầu trang khi chuyển trang — phản hồi tức thì cho thao tác của người dùng */}
+      <RouteProgress />
       <a href="#app-main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:rounded-lg focus:bg-[var(--card)] focus:p-3">Đến nội dung chính</a>
       <div className="hidden lg:block">
         <div className="sticky top-0 h-dvh">

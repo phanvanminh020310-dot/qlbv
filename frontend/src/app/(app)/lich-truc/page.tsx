@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, ChevronLeft, ChevronRight, CircleAlert, Download, Settings2, Sparkles, Users } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, CircleAlert, Download, Settings2, Sparkles, Users, FileText } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -114,6 +114,22 @@ export default function LichTrucPage() {
     }
   };
 
+  /**
+   * Xuất Word — nội dung giống hệt bản in PDF (cùng một nguồn dữ liệu ở máy chủ).
+   * Dùng khi cần sửa tên/chức danh trước khi trình ký — PDF không sửa được.
+   */
+  const onExportWord = async () => {
+    if (!periodId || !g) return;
+    setExporting(true);
+    try {
+      await downloadFile(`/duty/periods/${periodId}/print/word`, `lich-kham-${g.period.startDate}_${g.period.endDate}.docx`);
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   if (!canView) {
     return <EmptyState title="Bạn chưa có quyền xem lịch khám" description="Liên hệ Khoa Kế hoạch tổng hợp để được cấp quyền." />;
   }
@@ -202,6 +218,19 @@ export default function LichTrucPage() {
             {g?.viewer.canExport ? (
               <Button variant="outline" size="sm" className="h-9 w-full sm:w-auto" onClick={onExport} disabled={exporting}>
                 <Download className="h-4 w-4" /> Xuất Excel
+              </Button>
+            ) : null}
+            {/* Word: cùng nội dung với bản in, dùng khi cần sửa trước khi trình ký */}
+            {g ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-9 w-full sm:w-auto"
+                onClick={onExportWord}
+                disabled={exporting || !periodId}
+                title="Xuất Word — nội dung giống hệt bản in, sửa được trước khi trình ký"
+              >
+                <FileText className="h-4 w-4" /> Xuất Word
               </Button>
             ) : null}
             <PrintButton

@@ -6,6 +6,7 @@ import type { AccessContext } from '../../common/types/access-context';
 import { StaffLearningService } from '../staff-learning/staff-learning.service';
 import { DutyService } from './duty.service';
 import { renderSchedulePrintPdf, type SchedulePrintInput } from './duty-schedule-print';
+import { renderSchedulePrintDocx } from './duty-schedule-print-docx';
 
 /** Giá trị dùng khi cấu hình đơn vị còn trống (sửa ở Quản trị → Cấu hình hệ thống). */
 const HEADER_FALLBACK = {
@@ -14,6 +15,10 @@ const HEADER_FALLBACK = {
   'hospital.place': 'Thành phố Hồ Chí Minh',
   'print.dutyScheduleDocNo': '/DS-BV4',
   'print.dutyScheduleTitle': 'Bác sĩ ngồi khám bệnh tại khu vực phòng khám',
+  // Chức danh + họ tên người ký cuối văn bản. Để trống họ tên thì bản in chỉ ghi chức danh
+  // và chừa chỗ ký tay (đúng khi chưa xác định người ký).
+  'print.dutyScheduleSignerTitle': 'GIÁM ĐỐC',
+  'print.dutyScheduleSignerName': '',
 } as const;
 
 /**
@@ -43,6 +48,8 @@ export class DutySchedulePrintService {
       place: value('hospital.place'),
       docNo: value('print.dutyScheduleDocNo'),
       title: value('print.dutyScheduleTitle'),
+      signerTitle: value('print.dutyScheduleSignerTitle'),
+      signerName: value('print.dutyScheduleSignerName'),
     };
   }
 
@@ -66,5 +73,15 @@ export class DutySchedulePrintService {
     const input = await this.input(user, periodId);
     const buffer = await renderSchedulePrintPdf(input);
     return { buffer, fileName: `danh-sach-bac-si-kham-${input.period.startDate}_${input.period.endDate}.pdf` };
+  }
+
+  /**
+   * Xuất Word — dùng CHUNG `input()` với bản PDF nên hai bản không thể lệch nội dung.
+   * Phòng hành chính dùng bản này khi cần sửa trước khi trình ký.
+   */
+  async renderWord(user: AccessContext, periodId: number): Promise<{ buffer: Buffer; fileName: string }> {
+    const input = await this.input(user, periodId);
+    const buffer = await renderSchedulePrintDocx(input);
+    return { buffer, fileName: `danh-sach-bac-si-kham-${input.period.startDate}_${input.period.endDate}.docx` };
   }
 }

@@ -10,6 +10,7 @@ import { apiFetch } from '@/lib/api';
 import { getPublicBranding, PUBLIC_BRANDING_QUERY } from '@/lib/branding';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
+import { NavLinkSpinner } from './nav-link-spinner';
 
 /**
  * Tải trước (prefetch) JavaScript của trang đích khi trình duyệt rảnh.
@@ -264,6 +265,8 @@ export function Sidebar({ onNavigate, searchRef }: { onNavigate?: () => void; se
         <Link prefetch={false} key={item.href} href={item.href ?? '#'} onClick={onNavigate} className={linkClass(isActive(pathname, item.href))}>
           <Icon className="size-4 shrink-0" />
           <span className="truncate">{item.label}</span>
+          {/* Vòng xoay hiện ngay trên mục vừa bấm, trước cả khi trang đích tải xong */}
+          <NavLinkSpinner className="ml-auto text-[var(--primary)]" />
         </Link>
       );
     });

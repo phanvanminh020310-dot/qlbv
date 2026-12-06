@@ -287,6 +287,8 @@ export function defaultSettings(): SettingItem[] {
     { key: 'print.defaultFontSize', value: 13, group: 'print', label: 'Cỡ chữ mặc định (pt)', valueType: 'number', isPublic: true },
     { key: 'print.dutyScheduleDocNo', value: '/DS-BV4', group: 'print', label: 'Lịch bác sĩ khám — ký hiệu số văn bản', description: 'Phần sau “Số:” ở bản in Danh sách bác sĩ ngồi khám bệnh (vd /DS-BV4).', isPublic: true },
     { key: 'print.dutyScheduleTitle', value: 'Bác sĩ ngồi khám bệnh tại khu vực phòng khám', group: 'print', label: 'Lịch bác sĩ khám — dòng tiêu đề dưới “DANH SÁCH”', isPublic: true },
+    { key: 'print.dutyScheduleSignerTitle', value: 'GIÁM ĐỐC', group: 'print', label: 'Lịch bác sĩ khám — chức danh người ký', description: 'In đậm ở góc phải cuối văn bản (vd GIÁM ĐỐC).', isPublic: true },
+    { key: 'print.dutyScheduleSignerName', value: '', group: 'print', label: 'Lịch bác sĩ khám — họ tên người ký', description: 'Để trống thì bản in chỉ ghi chức danh và chừa chỗ ký tay.', isPublic: true },
 
     // Nhập / xuất
     { key: 'export.dateFormat', value: 'dd/MM/yyyy', group: 'export', label: 'Định dạng ngày khi xuất', isPublic: true },

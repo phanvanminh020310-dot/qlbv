@@ -41,7 +41,13 @@ export interface SchedulePrintInput {
     departments: Array<{ id: number; code: string; name: string; shortName: string }>;
     entries: Record<string, Array<{ userId: number; fullName: string; note: string }>>;
   };
-  header: { parentName: string; hospitalName: string; docNo: string; place: string; title: string };
+  header: {
+    parentName: string; hospitalName: string; docNo: string; place: string; title: string;
+    /** Chức danh người ký (vd "GIÁM ĐỐC") — cấu hình được, mặc định GIÁM ĐỐC */
+    signerTitle?: string;
+    /** Họ tên người ký — cấu hình được, để trống thì chỉ in chức danh và chừa chỗ ký tay */
+    signerName?: string;
+  };
 }
 
 const dm = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`;
@@ -158,6 +164,39 @@ export function buildSchedulePrintDoc(input: SchedulePrintInput) {
       content.push({ table: { headerRows: 2, dontBreakRows: true, widths: [30, 60, ...cols.map(() => '*'), 60], body: [head1, head2, ...body] }, layout: tableLayout });
     });
   }
+
+  /* ---------------------------------------------------------------- phần cuối trang
+   * Văn bản hành chính theo Nghị định 30/2020/NĐ-CP phải có: nơi nhận (bên trái) và
+   * chữ ký người có thẩm quyền (bên phải). Bản in trước đây dừng ở bảng lịch nên thiếu cả hai —
+   * khi trình ký phải viết tay bổ sung, sai quy cách.
+   *
+   * Dùng `stack` + `unbreakable` để khối này KHÔNG bị cắt hoặc tách sang trang khác khi bảng
+   * dài nhiều trang — đây chính là lỗi "thiếu phần cuối trang" cần sửa.
+   */
+  content.push({
+    unbreakable: true,
+    margin: [20, 18, 0, 0],
+    columns: [
+      {
+        width: '50%',
+        stack: [
+          { text: 'Nơi nhận:', bold: true, italics: true, fontSize: 10 },
+          { text: '- Ban Giám đốc;', fontSize: 10, margin: [8, 1, 0, 0] },
+          { text: '- Các khoa, phòng;', fontSize: 10, margin: [8, 0, 0, 0] },
+          { text: '- Lưu: VT.', fontSize: 10, margin: [8, 0, 0, 0] },
+        ],
+      },
+      {
+        width: '50%',
+        stack: [
+          { text: (header.signerTitle || 'GIÁM ĐỐC').toUpperCase(), bold: true, alignment: 'center', fontSize: 12 },
+          // Khoảng trống để ký và đóng dấu — chiều cao cố định để giữ chỗ như văn bản giấy.
+          { text: '', margin: [0, 42, 0, 0] },
+          ...(header.signerName ? [{ text: header.signerName, bold: true, alignment: 'center', fontSize: 12 }] : []),
+        ],
+      },
+    ],
+  });
 
   return {
     pageSize: 'A4',

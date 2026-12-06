@@ -231,6 +231,19 @@ export class DutyController {
     });
   }
 
+  @Get('periods/:id/print/word')
+  @RequirePermissions('duty.view')
+  @ApiOperation({ summary: 'Xuất Word “Danh sách bác sĩ ngồi khám bệnh” — nội dung giống hệt bản in PDF' })
+  async printPeriodWord(@CurrentUser() user: AccessContext, @Param('id', ParseIntPipe) id: number) {
+    const result = await this.schedulePrint.renderWord(user, id);
+    // attachment: trình duyệt tải tệp thay vì mở — Word không xem được trong tab
+    return new StreamableFile(result.buffer, {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      disposition: `attachment; filename="${encodeURIComponent(result.fileName)}"`,
+      length: result.buffer.length,
+    });
+  }
+
   @Get('periods/:id/print')
   @RequirePermissions('duty.view')
   @ApiOperation({ summary: 'Bản in PDF “Danh sách bác sĩ ngồi khám bệnh” của kỳ, kèm lịch học cán bộ nhân viên' })

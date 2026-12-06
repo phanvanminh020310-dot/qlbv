@@ -262,6 +262,18 @@ canvas {
   }
 }
 
+/* ------------------------------ Hiệu ứng chờ khi chuyển trang ------------------------------
+   Thanh tiến trình không xác định trong khung chờ (loading.tsx): một đoạn sáng chạy từ trái
+   sang phải, cho người dùng thấy hệ thống vẫn đang làm việc chứ không phải bị treo.
+   Tôn trọng "giảm chuyển động" của hệ điều hành: ai đã tắt hiệu ứng thì chỉ thấy một thanh tĩnh. */
+@keyframes loading-slide {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(400%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-\[loading-slide_1\.1s_ease-in-out_infinite\] { animation: none !important; width: 100% !important; }
+}
+
 /* ------------------------------ Thông báo nổi (toast) ------------------------------ */
 @keyframes notify-slide-in {
   from { opacity: 0; transform: translateX(24px) scale(0.98); }
