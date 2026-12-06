@@ -53,6 +53,7 @@ import {
   type TaskAttachment,
   type TaskDetail,
 } from '@/lib/tasks';
+import { PageLoading } from '@/components/ui/page-loading';
 
 const RECUR_LABEL = { DAILY: 'ngày', WEEKLY: 'tuần', MONTHLY: 'tháng' } as const;
 
@@ -84,7 +85,7 @@ export default function TaskDetailPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  if (detail.isLoading) return <div className="space-y-3"><Skeleton className="h-16" /><Skeleton className="h-64" /></div>;
+  if (detail.isLoading) return <PageLoading label="Đang tải công việc…" variant="detail" />;
   if (detail.isError || !detail.data) {
     return <EmptyState title="Không mở được công việc" description={(detail.error as Error | null)?.message ?? 'Công việc không tồn tại hoặc bạn không có quyền xem.'} action={<Link href="/cong-viec/danh-sach"><Button variant="outline"><ArrowLeft /> Về danh sách</Button></Link>} />;
   }

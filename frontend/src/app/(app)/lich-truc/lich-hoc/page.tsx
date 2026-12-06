@@ -9,9 +9,10 @@ import { useAuth } from '@/lib/auth';
 import { staffLearningApi, staffLearningKeys, type StaffLearningDay } from '@/lib/staff-learning';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
-import { Card, CardBody, CardHeader, EmptyState, Skeleton } from '@/components/ui/card';
+import { Card, CardBody, CardHeader, EmptyState } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Select, Textarea } from '@/components/ui/input';
+import { PageLoading } from '@/components/ui/page-loading';
 
 const dateAtBangkok = (date = new Date()) => {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
@@ -128,7 +129,7 @@ export default function LichHocCanBoNhanVienPage() {
   };
 
   if (!canView) return <EmptyState title="Bạn chưa có quyền vào lịch học cán bộ nhân viên" description="Quản trị viên cần gán vai trò Đăng ký lịch học cán bộ nhân viên hoặc vai trò Điều phối phù hợp." />;
-  if (query.isLoading) return <div className="space-y-4"><Skeleton className="h-28 w-full" /><Skeleton className="h-44 w-full" /><Skeleton className="h-96 w-full" /></div>;
+  if (query.isLoading) return <PageLoading label="Đang tải lịch học…" />;
   if (query.isError || !data) return <EmptyState title="Không tải được lịch học" description={query.error instanceof Error ? query.error.message : 'Hãy thử lại hoặc liên hệ quản trị hệ thống.'} />;
 
   return <>

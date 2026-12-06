@@ -9,13 +9,14 @@ import { toast } from 'sonner';
 import { AssetStatus, AssetSubnav, Field, TxStatus } from '@/components/assets/asset-ui';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
-import { Card, EmptyState, Skeleton } from '@/components/ui/card';
+import { Card, EmptyState } from '@/components/ui/card';
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/input';
 import { PrintButton } from '@/components/printing/print-button';
 import { apiFetch } from '@/lib/api';
 import { ASSET_CONDITION, ASSET_STATUS, money, type TxTypeMeta } from '@/lib/assets';
 import { cn, formatDate, formatDateTime } from '@/lib/utils';
+import { PageLoading } from '@/components/ui/page-loading';
 
 interface Item {
   id: number; assetId: number; amount: number; condition: string; note: string; code: string; name: string; model: string; serialNumber: string; unit: string;
@@ -81,7 +82,7 @@ export default function TxDetailPage() {
     onError: (e) => toast.error((e as Error).message),
   });
 
-  if (isLoading) return <Skeleton className="h-96" />;
+  if (isLoading) return <PageLoading label="Đang tải chứng từ…" variant="detail" />;
   if (error || !t) {
     return (
       <div className="space-y-4">

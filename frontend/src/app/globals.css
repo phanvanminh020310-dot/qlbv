@@ -274,6 +274,37 @@ canvas {
   .animate-\[loading-slide_1\.1s_ease-in-out_infinite\] { animation: none !important; width: 100% !important; }
 }
 
+/* ------------------------------ Khung chờ tải dữ liệu trang (PageLoading) ------------------------------
+   Dùng cho giai đoạn TẢI DỮ LIỆU của trang (React Query) — khác loading.tsx (chỉ chạy lúc Next tải route).
+   - Khối xương có vệt sáng chạy ngang (shimmer) và màu đủ đậm để thấy rõ trên nền sáng — trước đây
+     bg-[var(--muted)] (#f1f5f9) trên nền #f8fafc gần như vô hình nên người dùng tưởng trang trắng/treo.
+   - Hiện NGAY (không trễ): nếu cho mờ dần từ opacity 0 có độ trễ thì trên máy chậm khung chờ vô hình
+     đúng lúc cần thấy nhất → vẫn "trắng". Dữ liệu có trong bộ nhớ đệm thì React Query không vào isLoading
+     nên không lo nhấp nháy. */
+@keyframes qlbs-shimmer { 100% { transform: translateX(100%); } }
+@keyframes qlbs-fade-in { from { opacity: 0.6; } to { opacity: 1; } }
+.qlbs-page-loading { animation: qlbs-fade-in 0.2s ease-out both; }
+.qlbs-skel {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.375rem;
+  background: #e2e8f0;
+}
+.dark .qlbs-skel { background: #334155; }
+.qlbs-skel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  animation: qlbs-shimmer 1.3s ease-in-out infinite;
+}
+.dark .qlbs-skel::after { background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent); }
+@media (prefers-reduced-motion: reduce) {
+  .qlbs-skel::after { animation: none; display: none; }
+  .qlbs-page-loading { animation: none; }
+}
+
 /* ------------------------------ Thông báo nổi (toast) ------------------------------ */
 @keyframes notify-slide-in {
   from { opacity: 0; transform: translateX(24px) scale(0.98); }

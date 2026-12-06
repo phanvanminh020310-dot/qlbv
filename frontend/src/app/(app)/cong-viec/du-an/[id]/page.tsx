@@ -11,12 +11,13 @@ import { PROJECT_ROLE_LABEL, ProjectFormDialog } from '@/components/tasks/projec
 import { TaskFormDialog } from '@/components/tasks/task-form-dialog';
 import { Avatar, DueBadge, PriorityBadge, ProgressBar, TaskStatusBadge } from '@/components/tasks/task-ui';
 import { Button } from '@/components/ui/button';
-import { Badge, Card, CardBody, CardHeader, EmptyState, Skeleton } from '@/components/ui/card';
+import { Badge, Card, CardBody, CardHeader, EmptyState } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { Tabs } from '@/components/ui/tabs';
 import { useRealtimeInvalidate } from '@/lib/realtime';
 import { cn } from '@/lib/utils';
 import { STATUS_COLOR, fmtDate, taskKeys, tasksApi, type ProjectDetail } from '@/lib/tasks';
+import { PageLoading } from '@/components/ui/page-loading';
 
 export default function ProjectDetailPage() {
   const params = useParams<{ id: string }>();
@@ -41,7 +42,7 @@ export default function ProjectDetailPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  if (detail.isLoading) return <div className="space-y-3"><Skeleton className="h-16" /><Skeleton className="h-72" /></div>;
+  if (detail.isLoading) return <PageLoading label="Đang tải dự án…" variant="detail" />;
   if (!detail.data) {
     return <EmptyState title="Không mở được dự án" description={(detail.error as Error | null)?.message} action={<Link href="/cong-viec/du-an"><Button variant="outline"><ArrowLeft /> Danh sách dự án</Button></Link>} />;
   }

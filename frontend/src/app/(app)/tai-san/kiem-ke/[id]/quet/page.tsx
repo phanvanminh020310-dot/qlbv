@@ -6,9 +6,9 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { InventoryScanPane } from '@/components/assets/inventory-scan';
 import { PageHeader } from '@/components/shared/page-header';
-import { Skeleton } from '@/components/ui/card';
 import { apiFetch } from '@/lib/api';
 import type { InventoryDetail } from '@/app/(app)/tai-san/kiem-ke/[id]/page';
+import { PageLoading } from '@/components/ui/page-loading';
 
 /** Trang quét kiểm kê tối ưu cho điện thoại (đường dẫn ngắn để lưu trên màn hình chính) */
 export default function InventoryScanPage() {
@@ -19,7 +19,7 @@ export default function InventoryScanPage() {
     refetchInterval: 20_000,
     retry: false,
   });
-  if (detail.isLoading) return <Skeleton className="h-96" />;
+  if (detail.isLoading) return <PageLoading label="Đang tải phiên kiểm kê…" variant="detail" />;
   const d = detail.data;
   if (!d) {
     return (

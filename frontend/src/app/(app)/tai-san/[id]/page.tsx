@@ -21,6 +21,7 @@ import { apiFetch } from '@/lib/api';
 import { type AssetBook, type AssetRow, bookFieldValue, money, moneyShort, pct, useAssetMeta } from '@/lib/assets';
 import { useAuth } from '@/lib/auth';
 import { cn, formatDate, formatDateTime } from '@/lib/utils';
+import { PageLoading } from '@/components/ui/page-loading';
 
 interface Detail extends AssetRow {
   registerCells?: Record<string, string> | null;
@@ -109,7 +110,7 @@ export default function AssetDetailPage() {
     onError: (e) => toast.error((e as Error).message),
   });
 
-  if (isLoading) return <Skeleton className="h-[70vh]" />;
+  if (isLoading) return <PageLoading label="Đang tải hồ sơ tài sản…" variant="detail" />;
   if (error || !a) {
     return (
       <div className="space-y-4">

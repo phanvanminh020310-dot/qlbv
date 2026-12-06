@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
-import { Card, CardBody, EmptyState, Skeleton } from '@/components/ui/card';
+import { Card, CardBody, EmptyState } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/input';
 import { useAuth } from '@/lib/auth';
@@ -15,6 +15,7 @@ import { downloadFile } from '@/lib/api';
 import { PrintButton, screenPrintOption } from '@/components/printing/print-button';
 import { attendanceForeground, attendanceGroupPath, attendanceKeys, buildAttendanceHeader, dutyAttendanceApi, type AttendanceCode, type AttendanceColumn, type AttendanceDate, type AttendanceMonth, type AttendanceSection, type AttendanceStaff } from '@/lib/duty-attendance';
 import { ATTENDANCE_BOARD_CLASS, attendanceHoverColumn, attendanceHoverCss, restEntryState, setAttendanceHoverColumn } from '@/lib/duty-attendance-rest';
+import { PageLoading } from '@/components/ui/page-loading';
 
 const bangkokMonth = (date = new Date()) => {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit' }).formatToParts(date);
@@ -265,7 +266,7 @@ export default function ChamCongTrucPage() {
   const noteDialog = <Dialog open={!!noteEditor} onClose={() => { if (!save.isPending) setNoteEditor(undefined); }} title="Ghi chú ngày chấm công" description={noteEditor ? `${noteEditor.fullName} · ngày ${noteEditor.day}${noteEditor.code ? ` · ký hiệu hiện có ${noteEditor.code}` : ''}` : undefined} footer={<><Button variant="outline" onClick={() => setNoteEditor(undefined)} disabled={save.isPending}>Hủy</Button><Button disabled={!noteEditor || save.isPending} loading={save.isPending} onClick={() => { if (!noteEditor) return; const { code: _currentCode, ...noteOnly } = noteEditor; save.mutate(noteOnly, { onSuccess: () => { setNoteEditor(undefined); toast.success('Đã lưu ghi chú ngày'); } }); }}><MessageSquare className="h-4 w-4" /> Lưu ghi chú</Button></>}><div className="space-y-2"><p className="text-sm text-slate-600">Ghi chú thuộc về ngày đang chọn, có thể nhập khi chưa có ký hiệu và vẫn được giữ khi thay đổi hoặc xóa ký hiệu.</p><Textarea aria-label="Nội dung ghi chú ngày chấm công" value={noteEditor?.note ?? ''} maxLength={300} rows={5} disabled={save.isPending} onChange={(event) => setNoteEditor((current) => current ? { ...current, note: event.target.value } : current)} placeholder="Nhập ghi chú theo ngày (tối đa 300 ký tự)" /><p className="text-right text-xs text-slate-500">{noteEditor?.note.length ?? 0}/300</p></div></Dialog>;
 
   if (!canView) return <EmptyState title="Bạn chưa có quyền xem bảng chấm công" description="Vai trò Nhập chấm công trực khoa được cấp riêng cho Hành chính trưởng hoặc Chủ nhiệm khoa." />;
-  if (departmentScope.isLoading || query.isLoading) return <div className="space-y-4"><Skeleton className="h-24 w-full" /><Skeleton className="h-[32rem] w-full" /></div>;
+  if (departmentScope.isLoading || query.isLoading) return <PageLoading label="Đang tải bảng chấm công…" />;
   if (departmentScope.isError) return <EmptyState title="Không tải được danh sách khoa/phòng" description={departmentScope.error instanceof Error ? departmentScope.error.message : 'Hãy thử lại hoặc liên hệ quản trị hệ thống.'} />;
   if (!departmentIds.length) return <EmptyState title="Chưa có khoa/phòng để chấm công" description="Hãy tạo hoặc kích hoạt khoa/phòng, sau đó thử lại." />;
   if (query.isError || !data) return <EmptyState title="Không tải được bảng chấm công" description={query.error instanceof Error ? query.error.message : 'Hãy thử lại hoặc liên hệ quản trị hệ thống.'} />;
