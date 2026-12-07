@@ -9,7 +9,8 @@ export const INVENTORY_PRESENTATION_CODE = 'BIEN_BAN_KIEM_KE_TRINH_KY';
 export function assetVoucherPresentationDocument(): PrintDocument {
   const document = defaultAssetVoucherDocument();
   document.pageNumbering = { show: true, position: 'bottom-right', format: 'Trang {page}/{pages}' };
-  const elements = document.pages[0]!.elements;
+  const elements = document.pages?.[0]?.elements;
+  if (!elements) throw new Error('Mẫu tài sản không có trang in');
   const closing = elements.find((e) => e.id === 'closing');
   if (closing) {
     closing.text = 'Ý kiến, kiến nghị: ………………………………………………………………………………………';
@@ -30,7 +31,8 @@ export function assetVoucherPresentationDocument(): PrintDocument {
 export function assetInventoryPresentationDocument(): PrintDocument {
   const document = defaultInventoryDocument();
   document.pageNumbering = { show: true, position: 'bottom-right', format: 'Trang {page}/{pages}' };
-  const elements = document.pages[0]!.elements;
+  const elements = document.pages?.[0]?.elements;
+  if (!elements) throw new Error('Mẫu tài sản không có trang in');
   // Giữ nguyên chiều cao phần hội đồng và kết luận để không thu nhỏ nội dung cũ.
   // Bảng nhiều dòng sẽ tự đẩy khối kết luận và chữ ký sang trang tiếp theo.
   for (const e of elements) {
