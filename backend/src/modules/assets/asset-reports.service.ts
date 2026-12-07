@@ -22,12 +22,10 @@ import {
   assetTransactionItems,
   assetTransactions,
   departments,
-  type ElementStyle,
-  type PrintDocument,
-  type PrintElement,
 } from '../../db/schema';
 import { renderPrintDocument } from '../../infra/rendering/pdf-renderer';
 import { pickTemplate } from '../printing/template-pick';
+import { assetReportDocument } from './asset-report-print';
 import { SettingsService } from '../settings/settings.service';
 import { ACTIVE_STATUSES, ASSET_CONDITION, ASSET_GROUP, ASSET_KIND, ASSET_STATUS, INVENTORY_STATUS, TX_TYPES } from './asset-constants';
 import { addMonthsISO, AssetsService, todayISO } from './assets.service';
@@ -861,12 +859,6 @@ export class AssetReportsService {
       this.settings.get('hospital.place', ''),
       this.settings.get('hospital.director', ''),
     ]).then((x) => x.map((v) => String(v ?? '')));
-    const landscape = r.orientation === 'landscape';
-    const L = 12;
-    const W = landscape ? 273 : 186;
-    const base: ElementStyle = { fontFamily: 'Times New Roman', color: '#000000', fontSize: 11 };
-    const txt = (id: string, x: number, y: number, w: number, h: number, text: string, style: ElementStyle = {}) =>
-      ({ id, type: 'text', x, y, w, h, text, style: { ...base, ...style } }) as PrintElement;
     const [y, m, d] = todayISO().split('-');
     const rows = r.rows.map((row) => {
       const o: Record<string, unknown> = {};
@@ -893,36 +885,7 @@ export class AssetReportsService {
       const { buffer } = await renderPrintDocument(tpl!.document, { data: { ...data, rows }, rows, fileName: `${key}.pdf` });
       return { buffer, fileName: `bao-cao-${key}-${todayISO()}.pdf` };
     }
-    const sigW = W / 3;
-    const doc = {
-      paperSize: 'A4',
-      orientation: landscape ? 'landscape' : 'portrait',
-      margins: { top: 10, right: 12, bottom: 12, left: 12 },
-      pageNumbering: { show: true, position: 'bottom-right', format: 'Trang {page}/{pages}' },
-      defaultStyle: base,
-      pages: [
-        {
-          id: 'p1',
-          name: 'Báo cáo',
-          elements: [
-            txt('org-parent', L, 10, 100, 5, parentOrgName, { align: 'center', textTransform: 'uppercase', autoShrink: true }),
-            txt('org', L, 15, 100, 5, hospitalName, { bold: true, align: 'center', textTransform: 'uppercase', autoShrink: true }),
-            txt('title', L, 24, W, 7, r.title, { bold: true, align: 'center', fontSize: 14, wrap: true }),
-            txt('sub', L, 31, W, 6, r.subtitle, { italic: true, align: 'center', wrap: true, autoShrink: true }),
-            {
-              id: 'table', type: 'table', x: L, y: 39, w: W, h: 10, style: { ...base, fontSize: 9 },
-              table: { dataSource: 'rows', repeatHeader: true, minRowHeight: 5.5, columns: r.columns.map((c) => ({ id: c.key, title: c.title, width: c.width ?? 20, align: ['money', 'int', 'pct'].includes(c.type ?? '') ? 'right' : c.type === 'date' ? 'center' : 'left', binding: { source: 'row', path: c.key } })) },
-            } as PrintElement,
-            txt('date', L + W - sigW, 53, sigW, 5, `${place ? `${place}, ngày` : 'Ngày'} ${d} tháng ${m} năm ${y}`, { italic: true, align: 'center' }),
-            txt('s1', L, 58, sigW, 5, 'NGƯỜI LẬP BIỂU', { bold: true, align: 'center' }),
-            txt('s1n', L, 80, sigW, 5, user.fullName, { bold: true, align: 'center' }),
-            txt('s2', L + sigW, 58, sigW, 5, 'KẾ TOÁN TRƯỞNG', { bold: true, align: 'center' }),
-            txt('s3', L + 2 * sigW, 58, sigW, 5, 'THỦ TRƯỞNG ĐƠN VỊ', { bold: true, align: 'center' }),
-            txt('s3n', L + 2 * sigW, 80, sigW, 5, director, { bold: true, align: 'center' }),
-          ],
-        },
-      ],
-    } as unknown as PrintDocument;
+    const doc = assetReportDocument({ report: r, hospitalName, parentOrgName, place, director, creatorName: user.fullName, date: `${y}-${m}-${d}` });
     const { buffer } = await renderPrintDocument(doc, { data: { rows }, fileName: `${key}.pdf` });
     return { buffer, fileName: `bao-cao-${key}-${todayISO()}.pdf` };
   }

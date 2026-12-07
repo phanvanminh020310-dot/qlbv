@@ -43,12 +43,14 @@ export async function pickTemplate(
     .from(printTemplates)
     .where(and(eq(printTemplates.docType, docType), eq(printTemplates.active, true)))
     .orderBy(asc(printTemplates.name));
+  // Mẫu tham khảo tài sản chỉ tự chọn khi người dùng chủ động đặt làm mặc định.
+  const automatic = list.filter((x) => x.isDefault || !['BIEN_BAN_TAI_SAN_TRINH_KY', 'BIEN_BAN_KIEM_KE_TRINH_KY'].includes(x.code));
   const t =
-    (opts.departmentId ? list.find((x) => x.departmentId === opts.departmentId) : undefined) ??
-    list.find((x) => x.isDefault && x.departmentId === null) ??
-    list.find((x) => x.isDefault) ??
-    list.find((x) => x.departmentId === null) ??
-    list[0];
+    (opts.departmentId ? automatic.find((x) => x.departmentId === opts.departmentId) : undefined) ??
+    automatic.find((x) => x.isDefault && x.departmentId === null) ??
+    automatic.find((x) => x.isDefault) ??
+    automatic.find((x) => x.departmentId === null) ??
+    automatic[0];
   if (t) return { id: t.id, code: t.code, name: t.name, document: t.document as PrintDocument };
   if (opts.fallback) return { id: null, code: 'BUILTIN', name: 'Mẫu dựng sẵn', document: opts.fallback() };
   return null;

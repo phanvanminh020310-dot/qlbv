@@ -19,6 +19,7 @@ import { config } from '../src/config/env';
 import * as schema from '../src/db/schema';
 import { defaultAssetLabelDocument, LABEL_TEMPLATE_CODE } from '../src/modules/assets/asset-label-template';
 import { defaultAssetVoucherDocument, VOUCHER_TEMPLATE_CODE } from '../src/modules/assets/asset-voucher-template';
+import { seedAssetPresentationTemplates } from './seed-asset-presentation';
 import { defaultInventoryDocument, INVENTORY_TEMPLATE_CODE } from '../src/modules/assets/asset-inventory-template';
 import { seedStudioDefaultDashboard } from './seed-studio';
 import {
@@ -620,6 +621,7 @@ async function main(): Promise<void> {
   await seedAssetLabelTemplate();
   await seedAssetVoucherTemplate();
   await seedAssetInventoryTemplate();
+  await seedAssetPresentationTemplates(db);
   await seedStudioDefaultDashboard(db, log);
 
   console.log('\n✅ Hoàn tất khởi tạo dữ liệu nền.\n');
