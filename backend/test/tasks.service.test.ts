@@ -164,6 +164,7 @@ test('giao việc → nhận → làm → gửi duyệt → trả lại → duy�
 
   const mine = await service.list(staff2, { view: 'mine' });
   assert.deepEqual(mine.items.map((i) => i.id), [id]);
+  assert.equal(mine.items[0]!.dueAt?.toISOString(), due, 'danh sách giữ hạn hoàn thành đã lưu');
 
   await assert.rejects(service.transition(staff2, id, { action: 'decline' }), /lý do/i);
   await service.transition(staff3, other, { action: 'decline', reason: 'Đang nghỉ phép' });

@@ -9,10 +9,10 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { useAuth } from '@/lib/auth';
+import { taskDueInput } from '@/lib/task-due-input';
 import {
   PRIORITY_LABEL,
   filesToPayload,
-  fromLocalInput,
   taskKeys,
   tasksApi,
   toLocalInput,
@@ -53,7 +53,15 @@ export function TaskFormDialog({ open, onClose, task, defaults, parentLabel, onS
   const [projectId, setProjectId] = useState<number | ''>('');
   const [priority, setPriority] = useState<TaskPriority>('NORMAL');
   const [startDate, setStartDate] = useState('');
-  const [dueAt, setDueAt] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const [dueTime, setDueTime] = useState('');
+  const dueDateRef = useRef<HTMLInputElement>(null);
+  const dueTimeRef = useRef<HTMLInputElement>(null);
+  const setDueFromIso = (iso?: string | null) => {
+    const local = toLocalInput(iso);
+    setDueDate(local.slice(0, 10));
+    setDueTime(local.slice(11, 16));
+  };
   const [estimate, setEstimate] = useState('');
   const [labels, setLabels] = useState('');
   const [checklist, setChecklist] = useState('');
@@ -80,7 +88,7 @@ export function TaskFormDialog({ open, onClose, task, defaults, parentLabel, onS
     setProjectId(src?.projectId ?? defaults?.projectId ?? '');
     setPriority(src?.priority ?? defaults?.priority ?? 'NORMAL');
     setStartDate(src?.startDate ?? '');
-    setDueAt(toLocalInput(src?.dueAt ?? defaults?.dueAt ?? null));
+    setDueFromIso(src?.dueAt ?? defaults?.dueAt ?? null);
     setEstimate(src?.estimateHours ? String(Number(src.estimateHours)) : '');
     setLabels((src?.labels ?? defaults?.labels ?? []).join(', '));
     setChecklist('');
@@ -100,7 +108,7 @@ export function TaskFormDialog({ open, onClose, task, defaults, parentLabel, onS
     if (tpl.estimateHours) setEstimate(String(Number(tpl.estimateHours)));
     if (tpl.labels.length) setLabels(tpl.labels.join(', '));
     if (tpl.checklist.length) setChecklist(tpl.checklist.join('\n'));
-    if (tpl.dueDays) setDueAt(toLocalInput(new Date(Date.now() + tpl.dueDays * 86400_000).toISOString()));
+    if (tpl.dueDays) setDueFromIso(new Date(Date.now() + tpl.dueDays * 86400_000).toISOString());
   };
 
   useEffect(() => {
@@ -113,6 +121,7 @@ export function TaskFormDialog({ open, onClose, task, defaults, parentLabel, onS
 
   const save = useMutation({
     mutationFn: async (draft: boolean) => {
+      const dueAt = taskDueInput(dueDate, dueTime, !!(dueDateRef.current?.validity.badInput || dueTimeRef.current?.validity.badInput));
       const payloadFiles = files.length ? await filesToPayload(files) : undefined;
       const common = {
         title: title.trim(),
@@ -120,7 +129,7 @@ export function TaskFormDialog({ open, onClose, task, defaults, parentLabel, onS
         priority,
         projectId: projectId === '' ? null : projectId,
         startDate: startDate || null,
-        dueAt: fromLocalInput(dueAt),
+        dueAt,
         estimateHours: estimate ? Number(estimate) : null,
         labels: splitLabels(labels),
         reviewerId: reviewer[0] ?? null,
@@ -218,9 +227,14 @@ export function TaskFormDialog({ open, onClose, task, defaults, parentLabel, onS
             {(Object.keys(PRIORITY_LABEL) as TaskPriority[]).map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
           </Select>
         </Field>
-        <Field label="Hạn hoàn thành">
-          <Input type="datetime-local" value={dueAt} onChange={(e) => setDueAt(e.target.value)} />
-        </Field>
+        <div className="space-y-1">
+          <span className="text-xs font-medium text-[var(--muted-foreground)]">Hạn hoàn thành</span>
+          <div className="grid grid-cols-2 gap-2">
+            <Input ref={dueDateRef} aria-label="Ngày hạn hoàn thành" type="date" value={dueDate} onChange={(e) => { setDueDate(e.target.value); if (!e.target.value && !e.target.validity.badInput) setDueTime(''); }} />
+            <Input ref={dueTimeRef} aria-label="Giờ hạn hoàn thành" type="time" value={dueTime} onChange={(e) => setDueTime(e.target.value)} />
+          </div>
+          <span className="block text-[11px] text-[var(--muted-foreground)]">Chỉ chọn ngày: hạn đến 23:59 ngày đó.</span>
+        </div>
         <Field label="Ngày bắt đầu">
           <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
         </Field>
