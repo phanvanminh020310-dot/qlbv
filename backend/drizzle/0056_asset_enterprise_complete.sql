@@ -1,0 +1,13 @@
+CREATE TABLE IF NOT EXISTS warehouses(id serial PRIMARY KEY,site_id int REFERENCES sites(id),code text NOT NULL,name text NOT NULL,active boolean NOT NULL DEFAULT true,created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now());
+CREATE UNIQUE INDEX IF NOT EXISTS warehouses_code_uq ON warehouses(code);
+CREATE TABLE IF NOT EXISTS warehouse_bins(id serial PRIMARY KEY,warehouse_id int NOT NULL REFERENCES warehouses(id),code text NOT NULL,name text NOT NULL DEFAULT '',active boolean NOT NULL DEFAULT true,created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now());
+CREATE UNIQUE INDEX IF NOT EXISTS warehouse_bins_uq ON warehouse_bins(warehouse_id,code);
+ALTER TABLE spare_parts ADD COLUMN IF NOT EXISTS warehouse_id int REFERENCES warehouses(id);
+ALTER TABLE spare_parts ADD COLUMN IF NOT EXISTS bin_id int REFERENCES warehouse_bins(id);
+ALTER TABLE spare_parts ADD COLUMN IF NOT EXISTS lot_no text NOT NULL DEFAULT '';
+ALTER TABLE spare_parts ADD COLUMN IF NOT EXISTS expiry_date date;
+CREATE TABLE IF NOT EXISTS asset_approval_steps(id serial PRIMARY KEY,entity_type text NOT NULL,entity_id int NOT NULL,step int NOT NULL,role_code text NOT NULL DEFAULT '',min_amount numeric(18,2) NOT NULL DEFAULT 0,status text NOT NULL DEFAULT 'PENDING',approved_by int REFERENCES users(id),approved_at timestamptz,note text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS asset_approval_steps_idx ON asset_approval_steps(entity_type,entity_id,step);
+CREATE TABLE IF NOT EXISTS asset_outbox(id serial PRIMARY KEY,event_type text NOT NULL,payload jsonb NOT NULL DEFAULT '{}',status text NOT NULL DEFAULT 'PENDING',attempts int NOT NULL DEFAULT 0,created_at timestamptz NOT NULL DEFAULT now(),processed_at timestamptz);
+CREATE INDEX IF NOT EXISTS asset_outbox_status_idx ON asset_outbox(status,created_at);
+INSERT INTO warehouses(site_id,code,name) SELECT id,'MAIN','Kho chính' FROM sites WHERE code='MAIN' ON CONFLICT(code) DO NOTHING;
