@@ -55,6 +55,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+exec 9>/tmp/qlbs-update.lock
+flock -n 9 || die "Một tiến trình cập nhật khác đang chạy"
 ROOT=$(pwd)
 [[ -f docker-compose.yml ]] || die "Không thấy docker-compose.yml trong $ROOT"
 [[ -f .env ]] || die "Chưa có .env — hãy chạy deploy/install.sh lần đầu"
