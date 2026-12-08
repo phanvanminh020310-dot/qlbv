@@ -206,7 +206,13 @@ export class ReportsService {
   }
 
   /** Toàn bộ cấu trúc bảng biểu của một mẫu báo cáo */
-  async getTemplateFull(id: number, includeArchived = false) {
+  private assertDepartmentAccess(user: AccessContext | undefined, departmentId: number | null): void {
+    if (!user || this.canSeeAll(user)) return;
+    const allowed = new Set([...(user.departmentIds ?? []), ...(user.departmentId ? [user.departmentId] : [])]);
+    if (!departmentId || !allowed.has(departmentId)) throw new ForbiddenException('Mẫu báo cáo thuộc khoa ngoài phạm vi của bạn');
+  }
+
+  async getTemplateFull(id: number, includeArchived = false, user?: AccessContext) {
     const [template] = await this.db.db
       .select({
         id: reportTemplates.id,
@@ -229,6 +235,7 @@ export class ReportsService {
       .leftJoin(departments, eq(departments.id, reportTemplates.departmentId))
       .where(eq(reportTemplates.id, id));
     if (!template) throw new NotFoundException('Không tìm thấy mẫu báo cáo');
+    this.assertDepartmentAccess(user, template.departmentId);
 
     const columns = await this.db.db
       .select()
@@ -289,6 +296,7 @@ export class ReportsService {
   }
 
   async createTemplate(dto: CreateReportTemplateDto, user?: AccessContext) {
+    this.assertDepartmentAccess(user, dto.departmentId);
     const [dept] = await this.db.db
       .select({ id: departments.id })
       .from(departments)
@@ -329,12 +337,12 @@ export class ReportsService {
       return row.id;
     });
 
-    void user;
-    return this.getTemplateFull(templateId);
+    return this.getTemplateFull(templateId, false, user);
   }
 
-  async updateTemplate(id: number, dto: UpdateReportTemplateDto) {
-    const current = await this.getTemplateFull(id, true);
+  async updateTemplate(id: number, dto: UpdateReportTemplateDto, user?: AccessContext) {
+    const current = await this.getTemplateFull(id, true, user);
+    if (dto.departmentId) this.assertDepartmentAccess(user, dto.departmentId);
     const [row] = await this.db.db
       .update(reportTemplates)
       .set({
@@ -358,8 +366,8 @@ export class ReportsService {
     return row;
   }
 
-  async removeTemplate(id: number) {
-    const { template } = await this.getTemplateFull(id, true);
+  async removeTemplate(id: number, user?: AccessContext) {
+    const { template } = await this.getTemplateFull(id, true, user);
     const [used] = await this.db.db
       .select({ total: sql<number>`count(*)::int` })
       .from(reportEntries)
@@ -380,8 +388,8 @@ export class ReportsService {
     return { deleted: true, archived: false, message: 'Đã xoá mẫu báo cáo' };
   }
 
-  async duplicateTemplate(id: number, newCode: string, newName?: string, departmentId?: number) {
-    const full = await this.getTemplateFull(id, true);
+  async duplicateTemplate(id: number, newCode: string, newName?: string, departmentId?: number, user?: AccessContext) {
+    const full = await this.getTemplateFull(id, true, user);
     return this.createTemplate({
       departmentId: departmentId ?? full.template.departmentId,
       code: newCode,
@@ -419,12 +427,12 @@ export class ReportsService {
         })),
         rows: s.rows.map((r) => this.rowToInput(r)),
       })),
-    });
+    }, user);
   }
 
   /** Lưu toàn bộ cấu trúc (dùng cho trình thiết kế báo cáo) */
-  async saveStructure(id: number, dto: SaveStructureDto) {
-    await this.getTemplateFull(id, true);
+  async saveStructure(id: number, dto: SaveStructureDto, user?: AccessContext) {
+    await this.getTemplateFull(id, true, user);
     await this.db.transaction(async (tx) => {
       if (dto.columns) await this.writeColumns(tx, id, dto.columns);
       if (dto.sections) await this.writeSections(tx, id, dto.sections, dto.purge ?? false);
@@ -717,7 +725,7 @@ export class ReportsService {
   /** Lưới nhập liệu: cấu trúc + giá trị đã nhập theo ngày */
   async getEntryGrid(query: EntryGridQueryDto, user?: AccessContext) {
     const templateId = query.templateId ?? (await this.defaultTemplateId(query.departmentId, user));
-    const full = await this.getTemplateFull(templateId, query.includeArchived ?? false);
+    const full = await this.getTemplateFull(templateId, query.includeArchived ?? false, user);
     const period = resolvePeriod(query.period ?? 'day', query.date, query.dateFrom, query.dateTo);
 
     const entries = await this.db.db
@@ -809,7 +817,7 @@ export class ReportsService {
 
   /** Ghi số liệu hàng loạt (upsert theo ô) + nhật ký thay đổi từng ô */
   async upsertEntries(dto: UpsertEntriesDto, user: AccessContext) {
-    const full = await this.getTemplateFull(dto.templateId, true);
+    const full = await this.getTemplateFull(dto.templateId, true, user);
     const validRows = new Set<number>();
     for (const s of full.sections) {
       for (const r of s.rows) validRows.add(r.id);
@@ -942,6 +950,7 @@ export class ReportsService {
         ),
       );
     if (!before) throw new NotFoundException('Không tìm thấy ô số liệu');
+    await this.getTemplateFull(templateId, true, user);
     await this.assertNotLocked(templateId, entryDate);
     await this.db.transaction(async (tx) => {
       await tx.delete(reportEntries).where(eq(reportEntries.id, before.id));
@@ -1006,7 +1015,7 @@ export class ReportsService {
   /** Tính báo cáo hoàn chỉnh theo kỳ — trái tim của phân hệ */
   async buildReport(query: ReportQueryDto, user?: AccessContext): Promise<ReportBuildResult> {
     const templateId = query.templateId ?? (await this.defaultTemplateId(query.departmentId, user));
-    const full = await this.getTemplateFull(templateId, false);
+    const full = await this.getTemplateFull(templateId, false, user);
     const period = resolvePeriod(query.period ?? full.template.defaultPeriod, query.date, query.dateFrom, query.dateTo);
 
     const entries = await this.db.db
@@ -1403,8 +1412,10 @@ export class ReportsService {
     return row;
   }
 
-  async listSnapshots(query: ReportQueryDto) {
+  async listSnapshots(query: ReportQueryDto, user?: AccessContext) {
+    if (query.departmentId) this.assertDepartmentAccess(user, query.departmentId);
     const where: SQL[] = [];
+    if (!this.canSeeAll(user)) { const allowed=[...(user?.departmentIds??[]), ...(user?.departmentId?[user.departmentId]:[])]; where.push(inArray(reportSnapshots.departmentId, allowed.length?allowed:[-1])); }
     if (query.templateId) where.push(eq(reportSnapshots.templateId, query.templateId));
     if (query.departmentId) where.push(eq(reportSnapshots.departmentId, query.departmentId));
     const condition = where.length ? and(...where) : undefined;
@@ -1446,6 +1457,8 @@ export class ReportsService {
       .where(eq(reportSnapshots.id, id))
       .limit(1);
     if (!current) throw new NotFoundException('Không tìm thấy bản chốt số liệu');
+    this.assertDepartmentAccess(user, current.departmentId);
+    if (current.createdBy === user.id && status !== 'DRAFT' && !user.isSuperAdmin) throw new ForbiddenException('Người chốt không được tự duyệt/khoá bản chốt');
     if (current.status === status) return current;
 
     const unlocking = current.status === 'LOCKED' && status !== 'LOCKED';
@@ -1478,14 +1491,16 @@ export class ReportsService {
     return row;
   }
 
-  async getSnapshot(id: number) {
+  async getSnapshot(id: number, user?: AccessContext) {
     const [row] = await this.db.db.select().from(reportSnapshots).where(eq(reportSnapshots.id, id));
     if (!row) throw new NotFoundException('Không tìm thấy bản chốt số liệu');
+    this.assertDepartmentAccess(user, row.departmentId);
     return row;
   }
 
   /** Ngày mới nhất có số liệu của một mẫu (gợi ý khi mở màn nhập liệu) */
-  async latestEntryDate(templateId: number): Promise<string> {
+  async latestEntryDate(templateId: number, user?: AccessContext): Promise<string> {
+    await this.getTemplateFull(templateId, true, user);
     const [row] = await this.db.db
       .select({ maxDate: sql<string | null>`max(${reportEntries.entryDate})::text` })
       .from(reportEntries)

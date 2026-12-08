@@ -45,8 +45,8 @@ export class ReportTemplateController {
   @Get(':id')
   @RequirePermissions('report.template.view')
   @ApiOperation({ summary: 'Chi tiết mẫu báo cáo (mục → nhóm → dòng, kèm danh sách cột)' })
-  findOne(@Param('id', ParseIntPipe) id: number, @Query('includeArchived') includeArchived?: string) {
-    return this.service.getTemplateFull(id, includeArchived === 'true');
+  findOne(@Param('id', ParseIntPipe) id: number, @Query('includeArchived') includeArchived: string | undefined, @CurrentUser() user: AccessContext) {
+    return this.service.getTemplateFull(id, includeArchived === 'true', user);
   }
 
   @Post()
@@ -61,16 +61,16 @@ export class ReportTemplateController {
   @RequirePermissions('report.template.update')
   @Audit({ module: 'REPORT', action: 'UPDATE', entity: 'report_template', description: 'Sửa mẫu báo cáo' })
   @ApiOperation({ summary: 'Cập nhật thông tin mẫu báo cáo' })
-  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateReportTemplateDto) {
-    return this.service.updateTemplate(id, dto);
+  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateReportTemplateDto, @CurrentUser() user: AccessContext) {
+    return this.service.updateTemplate(id, dto, user);
   }
 
   @Put(':id/structure')
   @RequirePermissions('report.template.update')
   @Audit({ module: 'REPORT', action: 'UPDATE', entity: 'report_template', description: 'Lưu cấu trúc báo cáo' })
   @ApiOperation({ summary: 'Lưu toàn bộ cấu trúc (cột, mục, nhóm, dòng) trong một lần' })
-  saveStructure(@Param('id', ParseIntPipe) id: number, @Body() dto: SaveStructureDto) {
-    return this.service.saveStructure(id, dto);
+  saveStructure(@Param('id', ParseIntPipe) id: number, @Body() dto: SaveStructureDto, @CurrentUser() user: AccessContext) {
+    return this.service.saveStructure(id, dto, user);
   }
 
   @Post(':id/duplicate')
@@ -79,16 +79,17 @@ export class ReportTemplateController {
   duplicate(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: { code: string; name?: string; departmentId?: number },
+    @CurrentUser() user: AccessContext,
   ) {
-    return this.service.duplicateTemplate(id, body.code, body.name, body.departmentId);
+    return this.service.duplicateTemplate(id, body.code, body.name, body.departmentId, user);
   }
 
   @Delete(':id')
   @RequirePermissions('report.template.delete')
   @Audit({ module: 'REPORT', action: 'DELETE', entity: 'report_template', description: 'Xoá mẫu báo cáo' })
   @ApiOperation({ summary: 'Xoá mẫu báo cáo (tự chuyển sang ngừng dùng nếu đã có số liệu)' })
-  remove(@Param('id', ParseIntPipe) id: number) {
-    return this.service.removeTemplate(id);
+  remove(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AccessContext) {
+    return this.service.removeTemplate(id, user);
   }
 
   @Post('validate-formula')
@@ -183,8 +184,8 @@ export class ReportEntryController {
   @Get('latest-date')
   @RequirePermissions('report.entry.view')
   @ApiOperation({ summary: 'Ngày mới nhất đã có số liệu của một mẫu báo cáo' })
-  latest(@Query('templateId', ParseIntPipe) templateId: number) {
-    return this.service.latestEntryDate(templateId);
+  latest(@Query('templateId', ParseIntPipe) templateId: number, @CurrentUser() user: AccessContext) {
+    return this.service.latestEntryDate(templateId, user);
   }
 
   @Post()
@@ -226,15 +227,15 @@ export class ReportSnapshotController {
   @Get()
   @RequirePermissions('report.view.view')
   @ApiOperation({ summary: 'Danh sách bản chốt số liệu' })
-  list(@Query() query: ReportQueryDto) {
-    return this.service.listSnapshots(query);
+  list(@Query() query: ReportQueryDto, @CurrentUser() user: AccessContext) {
+    return this.service.listSnapshots(query, user);
   }
 
   @Get(':id')
   @RequirePermissions('report.view.view')
   @ApiOperation({ summary: 'Chi tiết bản chốt (kèm toàn bộ số liệu tại thời điểm chốt)' })
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.service.getSnapshot(id);
+  findOne(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AccessContext) {
+    return this.service.getSnapshot(id, user);
   }
 
   @Post()
