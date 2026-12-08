@@ -188,7 +188,7 @@ export class HsbaService {
     if (user.isSuperAdmin) return true;
     switch (step.kind) {
       case 'requester':
-        return request['requesterId'] === user.id || request['createdBy'] === user.id;
+        return request['requesterId'] === user.id;
       case 'creator':
         return request['createdBy'] === user.id;
       case 'dept_head': {
@@ -1067,7 +1067,7 @@ export class HsbaService {
     });
 
     // Ký ngay ở bước đầu (khi tài khoản tạo chính là người đề nghị)
-    if (dto.signNow && (firstStep.kind === 'requester' || firstStep.kind === 'creator')) {
+    if (dto.signNow && ((firstStep.kind === 'requester' && requester.id === user.id) || firstStep.kind === 'creator')) {
       return this.sign(created.id, {}, user, client);
     }
 
@@ -1093,6 +1093,7 @@ export class HsbaService {
     if (!user.isSuperAdmin && current.currentStep > 0 && current.status !== 'TRA_LAI') {
       throw new BadRequestException('Phiếu đã được ký ở bước tiếp theo — đề nghị trả lại phiếu trước khi sửa');
     }
+    if (dto.requesterId && dto.requesterId !== current.requesterId && !user.isSuperAdmin && !user.permissions.includes('hsba.request.view-all')) throw new ForbiddenException('Không được đổi người đề nghị');
     if (dto.workflowId && dto.workflowId !== current.workflowId) {
       const [used] = await this.db.db
         .select({ total: sql<number>`count(*)::int` })
@@ -1257,6 +1258,7 @@ export class HsbaService {
     const { steps } = await this.resolveWorkflow(detail);
     const current = steps[detail.currentStep];
     if (!current) throw new BadRequestException('Không xác định được bước đang chờ');
+    if (!this.canSign(current, detail as unknown as Record<string, unknown>, user)) throw new ForbiddenException('Chỉ người đang chờ xử lý bước hiện tại mới được trả lại phiếu');
     if (!(current.allowReturn ?? false) && !user.isSuperAdmin) {
       throw new ForbiddenException(`Bước "${current.name}" không cho phép trả lại`);
     }
