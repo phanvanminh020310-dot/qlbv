@@ -6,7 +6,7 @@ test('báo cáo tài sản: bố cục trình ký, cột động, khổ dọc v�
   for (const orientation of ['portrait', 'landscape'] as const) {
     const doc = assetReportDocument({ report: { title: 'BÁO CÁO TÀI SẢN', subtitle: 'Trong kỳ', orientation, columns: [{ key: 'name', title: 'Tài sản' }, { key: 'cost', title: 'Nguyên giá', type: 'money' }] }, hospitalName: 'Bệnh viện', parentOrgName: 'Cấp trên', place: 'Hà Nội', director: 'Thủ trưởng', creatorName: 'Người lập', date: '2026-12-07' });
     assert.equal(doc.orientation, orientation);
-    const elements = doc.pages[0]!.elements;
+    const elements = doc.pages?.[0]?.elements ?? [];
     const get = (id: string) => elements.find((e) => e.id === id)!;
     assert.match(get('nation').text!, /CỘNG HÒA/);
     assert.match(get('date').text!, /07 tháng 12 năm 2026/);
