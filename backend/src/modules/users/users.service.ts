@@ -488,6 +488,7 @@ export class UsersService {
       }
     });
 
+    if (dto.roleCodes && !actor.isSuperAdmin && !actor.permissions.includes('user.assign-role')) throw new ForbiddenException('Thiếu quyền gán vai trò');
     if (dto.roleCodes) await this.setRoles(id, { roleCodes: dto.roleCodes, replace: true }, actor);
     else await this.assignDutyStaffRoleIfDoctor(id, dto.title ?? current.title);
     if (dto.departmentScopeIds) await this.setDepartmentScopes(id, { departmentIds: dto.departmentScopeIds });

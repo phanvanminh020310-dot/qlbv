@@ -1052,10 +1052,7 @@ async function drawImage(
   const bound = el.binding?.path ? getByPath(data, el.binding.path) : undefined;
   const src = typeof bound === 'string' && bound ? bound : el.image?.src ?? '';
   bytes = decodeImage(src);
-  if (!bytes && el.image?.path) {
-    const full = path.resolve(el.image.path);
-    if (fs.existsSync(full)) bytes = fs.readFileSync(full);
-  }
+  // Không đọc đường dẫn file do client khai báo; ảnh phải đến từ dữ liệu đã kiểm quyền hoặc data URL trong mẫu.
   if (bytes) {
     const img = await embedAny(pdf, bytes);
     if (img) {

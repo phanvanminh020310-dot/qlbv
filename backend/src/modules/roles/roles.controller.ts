@@ -12,7 +12,8 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsArray, IsBoolean, IsInt, IsOptional, IsString } from 'class-validator';
-import { Audit, RequirePermissions, AuthenticatedOnly } from '../../common/decorators';
+import { Audit, CurrentUser, RequirePermissions, AuthenticatedOnly } from '../../common/decorators';
+import type { AccessContext } from '../../common/types/access-context';
 import { AdvancedQueryDto } from '../../common/dto/query.dto';
 import { CreateRoleDto, RolesService, UpdateRoleDto } from './roles.service';
 
@@ -87,46 +88,46 @@ export class RolesController {
   @RequirePermissions('role.create')
   @Audit({ module: 'ADMIN', action: 'CREATE', entity: 'role', description: 'Thêm vai trò' })
   @ApiOperation({ summary: 'Thêm vai trò mới' })
-  create(@Body() dto: CreateRoleDto) {
-    return this.service.create(dto);
+  create(@Body() dto: CreateRoleDto, @CurrentUser() actor: AccessContext) {
+    return this.service.create(dto, actor);
   }
 
   @Put(':id')
   @RequirePermissions('role.update')
   @Audit({ module: 'ADMIN', action: 'UPDATE', entity: 'role', description: 'Sửa vai trò' })
   @ApiOperation({ summary: 'Cập nhật vai trò' })
-  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateRoleDto) {
-    return this.service.update(id, dto);
+  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateRoleDto, @CurrentUser() actor: AccessContext) {
+    return this.service.update(id, dto, actor);
   }
 
   @Put(':id/permissions')
   @RequirePermissions('role.update')
   @Audit({ module: 'ADMIN', action: 'UPDATE', entity: 'role', description: 'Gán quyền cho vai trò' })
   @ApiOperation({ summary: 'Gán lại toàn bộ tập quyền của vai trò' })
-  setPermissions(@Param('id', ParseIntPipe) id: number, @Body() dto: SetPermissionsDto) {
-    return this.service.setPermissions(id, dto.permissionCodes);
+  setPermissions(@Param('id', ParseIntPipe) id: number, @Body() dto: SetPermissionsDto, @CurrentUser() actor: AccessContext) {
+    return this.service.setPermissions(id, dto.permissionCodes, actor);
   }
 
   @Patch(':id/permissions')
   @RequirePermissions('role.update')
   @ApiOperation({ summary: 'Bật/tắt một quyền của vai trò' })
-  togglePermission(@Param('id', ParseIntPipe) id: number, @Body() dto: TogglePermissionDto) {
-    return this.service.togglePermission(id, dto.permissionCode, dto.granted);
+  togglePermission(@Param('id', ParseIntPipe) id: number, @Body() dto: TogglePermissionDto, @CurrentUser() actor: AccessContext) {
+    return this.service.togglePermission(id, dto.permissionCode, dto.granted, actor);
   }
 
   @Post(':id/users')
   @RequirePermissions('user.assign-role')
   @Audit({ module: 'ADMIN', action: 'UPDATE', entity: 'role', description: 'Gán vai trò cho người dùng' })
   @ApiOperation({ summary: 'Gán vai trò cho nhiều người dùng' })
-  assignUsers(@Param('id', ParseIntPipe) id: number, @Body() dto: AssignUsersDto) {
-    return this.service.assignToUsers(id, dto.userIds, dto.granted ?? true);
+  assignUsers(@Param('id', ParseIntPipe) id: number, @Body() dto: AssignUsersDto, @CurrentUser() actor: AccessContext) {
+    return this.service.assignToUsers(id, dto.userIds, dto.granted ?? true, actor);
   }
 
   @Post(':id/duplicate')
   @RequirePermissions('role.create')
   @ApiOperation({ summary: 'Nhân bản vai trò' })
-  duplicate(@Param('id', ParseIntPipe) id: number, @Body() dto: DuplicateRoleDto) {
-    return this.service.duplicate(id, dto.code, dto.name);
+  duplicate(@Param('id', ParseIntPipe) id: number, @Body() dto: DuplicateRoleDto, @CurrentUser() actor: AccessContext) {
+    return this.service.duplicate(id, dto.code, dto.name, actor);
   }
 
   @Delete(':id')

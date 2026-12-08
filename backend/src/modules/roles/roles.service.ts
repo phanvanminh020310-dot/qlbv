@@ -8,6 +8,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -15,7 +16,7 @@ import { and, asc, desc, eq, ilike, inArray, isNull, ne, or, sql, type SQL } fro
 import { DbService } from '../../db/db.service';
 import { permissions, rolePermissions, roles, userRoles, users } from '../../db/schema';
 import { buildPage, type AdvancedQueryDto, type Paginated, parseFilters } from '../../common/dto/query.dto';
-import { SUPER_ADMIN_ROLE } from '../../common/types/access-context';
+import { SUPER_ADMIN_ROLE, type AccessContext } from '../../common/types/access-context';
 import { pushFilters, type FilterTarget } from '../../common/filters/apply-filter';
 import { CacheService } from '../../infra/cache/cache.service';
 import { AuthService } from '../auth/auth.service';
@@ -34,6 +35,16 @@ export interface CreateRoleDto {
 }
 
 export type UpdateRoleDto = Partial<CreateRoleDto>;
+const SCOPE_RANK = { OWN: 1, DEPT: 2, ALL: 3 } as const;
+export function assertCanGrant(actor: AccessContext | undefined, permissionCodes: string[], dataScope?: keyof typeof SCOPE_RANK) {
+  if (!actor || actor.isSuperAdmin) return;
+  const owned = new Set(actor.permissions);
+  const excess = permissionCodes.filter((code) => !owned.has(code));
+  if (excess.length) throw new ForbiddenException(`Không thể cấp quyền vượt quyền của chính mình: ${excess.join(', ')}`);
+  if (dataScope && SCOPE_RANK[dataScope] > SCOPE_RANK[actor.dataScope]) {
+    throw new ForbiddenException('Không thể cấp phạm vi dữ liệu rộng hơn phạm vi của chính mình');
+  }
+}
 
 /** Trường lọc nâng cao của danh sách vai trò. */
 const ROLE_FILTERS: Record<string, FilterTarget> = {
@@ -148,7 +159,8 @@ export class RolesService {
     return rows.map((r) => r.id);
   }
 
-  async create(dto: CreateRoleDto) {
+  async create(dto: CreateRoleDto, actor?: AccessContext) {
+    assertCanGrant(actor, dto.permissionCodes ?? [], dto.dataScope ?? 'OWN');
     const code = dto.code.trim().toUpperCase().replace(/\s+/g, '_');
     const dup = await this.db.db.select({ id: roles.id }).from(roles).where(eq(roles.code, code)).limit(1);
     if (dup.length > 0) throw new ConflictException(`Mã vai trò "${code}" đã tồn tại`);
@@ -181,7 +193,8 @@ export class RolesService {
     return this.findOne(role.id);
   }
 
-  async update(id: number, dto: UpdateRoleDto) {
+  async update(id: number, dto: UpdateRoleDto, actor?: AccessContext) {
+    assertCanGrant(actor, dto.permissionCodes ?? [], dto.dataScope);
     const role = await this.findOne(id);
     if (role.code === SUPER_ADMIN_ROLE) {
       // Vai trò tối cao bất biến về mặt an ninh: chỉ cho chỉnh mô tả/màu hiển thị
@@ -217,13 +230,14 @@ export class RolesService {
       })
       .where(eq(roles.id, id));
 
-    if (dto.permissionCodes) await this.setPermissions(id, dto.permissionCodes);
+    if (dto.permissionCodes) await this.setPermissions(id, dto.permissionCodes, actor);
     await this.auth.invalidateUserCache();
     return this.findOne(id);
   }
 
   /** Gán lại toàn bộ tập quyền của vai trò */
-  async setPermissions(roleId: number, permissionCodes: string[]) {
+  async setPermissions(roleId: number, permissionCodes: string[], actor?: AccessContext) {
+    assertCanGrant(actor, permissionCodes);
     const role = await this.findOne(roleId);
     if (role.code === SUPER_ADMIN_ROLE) {
       throw new BadRequestException('Vai trò Quản trị tối cao mặc định toàn quyền — không thể điều chỉnh');
@@ -243,7 +257,8 @@ export class RolesService {
   }
 
   /** Thêm/bớt một quyền (dùng cho checkbox trên giao diện) */
-  async togglePermission(roleId: number, permissionCode: string, granted: boolean) {
+  async togglePermission(roleId: number, permissionCode: string, granted: boolean, actor?: AccessContext) {
+    if (granted) assertCanGrant(actor, [permissionCode]);
     const [roleRow] = await this.db.db
       .select({ code: roles.code })
       .from(roles)
@@ -286,8 +301,12 @@ export class RolesService {
   }
 
   /** Gán vai trò cho danh sách người dùng */
-  async assignToUsers(roleId: number, userIds: number[], granted: boolean) {
-    await this.findOne(roleId);
+  async assignToUsers(roleId: number, userIds: number[], granted: boolean, actor?: AccessContext) {
+    const role = await this.findOne(roleId);
+    if (granted) {
+      if (role.code === SUPER_ADMIN_ROLE && !actor?.isSuperAdmin) throw new ForbiddenException('Chỉ Quản trị tối cao mới được gán vai trò Quản trị tối cao');
+      assertCanGrant(actor, role.permissions.map((p) => p.code), role.dataScope);
+    }
     if (userIds.length === 0) return { message: 'Không có người dùng nào được chọn' };
     const existing = await this.db.db
       .select({ id: users.id })
@@ -344,7 +363,7 @@ export class RolesService {
   }
 
   /** Nhân bản vai trò (tiện tạo vai trò mới giống vai trò có sẵn) */
-  async duplicate(id: number, newCode: string, newName?: string) {
+  async duplicate(id: number, newCode: string, newName?: string, actor?: AccessContext) {
     const source = await this.findOne(id);
     return this.create({
       code: newCode,
@@ -354,7 +373,7 @@ export class RolesService {
       priority: source.priority,
       color: source.color,
       permissionCodes: source.permissions.map((p) => p.code),
-    });
+    }, actor);
   }
 
   async deleteMany(ids: number[]) {

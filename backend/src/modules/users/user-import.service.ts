@@ -154,7 +154,7 @@ export class UserImportService {
   /* ------------------------------------------------------------ Lõi */
 
   private async run(rows: ParsedRow[], opts: ImportOptions, actor: AccessContext | undefined, source: string) {
-    const plan = await this.plan(rows, opts);
+    const plan = await this.plan(rows, opts, actor);
     const count = (a: ImportPreviewRow['action']) => plan.rows.filter((r) => r.action === a).length;
     const usesDefaultPassword = plan.rows.some((r) => r.action === 'create' && !r.password);
     let titlesAdded: string[] = plan.newTitles;
@@ -199,7 +199,7 @@ export class UserImportService {
     };
   }
 
-  private async plan(rows: ParsedRow[], opts: ImportOptions) {
+  private async plan(rows: ParsedRow[], opts: ImportOptions, actor?: AccessContext) {
     const [allUsers, depts, roleRows, titles] = await Promise.all([
       this.db.db
         .select({ id: users.id, manv: users.manv, username: users.username, fullName: users.fullName, deletedAt: users.deletedAt })
@@ -359,7 +359,8 @@ export class UserImportService {
       for (const part of (v.roles ?? '').split(/[,;|]/).map((s) => s.trim()).filter(Boolean)) {
         const r = roleIndex.get(part.toUpperCase()) ?? roleIndex.get(normalizeKey(part));
         if (r) {
-          if (!row.roleIds.includes(r.id)) {
+          if (r.code === 'SUPER_ADMIN' && !actor?.isSuperAdmin) fail('Chỉ Quản trị tối cao mới được nhập/gán vai trò Quản trị tối cao');
+          else if (!row.roleIds.includes(r.id)) {
             row.roleIds.push(r.id);
             row.roles.push(r.code);
           }
