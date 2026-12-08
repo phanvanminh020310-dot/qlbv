@@ -75,6 +75,14 @@ export class AssetInventoryController {
     return new StreamableFile(await applyCopies(r.buffer, q.copies));
   }
 
+  @Get(':id/summary-print')
+  @RequirePermissions(['asset.inventory.view', 'asset.inventory.manage'], 'any')
+  async summaryPrint(@Param('id', ParseIntPipe) id: number, @Query() q: { copies?: string }, @CurrentUser() user: AccessContext, @Res({ passthrough: true }) res: Response) {
+    const r = await this.service.renderSummary(id, user);
+    file(res, 'application/pdf', r.fileName, true);
+    return new StreamableFile(await applyCopies(r.buffer, q.copies));
+  }
+
   @Post()
   @RequirePermissions('asset.inventory.manage')
   @Audit({ module: 'ASSET', action: 'CREATE', entity: 'asset_inventory', description: 'Lập đợt kiểm kê' })

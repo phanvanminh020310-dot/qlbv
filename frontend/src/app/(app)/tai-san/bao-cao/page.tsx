@@ -168,7 +168,16 @@ function ReportShell() {
                 moduleCode="ASSET"
                 label="In PDF"
                 title={def.title}
-                systemOptions={[{ key: 'chuan', label: 'Bố cục chuẩn của báo cáo', description: 'Tự dàn cột theo báo cáo đang xem, có chữ ký người lập / kế toán / thủ trưởng', pdfPath: () => `/asset-reports/${key}/print?${qs}` }]}
+                systemOptions={[
+                  { key: 'chuan', label: 'Bố cục chuẩn của báo cáo', description: 'Tự dàn cột theo báo cáo đang xem, có chữ ký người lập / kế toán / thủ trưởng', pdfPath: () => `/asset-reports/${key}/print?${qs}` },
+                  // Tổng hợp kết quả kiểm kê: thêm Bảng tổng hợp theo danh mục/mẫu máy (bố cục bảng Excel giấy) cho từng đợt đang hiển thị
+                  ...(key === 'kiem-ke'
+                    ? (report.data?.rows ?? [])
+                        .filter((r) => !r._kind && r.id)
+                        .slice(0, 12)
+                        .map((r) => ({ key: `tong-hop-${String(r.id)}`, label: `Bảng tổng hợp kiểm kê — ${String(r.code ?? r.id)}`, description: `${String(r.name ?? '')} · theo danh mục/mẫu máy, tiêu đề nhiều tầng, chữ ký Hội đồng`, pdfPath: () => `/asset-inventories/${String(r.id)}/summary-print` }))
+                    : []),
+                ]}
                 templatePath={(templateId) => `/asset-reports/${key}/print?${qs}${templateId ? `&templateId=${templateId}` : ''}`}
                 fileName={`bao-cao-${key}`}
               />

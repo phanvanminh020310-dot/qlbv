@@ -152,6 +152,7 @@ export default function InventoryDetailPage() {
                   builtinLabel="Biên bản kiểm kê dựng sẵn"
                   templatePath={(templateId) => `/asset-inventories/${id}/print?onlyDiff=${printOnlyDiff ? 1 : 0}${templateId ? `&templateId=${templateId}` : ''}`}
                   options={[{ key: 'onlyDiff', label: 'Chỉ liệt kê tài sản chênh lệch', checked: printOnlyDiff, onChange: setPrintOnlyDiff }]}
+                  systemOptions={[{ key: 'tong-hop', label: 'Bảng tổng hợp kiểm kê (theo danh mục / mẫu máy)', description: 'A4 ngang: SL đầu năm, tăng/giảm, sổ sách, thực tế, thừa/thiếu, phân cấp chất lượng 1–5, phân bố, chữ ký Hội đồng', pdfPath: () => `/asset-inventories/${id}/summary-print` }]}
                   fileName={`bien-ban-kiem-ke-${d.code}`}
                 />
                 <Button variant="outline" size="sm" onClick={() => void downloadFile(`/asset-inventories/${id}/export`, `kiem-ke-${d.code}.xlsx`)}>

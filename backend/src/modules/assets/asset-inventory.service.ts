@@ -53,6 +53,7 @@ import {
   INVENTORY_STATUS,
 } from './asset-constants';
 import { defaultInventoryDocument, INVENTORY_TEMPLATE_CODE } from './asset-inventory-template';
+import { renderInventorySummaryPdf, summarizeInventory, summarySignatures, type SummaryDecreaseInput, type SummaryItemInput } from './asset-inventory-summary';
 import { AssetTransactionsService } from './asset-transactions.service';
 import { AssetsService } from './assets.service';
 
@@ -1181,5 +1182,81 @@ export class AssetInventoryService {
     const tpl = await pickTemplate(this.db, INVENTORY_TEMPLATE_CODE, { templateId: opts.templateId, fallback: defaultInventoryDocument });
     const { buffer } = await renderPrintDocument(tpl!.document, { data, fileName: `${d.code}.pdf` });
     return { buffer, fileName: `bien-ban-kiem-ke-${d.code}.pdf` };
+  }
+
+  /**
+   * Bảng tổng hợp kiểm kê theo danh mục / mẫu máy (bố cục bảng Excel giấy: tiêu đề 3 tầng, chữ dọc,
+   * nhóm I/II/III, chữ ký Hội đồng). Chỉ đọc — xem ánh xạ cột ở `asset-inventory-summary.ts`.
+   */
+  async renderSummary(id: number, user: AccessContext) {
+    const d = await this.detail(id, user);
+    if (!d.can.seeExpected) throw new ForbiddenException('Kiểm kê mù — chỉ người điều hành được in bảng tổng hợp');
+    const snapIso = new Date((d.snapshotAt ? new Date(d.snapshotAt).getTime() : Date.now()) + 7 * 3600_000).toISOString().slice(0, 10);
+    const yearStart = `${snapIso.slice(0, 4)}-01-01`;
+    const rowsOf = async <T,>(q: SQL) => ((await this.db.db.execute(q)) as unknown as { rows: T[] }).rows;
+    const n = (v: unknown) => Number(v ?? 0) || 0;
+    const items = await rowsOf<Record<string, unknown>>(sql`
+      select i.expected, i.check_state, i.result, i.book_cost, i.book_condition, i.actual_condition, i.book_status, i.resolution,
+        a.id as asset_id, coalesce(a.name, '') as name, coalesce(a.unit, '') as unit, coalesce(a.quantity, 1) as quantity, coalesce(a.original_cost, 0) as original_cost,
+        a.quality_grade, (a.acquisition_date between ${yearStart}::date and ${snapIso}::date) as increased,
+        m.id as model_id, coalesce(m.code, '') as model_code, coalesce(m.name, '') as model_name, coalesce(m.group_name, '') as model_group, coalesce(m.unit_price, 0) as model_price,
+        coalesce(c.code, '') as category_code, coalesce(c.name, '') as category_name
+      from asset_inventory_items i
+      left join assets a on a.id = i.asset_id
+      left join asset_models m on m.id = a.model_id
+      left join asset_categories c on c.id = a.category_id
+      where i.inventory_id = ${id}`);
+    const scope = d.scope ?? {};
+    const list = (ids?: number[]) => sql.join((ids ?? []).map((x) => sql`${Math.trunc(Number(x))}`), sql`, `);
+    const decreases = await rowsOf<Record<string, unknown>>(sql`
+      select distinct on (a.id) a.id, a.name, a.unit, a.quantity, m.id as model_id, coalesce(m.code, '') as model_code, coalesce(m.name, '') as model_name,
+        coalesce(m.group_name, '') as model_group, coalesce(m.unit_price, 0) as model_price, coalesce(c.code, '') as category_code, coalesce(c.name, '') as category_name
+      from asset_transaction_items ti
+      join asset_transactions t on t.id = ti.transaction_id
+      join assets a on a.id = ti.asset_id
+      left join asset_models m on m.id = a.model_id
+      left join asset_categories c on c.id = a.category_id
+      where t.status = 'DA_DUYET' and t.type in ('THANH_LY', 'BAO_MAT') and t.tx_date between ${yearStart}::date and ${snapIso}::date
+        and not exists (select 1 from asset_inventory_items x where x.inventory_id = ${id} and x.asset_id = a.id)
+        ${scope.bookIds?.length ? sql`and a.book_id in (${list(scope.bookIds)})` : sql``}
+        ${scope.departmentIds?.length ? sql`and a.department_id in (${list(scope.departmentIds)})` : sql``}
+        ${scope.categoryIds?.length ? sql`and exists (select 1 from asset_categories pc where pc.id in (${list(scope.categoryIds)}) and c.path like pc.path || '%')` : sql``}
+        ${scope.groups?.length ? sql`and c.group_code in (${sql.join(scope.groups.map((g) => sql`${String(g)}`), sql`, `)})` : sql``}
+      order by a.id`);
+    const books = scope.bookIds?.length ? await rowsOf<{ name: string; short_name: string }>(sql`select name, short_name from asset_books where id in (${list(scope.bookIds)}) order by sort_order, id`) : [];
+    const base = (r: Record<string, unknown>) => ({
+      modelId: r.model_id == null ? null : n(r.model_id), modelCode: String(r.model_code ?? ''), modelName: String(r.model_name ?? ''), modelGroup: String(r.model_group ?? ''),
+      modelPrice: n(r.model_price), categoryCode: String(r.category_code ?? ''), categoryName: String(r.category_name ?? ''), name: String(r.name ?? ''), unit: String(r.unit ?? ''), qty: n(r.quantity) || 1,
+    });
+    const summary = summarizeInventory(
+      items.map((r): SummaryItemInput => ({
+        ...base(r),
+        cost: n(r.book_cost) || n(r.original_cost) * (n(r.quantity) || 1),
+        expected: r.expected === true, found: r.check_state === 'CO', result: String(r.result ?? ''), increased: r.increased === true,
+        actualCondition: String(r.actual_condition ?? ''), bookCondition: String(r.book_condition ?? ''), qualityGrade: r.quality_grade == null ? null : n(r.quality_grade),
+        bookStatus: String(r.book_status ?? ''), resolution: String(r.resolution ?? ''),
+      })),
+      decreases.map((r): SummaryDecreaseInput => base(r)),
+    );
+    const [hospitalName, parentOrgName, place, director] = await Promise.all([
+      this.settings.get('hospital.name', ''),
+      this.settings.get('hospital.parentName', ''),
+      this.settings.get('hospital.place', ''),
+      this.settings.get('hospital.director', ''),
+    ]).then((r) => r.map((x) => String(x ?? '')));
+    const label = books.length === 1 ? (books[0]!.short_name || books[0]!.name).trim() : '';
+    const title = label ? `BẢNG TỔNG HỢP KIỂM KÊ ${/^(tài sản|trang bị|thiết bị)/i.test(label) ? '' : 'TRANG BỊ '}${label.toUpperCase()}` : 'BẢNG TỔNG HỢP KIỂM KÊ TÀI SẢN';
+    const [yy, mm, dd] = snapIso.split('-');
+    const buffer = await renderInventorySummaryPdf({
+      parentOrgName, hospitalName, title,
+      subtitle: `${d.name} (${d.code})`,
+      scopeText: d.scopeText,
+      snapshotDate: snapIso,
+      placeDateText: `${place ? `${place}, ngày` : 'Ngày'} ${dd} tháng ${mm} năm ${yy}`,
+      draft: d.status !== 'HOAN_TAT',
+      ...summary,
+      signatures: summarySignatures(d.committee ?? [], { creatorName: d.createdByName, approverName: d.approvedByName || director }),
+    });
+    return { buffer, fileName: `tong-hop-kiem-ke-${d.code}.pdf` };
   }
 }
