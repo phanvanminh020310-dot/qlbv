@@ -170,6 +170,7 @@ export class AssetDepreciationService {
       const [run] = await tx.select().from(assetDepreciationRuns).where(eq(assetDepreciationRuns.id, runId)).for('update');
       if (!run) throw new NotFoundException('Không tìm thấy kỳ khấu hao');
       if (run.status !== 'DA_CHOT') throw new ConflictException('Kỳ này đã huỷ');
+      if (run.createdBy === user.id && !user.isSuperAdmin) throw new ConflictException('Người chốt kỳ không được tự huỷ kỳ khấu hao');
       const [later] = await tx
         .select({ period: assetDepreciationRuns.period })
         .from(assetDepreciationRuns)

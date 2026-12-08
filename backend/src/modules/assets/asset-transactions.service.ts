@@ -358,6 +358,11 @@ export class AssetTransactionsService {
   }
 
   async create(body: Record<string, unknown>, user: AccessContext) {
+    const requestKey = typeof body.requestKey === 'string' && body.requestKey.trim() ? body.requestKey.trim().slice(0, 128) : null;
+    if (requestKey) {
+      const [existing] = await this.db.db.select({ id: assetTransactions.id }).from(assetTransactions).where(eq(assetTransactions.requestKey, requestKey));
+      if (existing) return this.detail(existing.id, user);
+    }
     const type = String(body.type ?? '');
     if (!TX_TYPES[type]) throw new BadRequestException('Loại chứng từ không hợp lệ');
     const h = this.cleanHeader(body);
@@ -382,6 +387,7 @@ export class AssetTransactionsService {
           fromDepartmentId: deptSet.size === 1 ? [...deptSet][0] || null : null,
           amount: items.reduce((s, i) => s + Number(i.amount ?? 0), 0),
           createdBy: user.id,
+          requestKey,
         })
         .returning({ id: assetTransactions.id });
       await tx.insert(assetTransactionItems).values(items.map((i) => ({ transactionId: row.id, assetId: i.assetId, amount: i.amount ?? 0, condition: i.condition ?? '', note: i.note ?? '' })));
@@ -438,7 +444,7 @@ export class AssetTransactionsService {
     const t = await this.loadForAction(id, user, ['NHAP', 'TU_CHOI']);
     const items = await this.db.db.select().from(assetTransactionItems).where(eq(assetTransactionItems.transactionId, id));
     await this.validateItems(this.db.db, t.type, items.map((i) => ({ assetId: i.assetId, amount: i.amount })), user, id);
-    await this.db.db.update(assetTransactions).set({ status: 'CHO_DUYET', submittedAt: new Date(), rejectReason: '', updatedAt: new Date() }).where(eq(assetTransactions.id, id));
+    const submitted = await this.db.db.update(assetTransactions).set({ status: 'CHO_DUYET', submittedAt: new Date(), rejectReason: '', updatedAt: new Date() }).where(and(eq(assetTransactions.id, id), inArray(assetTransactions.status, ['NHAP','TU_CHOI']))).returning({id: assetTransactions.id}); if (!submitted.length) throw new ConflictException('Chứng từ đã thay đổi trạng thái');
     await this.notifyApprovers(t.id, t.code, TX_TYPES[t.type].label, user, t.bookId);
     this.pingChanged('transaction.submitted', { id, code: t.code });
     return this.detail(id, user);
@@ -450,7 +456,7 @@ export class AssetTransactionsService {
     await this.assetsService.books.assertRole(user, t.bookId, 'DUYET');
     const why = String(reason ?? '').trim();
     if (!why) throw new BadRequestException('Hãy nhập lý do từ chối');
-    await this.db.db.update(assetTransactions).set({ status: 'TU_CHOI', rejectReason: why, approvedBy: user.id, approvedAt: new Date(), updatedAt: new Date() }).where(eq(assetTransactions.id, id));
+    const rejected = await this.db.db.update(assetTransactions).set({ status: 'TU_CHOI', rejectReason: why, approvedBy: user.id, approvedAt: new Date(), updatedAt: new Date() }).where(and(eq(assetTransactions.id, id), eq(assetTransactions.status,'CHO_DUYET'))).returning({id: assetTransactions.id}); if (!rejected.length) throw new ConflictException('Chứng từ đã thay đổi trạng thái');
     if (t.createdBy && t.createdBy !== user.id) {
       await this.db.db.insert(notifications).values({
         userId: t.createdBy, title: `Chứng từ ${t.code} bị từ chối`, body: `${user.fullName}: ${why}`, level: 'WARNING',
@@ -464,7 +470,7 @@ export class AssetTransactionsService {
 
   async cancel(id: number, user: AccessContext) {
     const t = await this.loadForAction(id, user, ['NHAP', 'CHO_DUYET', 'TU_CHOI']);
-    await this.db.db.update(assetTransactions).set({ status: 'DA_HUY', updatedAt: new Date() }).where(eq(assetTransactions.id, id));
+    const cancelled = await this.db.db.update(assetTransactions).set({ status: 'DA_HUY', updatedAt: new Date() }).where(and(eq(assetTransactions.id, id), inArray(assetTransactions.status, ['NHAP','CHO_DUYET','TU_CHOI']))).returning({id: assetTransactions.id}); if (!cancelled.length) throw new ConflictException('Chứng từ đã thay đổi trạng thái');
     this.pingChanged('transaction.cancelled', { id, code: t.code });
     return this.detail(id, user);
   }

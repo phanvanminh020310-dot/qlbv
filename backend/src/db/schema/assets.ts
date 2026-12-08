@@ -391,6 +391,7 @@ export const assetTransactions = pgTable(
     submittedAt: timestamp('submitted_at', { withTimezone: true }),
     /** Phiên bản dòng — chống ghi đè khi duyệt/sửa chứng từ đồng thời (migration 0053) */
     rowVersion: integer('row_version').default(1).notNull(),
+    requestKey: text('request_key'),
     approvedBy: integer('approved_by').references(() => users.id, { onDelete: 'set null' }),
     approvedAt: timestamp('approved_at', { withTimezone: true }),
     rejectReason: text('reject_reason').default('').notNull(),

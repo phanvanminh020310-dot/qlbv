@@ -758,7 +758,7 @@ export class AssetInventoryService {
     ]);
     return {
       inventory: { id: inv.id, code: inv.code, name: inv.name, status: inv.status, blind: inv.blind && !can.seeExpected, scope: inv.scope },
-      items: rows,
+      items: can.seeExpected ? rows : [],
       departments: depts,
       locations: locs,
       generatedAt: new Date().toISOString(),
