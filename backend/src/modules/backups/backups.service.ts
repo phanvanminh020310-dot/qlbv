@@ -45,6 +45,7 @@ import {
   writeStorageArchive,
   type SqlExecutor,
 } from './backup-writer';
+import { validateBackupForRestore } from './backup-validator';
 import { AuditService } from '../audit/audit.service';
 import { SchedulerService } from '../scheduler/scheduler.service';
 import { SettingsService } from '../settings/settings.service';
@@ -642,6 +643,28 @@ export class BackupsService {
       await tx.execute(sql.raw(`lock table ${allTables.map((t) => `"${t}"`).join(', ')} in access exclusive mode`));
       await tx.execute(sql.raw('set local lock_timeout = 0'));
 
+      // Fail-closed trước khi chụp bản an toàn/làm trống dữ liệu: backup chứa
+      // bảng/cột lạ, counts lệch hoặc thiếu bảng đang có dữ liệu đều bị chặn.
+      // Bảng mới vắng mặt trong backup cũ chỉ được phép khi bảng đích đang trống.
+      const missingTables = current.filter((t) => !Object.prototype.hasOwnProperty.call(data.tables, t));
+      const currentRowCounts: Record<string, number> = {};
+      for (const table of missingTables) {
+        const res = rowsOf<{ n: number }>(
+          await tx.execute(sql.raw(`select count(*)::int as n from "${table}"`)),
+        );
+        currentRowCounts[table] = res[0]?.n ?? 0;
+      }
+      const validation = validateBackupForRestore(data, columns, {
+        neverRestore: NEVER_RESTORE,
+        currentRowCounts,
+      });
+      for (const warning of validation.warnings) this.logger.warn(`Kiểm tra bản sao lưu: ${warning}`);
+      if (!validation.ok) {
+        throw new BadRequestException(
+          `Bản sao lưu không tương thích an toàn với schema hiện tại: ${validation.errors.slice(0, 5).join('; ')}`,
+        );
+      }
+
       // Bản an toàn chụp NGAY TRONG giao dịch đang giữ khoá → không lọt thay đổi nào
       // giữa lúc sao lưu an toàn và lúc thay dữ liệu. Khi rollback lỗi storage, bản an toàn
       // đã tồn tại nên không tạo thêm một snapshot trung gian không cần thiết.
@@ -680,8 +703,8 @@ export class BackupsService {
       }
 
       const counts: Record<string, number> = {};
-      const skipped = Object.keys(data.tables).filter((t) => !columns.has(t) && !NEVER_RESTORE.has(t));
-      const emptied = current.filter((t) => !Array.isArray(data.tables[t]));
+      const skipped = validation.unknownTables;
+      const emptied = validation.missingTables;
       let rows = 0;
 
       for (const table of order) {
@@ -692,9 +715,9 @@ export class BackupsService {
         }
         const cols = columns.get(table) ?? [];
         const insertable = cols.filter((c) => c.is_generated !== 'ALWAYS');
-        // Chỉ chèn các cột có trong bản sao lưu → cột mới thêm sau này nhận giá trị mặc định
-        const present = new Set<string>();
-        for (const r of src.slice(0, 200)) for (const k of Object.keys(r ?? {})) present.add(k);
+        // Chỉ chèn các cột có trong bản sao lưu → cột mới thêm sau này nhận giá trị mặc định.
+        // Validator đã quét toàn bộ dòng, tránh mất cột thưa chỉ xuất hiện sau mẫu đầu.
+        const present = new Set(validation.presentColumns[table] ?? []);
         const use = insertable.filter((c) => present.has(c.column_name)).map((c) => c.column_name);
         if (use.length === 0) {
           counts[table] = 0;
