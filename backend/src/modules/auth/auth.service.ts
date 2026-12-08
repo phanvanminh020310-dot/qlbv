@@ -186,6 +186,16 @@ export class AuthService {
 
     const session = await this.cache.get<SessionData>(`auth:session:${payload.sid}`);
     if (!session) throw new UnauthorizedException('Phiên làm việc đã hết hạn');
+    if (session.userId !== payload.sub || new Date(session.expiresAt).getTime() <= Date.now()) {
+      await this.cache.del(`auth:session:${payload.sid}`);
+      throw new UnauthorizedException('Phiên làm việc đã hết hạn');
+    }
+    const [activeUser] = await this.db.db.select({ id: users.id }).from(users)
+      .where(and(eq(users.id, payload.sub), eq(users.active, true), isNull(users.deletedAt))).limit(1);
+    if (!activeUser) {
+      await this.cache.del(`auth:session:${payload.sid}`);
+      throw new UnauthorizedException('Tài khoản đã bị vô hiệu hoá');
+    }
     if (session.refreshHash !== this.hashToken(refreshToken)) {
       await this.cache.del(`auth:session:${payload.sid}`);
       throw new UnauthorizedException('Phiên làm việc không hợp lệ (token đã bị thay thế)');
@@ -195,7 +205,7 @@ export class AuthService {
     await this.cache.set(
       `auth:session:${payload.sid}`,
       { ...session, refreshHash: this.hashToken(tokens.refreshToken), ip: meta.ip },
-      config.security.sessionHours * 3_600,
+      Math.max(1, Math.floor((new Date(session.expiresAt).getTime() - Date.now()) / 1000)),
     );
     return tokens;
   }
