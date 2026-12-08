@@ -539,6 +539,9 @@ export class TasksService {
       throw new BadRequestException('Người thực hiện không tồn tại hoặc đã ngừng hoạt động');
     }
     const projectMemberIds = project ? await this.projectMemberIds(project.id) : new Set<number>();
+    if (project && !user.isSuperAdmin && !projectManager && project.ownerId !== user.id && !projectMemberIds.has(user.id)) {
+      throw new ForbiddenException('Bạn không thuộc dự án này');
+    }
     for (const a of assignees) {
       await this.assertCanAssign(user, a, { projectManager, projectMemberIds, parentManager, parentAssignee });
     }
@@ -629,7 +632,7 @@ export class TasksService {
         if (dependsOnIds.length) {
           await tx.insert(taskDependencies).values(dependsOnIds.map((dependsOnId) => ({ taskId: saved!.id, dependsOnId }))).onConflictDoNothing();
         }
-        if (project && target.id && !projectMemberIds.has(target.id) && project.ownerId !== target.id) {
+        if (project && target.id && (projectManager || project.ownerId === user.id || user.isSuperAdmin) && !projectMemberIds.has(target.id) && project.ownerId !== target.id) {
           await tx.insert(taskProjectMembers).values({ projectId: project.id, userId: target.id, role: 'MEMBER', addedBy: user.id }).onConflictDoNothing();
         }
         await this.writeLog(tx, saved!.id, user, draft ? 'CREATE_DRAFT' : 'CREATE', '', status,

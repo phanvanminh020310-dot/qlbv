@@ -969,6 +969,7 @@ export class AssetInventoryService {
   async complete(id: number, body: { conclusion?: string; updateCondition?: boolean }, user: AccessContext) {
     const inv = await this.loadFor(id, user, ['CHO_DUYET']);
     if (!this.canApprove(user)) throw new ForbiddenException('Cần quyền duyệt kết quả kiểm kê');
+    if (inv.createdBy === user.id && !user.isSuperAdmin) throw new ForbiddenException('Người lập kiểm kê không được tự duyệt kết quả');
     const updateCondition = body.updateCondition !== false;
     const when = inv.snapshotAt ?? new Date();
     const summary = await this.db.db.transaction(async (tx) => {

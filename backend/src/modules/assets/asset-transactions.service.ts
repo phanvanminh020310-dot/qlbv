@@ -552,6 +552,7 @@ export class AssetTransactionsService {
     const result = await this.db.db.transaction(async (tx) => {
       const [t] = await tx.select().from(assetTransactions).where(eq(assetTransactions.id, id)).for('update');
       if (!t) throw new NotFoundException('Không tìm thấy chứng từ');
+      if (t.createdBy === user.id && !user.isSuperAdmin) throw new ForbiddenException('Người lập chứng từ không được tự duyệt');
       if (!['CHO_DUYET', 'NHAP'].includes(t.status)) throw new ConflictException(`Chứng từ đang "${TX_STATUS[t.status]?.label}" — không duyệt được`);
       await this.assetsService.books.assertRole(user, t.bookId, 'DUYET', tx);
       const items = await tx.select().from(assetTransactionItems).where(eq(assetTransactionItems.transactionId, id));
