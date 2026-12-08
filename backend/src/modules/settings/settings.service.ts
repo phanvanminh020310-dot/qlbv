@@ -20,6 +20,10 @@ export interface SettingItem {
 }
 
 const CACHE_PREFIX = 'setting:';
+const SECRET_KEY_PATTERN = /(token|secret|password|passwd|pin|api[-_.]?key|private[-_.]?key)/i;
+export const isSecretSettingKey = (key: string) => SECRET_KEY_PATTERN.test(key);
+export const maskSecretSetting = <T extends { key: string; value: unknown; isPublic?: boolean }>(row: T): T =>
+  isSecretSettingKey(row.key) ? { ...row, value: row.value ? '********' : '', isPublic: false } : row;
 
 @Injectable()
 export class SettingsService implements OnModuleInit {
@@ -48,14 +52,15 @@ export class SettingsService implements OnModuleInit {
       .select()
       .from(settings)
       .orderBy(asc(settings.group), asc(settings.key));
-    const grouped = new Map<string, typeof rows>();
-    for (const row of rows) {
+    const safeRows = rows.map(maskSecretSetting);
+    const grouped = new Map<string, typeof safeRows>();
+    for (const row of safeRows) {
       const list = grouped.get(row.group) ?? [];
       list.push(row);
       grouped.set(row.group, list);
     }
     return {
-      items: rows,
+      items: safeRows,
       groups: [...grouped.entries()].map(([group, items]) => ({ group, items })),
     };
   }
@@ -66,7 +71,7 @@ export class SettingsService implements OnModuleInit {
       .select({ key: settings.key, value: settings.value })
       .from(settings)
       .where(eq(settings.isPublic, true));
-    return Object.fromEntries(rows.map((r) => [r.key, r.value]));
+    return Object.fromEntries(rows.filter((r) => !isSecretSettingKey(r.key)).map((r) => [r.key, r.value]));
   }
 
   async get<T = unknown>(key: string, fallback: T | null = null): Promise<T | null> {
@@ -128,6 +133,7 @@ export class SettingsService implements OnModuleInit {
   }
 
   async set(item: SettingItem, userId?: number) {
+    if (isSecretSettingKey(item.key)) item = { ...item, isPublic: false };
     const value = this.normalizeManagedValue(item.key, item.value);
     await this.db.db
       .insert(settings)
@@ -156,7 +162,7 @@ export class SettingsService implements OnModuleInit {
         },
       });
     await this.invalidate(item.key);
-    return { key: item.key, value };
+    return { key: item.key, value: isSecretSettingKey(item.key) ? '********' : value };
   }
 
   /** Chặn giá trị giữ/dọn nguy hiểm ngay tại API, không chỉ lúc công việc chạy. */

@@ -34,7 +34,7 @@ function migrationFiles(): { name: string; sql: string; checksum: string }[] {
     .sort()
     .map((name) => {
       const sql = fs.readFileSync(path.join(DRIZZLE_DIR, name), 'utf8');
-      return { name, sql, checksum: createHash('sha256').update(sql).digest('hex').slice(0, 16) };
+      return { name, sql, checksum: createHash('sha256').update(sql).digest('hex') };
     });
 }
 
@@ -44,6 +44,8 @@ async function main(): Promise<void> {
 
   const client = new Client({ connectionString: connectionString() });
   await client.connect();
+  await client.query('select pg_advisory_lock(hashtext($1))', ['qlbs-migrations']);
+  try {
 
   await client.query(`
     create table if not exists ${TRACKING_TABLE} (
@@ -80,14 +82,15 @@ async function main(): Promise<void> {
     return;
   }
 
+  const missingApplied = [...appliedMap.keys()].filter((name) => !files.some((f) => f.name === name));
+  if (missingApplied.length) throw new Error(`Thiếu tệp migration đã áp dụng: ${missingApplied.join(', ')}`);
   let ran = 0;
   for (const file of files) {
     const previous = appliedMap.get(file.name);
     if (previous !== undefined) {
-      if (previous !== file.checksum) {
-        console.warn(
-          `⚠ ${file.name} đã được áp dụng nhưng nội dung tệp đã thay đổi so với lúc chạy — bỏ qua.`,
-        );
+      const legacyPrefix = previous.length === 16 && file.checksum.startsWith(previous);
+      if (previous !== file.checksum && !legacyPrefix) {
+        throw new Error(`${file.name} đã được áp dụng nhưng nội dung tệp đã thay đổi; dừng migration để tránh lệch schema.`);
       }
       continue;
     }
@@ -141,6 +144,10 @@ async function main(): Promise<void> {
     );
   } else {
     console.log('· Không có migration mới — bỏ qua ghi chú CSDL (dùng QLBS_SYNC_DB_COMMENTS=1 để chạy lại).');
+  }
+  } finally {
+    await client.query('select pg_advisory_unlock(hashtext($1))', ['qlbs-migrations']).catch(() => undefined);
+    await client.end().catch(() => undefined);
   }
 }
 

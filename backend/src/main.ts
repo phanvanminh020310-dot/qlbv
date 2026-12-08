@@ -89,7 +89,7 @@ async function bootstrap(): Promise<void> {
   fs.mkdirSync(config.storage.dir, { recursive: true });
   fs.mkdirSync(config.storage.exportsDir, { recursive: true });
   fs.mkdirSync(config.storage.backupsDir, { recursive: true });
-  app.useStaticAssets(config.storage.dir, { prefix: '/files/' });
+  // Không phục vụ storage tĩnh: file nghiệp vụ/sinh trắc phải qua endpoint có xác thực và kiểm quyền.
 
   if (config.swagger) {
     const doc = new DocumentBuilder()

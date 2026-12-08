@@ -2,6 +2,7 @@
 
 import { create } from 'zustand';
 import { apiFetch, tokenStore } from './api';
+import { clearSensitiveSessionState } from './query-client';
 import type { CurrentUser, LoginResult } from '@/types/api';
 
 interface AuthState {
@@ -27,6 +28,7 @@ export const useAuth = create<AuthState>((set, get) => ({
         method: 'POST',
         body: { username, password },
       });
+      clearSensitiveSessionState();
       tokenStore.set(result.accessToken, result.refreshToken);
       set({ user: result.user, loading: false });
       return result.user;
@@ -48,6 +50,7 @@ export const useAuth = create<AuthState>((set, get) => ({
       // để layout hiện "thử lại" thay vì đăng xuất oan.
       if (status === 401 || status === 403) {
         tokenStore.clear();
+        clearSensitiveSessionState();
         set({ user: null });
         return null;
       }
@@ -63,6 +66,7 @@ export const useAuth = create<AuthState>((set, get) => ({
       /* token có thể đã hết hạn — vẫn xoá ở máy khách */
     }
     tokenStore.clear();
+    clearSensitiveSessionState();
     set({ user: null });
   },
 

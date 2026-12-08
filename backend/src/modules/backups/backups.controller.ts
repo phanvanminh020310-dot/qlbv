@@ -37,7 +37,7 @@ export class BackupsController {
   }
 
   @Post('cleanup')
-  @RequirePermissions('backup.create')
+  @RequirePermissions('backup.cleanup')
   @Audit({ module: 'BACKUP', action: 'CLEANUP', entity: 'backup_retention', description: 'Áp dụng chính sách giữ bộ sao lưu' })
   @ApiOperation({ summary: 'Dọn bộ backup cũ/tệp backup dở dang theo chính sách Sao lưu & lưu trữ' })
   cleanup(@CurrentUser() user: AccessContext) {
@@ -70,7 +70,7 @@ export class BackupsController {
   }
 
   @Get(':name/bundle/download')
-  @RequirePermissions('backup.view')
+  @RequirePermissions('backup.download')
   @ApiOperation({ summary: 'Tải một file bundle đầy đủ (CSDL + HSBA/ảnh/phông + manifest kiểm tra) để cất ngoài máy chủ' })
   async downloadPortableBundle(@Param('name') name: string, @Res({ passthrough: true }) res: Response) {
     const f = await this.service.downloadPortableBundle(name);
@@ -83,7 +83,7 @@ export class BackupsController {
   }
 
   @Get(':name/storage/download')
-  @RequirePermissions('backup.view')
+  @RequirePermissions('backup.download')
   @ApiOperation({ summary: 'Tải gói tệp lưu trữ đi kèm bản sao lưu (HSBA, ảnh khuôn mặt, phông tải lên)' })
   downloadStorage(@Param('name') name: string, @Res({ passthrough: true }) res: Response) {
     const f = this.service.downloadStorage(name);
@@ -97,7 +97,7 @@ export class BackupsController {
   }
 
   @Get(':name/download')
-  @RequirePermissions('backup.view')
+  @RequirePermissions('backup.download')
   @ApiOperation({ summary: 'Tải phần CSDL của bản sao lưu về máy' })
   download(@Param('name') name: string, @Res({ passthrough: true }) res: Response) {
     const f = this.service.download(name);
@@ -111,7 +111,7 @@ export class BackupsController {
   }
 
   @Delete(':name')
-  @RequirePermissions('backup.create')
+  @RequirePermissions('backup.delete')
   @ApiOperation({ summary: 'Xoá một tệp sao lưu' })
   remove(@Param('name') name: string, @CurrentUser() user: AccessContext) {
     return this.service.remove(name, user);

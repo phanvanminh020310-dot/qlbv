@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { AppShell } from '@/components/layout/app-shell';
 import { SESSION_EXPIRED_EVENT, tokenStore } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { clearSensitiveSessionState } from '@/lib/query-client';
 import { RealtimeProvider } from '@/lib/realtime';
 import { NotificationToaster } from '@/components/notification-toast';
 import { PrintParamsHost } from '@/components/printing/print-params-dialog';
@@ -28,6 +29,8 @@ export default function ProtectedLayout({ children }: { children: React.ReactNod
     // Phiên hết hạn ở BẤT KỲ lờigọi API nào (kể cả lúc đang thao tác) → về trang đăng nhập
     const onExpired = (): void => {
       tokenStore.clear();
+      clearSensitiveSessionState();
+      useAuth.setState({ user: null });
       if (!cancelled) router.replace('/login');
     };
     window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
