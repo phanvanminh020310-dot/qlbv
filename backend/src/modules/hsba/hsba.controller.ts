@@ -15,7 +15,7 @@ import {
 import { applyCopies, parseCopies } from '../printing/pdf-copies';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
-import { Audit, ClientInfo, CurrentUser, RequirePermissions } from '../../common/decorators';
+import { Audit, ClientInfo, CurrentUser, RequirePermissions, AuthenticatedOnly } from '../../common/decorators';
 import { AdvancedQueryDto } from '../../common/dto/query.dto';
 import type { AccessContext, ClientMeta } from '../../common/types/access-context';
 import {
@@ -105,6 +105,7 @@ export class HsbaRequestController {
     return this.service.stats(user, query);
   }
 
+  @AuthenticatedOnly()
   @Get('verify/:id/:stepKey/:hash')
   @ApiOperation({ summary: 'Xác thực chữ ký số của nội dung phiếu (dùng cho QR)' })
   verify(

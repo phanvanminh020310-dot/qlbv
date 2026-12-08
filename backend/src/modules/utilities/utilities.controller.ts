@@ -11,7 +11,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Audit, CurrentUser, RequirePermissions } from '../../common/decorators';
+import { Audit, CurrentUser, RequirePermissions, AuthenticatedOnly } from '../../common/decorators';
 import { AdvancedQueryDto } from '../../common/dto/query.dto';
 import type { AccessContext } from '../../common/types/access-context';
 import {
@@ -33,6 +33,7 @@ export class UtilitiesController {
     return this.service.list(query);
   }
 
+  @AuthenticatedOnly()
   @Get('menu')
   @ApiOperation({ summary: 'Menu tiện ích của người dùng hiện tại (đã lọc theo quyền)' })
   menu(@CurrentUser() user: AccessContext, @Query('placement') placement?: 'sidebar' | 'dashboard') {

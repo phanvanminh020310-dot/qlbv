@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Audit, RequirePermissions } from '../../common/decorators';
+import { Audit, RequirePermissions, AuthenticatedOnly } from '../../common/decorators';
 import { CreateEmployeeTypeDto, EmployeeTypeQueryDto, UpdateEmployeeTypeDto } from './employee-types.dto';
 import { EmployeeTypesService } from './employee-types.service';
 
@@ -17,6 +17,7 @@ export class EmployeeTypesController {
     return this.service.list(query);
   }
 
+  @AuthenticatedOnly()
   @Get('options')
   @ApiOperation({ summary: 'Danh sách loại nhân viên đang dùng cho ô chọn' })
   options() {

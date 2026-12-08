@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Audit, RequirePermissions } from '../../common/decorators';
+import { Audit, RequirePermissions, AuthenticatedOnly } from '../../common/decorators';
 import { CreateJobTitleDto, JobTitleQueryDto, UpdateJobTitleDto } from './job-titles.dto';
 import { JobTitlesService } from './job-titles.service';
 
@@ -17,6 +17,7 @@ export class JobTitlesController {
     return this.service.list(query);
   }
 
+  @AuthenticatedOnly()
   @Get('options')
   @ApiOperation({ summary: 'Danh sách gọn cho ô chọn chức danh' })
   options() {

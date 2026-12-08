@@ -12,7 +12,7 @@ import {
   users,
 } from '../../db/schema';
 import { CacheService } from '../../infra/cache/cache.service';
-import { CurrentUser } from '../../common/decorators';
+import { CurrentUser, AuthenticatedOnly } from '../../common/decorators';
 import type { AccessContext } from '../../common/types/access-context';
 import { resolvePeriod, eachDay, addDays, today } from '../../common/utils/date.util';
 
@@ -29,6 +29,7 @@ export class DashboardController {
     private readonly cache: CacheService,
   ) {}
 
+  @AuthenticatedOnly()
   @Get('summary')
   @ApiOperation({ summary: 'Số liệu tổng quan: hồ sơ, báo cáo, người dùng, tác vụ, nhật ký' })
   async summary(@CurrentUser() user: AccessContext, @Query('days') days?: string) {

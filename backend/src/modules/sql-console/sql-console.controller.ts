@@ -2,7 +2,7 @@ import { Body, Controller, Get, Post, Res, StreamableFile } from '@nestjs/common
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsIn, IsString, MaxLength, MinLength } from 'class-validator';
 import type { Response } from 'express';
-import { ClientInfo, CurrentUser } from '../../common/decorators';
+import { ClientInfo, CurrentUser, AuthenticatedOnly } from '../../common/decorators';
 import type { AccessContext, ClientMeta } from '../../common/types/access-context';
 import { SqlConsoleService, type ExportFormat } from './sql-console.service';
 
@@ -35,24 +35,28 @@ class ExportSqlDto extends ReadSqlDto {
 export class SqlConsoleController {
   constructor(private readonly service: SqlConsoleService) {}
 
+  @AuthenticatedOnly()
   @Get('schema')
   @ApiOperation({ summary: 'Danh sách bảng/cột/PK/FK public cho SQL Console và sơ đồ quan hệ (ADMIN/SUPER_ADMIN)' })
   schema(@CurrentUser() user: AccessContext) {
     return this.service.schema(user);
   }
 
+  @AuthenticatedOnly()
   @Post('query')
   @ApiOperation({ summary: 'Chạy SELECT, WITH hoặc EXPLAIN an toàn; xem trước tối đa 1.000 dòng' })
   query(@Body() dto: ReadSqlDto, @CurrentUser() user: AccessContext, @ClientInfo() meta: ClientMeta) {
     return this.service.query(user, dto.statement, meta);
   }
 
+  @AuthenticatedOnly()
   @Post('execute')
   @ApiOperation({ summary: 'Chạy INSERT, UPDATE hoặc DELETE có xác nhận/lý do; UPDATE/DELETE bắt buộc WHERE' })
   execute(@Body() dto: WriteSqlDto, @CurrentUser() user: AccessContext, @ClientInfo() meta: ClientMeta) {
     return this.service.execute(user, dto.statement, dto.reason, dto.confirm, meta);
   }
 
+  @AuthenticatedOnly()
   @Post('export')
   @ApiOperation({ summary: 'Xuất kết quả SELECT ra Excel, CSV hoặc JSON (tối đa 10.000 dòng)' })
   async export(

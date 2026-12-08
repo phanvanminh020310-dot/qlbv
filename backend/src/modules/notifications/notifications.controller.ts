@@ -14,7 +14,7 @@ import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { Inject } from '@nestjs/common';
 import { DB, type Database } from '../../db/db.service';
 import { notifications } from '../../db/schema';
-import { CurrentUser } from '../../common/decorators';
+import { CurrentUser, AuthenticatedOnly } from '../../common/decorators';
 import type { AccessContext } from '../../common/types/access-context';
 
 /**
@@ -69,6 +69,7 @@ class NotificationQueryDto {
 export class NotificationsController {
   constructor(@Inject(DB) private readonly db: Database) {}
 
+  @AuthenticatedOnly()
   @Get()
   @ApiOperation({ summary: 'Thông báo của tôi (lọc module / trạng thái đọc, phân trang)' })
   async list(@CurrentUser() user: AccessContext, @Query() query: NotificationQueryDto) {
@@ -126,6 +127,7 @@ export class NotificationsController {
     };
   }
 
+  @AuthenticatedOnly()
   @Get('modules')
   @ApiOperation({ summary: 'Danh sách mô-đun đã phát thông báo (dựng bộ lọc trang thông báo)' })
   async modules(@CurrentUser() user: AccessContext) {
@@ -138,6 +140,7 @@ export class NotificationsController {
     return { items: rows.filter((r) => r.module) };
   }
 
+  @AuthenticatedOnly()
   @Patch(':id/read')
   @ApiOperation({ summary: 'Đánh dấu đã đọc' })
   async read(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AccessContext) {
@@ -148,6 +151,7 @@ export class NotificationsController {
     return { read: true };
   }
 
+  @AuthenticatedOnly()
   @Patch('read-all')
   @ApiOperation({ summary: 'Đánh dấu đã đọc tất cả' })
   async readAll(@CurrentUser() user: AccessContext) {
@@ -158,6 +162,7 @@ export class NotificationsController {
     return { read: true };
   }
 
+  @AuthenticatedOnly()
   @Delete('read')
   @ApiOperation({ summary: 'Xoá tất cả thông báo đã đọc của tôi' })
   async removeRead(@CurrentUser() user: AccessContext) {
@@ -168,6 +173,7 @@ export class NotificationsController {
     return { deleted: changed.length };
   }
 
+  @AuthenticatedOnly()
   @Delete(':id')
   @ApiOperation({ summary: 'Xoá thông báo' })
   async remove(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AccessContext) {

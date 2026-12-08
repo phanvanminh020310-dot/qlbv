@@ -16,6 +16,7 @@ import {
   ClientInfo,
   CurrentUser,
   Public,
+  AuthenticatedOnly,
 } from '../../common/decorators';
 import type { AccessContext, ClientMeta } from '../../common/types/access-context';
 import { AuthService } from './auth.service';
@@ -48,6 +49,7 @@ export class AuthController {
     return this.authService.refresh(dto.refreshToken, meta);
   }
 
+  @AuthenticatedOnly()
   @ApiBearerAuth()
   @Post('logout')
   @HttpCode(200)
@@ -58,6 +60,7 @@ export class AuthController {
     return { message: 'Đã đăng xuất' };
   }
 
+  @AuthenticatedOnly()
   @ApiBearerAuth()
   @Get('me')
   @ApiOperation({ summary: 'Thông tin người dùng đang đăng nhập kèm quyền hiệu lực' })
@@ -65,6 +68,7 @@ export class AuthController {
     return user;
   }
 
+  @AuthenticatedOnly()
   @ApiBearerAuth()
   @Get('profile')
   @ApiOperation({ summary: 'Hồ sơ cá nhân chi tiết' })
@@ -72,6 +76,7 @@ export class AuthController {
     return this.authService.profile(user.id, user.permissions);
   }
 
+  @AuthenticatedOnly()
   @ApiBearerAuth()
   @Put('profile')
   @Audit({ module: 'AUTH', action: 'UPDATE', entity: 'user', description: 'Cập nhật hồ sơ cá nhân' })
@@ -80,6 +85,7 @@ export class AuthController {
     return this.authService.updateProfile(user.id, dto);
   }
 
+  @AuthenticatedOnly()
   @ApiBearerAuth()
   @Post('change-password')
   @HttpCode(200)
@@ -89,6 +95,7 @@ export class AuthController {
     return this.authService.changePassword(user.id, dto);
   }
 
+  @AuthenticatedOnly()
   @ApiBearerAuth()
   @Get('permissions')
   @ApiOperation({ summary: 'Danh mục toàn bộ quyền (nhóm theo phân hệ)' })
@@ -96,6 +103,7 @@ export class AuthController {
     return this.authService.listPermissions();
   }
 
+  @AuthenticatedOnly()
   @ApiBearerAuth()
   @Get('sessions')
   @ApiOperation({ summary: 'Các phiên đăng nhập đang hoạt động' })
@@ -103,6 +111,7 @@ export class AuthController {
     return this.authService.activeSessions(user.id);
   }
 
+  @AuthenticatedOnly()
   @ApiBearerAuth()
   @Delete('sessions/:id')
   @ApiOperation({ summary: 'Thu hồi một phiên đăng nhập' })
@@ -111,6 +120,7 @@ export class AuthController {
     return { message: 'Đã thu hồi phiên đăng nhập' };
   }
 
+  @AuthenticatedOnly()
   @ApiBearerAuth()
   @Delete('sessions')
   @ApiOperation({ summary: 'Đăng xuất khỏi toàn bộ thiết bị' })

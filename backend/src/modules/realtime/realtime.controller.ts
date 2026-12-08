@@ -1,7 +1,7 @@
 import { Controller, Get, HttpException, HttpStatus, Req, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiExcludeEndpoint, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
-import { CurrentUser } from '../../common/decorators';
+import { CurrentUser, AuthenticatedOnly } from '../../common/decorators';
 import type { AccessContext } from '../../common/types/access-context';
 import { RealtimeService } from './realtime.service';
 
@@ -20,6 +20,7 @@ import { RealtimeService } from './realtime.service';
 export class RealtimeController {
   constructor(private readonly realtime: RealtimeService) {}
 
+  @AuthenticatedOnly()
   @Get('stream')
   @ApiOperation({ summary: 'Luồng sự kiện SSE (heartbeat 25 giây)' })
   stream(@CurrentUser() user: AccessContext, @Req() req: Request, @Res() res: Response): void {
@@ -52,6 +53,7 @@ export class RealtimeController {
     });
   }
 
+  @AuthenticatedOnly()
   @Get('stats')
   @ApiExcludeEndpoint()
   stats(@CurrentUser() user: AccessContext) {

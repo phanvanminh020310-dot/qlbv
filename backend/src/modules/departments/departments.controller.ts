@@ -11,7 +11,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Audit, RequirePermissions } from '../../common/decorators';
+import { Audit, RequirePermissions, AuthenticatedOnly } from '../../common/decorators';
 import { DepartmentsService } from './departments.service';
 import {
   CreateDepartmentDto,
@@ -40,6 +40,7 @@ export class DepartmentsController {
     return this.service.tree(includeInactive === 'true');
   }
 
+  @AuthenticatedOnly()
   @Get('options')
   @ApiOperation({ summary: 'Danh sách gọn cho ô chọn' })
   options(@Query('reportable') reportable?: string) {

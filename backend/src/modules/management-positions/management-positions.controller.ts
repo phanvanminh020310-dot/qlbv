@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Audit, RequirePermissions } from '../../common/decorators';
+import { Audit, RequirePermissions, AuthenticatedOnly } from '../../common/decorators';
 import { CreateManagementPositionDto, ManagementPositionQueryDto, UpdateManagementPositionDto } from './management-positions.dto';
 import { ManagementPositionsService } from './management-positions.service';
 
@@ -17,6 +17,7 @@ export class ManagementPositionsController {
     return this.service.list(query);
   }
 
+  @AuthenticatedOnly()
   @Get('options')
   @ApiOperation({ summary: 'Danh sách chức vụ đang dùng cho ô chọn nhiều' })
   options() {

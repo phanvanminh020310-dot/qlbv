@@ -5,7 +5,12 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { PERMISSIONS_KEY, PERMISSIONS_MODE_KEY } from '../decorators';
+import {
+  AUTHENTICATED_ONLY_KEY,
+  IS_PUBLIC_KEY,
+  PERMISSIONS_KEY,
+  PERMISSIONS_MODE_KEY,
+} from '../decorators';
 import type { AccessContext } from '../types/access-context';
 
 /**
@@ -21,11 +26,24 @@ export class PermissionsGuard implements CanActivate {
       context.getHandler(),
       context.getClass(),
     ]);
-    if (!required || required.length === 0) return true;
+    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (isPublic) return true;
 
     const req = context.switchToHttp().getRequest<{ user?: AccessContext }>();
     const user = req.user;
     if (!user) throw new ForbiddenException('Chưa đăng nhập');
+
+    if (!required || required.length === 0) {
+      const authenticatedOnly = this.reflector.getAllAndOverride<boolean>(
+        AUTHENTICATED_ONLY_KEY,
+        [context.getHandler(), context.getClass()],
+      );
+      if (authenticatedOnly) return true;
+      throw new ForbiddenException('Endpoint chưa khai báo chính sách truy cập');
+    }
     if (user.isSuperAdmin) return true;
 
     const mode =

@@ -10,6 +10,11 @@ export const IS_PUBLIC_KEY = 'qlbs:isPublic';
 /** Đánh dấu endpoint không cần đăng nhập */
 export const Public = (): MethodDecorator & ClassDecorator => SetMetadata(IS_PUBLIC_KEY, true);
 
+/** Endpoint chỉ cần đăng nhập; quyền chi tiết được kiểm tra theo dữ liệu/chủ sở hữu trong service. */
+export const AUTHENTICATED_ONLY_KEY = 'qlbs:authenticatedOnly';
+export const AuthenticatedOnly = (): MethodDecorator & ClassDecorator =>
+  SetMetadata(AUTHENTICATED_ONLY_KEY, true);
+
 /* ----------------------------------------------------------------------- Quyền hạn */
 export const PERMISSIONS_KEY = 'qlbs:permissions';
 export const PERMISSIONS_MODE_KEY = 'qlbs:permissionsMode';

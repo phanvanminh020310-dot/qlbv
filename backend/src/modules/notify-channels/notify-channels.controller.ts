@@ -3,7 +3,7 @@
  */
 import { Controller, Delete, Get, Post } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { CurrentUser } from '../../common/decorators';
+import { CurrentUser, AuthenticatedOnly } from '../../common/decorators';
 import type { AccessContext } from '../../common/types/access-context';
 import { TelegramService } from './telegram.service';
 
@@ -12,6 +12,7 @@ import { TelegramService } from './telegram.service';
 export class NotifyChannelsController {
   constructor(private readonly telegram: TelegramService) {}
 
+  @AuthenticatedOnly()
   @Get('telegram/status')
   @ApiOperation({ summary: 'Trạng thái liên kết Telegram của tôi' })
   async status(@CurrentUser() user: AccessContext) {
@@ -22,6 +23,7 @@ export class NotifyChannelsController {
     };
   }
 
+  @AuthenticatedOnly()
   @Post('telegram/link-code')
   @ApiOperation({ summary: 'Tạo mã liên kết Telegram (hiệu lực 10 phút)' })
   linkCode(@CurrentUser() user: AccessContext) {
@@ -35,6 +37,7 @@ export class NotifyChannelsController {
     };
   }
 
+  @AuthenticatedOnly()
   @Delete('telegram/link')
   @ApiOperation({ summary: 'Huỷ liên kết Telegram của tôi' })
   async unlink(@CurrentUser() user: AccessContext) {

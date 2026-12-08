@@ -12,7 +12,7 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import * as ExcelJS from 'exceljs';
-import { CurrentUser, RequirePermissions } from '../../common/decorators';
+import { CurrentUser, RequirePermissions, AuthenticatedOnly } from '../../common/decorators';
 import type { AccessContext } from '../../common/types/access-context';
 import { StudioKind } from '../../db/schema';
 import { describeSourcesFor } from './studio-datasources';
@@ -53,6 +53,7 @@ export class StudioController {
 
   /* ---------------------------------------------------- Siêu dữ liệu */
 
+  @AuthenticatedOnly()
   @Get('sources')
   @ApiOperation({ summary: 'Danh mục nguồn dữ liệu + trường (lọc theo quyền người dùng)' })
   sources(@CurrentUser() user: AccessContext) {
@@ -69,6 +70,7 @@ export class StudioController {
 
   /* ------------------------------------------------------ Query engine */
 
+  @AuthenticatedOnly()
   @Post('query')
   @HttpCode(200)
   @ApiOperation({ summary: 'Chạy đặc tả dữ liệu widget (whitelist — đã kiểm quyền nguồn)' })
@@ -76,6 +78,7 @@ export class StudioController {
     return this.engine.run(spec, user);
   }
 
+  @AuthenticatedOnly()
   @Post('query/export')
   @ApiOperation({ summary: 'Xuất kết quả đặc tả ra Excel (bảng phẳng)' })
   async export(
@@ -102,6 +105,7 @@ export class StudioController {
 
   /* ------------------------------------------------------------- Trang */
 
+  @AuthenticatedOnly()
   @Get('pages')
   @ApiOperation({ summary: 'Danh sách trang tôi được thấy (cá nhân + vai trò + hệ thống)' })
   list(@CurrentUser() user: AccessContext, @Query('kind') kind?: string) {
@@ -110,6 +114,7 @@ export class StudioController {
     return this.service.list(user, k);
   }
 
+  @AuthenticatedOnly()
   @Get('pages/default')
   @ApiOperation({ summary: 'Trang mặc định của tôi (cá nhân → vai trò → hệ thống)' })
   defaultPage(@CurrentUser() user: AccessContext, @Query('kind') kind?: string) {
@@ -118,11 +123,13 @@ export class StudioController {
     return this.service.defaultFor(user, k);
   }
 
+  @AuthenticatedOnly()
   @Get('pages/:id')
   get(@CurrentUser() user: AccessContext, @Param('id', ParseIntPipe) id: number) {
     return this.service.get(user, id);
   }
 
+  @AuthenticatedOnly()
   @Post('pages')
   create(@Body() body: StudioSavePayload, @CurrentUser() user: AccessContext) {
     const k = kindOf(body.kind);
@@ -132,6 +139,7 @@ export class StudioController {
     return this.service.create(user, { ...body, kind: k });
   }
 
+  @AuthenticatedOnly()
   @Put('pages/:id')
   async update(
     @Body() body: StudioSavePayload,
@@ -144,6 +152,7 @@ export class StudioController {
     return this.service.update(user, id, body);
   }
 
+  @AuthenticatedOnly()
   @Delete('pages/:id')
   async remove(@CurrentUser() user: AccessContext, @Param('id', ParseIntPipe) id: number) {
     const row = await this.service.get(user, id);
@@ -151,11 +160,13 @@ export class StudioController {
     return this.service.remove(user, id);
   }
 
+  @AuthenticatedOnly()
   @Post('pages/:id/duplicate')
   duplicate(@CurrentUser() user: AccessContext, @Param('id', ParseIntPipe) id: number) {
     return this.service.duplicate(user, id);
   }
 
+  @AuthenticatedOnly()
   @Post('pages/:id/default')
   setDefault(
     @Body() body: { value?: boolean },
@@ -167,17 +178,20 @@ export class StudioController {
 
   /* ------------------------------------------- Ấn bản định kỳ (subscription) */
 
+  @AuthenticatedOnly()
   @Get('subscriptions')
   @ApiOperation({ summary: 'Đăng ký ấn bản định kỳ của tôi' })
   listSubs(@CurrentUser() user: AccessContext) {
     return this.subscriptions.listMine(user);
   }
 
+  @AuthenticatedOnly()
   @Post('subscriptions')
   createSub(@Body() body: { pageId?: number; label?: string; frequency?: string; hourOfDay?: number }, @CurrentUser() user: AccessContext) {
     return this.subscriptions.create(user, body);
   }
 
+  @AuthenticatedOnly()
   @Patch('subscriptions/:id')
   updateSub(
     @Body() body: { label?: string; frequency?: string; hourOfDay?: number; active?: boolean },
@@ -187,23 +201,27 @@ export class StudioController {
     return this.subscriptions.update(user, id, body);
   }
 
+  @AuthenticatedOnly()
   @Delete('subscriptions/:id')
   removeSub(@CurrentUser() user: AccessContext, @Param('id', ParseIntPipe) id: number) {
     return this.subscriptions.remove(user, id);
   }
 
+  @AuthenticatedOnly()
   @Post('subscriptions/:id/run')
   @ApiOperation({ summary: 'Phát hành thử ngay (không đổi lịch định kỳ)' })
   runSub(@CurrentUser() user: AccessContext, @Param('id', ParseIntPipe) id: number) {
     return this.subscriptions.runNow(user, id);
   }
 
+  @AuthenticatedOnly()
   @Get('subscriptions/files')
   @ApiOperation({ summary: 'Ấn bản đã phát hành cho tôi (mới nhất)' })
   subFiles(@CurrentUser() user: AccessContext) {
     return this.subscriptions.listFiles(user);
   }
 
+  @AuthenticatedOnly()
   @Get('subscriptions/files/:id/download')
   @ApiOperation({ summary: 'Tải ấn bản Excel' })
   async downloadSubFile(

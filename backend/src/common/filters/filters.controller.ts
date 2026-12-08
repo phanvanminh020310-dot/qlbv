@@ -5,10 +5,12 @@
 import { Controller, Get, NotFoundException, Param } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { OPERATOR_LABELS, getFilterSpec, listFilterResources } from './filter-registry';
+import { AuthenticatedOnly } from '../decorators';
 
 @ApiTags('Siêu dữ liệu')
 @Controller('meta/filters')
 export class FiltersController {
+  @AuthenticatedOnly()
   @Get()
   @ApiOperation({ summary: 'Danh sách tài nguyên hỗ trợ lọc nâng cao và các trường lọc' })
   list() {
@@ -18,6 +20,7 @@ export class FiltersController {
     };
   }
 
+  @AuthenticatedOnly()
   @Get(':resource')
   @ApiOperation({ summary: 'Mô tả trường lọc nâng cao của một tài nguyên' })
   detail(@Param('resource') resource: string) {

@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsArray, IsBoolean, IsInt, IsOptional, IsString } from 'class-validator';
-import { Audit, RequirePermissions } from '../../common/decorators';
+import { Audit, RequirePermissions, AuthenticatedOnly } from '../../common/decorators';
 import { AdvancedQueryDto } from '../../common/dto/query.dto';
 import { CreateRoleDto, RolesService, UpdateRoleDto } from './roles.service';
 
@@ -62,6 +62,7 @@ export class RolesController {
     return this.service.list(query);
   }
 
+  @AuthenticatedOnly()
   @Get('all')
   @ApiOperation({ summary: 'Toàn bộ vai trò đang hoạt động (cho ô chọn)' })
   all() {
