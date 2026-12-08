@@ -188,7 +188,15 @@ function PrintTemplatesInner() {
         base = await apiFetch<PrintTemplateDetail>(`/print/templates/${opts.fromId}`);
         if (base.document) doc = base.document;
       } catch {
-        /* không có quyền / mẫu đã xoá → bắt đầu từ trang trắng */
+        /* không có quyền / mẫu đã xoá → thử mẫu khởi tạo dựng sẵn */
+      }
+    }
+    if (!base && opts.docType) {
+      try {
+        const seed = await apiFetch<{ document?: PrintDocument }>(`/print/defaults/${encodeURIComponent(opts.docType)}`);
+        if (seed.document) doc = seed.document;
+      } catch {
+        /* loại chứng từ không có thiết kế khởi đầu → dùng trang trắng như trước */
       }
     }
     const f: TemplateForm = {

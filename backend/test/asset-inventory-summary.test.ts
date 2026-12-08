@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
@@ -14,8 +14,14 @@ import {
   roman,
   summarizeInventory,
   summarySignatures,
+  type InventorySummaryPrintInput,
   type SummaryItemInput,
 } from '../src/modules/assets/asset-inventory-summary';
+import {
+  buildInventorySummaryTemplateData,
+  defaultInventorySummaryDocument,
+  inventorySummarySignaturePositions,
+} from '../src/modules/assets/asset-inventory-summary-template';
 import { vnMoneyWords, vnNumberWords } from '../src/common/utils/vn-number-words';
 import { AssetBooksService } from '../src/modules/assets/asset-books.service';
 import { AssetInventoryService } from '../src/modules/assets/asset-inventory.service';
@@ -90,6 +96,47 @@ test('phân cấp chất lượng, số La Mã và khối chữ ký Hội đồn
   assert.deepEqual(sigs.map((s) => s.title), ['Phụ trách CNTT', 'Thư ký tổ kiểm kê', 'Tổ kiểm kê', 'Chủ tịch HĐKK']);
   assert.deepEqual(sigs[2]!.names, ['Trịnh Văn Viên', 'Nguyễn A']);
   assert.deepEqual(summarySignatures([], { creatorName: 'Người A', approverName: 'Giám đốc B' }).map((s) => s.names[0]), ['Người A', 'Giám đốc B']);
+});
+
+test('mẫu tổng hợp chỉnh sửa: chức danh lấy từ thiết kế, thành viên mới và dữ liệu Hội đồng cũ đều ánh xạ được', () => {
+  const document = defaultInventorySummaryDocument();
+  const chairTitle = document.pages![0]!.elements.find((element) => element.id === 'signature-title-chair')!;
+  chairTitle.text = 'CHỦ TỊCH HỘI ĐỒNG THEO THIẾT KẾ';
+  const positions = inventorySummarySignaturePositions(document);
+  assert.equal(positions.find((position) => position.key === 'chair')?.title, 'CHỦ TỊCH HỘI ĐỒNG THEO THIẾT KẾ');
+
+  const { sections, total } = summarizeInventory([item({})]);
+  const input: InventorySummaryPrintInput = {
+    parentOrgName: 'Cục', hospitalName: 'Bệnh viện', title: 'Bảng tổng hợp', subtitle: 'Đợt kiểm kê', scopeText: 'Toàn viện',
+    snapshotDate: '2026-12-08', placeDateText: 'TP. Hồ Chí Minh', draft: false, sections, total, signatures: [],
+  };
+  const prepared = buildInventorySummaryTemplateData(input, [
+    { userId: 8, positionKey: 'chair', name: 'Nguyễn Văn A', rank: 'T1', role: 'Chức vụ hồ sơ không thay chức danh ký' },
+    { name: 'Trần Văn B', role: 'Phụ trách CNTT' }, // dữ liệu cũ không có userId / positionKey
+  ], document);
+  assert.equal(prepared.canRender, true);
+  const signatures = prepared.data.signatureSlots as Record<string, { names: string }>;
+  assert.equal(signatures.chair?.names, 'T1 Nguyễn Văn A');
+  assert.equal(signatures.it?.names, 'Trần Văn B');
+
+  const incompatible = defaultInventorySummaryDocument();
+  incompatible.pages![0]!.elements = incompatible.pages![0]!.elements.filter((element) => element.id !== 'signature-title-chair');
+  const legacyChair = buildInventorySummaryTemplateData(input, [{ name: 'Nguyễn Văn A', role: 'Chủ tịch HĐKK' }], incompatible);
+  assert.equal(legacyChair.canRender, false, 'thiết kế thiếu vị trí ký phải quay về PDF hệ thống');
+});
+
+test('committee mới lưu snapshot cán bộ và vị trí cố định; committee cũ giữ nguyên chức danh ký', () => {
+  const service = Object.create(AssetInventoryService.prototype) as unknown as {
+    cleanCommittee: (value: unknown) => Array<Record<string, unknown>>;
+  };
+  const cleaned = service.cleanCommittee([
+    { userId: 17, name: '  Nguyễn  Văn A ', position: 'Bác sĩ · Trưởng khoa', positionKey: 'chair', role: 'Vai trò gửi từ giao diện sai', rank: 'T1', signTitle: 'Không dùng cho người mới' },
+    { name: 'Trần Văn B', position: 'Kế toán', role: 'Uỷ viên', rank: 'U4', signTitle: 'Ban Tài chính' },
+  ]);
+  assert.deepEqual(cleaned, [
+    { name: 'Nguyễn Văn A', position: 'Bác sĩ · Trưởng khoa', role: 'Chủ tịch hội đồng', userId: 17, positionKey: 'chair', rank: 'T1' },
+    { name: 'Trần Văn B', position: 'Kế toán', role: 'Uỷ viên', rank: 'U4', signTitle: 'Ban Tài chính' },
+  ]);
 });
 
 test('bố cục bản in: A4 ngang, tiêu đề 3 tầng + dòng đánh số lặp mỗi trang, 24 cột, chữ dọc', () => {
@@ -175,7 +222,6 @@ test('render PDF nhiều trang (chữ dọc SVG dùng font Times tiếng Việt)
   const many = Array.from({ length: 120 }, (_, i) => item({ modelId: i + 1, modelCode: `C${String(i + 1).padStart(3, '0')}`, modelName: `Máy tính bàn Core i${i % 9} thế hệ ${i}`, modelGroup: i % 2 ? 'Máy tính bàn' : 'Laptop' }));
   const { sections, total } = summarizeInventory(many);
   const buf = await renderInventorySummaryPdf({ parentOrgName: 'CỤC HẬU CẦN - KỸ THUẬT QĐ34', hospitalName: 'BỆNH VIỆN QUÂN Y 4', title: 'BẢNG TỔNG HỢP KIỂM KÊ TRANG BỊ CNTT', subtitle: 'Kiểm kê 2026', scopeText: 'Sổ CNTT', snapshotDate: '2026-08-28', placeDateText: 'Ngày 28 tháng 08 năm 2026', draft: true, sections, total, signatures: summarySignatures([{ name: 'Phạm Văn Đoan', rank: 'T4', role: 'Chủ tịch', signTitle: 'Chủ tịch HĐKK' }, { name: 'Lê Quang Tuấn', rank: 'T1', signTitle: 'Phụ trách CNTT' }, { name: 'Ngô Văn Thủy', rank: 'T1', role: 'Thư ký', signTitle: 'Thư ký tổ kiểm kê' }, { name: 'Trịnh Văn Viên', rank: 'T2', signTitle: 'Tổ kiểm kê' }, { name: 'Lê Thị Hồng Phúc', rank: 'U4', signTitle: 'Ban Tài chính' }], { creatorName: '', approverName: '' }) });
-  if (process.env.SUMMARY_PDF) writeFileSync(process.env.SUMMARY_PDF.replace('.pdf', '-nhieu-trang.pdf'), buf);
   const { PDFDocument } = await import('pdf-lib');
   const pdf = await PDFDocument.load(buf);
   assert.ok(pdf.getPageCount() > 1);
@@ -216,7 +262,60 @@ test('đợt kiểm kê thật trên CSDL (PGlite): đọc dữ liệu đợt, k
   const r = await svc.renderSummary(1, admin);
   assert.equal(r.fileName, 'tong-hop-kiem-ke-KK-2026-01.pdf');
   assert.ok(r.buffer.subarray(0, 5).toString() === '%PDF-');
-  if (process.env.SUMMARY_PDF) writeFileSync(process.env.SUMMARY_PDF, r.buffer);
+
+  const customDocument = defaultInventorySummaryDocument();
+  customDocument.orientation = 'portrait';
+  const incompatibleDocument = defaultInventorySummaryDocument();
+  incompatibleDocument.orientation = 'portrait';
+  incompatibleDocument.pages![0]!.elements = incompatibleDocument.pages![0]!.elements.filter((element) => element.id !== 'signature-title-chair');
+  for (const [id, code, name, document] of [
+    [9101, 'KK_SUMMARY_CUSTOM', 'Mẫu tổng hợp tuỳ chỉnh', customDocument],
+    [9102, 'KK_SUMMARY_INCOMPATIBLE', 'Mẫu thiếu vị trí ký', incompatibleDocument],
+  ] as const) {
+    await pg.query(
+      `INSERT INTO print_templates (id, code, name, module, doc_type, paper_size, orientation, document, is_default, active)
+       VALUES ($1, $2, $3, 'ASSET', 'BANG_TONG_HOP_KIEM_KE', 'A4', 'portrait', $4::jsonb, false, true)`,
+      [id, code, name, JSON.stringify(document)],
+    );
+  }
+  const landscapeDocument = defaultInventorySummaryDocument();
+  await pg.query(
+    `INSERT INTO print_templates (id, code, name, module, doc_type, paper_size, orientation, document, is_default, active)
+     VALUES (9103, 'KK_SUMMARY_DEFAULT', 'Mẫu tổng hợp mặc định', 'ASSET', 'BANG_TONG_HOP_KIEM_KE', 'A4', 'landscape', $1::jsonb, false, true)`,
+    [JSON.stringify(landscapeDocument)],
+  );
+
+  const { PDFDocument } = await import('pdf-lib');
+  const chosenTemplate = await svc.renderSummary(1, admin, { templateId: 9101 });
+  assert.ok(chosenTemplate.buffer.subarray(0, 5).toString() === '%PDF-');
+  const customPdf = await PDFDocument.load(chosenTemplate.buffer);
+  assert.ok(customPdf.getPage(0).getWidth() < customPdf.getPage(0).getHeight(), 'templateId phải kết xuất đúng mẫu thiết kế A4 dọc');
+
+  const designedTemplate = await svc.renderSummary(1, admin, { templateId: 9103 });
+  const designedPdf = await PDFDocument.load(designedTemplate.buffer);
+  assert.equal(designedPdf.getPageCount(), 1, 'bảng ít dòng, tổng tiền và chữ ký phải vừa cùng một trang A4 ngang');
+  const loadPdfJs = new Function('specifier', 'return import(specifier)') as (specifier: string) => Promise<{
+    getDocument: (input: { data: Uint8Array }) => { promise: Promise<{
+      getPage: (page: number) => Promise<{ getTextContent: () => Promise<{ items: Array<{ str?: string }> }> }>;
+      destroy: () => Promise<void>;
+    }> };
+  }>;
+  const { getDocument } = await loadPdfJs('pdfjs-dist/legacy/build/pdf.mjs');
+  const parsedTemplate = await getDocument({ data: new Uint8Array(designedTemplate.buffer) }).promise;
+  const designedPage = await parsedTemplate.getPage(1);
+  const pageText = (await designedPage.getTextContent()).items.map((item) => item.str ?? '').join(' ');
+  assert.match(pageText, /Thành tiền/);
+  assert.match(pageText, /Phạm Văn Đoan/);
+  await parsedTemplate.destroy();
+
+  const staleTemplate = await svc.renderSummary(1, admin, { templateId: 9999 });
+  const stalePdf = await PDFDocument.load(staleTemplate.buffer);
+  assert.ok(stalePdf.getPage(0).getWidth() > stalePdf.getPage(0).getHeight(), 'mẫu đã xoá/ngừng phải quay về PDF hệ thống A4 ngang');
+
+  const incompatible = await svc.renderSummary(1, admin, { templateId: 9102 });
+  const fallbackPdf = await PDFDocument.load(incompatible.buffer);
+  assert.ok(fallbackPdf.getPage(0).getWidth() > fallbackPdf.getPage(0).getHeight(), 'mẫu thiếu chữ ký tương thích phải quay về PDF hệ thống');
+
   const after = (await pg.query<{ c: string }>(`select md5(string_agg(t::text, '|' order by t::text)) c from (select * from asset_inventory_items) t`)).rows[0]!.c;
-  assert.equal(after, before, 'in bảng tổng hợp không được thay đổi dữ liệu');
+  assert.equal(after, before, 'in PDF hệ thống/mẫu thiết kế không được thay đổi dữ liệu kiểm kê cũ');
 });

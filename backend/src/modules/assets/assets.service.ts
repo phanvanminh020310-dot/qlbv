@@ -969,8 +969,17 @@ export class AssetsService implements OnModuleInit {
     const [depts, people] = await Promise.all([
       this.db.db.select({ id: departments.id, code: departments.code, name: departments.name }).from(departments).where(deptWhere).orderBy(asc(departments.sortOrder), asc(departments.name)),
       this.db.db
-        .select({ id: users.id, fullName: users.fullName, username: users.username, departmentId: users.departmentId })
+        .select({
+          id: users.id,
+          fullName: users.fullName,
+          username: users.username,
+          title: users.title,
+          managementPosition: users.managementPosition,
+          departmentId: users.departmentId,
+          departmentName: departments.name,
+        })
         .from(users)
+        .leftJoin(departments, eq(departments.id, users.departmentId))
         .where(and(isNull(users.deletedAt), eq(users.active, true)))
         .orderBy(asc(users.fullName)),
     ]);

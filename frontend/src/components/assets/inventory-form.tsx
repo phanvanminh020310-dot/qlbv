@@ -9,26 +9,53 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { apiFetch } from '@/lib/api';
 import { GROUP_COLORS, money, treeLabel, useAssetBooks, useAssetCatalog, useAssetMeta, useAssetOptions } from '@/lib/assets';
-import type { InventoryRow } from '@/lib/inventory';
+import { useInventorySignaturePositions, type InventoryRow, type InventorySignaturePosition } from '@/lib/inventory';
 
-type CommitteeDraft = { name: string; position: string; role: string; rank: string; signTitle: string };
-const SIGN_TITLES = ['Phụ trách CNTT', 'Thư ký tổ kiểm kê', 'Tổ kiểm kê', 'Ban Tài chính', 'Chủ tịch HĐKK', 'Trưởng ban kiểm kê', 'Người lập biểu'];
-const ROLES = ['Chủ tịch hội đồng', 'Phó chủ tịch', 'Thư ký', 'Uỷ viên', 'Trưởng ban', 'Tổ viên'];
+type CommitteeDraft = {
+  userId: number | null;
+  name: string;
+  positionKey: string;
+  position: string;
+  role: string;
+  rank: string;
+  signTitle: string;
+  legacy: boolean;
+};
 
-/** Giống summarySignatures ở backend: gộp cùng chức danh, Chủ tịch/Trưởng ban in cuối, tên kèm cấp bậc */
-function previewSignatures(list: CommitteeDraft[]) {
+type EmployeeOption = {
+  id: number;
+  fullName: string;
+  username: string;
+  title: string;
+  managementPosition: string;
+  departmentId: number | null;
+  departmentName: string | null;
+};
+
+const DEFAULT_SIGNATURE_POSITIONS: InventorySignaturePosition[] = [
+  { key: 'secretary', title: 'THƯ KÝ TỔ KIỂM KÊ', role: 'Thư ký', chair: false },
+  { key: 'team', title: 'TỔ KIỂM KÊ', role: 'Uỷ viên', chair: false },
+  { key: 'finance', title: 'BAN TÀI CHÍNH', role: 'Uỷ viên', chair: false },
+  { key: 'it', title: 'PHỤ TRÁCH CNTT', role: 'Uỷ viên', chair: false },
+  { key: 'chair', title: 'CHỦ TỊCH HĐKK', role: 'Chủ tịch hội đồng', chair: true },
+];
+
+/** Xem trước chữ ký: vị trí mới lấy tiêu đề cố định từ mẫu; dữ liệu cũ vẫn xem theo chức danh đã lưu. */
+function previewSignatures(list: CommitteeDraft[], positions: InventorySignaturePosition[]) {
   const groups = new Map<string, { title: string; names: string[]; chair: boolean }>();
   for (const m of list) {
     const name = m.name.trim();
     if (!name) continue;
-    const title = (m.signTitle || m.role || m.position || 'Thành viên').trim().replace(/\s+/g, ' ');
-    const g = groups.get(title.toLowerCase()) ?? { title, names: [], chair: false };
-    g.chair ||= /chủ tịch|trưởng ban/i.test(`${title} ${m.role}`);
-    g.names.push([m.rank.trim(), name].filter(Boolean).join(' '));
-    groups.set(title.toLowerCase(), g);
+    const slot = positions.find((position) => position.key === m.positionKey);
+    const title = (slot?.title || m.signTitle || m.role || m.position || 'Thành viên').trim().replace(/\s+/g, ' ');
+    const key = slot?.key ?? title.toLowerCase();
+    const group = groups.get(key) ?? { title, names: [], chair: false };
+    group.chair ||= slot?.chair ?? /chủ tịch|trưởng ban/i.test(`${title} ${m.role}`);
+    group.names.push([m.rank.trim(), name].filter(Boolean).join(' '));
+    groups.set(key, group);
   }
   const all = [...groups.values()];
-  return [...all.filter((g) => !g.chair), ...all.filter((g) => g.chair)];
+  return [...all.filter((group) => !group.chair), ...all.filter((group) => group.chair)];
 }
 import { cn, formatDate } from '@/lib/utils';
 
@@ -55,6 +82,7 @@ export function InventoryFormDialog({
 }) {
   const meta = useAssetMeta();
   const opts = useAssetOptions();
+  const signaturePositions = useInventorySignaturePositions();
   const cats = useAssetCatalog('categories', true);
   const locs = useAssetCatalog('locations', true);
   const books = useAssetBooks(true).data ?? [];
@@ -64,8 +92,9 @@ export function InventoryFormDialog({
     committee: [] as CommitteeDraft[],
   });
   const groups = meta.data?.groups ?? {};
-  const users = useMemo(() => (opts.data?.users ?? []) as { id: number; fullName: string; department?: string }[], [opts.data]);
+  const users = useMemo(() => (opts.data?.users ?? []) as EmployeeOption[], [opts.data]);
   const depts = useMemo(() => (opts.data?.departments ?? []) as { id: number; name: string }[], [opts.data]);
+  const positions = signaturePositions.data?.length ? signaturePositions.data : DEFAULT_SIGNATURE_POSITIONS;
 
   useEffect(() => {
     if (!open) return;
@@ -85,10 +114,19 @@ export function InventoryFormDialog({
           includeStore: editing.scope?.includeStore !== false,
           bookIds: (editing.scope as { bookIds?: number[] } | undefined)?.bookIds ?? [],
         },
-        committee: (editing.committee ?? []).map((m) => ({ name: m.name, position: m.position ?? '', role: m.role ?? '', rank: m.rank ?? '', signTitle: m.signTitle ?? '' })),
+        committee: (editing.committee ?? []).map((m) => ({
+          userId: m.userId ?? null,
+          name: m.name,
+          positionKey: m.positionKey ?? '',
+          position: m.position ?? '',
+          role: m.role ?? '',
+          rank: m.rank ?? '',
+          signTitle: m.signTitle ?? '',
+          legacy: !m.userId,
+        })),
       });
     } else {
-      setForm({ name: '', plannedDate: '', decisionNo: '', note: '', blind: false, memberText: '', scope: { departmentIds: [], locationIds: [], categoryIds: [], groups: [], includeStore: true, bookIds: [] }, committee: [{ name: '', position: '', role: 'Chủ tịch hội đồng', rank: '', signTitle: 'Chủ tịch HĐKK' }] });
+      setForm({ name: '', plannedDate: '', decisionNo: '', note: '', blind: false, memberText: '', scope: { departmentIds: [], locationIds: [], categoryIds: [], groups: [], includeStore: true, bookIds: [] }, committee: [{ userId: null, name: '', positionKey: 'chair', position: '', role: 'Chủ tịch hội đồng', rank: '', signTitle: '', legacy: false }] });
     }
   }, [open, editing]);
 
@@ -122,7 +160,7 @@ export function InventoryFormDialog({
   const members = form.memberText
     .split(',')
     .map((t) => users.find((u) => u.fullName === t.trim()))
-    .filter((u): u is { id: number; fullName: string } => !!u)
+    .filter((u): u is EmployeeOption => !!u)
     .map((u) => u.id);
   useEffect(() => {
     if (open && editing) setForm((f) => ({ ...f, memberText: '' }));
@@ -135,7 +173,18 @@ export function InventoryFormDialog({
     try {
       const body = {
         name: form.name.trim(), plannedDate: form.plannedDate || null, decisionNo: form.decisionNo.trim(), note: form.note.trim(),
-        blind: form.blind, memberIds: members, committee: form.committee.filter((c) => c.name.trim()),
+        blind: form.blind,
+        memberIds: members,
+        committee: form.committee
+          .filter((c) => !!c.userId || (c.legacy && c.name.trim()))
+          .map((c) => ({
+            name: c.name.trim(),
+            position: c.position,
+            role: c.role,
+            rank: c.rank,
+            ...(c.userId ? { userId: c.userId, positionKey: c.positionKey } : {}),
+            ...(!c.userId && c.signTitle ? { signTitle: c.signTitle } : {}),
+          })),
         scope: scopeBody, ...(editing?.status === 'NHAP' || !editing ? {} : {}), ...(start ? { start: true } : {}),
       };
       const r = editing
@@ -173,20 +222,26 @@ export function InventoryFormDialog({
           <div>
             <div className="mb-2 flex items-center justify-between">
               <span className="text-sm font-semibold">Thành phần hội đồng / Ban kiểm kê</span>
-              <Button size="sm" variant="outline" onClick={() => setForm((f) => ({ ...f, committee: [...f.committee, { name: '', position: '', role: 'Uỷ viên', rank: '', signTitle: '' }] }))}>
-                <Plus className="size-3.5" /> Thêm ngườ'i
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setForm((f) => ({
+                  ...f,
+                  committee: [...f.committee, { userId: null, name: '', positionKey: 'team', position: '', role: 'Uỷ viên', rank: '', signTitle: '', legacy: false }],
+                }))}
+              >
+                <Plus className="size-3.5" /> Thêm người
               </Button>
             </div>
             <p className="mb-2 text-[11px] text-[var(--muted-foreground)]">
-              Khai báo theo thứ tự in từ trái sang phải trên khối chữ ký của bảng tổng hợp (Chủ tịch luôn in ở cuối, bên phải). Chức danh ký in hoa phía trên, “Cấp bậc Họ tên” in phía dưới — ví dụ PHỤ TRÁCH CNTT / T1 Lê Quang Tuấn. Người cùng chức danh ký được in chung một cột.
+              Chọn cán bộ có sẵn; tên và chức vụ lấy từ hồ sơ. Vị trí ký cố định theo mẫu in (Chủ tịch luôn ở cuối, bên phải), không nhập chức danh cho từng đợt. Cấp bậc vẫn có thể nhập nếu cần (ví dụ T1).
             </p>
             <div className="hidden gap-2 px-0.5 text-[11px] font-medium text-[var(--muted-foreground)] md:flex">
               <span className="w-8" />
               <span className="w-16">Cấp bậc</span>
-              <span className="flex-[2]">Họ tên</span>
-              <span className="flex-[1.6]">Chức danh ký (in trên chữ ký)</span>
-              <span className="flex-[1.4]">Chức vụ</span>
-              <span className="flex-[1.3]">Vai trò trong HĐ</span>
+              <span className="flex-[2.2]">Cán bộ ký</span>
+              <span className="flex-[1.6]">Vị trí ký trong mẫu</span>
               <span className="w-5" />
             </div>
             <div className="space-y-2">
@@ -200,35 +255,83 @@ export function InventoryFormDialog({
                     [next[i], next[j]] = [next[j]!, next[i]!];
                     return { ...f, committee: next };
                   });
+                const selectedUser = c.userId ? users.find((user) => user.id === c.userId) : undefined;
+                const employeeValue = c.userId ? String(c.userId) : c.legacy && c.name ? `legacy:${i}` : '';
+                const selectedPosition = positions.find((position) => position.key === c.positionKey);
+                const selectEmployee = (value: string) => {
+                  if (value.startsWith('legacy:')) return;
+                  const user = users.find((item) => item.id === Number(value));
+                  if (!user) {
+                    set({ userId: null, name: '', position: '', legacy: false, signTitle: '' });
+                    return;
+                  }
+                  const slot = selectedPosition ?? positions.find((position) => position.key === 'team') ?? positions[0];
+                  set({
+                    userId: user.id,
+                    name: user.fullName,
+                    position: [user.title, user.managementPosition].filter(Boolean).join(' · ').slice(0, 120),
+                    positionKey: slot?.key ?? '',
+                    role: slot?.role ?? 'Uỷ viên',
+                    legacy: false,
+                    signTitle: '',
+                  });
+                };
                 return (
                   <div key={i} className="flex flex-wrap items-center gap-2 md:flex-nowrap">
-                    <div className="flex w-8 flex-col items-center text-[var(--muted-foreground)]">
+                    <div className="flex w-8 shrink-0 flex-col items-center text-[var(--muted-foreground)]">
                       <button type="button" className="leading-none hover:text-[var(--foreground)] disabled:opacity-30" disabled={i === 0} onClick={() => move(-1)} aria-label="Lên"><ChevronUp className="size-3.5" /></button>
                       <button type="button" className="leading-none hover:text-[var(--foreground)] disabled:opacity-30" disabled={i === form.committee.length - 1} onClick={() => move(1)} aria-label="Xuống"><ChevronDown className="size-3.5" /></button>
                     </div>
-                    <Input className="w-16" placeholder="T1" title="Cấp bậc (tuỳ chọn) — in trước họ tên" value={c.rank} onChange={(e) => set({ rank: e.target.value })} />
-                    <Input className="min-w-40 flex-[2]" placeholder="Họ tên" value={c.name} onChange={(e) => set({ name: e.target.value })} />
-                    <Input className="min-w-40 flex-[1.6]" list="inv-sign-titles" placeholder="Phụ trách CNTT, Tổ kiểm kê…" title="Chức danh in trên khối chữ ký — để trống sẽ dùng Vai trò trong HĐ" value={c.signTitle} onChange={(e) => set({ signTitle: e.target.value })} />
-                    <Input className="min-w-32 flex-[1.4]" placeholder="Chức vụ (in trong biên bản)" value={c.position} onChange={(e) => set({ position: e.target.value })} />
-                    <Input className="min-w-32 flex-[1.3]" list="inv-roles" placeholder="Chủ tịch, Uỷ viên…" value={c.role} onChange={(e) => set({ role: e.target.value })} />
-                    <button type="button" className="w-5 text-[var(--muted-foreground)] hover:text-red-600" onClick={() => setForm((f) => ({ ...f, committee: f.committee.filter((_, xi) => xi !== i) }))} aria-label="Xoá">
+                    <Input className="w-16 shrink-0" placeholder="T1" title="Cấp bậc (tuỳ chọn) — in trước họ tên" value={c.rank} onChange={(e) => set({ rank: e.target.value })} />
+                    <div className="min-w-48 flex-[2.2]">
+                      <select className={inputCls} value={employeeValue} onChange={(e) => selectEmployee(e.target.value)} aria-label="Chọn cán bộ ký">
+                        <option value="">— Chọn cán bộ —</option>
+                        {c.legacy && c.name ? <option value={`legacy:${i}`}>Giữ dữ liệu cũ: {c.name}</option> : null}
+                        {c.userId && !users.some((user) => user.id === c.userId) ? <option value={String(c.userId)}>{c.name} (hồ sơ hiện không hoạt động)</option> : null}
+                        {users.map((user) => (
+                          <option key={user.id} value={String(user.id)}>
+                            {user.fullName} ({user.username}){user.departmentName ? ` · ${user.departmentName}` : ''}
+                          </option>
+                        ))}
+                      </select>
+                      {selectedUser ? (
+                        <div className="mt-0.5 truncate text-[10px] text-[var(--muted-foreground)]" title={[selectedUser.title, selectedUser.managementPosition].filter(Boolean).join(' · ')}>
+                          {[selectedUser.title, selectedUser.managementPosition].filter(Boolean).join(' · ') || selectedUser.departmentName || 'Chưa khai báo chức vụ'}
+                        </div>
+                      ) : c.legacy && c.name ? (
+                        <div className="mt-0.5 truncate text-[10px] text-amber-700 dark:text-amber-300">Bản ghi cũ — giữ nguyên tên/chức danh cho đến khi chọn lại cán bộ</div>
+                      ) : null}
+                    </div>
+                    <select
+                      className={`${inputCls} min-w-40 flex-[1.6]`}
+                      value={c.positionKey}
+                      disabled={c.legacy && !c.userId}
+                      onChange={(e) => {
+                        const slot = positions.find((position) => position.key === e.target.value);
+                        set({ positionKey: slot?.key ?? '', role: slot?.role ?? c.role });
+                      }}
+                      aria-label="Chọn vị trí ký trong mẫu"
+                    >
+                      <option value="">{c.legacy && !c.userId ? 'Vị trí cũ — giữ nguyên' : '— Chọn vị trí ký —'}</option>
+                      {c.positionKey && !selectedPosition ? <option value={c.positionKey}>Vị trí đã lưu ({c.positionKey})</option> : null}
+                      {positions.map((position) => <option key={position.key} value={position.key}>{position.title}</option>)}
+                    </select>
+                    <button type="button" className="w-5 shrink-0 text-[var(--muted-foreground)] hover:text-red-600" onClick={() => setForm((f) => ({ ...f, committee: f.committee.filter((_, xi) => xi !== i) }))} aria-label="Xoá">
                       <Trash2 className="size-4" />
                     </button>
                   </div>
                 );
               })}
             </div>
-            <datalist id="inv-sign-titles">
-              {SIGN_TITLES.map((t) => <option key={t} value={t} />)}
-            </datalist>
-            <datalist id="inv-roles">
-              {ROLES.map((t) => <option key={t} value={t} />)}
-            </datalist>
+            {signaturePositions.isLoading ? <p className="mt-1 text-[10px] text-[var(--muted-foreground)]">Đang tải các vị trí ký trong mẫu…</p> : null}
+            {form.committee.some((c) => c.legacy && c.name) ? (
+              <p className="mt-1 text-[10px] text-[var(--muted-foreground)]">Thành viên từ đợt cũ được giữ nguyên khi chưa chọn lại cán bộ; chữ ký cũ tiếp tục in đúng dữ liệu đã lưu.</p>
+            ) : null}
             {form.committee.some((c) => c.name.trim()) && (
               <div className="mt-2 rounded-md border border-dashed border-[var(--border)] p-2">
                 <div className="mb-1 text-[11px] text-[var(--muted-foreground)]">Xem trước khối chữ ký trên bảng tổng hợp:</div>
                 <div className="flex gap-2 overflow-x-auto text-center text-[11px] font-semibold">
-                  {previewSignatures(form.committee).map((s) => (
+                  {previewSignatures(form.committee, positions).map((s) => (
                     <div key={s.title} className="min-w-28 flex-1">
                       <div className="uppercase">{s.title}</div>
                       <div className="mt-5 whitespace-pre-line">{s.names.join('\n')}</div>

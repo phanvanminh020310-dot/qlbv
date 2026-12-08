@@ -30,6 +30,23 @@ export const INVENTORY_RESOLUTION: Record<string, { label: string; txType?: stri
   GHI_NHAN: { label: 'Ghi nhận, không lập chứng từ' },
 };
 
+export interface InventorySignaturePosition {
+  key: string;
+  title: string;
+  role: string;
+  chair: boolean;
+}
+
+/** Vị trí ký cố định lấy từ mẫu tổng hợp đang áp dụng; tên người ký vẫn chọn theo từng đợt. */
+export function useInventorySignaturePositions() {
+  return useQuery({
+    queryKey: ['print', 'signature-slots', 'BANG_TONG_HOP_KIEM_KE'],
+    queryFn: () =>
+      apiFetch<{ items: InventorySignaturePosition[] }>('/print/signature-slots/BANG_TONG_HOP_KIEM_KE').then((r) => r.items),
+    staleTime: 60_000,
+  });
+}
+
 export const CHECK_BUTTON: Record<string, { label: string; color: string }> = {
   CO: { label: 'Có mặt', color: '#16a34a' },
   KHONG_THAY: { label: 'Không thấy', color: '#dc2626' },
@@ -47,7 +64,7 @@ export interface InventoryRow {
   id: number; code: string; name: string; status: string; statusLabel: string;
   scope: { departmentIds?: number[]; locationIds?: number[]; categoryIds?: number[]; groups?: string[]; includeStore?: boolean };
   scopeText: string; plannedDate: string | null; snapshotAt: string | null; finishedAt: string | null; completedAt: string | null;
-  decisionNo: string; committee: { name: string; position?: string; role?: string; rank?: string; signTitle?: string }[];
+  decisionNo: string; committee: { name: string; userId?: number; positionKey?: string; position?: string; role?: string; rank?: string; signTitle?: string }[];
   memberIds: number[]; blind: boolean; note: string; conclusion: string;
   createdByName: string; approvedByName: string;
   stats: InventoryStats;

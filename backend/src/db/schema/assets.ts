@@ -513,13 +513,19 @@ export interface InventoryScope {
   includeStore?: boolean;
 }
 export interface InventoryMember {
+  /** Họ tên chụp tại thời điểm lập/sửa đợt; giữ nguyên để bản in lịch sử không đổi khi hồ sơ cán bộ đổi tên. */
   name: string;
+  /** ID cán bộ được chọn từ danh sách người dùng (không có ở dữ liệu kiểm kê cũ). */
+  userId?: number;
+  /** Vị trí ký cố định trong mẫu tổng hợp (không có ở dữ liệu kiểm kê cũ). */
+  positionKey?: string;
+  /** Chức danh/chức vụ chụp từ hồ sơ người dùng để in biên bản; có thể trống với hồ sơ cũ. */
   position?: string;
-  /** Chức trách trong hội đồng: Chủ tịch, Uỷ viên, Thư ký… */
+  /** Chức trách trong hội đồng; với dữ liệu mới được xác định theo vị trí ký. */
   role?: string;
-  /** Cấp bậc in trước họ tên ở khối chữ ký (T1, U4…) — tuỳ chọn */
+  /** Cấp bậc in trước họ tên (T1, U4…) — hồ sơ cán bộ hiện chưa có trường này nên vẫn tuỳ chọn. */
   rank?: string;
-  /** Chức danh ký trên bảng tổng hợp: Phụ trách CNTT, Thư ký tổ kiểm kê, Chủ tịch HĐKK… — tuỳ chọn */
+  /** Chức danh ký cũ; giữ để in tương thích dữ liệu đã lưu trước đây, không nhập cho thành viên mới. */
   signTitle?: string;
 }
 

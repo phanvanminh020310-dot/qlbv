@@ -68,6 +68,20 @@ export class PrintingController {
     return this.service.findOne(id);
   }
 
+  @Get('defaults/:docType')
+  @RequirePermissions(['print.template.create', 'print.template.view'], 'any')
+  @ApiOperation({ summary: 'Mẫu thiết kế khởi đầu cho chứng từ có bố cục dựng sẵn' })
+  defaultDocument(@Param('docType') docType: string) {
+    return this.service.defaultDocument(docType);
+  }
+
+  @Get('signature-slots/:docType')
+  @RequirePermissions(['asset.inventory.manage', 'print.template.view'], 'any')
+  @ApiOperation({ summary: 'Các vị trí ký cố định trong mẫu tổng hợp kiểm kê đang áp dụng' })
+  signatureSlots(@Param('docType') docType: string, @CurrentUser() user: AccessContext) {
+    return this.service.signatureSlots(docType, user.departmentId);
+  }
+
   @Get('templates/:id/versions')
   @RequirePermissions('print.template.view')
   @ApiOperation({ summary: 'Lịch sử phiên bản thiết kế' })

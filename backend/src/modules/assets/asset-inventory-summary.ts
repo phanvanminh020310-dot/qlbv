@@ -361,13 +361,28 @@ export async function renderInventorySummaryPdf(input: InventorySummaryPrintInpu
   });
 }
 
+export const INVENTORY_SUMMARY_TEMPLATE_DOC_TYPE = 'BANG_TONG_HOP_KIEM_KE';
+
+/** Vị trí ký cố định trong mẫu tổng hợp; hội đồng mỗi đợt chỉ gán cán bộ vào các vị trí này. */
+export const INVENTORY_SUMMARY_SIGNATURE_POSITIONS = [
+  { key: 'secretary', title: 'THƯ KÝ TỔ KIỂM KÊ', role: 'Thư ký', chair: false },
+  { key: 'team', title: 'TỔ KIỂM KÊ', role: 'Uỷ viên', chair: false },
+  { key: 'finance', title: 'BAN TÀI CHÍNH', role: 'Uỷ viên', chair: false },
+  { key: 'it', title: 'PHỤ TRÁCH CNTT', role: 'Uỷ viên', chair: false },
+  { key: 'chair', title: 'CHỦ TỊCH HĐKK', role: 'Chủ tịch hội đồng', chair: true },
+] as const;
+
 export interface SummaryCommitteeMember {
   name: string;
-  /** Cấp bậc in trước họ tên: T1, U4… */
+  /** ID cán bộ được chọn (không có ở dữ liệu kiểm kê cũ). */
+  userId?: number;
+  /** Khoá vị trí ký cố định trong mẫu (không có ở dữ liệu kiểm kê cũ). */
+  positionKey?: string;
+  /** Cấp bậc in trước họ tên: T1, U4… — hồ sơ người dùng hiện chưa có trường này. */
   rank?: string;
   position?: string;
   role?: string;
-  /** Chức danh ký in trên khối chữ ký: Phụ trách CNTT, Thư ký tổ kiểm kê, Chủ tịch HĐKK… */
+  /** Chức danh ký cũ; chỉ dùng để in tương thích dữ liệu đã lưu trước đây. */
   signTitle?: string;
 }
 
@@ -381,9 +396,11 @@ export function summarySignatures(committee: SummaryCommitteeMember[], fallback:
   for (const m of committee) {
     const name = m.name?.trim();
     if (!name) continue;
-    const title = (m.signTitle || m.role || m.position || 'Thành viên').trim().replace(/\s+/g, ' ');
-    const key = title.toLowerCase();
-    const chair = /chủ tịch|trưởng ban/i.test(`${title} ${m.role ?? ''}`);
+    const slot = INVENTORY_SUMMARY_SIGNATURE_POSITIONS.find((p) => p.key === m.positionKey);
+    // Vị trí mới lấy tên cố định trong mẫu; signTitle/role/position chỉ là đường lui cho dữ liệu cũ.
+    const title = (slot?.title || m.signTitle || m.role || m.position || 'Thành viên').trim().replace(/\s+/g, ' ');
+    const key = slot?.key ?? title.toLowerCase();
+    const chair = slot?.chair ?? /chủ tịch|trưởng ban/i.test(`${title} ${m.role ?? ''}`);
     const g = groups.get(key) ?? { title, names: [], chair: false };
     g.chair ||= chair;
     g.names.push([m.rank?.trim(), name].filter(Boolean).join(' '));

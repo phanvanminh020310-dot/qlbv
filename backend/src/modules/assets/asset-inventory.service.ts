@@ -53,7 +53,8 @@ import {
   INVENTORY_STATUS,
 } from './asset-constants';
 import { defaultInventoryDocument, INVENTORY_TEMPLATE_CODE } from './asset-inventory-template';
-import { renderInventorySummaryPdf, summarizeInventory, summarySignatures, type SummaryDecreaseInput, type SummaryItemInput } from './asset-inventory-summary';
+import { renderInventorySummaryPdf, summarizeInventory, summarySignatures, INVENTORY_SUMMARY_SIGNATURE_POSITIONS, INVENTORY_SUMMARY_TEMPLATE_DOC_TYPE, type InventorySummaryPrintInput, type SummaryDecreaseInput, type SummaryItemInput } from './asset-inventory-summary';
+import { buildInventorySummaryTemplateData, defaultInventorySummaryDocument } from './asset-inventory-summary-template';
 import { AssetTransactionsService } from './asset-transactions.service';
 import { AssetsService } from './assets.service';
 
@@ -486,11 +487,18 @@ export class AssetInventoryService {
       .map((m) => (m && typeof m === 'object' ? (m as Record<string, unknown>) : {}))
       .map((m) => {
         const t = (k: string, max: number) => String(m[k] ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
-        const out: InventoryMember = { name: t('name', 120), position: t('position', 120), role: t('role', 80) };
+        const positionKey = t('positionKey', 40);
+        const slot = INVENTORY_SUMMARY_SIGNATURE_POSITIONS.find((item) => item.key === positionKey);
+        const role = slot?.role ?? t('role', 80);
+        const out: InventoryMember = { name: t('name', 120), position: t('position', 120), role };
+        const userId = Math.trunc(Number(m.userId));
         const rank = t('rank', 20);
         const signTitle = t('signTitle', 80);
+        if (userId > 0) out.userId = userId;
+        if (slot) out.positionKey = slot.key;
         if (rank) out.rank = rank;
-        if (signTitle) out.signTitle = signTitle;
+        // Dữ liệu cũ còn signTitle để in nguyên trạng; thành viên mới dùng positionKey và nhãn cố định của mẫu.
+        if (!slot && signTitle) out.signTitle = signTitle;
         return out;
       })
       .filter((m) => m.name)
@@ -1196,7 +1204,7 @@ export class AssetInventoryService {
    * Bảng tổng hợp kiểm kê theo danh mục / mẫu máy (bố cục bảng Excel giấy: tiêu đề 3 tầng, chữ dọc,
    * nhóm I/II/III, chữ ký Hội đồng). Chỉ đọc — xem ánh xạ cột ở `asset-inventory-summary.ts`.
    */
-  async renderSummary(id: number, user: AccessContext) {
+  async renderSummary(id: number, user: AccessContext, opts: { templateId?: number | null } = {}) {
     const d = await this.detail(id, user);
     if (!d.can.seeExpected) throw new ForbiddenException('Kiểm kê mù — chỉ người điều hành được in bảng tổng hợp');
     const snapIso = new Date((d.snapshotAt ? new Date(d.snapshotAt).getTime() : Date.now()) + 7 * 3600_000).toISOString().slice(0, 10);
@@ -1258,7 +1266,8 @@ export class AssetInventoryService {
     const label = books.length === 1 ? (books[0]!.short_name || books[0]!.name).trim() : '';
     const title = label ? `BẢNG TỔNG HỢP KIỂM KÊ ${/^(tài sản|trang bị|thiết bị)/i.test(label) ? '' : 'TRANG BỊ '}${label.toUpperCase()}` : 'BẢNG TỔNG HỢP KIỂM KÊ TÀI SẢN';
     const [yy, mm, dd] = snapIso.split('-');
-    const buffer = await renderInventorySummaryPdf({
+    const fallback = { creatorName: d.createdByName, approverName: d.approvedByName || director };
+    const input: InventorySummaryPrintInput = {
       parentOrgName, hospitalName, title,
       subtitle: `${d.name} (${d.code})`,
       scopeText: d.scopeText,
@@ -1267,8 +1276,32 @@ export class AssetInventoryService {
       draft: d.status !== 'HOAN_TAT',
       valueByBook,
       ...summary,
-      signatures: summarySignatures(d.committee ?? [], { creatorName: d.createdByName, approverName: d.approvedByName || director }),
-    });
-    return { buffer, fileName: `tong-hop-kiem-ke-${d.code}.pdf` };
+      signatures: summarySignatures(d.committee ?? [], fallback),
+    };
+    const fileName = `tong-hop-kiem-ke-${d.code}.pdf`;
+    const legacyPdf = () => renderInventorySummaryPdf(input);
+    const fallbackSystemPdf = () => legacyPdf().then((buffer) => ({ buffer, fileName }));
+
+    if (!opts.templateId) return fallbackSystemPdf();
+
+    try {
+      const template = await pickTemplate(this.db, INVENTORY_SUMMARY_TEMPLATE_DOC_TYPE, {
+        templateId: opts.templateId,
+        fallback: defaultInventorySummaryDocument,
+      });
+      if (!template) return fallbackSystemPdf();
+
+      const prepared = buildInventorySummaryTemplateData(input, d.committee ?? [], template.document);
+      if (!prepared.canRender) {
+        this.logger.warn(`Mẫu tổng hợp kiểm kê #${template.id} chưa tương thích với hội đồng ${d.code}: ${prepared.reason}; dùng bản in hệ thống.`);
+        return fallbackSystemPdf();
+      }
+      const rendered = await renderPrintDocument(template.document, { data: prepared.data, rows: prepared.rows, fileName });
+      return { buffer: rendered.buffer, fileName };
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`Không dùng được mẫu tổng hợp kiểm kê #${opts.templateId} cho ${d.code}: ${reason}; dùng bản in hệ thống.`);
+      return fallbackSystemPdf();
+    }
   }
 }

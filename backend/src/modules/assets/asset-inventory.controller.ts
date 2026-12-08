@@ -77,8 +77,8 @@ export class AssetInventoryController {
 
   @Get(':id/summary-print')
   @RequirePermissions(['asset.inventory.view', 'asset.inventory.manage'], 'any')
-  async summaryPrint(@Param('id', ParseIntPipe) id: number, @Query() q: { copies?: string }, @CurrentUser() user: AccessContext, @Res({ passthrough: true }) res: Response) {
-    const r = await this.service.renderSummary(id, user);
+  async summaryPrint(@Param('id', ParseIntPipe) id: number, @Query() q: { copies?: string; templateId?: string }, @CurrentUser() user: AccessContext, @Res({ passthrough: true }) res: Response) {
+    const r = await this.service.renderSummary(id, user, { templateId: parseTemplateId(q.templateId) });
     file(res, 'application/pdf', r.fileName, true);
     return new StreamableFile(await applyCopies(r.buffer, q.copies));
   }

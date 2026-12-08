@@ -219,7 +219,18 @@ export function useAssetOptions() {
   return useQuery({
     queryKey: ['asset-options'],
     queryFn: () =>
-      apiFetch<{ departments: { id: number; code: string; name: string }[]; users: { id: number; fullName: string; username: string; departmentId: number | null }[] }>('/assets/options'),
+      apiFetch<{
+        departments: { id: number; code: string; name: string }[];
+        users: {
+          id: number;
+          fullName: string;
+          username: string;
+          title: string;
+          managementPosition: string;
+          departmentId: number | null;
+          departmentName: string | null;
+        }[];
+      }>('/assets/options'),
     staleTime: 60_000,
   });
 }

@@ -55,6 +55,10 @@ export interface PrintSystemOption {
   description?: string;
   /** PDF dựng sẵn từ API (đường dẫn sau /api) — hỗ trợ xem trước, in ngay, nhiều bản */
   pdfPath?: () => string | null;
+  /** Cho phép gắn mẫu Print Designer riêng; nếu chưa có mẫu thì vẫn dùng PDF hệ thống làm đường lui. */
+  templateDocType?: string;
+  templatePath?: (templateId: number) => string;
+  moduleCode?: string;
   /** Hành động tuỳ ý (vd in bảng đang xem bằng hộp thoại in của trình duyệt) */
   run?: () => void | Promise<void>;
 }
@@ -95,7 +99,7 @@ export interface PrintButtonProps {
 }
 
 type Choice =
-  | { id: string; kind: 'template'; label: string; t: PrintChoiceTemplate; usable: boolean }
+  | { id: string; kind: 'template'; label: string; groupLabel?: string; t: PrintChoiceTemplate; usable: boolean; renderPath?: (templateId: number) => string }
   | { id: string; kind: 'builtin'; label: string; description?: string }
   | { id: string; kind: 'system'; label: string; description?: string; opt: PrintSystemOption };
 
@@ -175,40 +179,72 @@ export function PrintButton({
     setAsk(!!r?.ask);
   }, [docType]);
 
+  const choiceDocTypes = useMemo(
+    () => [...new Set([docType, ...(systemOptions ?? []).map((option) => option.templateDocType).filter((value): value is string => !!value)])],
+    [docType, systemOptions],
+  );
+  const choiceDocTypeParam = choiceDocTypes.join(',');
   const query = useQuery({
-    queryKey: ['print', 'choices', docType, departmentId ?? null],
+    queryKey: ['print', 'choices', choiceDocTypeParam, departmentId ?? null],
     enabled: canList,
     staleTime: 30_000,
     retry: false,
     queryFn: () =>
-      apiFetch<PrintChoicesResponse>(`/print/choices?docType=${encodeURIComponent(docType)}${departmentId ? `&departmentId=${departmentId}` : ''}`),
+      apiFetch<PrintChoicesResponse>(`/print/choices?docType=${encodeURIComponent(choiceDocTypeParam)}${departmentId ? `&departmentId=${departmentId}` : ''}`),
   });
-  const point = query.data?.points?.[0];
+  const point = query.data?.points?.find((item) => item.docType === docType);
 
   const choices: Choice[] = useMemo(() => {
     const out: Choice[] = [];
     const templates = query.data?.items ?? [];
-    for (const t of templates) out.push({ id: `tpl:${t.id}`, kind: 'template', label: t.name, t, usable: !!templatePath || t.hasSql });
-    // Chưa có mẫu (hoặc không có quyền xem danh sách mẫu) → để máy chủ tự chọn / dùng bố cục dựng sẵn
-    if (templatePath && !templates.length && !systemOptions?.length)
+    const primaryTemplates = templates.filter((template) => template.docType === docType);
+    for (const t of primaryTemplates) out.push({ id: `tpl:${t.id}`, kind: 'template', label: t.name, t, usable: !!templatePath || t.hasSql });
+    // Chưa có mẫu chính → vẫn để người dùng dùng bố cục dựng sẵn, dù màn hình có thêm lựa chọn hệ thống.
+    if (templatePath && !primaryTemplates.length)
       out.push(
         builtinLabel
           ? { id: 'builtin', kind: 'builtin', label: builtinLabel, description: 'Bố cục dựng sẵn của phần mềm — tạo mẫu mới để tự thiết kế' }
           : { id: 'builtin', kind: 'builtin', label: 'Mẫu đang áp dụng', description: 'Máy chủ tự chọn mẫu theo khoa / mẫu mặc định' },
       );
-    for (const o of systemOptions ?? []) out.push({ id: `sys:${o.key}`, kind: 'system', label: o.label, description: o.description, opt: o });
+    // Mẫu của một tuỳ chọn hệ thống được đưa vào cùng danh sách; chưa có mẫu thì giữ nguyên PDF hệ thống.
+    for (const option of systemOptions ?? []) {
+      const related = option.templateDocType && option.templatePath
+        ? templates.filter((template) => template.docType === option.templateDocType)
+        : [];
+      if (related.length && option.templatePath) {
+        for (const t of related) out.push({
+          id: `tpl:${t.id}`,
+          kind: 'template',
+          label: t.name,
+          groupLabel: option.label,
+          t,
+          usable: true,
+          renderPath: option.templatePath,
+        });
+      }
+      // Luôn giữ lựa chọn hệ thống để người dùng có thể quay về bản in cũ, kể cả khi đã có mẫu thiết kế.
+      out.push({ id: `sys:${option.key}`, kind: 'system', label: option.label, description: option.description, opt: option });
+    }
     return out;
-  }, [query.data, templatePath, builtinLabel, systemOptions]);
+  }, [query.data, templatePath, builtinLabel, systemOptions, docType]);
 
   const defaultChoice = useMemo(() => {
+    for (const option of systemOptions ?? []) {
+      if (!option.templateDocType) continue;
+      const related = choices.filter((choice) => choice.kind === 'template' && choice.groupLabel === option.label && choice.usable);
+      if (related.length) {
+        const recommendedId = query.data?.recommended?.[option.templateDocType] ?? null;
+        return related.find((choice) => choice.kind === 'template' && choice.t.id === recommendedId) ?? related[0] ?? null;
+      }
+    }
     const recId = query.data?.recommended?.[docType] ?? null;
-    const rec = choices.find((c) => c.kind === 'template' && c.t.id === recId && c.usable);
+    const rec = choices.find((choice) => choice.kind === 'template' && choice.t.docType === docType && choice.t.id === recId && choice.usable);
     const strongRec = rec && rec.kind === 'template' && (rec.t.isDefault || rec.t.departmentId !== null);
-    const sys = choices.find((c) => c.kind === 'system');
-    const builtin = choices.find((c) => c.kind === 'builtin');
+    const sys = choices.find((choice) => choice.kind === 'system');
+    const builtin = choices.find((choice) => choice.kind === 'builtin');
     if (sys) return strongRec ? rec : sys;
-    return rec ?? builtin ?? choices.find((c) => c.kind !== 'template' || c.usable) ?? null;
-  }, [choices, query.data, docType]);
+    return rec ?? builtin ?? choices.find((choice) => choice.kind !== 'template' || choice.usable) ?? null;
+  }, [choices, query.data, docType, systemOptions]);
 
   const current = choices.find((c) => c.id === choiceId && (c.kind !== 'template' || c.usable)) ?? defaultChoice;
   // Mẫu đã ghi nhớ bị ngừng ban hành → quay về mẫu đề xuất
@@ -218,7 +254,7 @@ export function PrintButton({
 
   const supportsCopies = !!current && !(current.kind === 'system' && !current.opt.pdfPath);
   const supportsPreview = supportsCopies;
-  const hasParams = current?.kind === 'template' && !templatePath && current.t.hasSql && current.t.params.length > 0;
+  const hasParams = current?.kind === 'template' && !current.renderPath && !templatePath && current.t.hasSql && current.t.params.length > 0;
 
   /* ----------------------------------------------------------------- Định vị bảng cấu hình */
   const place = useCallback(() => {
@@ -292,6 +328,8 @@ export function PrintButton({
         blob = await fetchPdf(path, n);
       } else if (target.kind === 'builtin') {
         blob = await fetchPdf(templatePath!(null), n);
+      } else if (target.renderPath) {
+        blob = await fetchPdf(target.renderPath(target.t.id), n);
       } else if (templatePath) {
         blob = await fetchPdf(templatePath(target.t.id), n);
       } else {
@@ -332,12 +370,22 @@ export function PrintButton({
   };
 
   const designerNew = (() => {
-    const fromId = current?.kind === 'template' ? current.t.id : query.data?.recommended?.[docType] ?? null;
+    const fromId = current?.kind === 'template' && current.t.docType === docType ? current.t.id : query.data?.recommended?.[docType] ?? null;
     const qs = new URLSearchParams({ new: '1', docType, module: moduleCode ?? point?.module ?? 'GENERIC' });
     if (fromId) qs.set('from', String(fromId));
     if (title) qs.set('name', title);
     return `/quan-tri/mau-in?${qs.toString()}`;
   })();
+  const designerNewFor = (option: PrintSystemOption) => {
+    if (!option.templateDocType) return null;
+    const qs = new URLSearchParams({
+      new: '1',
+      docType: option.templateDocType,
+      module: option.moduleCode ?? moduleCode ?? point?.module ?? 'GENERIC',
+      name: option.label,
+    });
+    return `/quan-tri/mau-in?${qs.toString()}`;
+  };
 
   const currentLabel = current ? current.label : 'Chưa có mẫu in';
   const tip = `${currentLabel}${hotkey ? ` (${hotkey})` : ''}${mode === 'preview' ? ' — xem trước' : ''}${copies > 1 ? ` — ${copies} bản` : ''}`;
@@ -403,19 +451,26 @@ export function PrintButton({
                       Chưa có mẫu in cho chứng từ này.{canCreate ? ' Bấm “Tạo mẫu mới” để thiết kế.' : ' Liên hệ quản trị để thiết kế mẫu.'}
                     </div>
                   ) : null}
-                  {choices.map((c) => {
+                  {choices.map((c, index) => {
                     const active = current?.id === c.id;
                     const isTpl = c.kind === 'template';
                     const disabledItem = isTpl && !c.usable;
+                    const previous = choices[index - 1];
+                    const showGroup = !!(isTpl && c.groupLabel && !(previous?.kind === 'template' && previous.groupLabel === c.groupLabel));
                     return (
-                      <div
-                        key={c.id}
-                        className={cn(
-                          'group flex items-start gap-2 rounded-lg border px-2.5 py-2 transition-colors',
-                          active ? 'border-[var(--primary)] bg-[var(--primary)]/5' : 'border-transparent hover:bg-[var(--muted)]',
-                          disabledItem && 'opacity-55',
-                        )}
-                      >
+                      <div key={c.id}>
+                        {showGroup ? (
+                          <div className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
+                            Mẫu thiết kế cho: {c.groupLabel}
+                          </div>
+                        ) : null}
+                        <div
+                          className={cn(
+                            'group flex items-start gap-2 rounded-lg border px-2.5 py-2 transition-colors',
+                            active ? 'border-[var(--primary)] bg-[var(--primary)]/5' : 'border-transparent hover:bg-[var(--muted)]',
+                            disabledItem && 'opacity-55',
+                          )}
+                        >
                         <button
                           type="button"
                           disabled={disabledItem}
@@ -436,9 +491,10 @@ export function PrintButton({
                             <span className="flex flex-wrap items-center gap-1">
                               {c.kind === 'template' ? <FileText className="size-3.5 text-[var(--muted-foreground)]" /> : c.kind === 'builtin' ? <Sparkles className="size-3.5 text-amber-500" /> : <LayoutTemplate className="size-3.5 text-sky-600" />}
                               <span className="font-medium leading-tight">{c.label}</span>
+                              {isTpl && c.groupLabel ? <Tag tone="slate">Mẫu thiết kế</Tag> : null}
                               {isTpl && c.t.isDefault ? <Tag tone="teal">Mặc định</Tag> : null}
                               {isTpl && c.t.departmentId ? <Tag tone="violet">{c.t.departmentName ?? 'Riêng khoa'}</Tag> : null}
-                              {c.kind !== 'template' ? <Tag tone="slate">Hệ thống</Tag> : null}
+                              {c.kind === 'system' ? <Tag tone="slate">Hệ thống</Tag> : null}
                             </span>
                             <span className="mt-0.5 block text-[11px] leading-snug text-[var(--muted-foreground)]">
                               {isTpl
@@ -457,7 +513,18 @@ export function PrintButton({
                           >
                             <Pencil className="size-3.5" />
                           </a>
+                        ) : c.kind === 'system' && c.opt.templateDocType && canCreate ? (
+                          <a
+                            href={designerNewFor(c.opt) ?? '#'}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="rounded p-1 text-[var(--muted-foreground)] opacity-70 hover:bg-[var(--card)] hover:text-[var(--primary)] group-hover:opacity-100"
+                            title="Tạo mẫu chỉnh sửa từ bố cục hệ thống (tab mới)"
+                          >
+                            <Pencil className="size-3.5" />
+                          </a>
                         ) : null}
+                        </div>
                       </div>
                     );
                   })}

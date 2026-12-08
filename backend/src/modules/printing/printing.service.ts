@@ -19,6 +19,8 @@ import type { PrintModule } from '../../db/schema/types';
 import { buildPage, type AdvancedQueryDto, type Paginated, parseFilters } from '../../common/dto/query.dto';
 import { renderPrintDocument, type RenderContext } from '../../infra/rendering/pdf-renderer';
 import { pushFilters, type FilterTarget } from '../../common/filters/apply-filter';
+import { defaultInventorySummaryDocument, inventorySummarySignaturePositions } from '../assets/asset-inventory-summary-template';
+import { INVENTORY_SUMMARY_TEMPLATE_DOC_TYPE } from '../assets/asset-inventory-summary';
 
 import type { AccessContext, ClientMeta } from '../../common/types/access-context';
 
@@ -118,6 +120,20 @@ export class PrintingService {
       .from(printTemplates)
       .where(and(eq(printTemplates.code, code), eq(printTemplates.active, true)));
     return row ?? null;
+  }
+
+  /** Mẫu thiết kế khởi đầu cho một loại chứng từ có bố cục dựng sẵn. */
+  defaultDocument(docType: string) {
+    if (docType !== INVENTORY_SUMMARY_TEMPLATE_DOC_TYPE) throw new NotFoundException('Chưa có mẫu dựng sẵn cho loại chứng từ này');
+    return { docType, document: defaultInventorySummaryDocument() };
+  }
+
+  /** Vị trí ký cố định lấy từ mẫu đang áp dụng (hoặc mẫu dựng sẵn nếu chưa có mẫu lưu). */
+  async signatureSlots(docType: string, departmentId?: number | null) {
+    if (docType !== INVENTORY_SUMMARY_TEMPLATE_DOC_TYPE) throw new NotFoundException('Chưa có vị trí ký cho loại chứng từ này');
+    const template = await this.resolveFor(docType, departmentId);
+    const document = (template?.document as PrintDocument | undefined) ?? defaultInventorySummaryDocument();
+    return { items: inventorySummarySignaturePositions(document) };
   }
 
   /** Lấy mẫu in đang dùng cho một nghiệp vụ: ưu tiên mẫu riêng của khoa → mẫu mặc định */

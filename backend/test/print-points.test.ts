@@ -76,7 +76,8 @@ test('chọn mẫu tại nút In: đúng loại chứng từ, theo phạm vi kho
       (902, 'BB_KHOA_A1', 'Biên bản khoa A1', 'ASSET', 'BIEN_BAN_TAI_SAN', '${doc('B')}'::jsonb, false, 10, true),
       (903, 'BB_KHOA_B1', 'Biên bản khoa B1', 'ASSET', 'BIEN_BAN_TAI_SAN', '${doc('C')}'::jsonb, false, 11, true),
       (904, 'BB_NGUNG', 'Biên bản ngừng dùng', 'ASSET', 'BIEN_BAN_TAI_SAN', '${doc('D')}'::jsonb, false, null, false),
-      (905, 'KK_SQL', 'Kiểm kê có SQL', 'ASSET', 'BIEN_BAN_KIEM_KE', '${doc('E', { sqlSource: { queries: [{ key: 'x', sql: 'SELECT 1 AS mot' }], params: [{ name: 'dot', type: 'number', required: true }] } })}'::jsonb, false, null, true);
+      (905, 'KK_SQL', 'Kiểm kê có SQL', 'ASSET', 'BIEN_BAN_KIEM_KE', '${doc('E', { sqlSource: { queries: [{ key: 'x', sql: 'SELECT 1 AS mot' }], params: [{ name: 'dot', type: 'number', required: true }] } })}'::jsonb, false, null, true),
+      (906, 'KK_SUMMARY', 'Bảng tổng hợp kiểm kê', 'ASSET', 'BANG_TONG_HOP_KIEM_KE', '${doc('F')}'::jsonb, true, null, true);
   `);
   const before = (await pg.query<{ n: number }>(`select count(*)::int as n from print_templates`)).rows[0]!.n;
   const db = drizzle(pg, { schema });
@@ -90,10 +91,13 @@ test('chọn mẫu tại nút In: đúng loại chứng từ, theo phạm vi kho
 
   // Người khoa A1 (phạm vi khoa): thấy mẫu toàn viện + mẫu khoa mình, không thấy khoa B1 / mẫu ngừng
   const a1 = ctx(1, 10, ['print.render.view']);
-  const r1 = await printing.choices(a1, ['BIEN_BAN_TAI_SAN', 'BIEN_BAN_KIEM_KE']);
+  const r1 = await printing.choices(a1, ['BIEN_BAN_TAI_SAN', 'BIEN_BAN_KIEM_KE', 'BANG_TONG_HOP_KIEM_KE']);
   assert.deepEqual(r1.items.filter((x) => x.docType === 'BIEN_BAN_TAI_SAN').map((x) => x.id).sort(), [901, 902]);
   assert.equal(r1.recommended.BIEN_BAN_TAI_SAN, 902, 'mẫu riêng của khoa được đề xuất trước');
   assert.equal(r1.items.find((x) => x.id === 902)!.departmentName, 'Khoa A1');
+  assert.deepEqual(r1.items.filter((x) => x.docType === 'BANG_TONG_HOP_KIEM_KE').map((x) => x.id), [906], 'API trả nhiều loại chứng từ trong cùng một yêu cầu');
+  assert.equal(r1.recommended.BANG_TONG_HOP_KIEM_KE, 906);
+  assert.ok(r1.points.some((point) => point.docType === 'BANG_TONG_HOP_KIEM_KE'));
   const kk = r1.items.find((x) => x.id === 905)!;
   assert.equal(kk.hasSql, true);
   assert.equal(kk.params[0]!.name, 'dot');
@@ -127,6 +131,9 @@ test('chọn mẫu tại nút In: đúng loại chứng từ, theo phạm vi kho
   const f2 = await printing.fields(designer, { sqlSource: null, docType: 'BIEN_BAN_KIEM_KE' });
   assert.ok(f2.groups.some((g) => g.fields.some((x) => x.key === 'summaryText')));
   assert.equal(f2.hasSql, false);
+  const summarySeed = printing.defaultDocument('BANG_TONG_HOP_KIEM_KE');
+  assert.equal(summarySeed.document.orientation, 'landscape');
+  assert.ok(summarySeed.document.pages?.[0]?.elements.some((element) => element.id === 'signature-title-chair'));
 
   // Danh mục phân hệ gợi ý sẵn loại chứng từ của các điểm in
   const mods = await printing.modules();
@@ -166,4 +173,11 @@ test('giao diện: không còn trang “In ấn” tập trung; nút In dùng Pr
   for (const d of ['CV_PHIEU_GIAO_VIEC', 'CV_BAO_CAO_TINH_HINH', 'CV_HIEU_SUAT_NHAN_VIEN', 'PHIEU_SUA_HSBA', 'BIEN_BAN_TAI_SAN', 'BIEN_BAN_KIEM_KE', 'BAO_CAO_TAI_SAN', 'BAO_CAO_KHOA', 'BANG_CHAM_CONG', 'LICH_KHAM']) {
     assert.ok(used.has(d), `màn hình in ${d} chưa dùng PrintButton`);
   }
+
+  const inventoryDetail = readFileSync(join(frontendSrc, 'app', '(app)', 'tai-san', 'kiem-ke', '[id]', 'page.tsx'), 'utf8');
+  const printButton = readFileSync(join(frontendSrc, 'components', 'printing', 'print-button.tsx'), 'utf8');
+  assert.match(inventoryDetail, /templateDocType:\s*'BANG_TONG_HOP_KIEM_KE'/);
+  assert.match(inventoryDetail, /summary-print\?templateId=\$\{templateId\}/);
+  assert.match(printButton, /target\.renderPath\(target\.t\.id\)/, 'mẫu thuộc lựa chọn thứ ba phải gọi đúng đường dẫn in riêng');
+  assert.match(printButton, /Luôn giữ lựa chọn hệ thống/, 'PDF hệ thống cũ luôn còn trong danh sách');
 });
