@@ -16,6 +16,7 @@ import {
   summarySignatures,
   type SummaryItemInput,
 } from '../src/modules/assets/asset-inventory-summary';
+import { vnMoneyWords, vnNumberWords } from '../src/common/utils/vn-number-words';
 import { AssetBooksService } from '../src/modules/assets/asset-books.service';
 import { AssetInventoryService } from '../src/modules/assets/asset-inventory.service';
 import { AssetsService } from '../src/modules/assets/assets.service';
@@ -108,10 +109,72 @@ test('bố cục bản in: A4 ngang, tiêu đề 3 tầng + dòng đánh số l�
   assert.match(JSON.stringify(table.body.at(-1)), /TỔNG CỘNG/);
 });
 
+test('đọc số tiền bằng chữ tiếng Việt (linh, mốt, tư, lăm, không trăm, tỷ)', () => {
+  assert.equal(vnNumberWords(0), 'không');
+  assert.equal(vnNumberWords(15), 'mười lăm');
+  assert.equal(vnNumberWords(21), 'hai mươi mốt');
+  assert.equal(vnNumberWords(24), 'hai mươi tư');
+  assert.equal(vnNumberWords(105), 'một trăm linh năm');
+  assert.equal(vnNumberWords(1050), 'một nghìn không trăm năm mươi');
+  assert.equal(vnNumberWords(1_001_000), 'một triệu không trăm linh một nghìn');
+  assert.equal(vnNumberWords(2_000_000_005), 'hai tỷ không trăm linh năm');
+  assert.equal(vnNumberWords(1_000_000_000_000), 'một nghìn tỷ');
+  assert.equal(vnMoneyWords(8_579_592_573), 'Tám tỷ năm trăm bảy mươi chín triệu năm trăm chín mươi hai nghìn năm trăm bảy mươi ba đồng');
+  assert.equal(vnMoneyWords(398_418_150), 'Ba trăm chín mươi tám triệu bốn trăm mười tám nghìn một trăm năm mươi đồng');
+});
+
+test('Thành tiền: đợt chưa quét → tạm tính theo sổ sách; đã quét → theo tài sản thấy; dòng Bằng chữ; khối ký kiểu mẫu Excel', () => {
+  const unscanned = [item({ found: false, result: '' }), item({ found: false, result: '', cost: 1_200_000 })];
+  assert.equal(summarizeInventory(unscanned).total.realCost, 0);
+  const byBook = summarizeInventory(unscanned, [], { valueByBook: true });
+  assert.equal(byBook.total.realCost, 10_000_000);
+  assert.equal(byBook.total.real, 0, 'SL thực tế vẫn để trống khi chưa kiểm');
+  // tài sản không có đơn giá mẫu → đơn giá suy từ nguyên giá sổ sách
+  const noPrice = summarizeInventory([item({ modelPrice: 0, found: false, result: '', cost: 3_000_000 })], [], { valueByBook: true });
+  assert.equal(noPrice.sections[0]!.rows[0]!.unitPrice, 3_000_000);
+  const scanned = summarizeInventory([item({}), item({ found: false, result: 'THIEU' })]);
+  assert.equal(scanned.total.realCost, 8_800_000);
+
+  const sigs = summarySignatures(
+    [
+      { name: 'Phạm Văn Đoan', rank: 'T4', role: 'Chủ tịch hội đồng', signTitle: 'Chủ tịch HĐKK' },
+      { name: 'Lê Quang Tuấn', rank: 'T1', role: 'Uỷ viên', signTitle: 'Phụ trách CNTT' },
+      { name: 'Ngô Văn Thủy', rank: 'T1', role: 'Thư ký', signTitle: 'Thư ký tổ kiểm kê' },
+      { name: 'Trịnh Văn Viên', rank: 'T2', role: 'Uỷ viên', signTitle: 'Tổ kiểm kê' },
+      { name: 'Lê Thị Hồng Phúc', rank: 'U4', role: 'Uỷ viên', signTitle: 'Ban Tài chính' },
+    ],
+    { creatorName: '', approverName: '' },
+  );
+  assert.deepEqual(sigs.map((s) => s.title), ['Phụ trách CNTT', 'Thư ký tổ kiểm kê', 'Tổ kiểm kê', 'Ban Tài chính', 'Chủ tịch HĐKK']);
+  assert.deepEqual(sigs.map((s) => s.names[0]), ['T1 Lê Quang Tuấn', 'T1 Ngô Văn Thủy', 'T2 Trịnh Văn Viên', 'U4 Lê Thị Hồng Phúc', 'T4 Phạm Văn Đoan']);
+  // dữ liệu cũ {name, role, position} vẫn in được
+  assert.deepEqual(summarySignatures([{ name: 'pvminh', role: 'ủy viên', position: 'nhanvien' }], { creatorName: '', approverName: '' }), [{ title: 'ủy viên', names: ['pvminh'] }]);
+
+  const doc = buildInventorySummaryDoc({ parentOrgName: 'Cục', hospitalName: 'BV', title: 'T', subtitle: '', scopeText: '', snapshotDate: '2026-12-08', placeDateText: 'Ngày 08 tháng 12 năm 2026', draft: true, valueByBook: true, ...byBook, signatures: sigs });
+  const flat = JSON.stringify(doc.content);
+  assert.match(flat, /Thành tiền:/);
+  assert.match(flat, /10\.000\.000 đồng \(tạm tính theo sổ sách/);
+  assert.match(flat, /Bằng chữ:.*Mười triệu đồng\./);
+  assert.doesNotMatch(flat, /Ký, ghi rõ họ tên/);
+  assert.match(flat, /PHỤ TRÁCH CNTT.*THƯ KÝ TỔ KIỂM KÊ.*TỔ KIỂM KÊ.*BAN TÀI CHÍNH.*CHỦ TỊCH HĐKK/);
+  // 5 người chung một hàng chức danh
+  const sigBlock = (doc.content as Array<{ stack?: Array<{ columns?: unknown[] }> }>).at(-1)!.stack!;
+  assert.equal(sigBlock.filter((x) => x.columns).length, 1);
+  assert.equal(sigBlock[1]!.columns!.length, 5);
+  // ô "-" của Thành tiền canh giữa, không dạt mép phải
+  const table = (doc.content as Array<{ table?: { body: Array<Array<{ text?: string; alignment?: string }>> } }>).find((c) => c.table)!.table!;
+  const realCostCol = 5 + 5;
+  const row = table.body[5]!;
+  assert.equal(row[realCostCol]!.alignment, 'right');
+  const empty = buildInventorySummaryDoc({ parentOrgName: '', hospitalName: '', title: 'T', subtitle: '', scopeText: '', snapshotDate: '2026-12-08', placeDateText: '', draft: true, ...summarizeInventory(unscanned), signatures: sigs });
+  const cell = (empty.content as Array<{ table?: { body: Array<Array<{ text?: string; alignment?: string }>> } }>).find((c) => c.table)!.table!.body[5]![realCostCol]!;
+  assert.deepEqual([cell.text, cell.alignment], ['-', 'center']);
+});
+
 test('render PDF nhiều trang (chữ dọc SVG dùng font Times tiếng Việt)', async () => {
   const many = Array.from({ length: 120 }, (_, i) => item({ modelId: i + 1, modelCode: `C${String(i + 1).padStart(3, '0')}`, modelName: `Máy tính bàn Core i${i % 9} thế hệ ${i}`, modelGroup: i % 2 ? 'Máy tính bàn' : 'Laptop' }));
   const { sections, total } = summarizeInventory(many);
-  const buf = await renderInventorySummaryPdf({ parentOrgName: 'CỤC HẬU CẦN - KỸ THUẬT QĐ34', hospitalName: 'BỆNH VIỆN QUÂN Y 4', title: 'BẢNG TỔNG HỢP KIỂM KÊ TRANG BỊ CNTT', subtitle: 'Kiểm kê 2026', scopeText: 'Sổ CNTT', snapshotDate: '2026-08-28', placeDateText: 'Ngày 28 tháng 08 năm 2026', draft: true, sections, total, signatures: summarySignatures([{ name: 'A', role: 'Chủ tịch' }, { name: 'B', role: 'Thư ký' }], { creatorName: '', approverName: '' }) });
+  const buf = await renderInventorySummaryPdf({ parentOrgName: 'CỤC HẬU CẦN - KỸ THUẬT QĐ34', hospitalName: 'BỆNH VIỆN QUÂN Y 4', title: 'BẢNG TỔNG HỢP KIỂM KÊ TRANG BỊ CNTT', subtitle: 'Kiểm kê 2026', scopeText: 'Sổ CNTT', snapshotDate: '2026-08-28', placeDateText: 'Ngày 28 tháng 08 năm 2026', draft: true, sections, total, signatures: summarySignatures([{ name: 'Phạm Văn Đoan', rank: 'T4', role: 'Chủ tịch', signTitle: 'Chủ tịch HĐKK' }, { name: 'Lê Quang Tuấn', rank: 'T1', signTitle: 'Phụ trách CNTT' }, { name: 'Ngô Văn Thủy', rank: 'T1', role: 'Thư ký', signTitle: 'Thư ký tổ kiểm kê' }, { name: 'Trịnh Văn Viên', rank: 'T2', signTitle: 'Tổ kiểm kê' }, { name: 'Lê Thị Hồng Phúc', rank: 'U4', signTitle: 'Ban Tài chính' }], { creatorName: '', approverName: '' }) });
   if (process.env.SUMMARY_PDF) writeFileSync(process.env.SUMMARY_PDF.replace('.pdf', '-nhieu-trang.pdf'), buf);
   const { PDFDocument } = await import('pdf-lib');
   const pdf = await PDFDocument.load(buf);

@@ -11,12 +11,14 @@
  *  - Giảm = tài sản đã thanh lý/báo mất (chứng từ ĐÃ DUYỆT) trong cùng khoảng thời gian, thuộc phạm vi.
  *  - SL đầu năm (KK ngày 01.01) = SL sổ sách − Tăng + Giảm.
  *  - SL thực tế / Thành tiền = tài sản quét thấy (gồm cả thừa) và nguyên giá của chúng.
+ *    Đợt chưa quét tài sản nào: Thành tiền tạm tính theo sổ sách (ghi chú rõ dưới bảng). Dưới tổng có dòng "Bằng chữ".
  *  - Thừa = thừa + chưa có hồ sơ; Thiếu = thiếu.
  *  - Phân cấp chất lượng 1–5 (tài sản thấy): tình trạng thực tế khi kiểm kê → cấp chất lượng trong hồ sơ →
  *    tình trạng sổ sách (Tốt 1, Khá 2, Trung bình 3, Kém 4, Hỏng 5).
  *  - Phân bố: Kho đơn vị = trong kho/niêm cất; Cơ sở sản xuất = đang sửa chữa; Kho cấp bộ: phần mềm chưa theo dõi.
  *  - SL không thích hợp: Đề nghị điều đi = chênh lệch xử lý bằng điều chuyển; Xin thanh lý = chờ thanh lý / báo hỏng.
  */
+import { vnMoneyWords } from '../../common/utils/vn-number-words';
 import { fontRegistry, DEFAULT_FONT_FAMILY, type FontVariant } from '../../infra/rendering/font-registry';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -103,21 +105,30 @@ function identity(i: Keyed & { result?: string }) {
 }
 
 /** Gộp dòng kiểm kê theo nhóm → mẫu máy (hoặc tên tài sản khi chưa gắn mẫu máy). */
-export function summarizeInventory(items: SummaryItemInput[], decreases: SummaryDecreaseInput[] = []) {
-  const sections = new Map<string, { name: string; sort: string; rows: Map<string, SummaryRow & { _cost: number; _qtyCost: number; _misplaced: number; _cond: number }> }>();
+/**
+ * opts.valueByBook — đợt chưa quét tài sản nào (toàn bộ CHUA_KIEM): cột Thành tiền tạm tính theo sổ sách
+ * (SL sổ sách × đơn giá = nguyên giá trên sổ) thay vì để trống; SL thực tế vẫn để trống vì chưa kiểm.
+ */
+export function summarizeInventory(items: SummaryItemInput[], decreases: SummaryDecreaseInput[] = [], opts: { valueByBook?: boolean } = {}) {
+  const sections = new Map<string, { name: string; sort: string; rows: Map<string, SummaryRow & { _cost: number; _qtyCost: number; _bookCost: number; _bookQty: number; _misplaced: number; _cond: number }> }>();
   const rowOf = (i: Keyed & { result?: string }) => {
     const id = identity(i);
     let s = sections.get(id.section);
     if (!s) sections.set(id.section, (s = { name: id.section, sort: id.sectionSort, rows: new Map() }));
     if (id.sectionSort < s.sort) s.sort = id.sectionSort;
     let r = s.rows.get(id.key);
-    if (!r) s.rows.set(id.key, (r = { ...zero(), code: id.code, name: id.name, unit: id.unit, unitPrice: id.price, note: '', _cost: 0, _qtyCost: 0, _misplaced: 0, _cond: 0 }));
+    if (!r) s.rows.set(id.key, (r = { ...zero(), code: id.code, name: id.name, unit: id.unit, unitPrice: id.price, note: '', _cost: 0, _qtyCost: 0, _bookCost: 0, _bookQty: 0, _misplaced: 0, _cond: 0 }));
     return r;
   };
   for (const i of items) {
     const r = rowOf(i);
     const q = Math.max(1, Math.trunc(i.qty) || 1);
-    if (i.expected) r.book += q;
+    if (i.expected) {
+      r.book += q;
+      r._bookCost += i.cost;
+      r._bookQty += q;
+      if (opts.valueByBook) r.realCost += i.cost;
+    }
     if (i.expected && i.increased) r.increase += q;
     if (i.result === 'THIEU') r.shortage += q;
     if (i.result === 'THUA' || i.result === 'KHONG_RO') r.surplus += q;
@@ -142,9 +153,11 @@ export function summarizeInventory(items: SummaryItemInput[], decreases: Summary
     .sort((a, b) => naturalCmp(a.sort, b.sort))
     .map((s) => {
       const rows = [...s.rows.values()]
-        .map(({ _cost, _qtyCost, _misplaced, _cond, ...r }) => {
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        .map(({ _cost, _qtyCost, _bookCost, _bookQty, _misplaced, _cond, ...r }) => {
           r.opening = Math.max(0, r.book - r.increase + r.decrease);
           if (!r.unitPrice && _qtyCost) r.unitPrice = Math.round(_cost / _qtyCost);
+          if (!r.unitPrice && _bookQty) r.unitPrice = Math.round(_bookCost / _bookQty);
           r.note = [_misplaced && `Sai vị trí ${_misplaced}`, _cond && `Khác tình trạng ${_cond}`].filter(Boolean).join('; ');
           return r;
         })
@@ -174,6 +187,8 @@ export interface InventorySummaryPrintInput {
   snapshotDate: string;
   placeDateText: string;
   draft: boolean;
+  /** Thành tiền đang tạm tính theo sổ sách (đợt chưa quét) */
+  valueByBook?: boolean;
   sections: SummarySection[];
   total: SummaryNumbers;
   signatures: SummarySignature[];
@@ -235,7 +250,7 @@ export function buildInventorySummaryDoc(input: InventorySummaryPrintInput) {
 
   const body: unknown[][] = [header1, header2, header3, numbering];
   const sectionFill = '#F8CBAD';
-  const numCells = (r: SummaryNumbers, extra: Record<string, unknown> = {}) => NUMERIC_COLS.map((k) => ({ text: num(r[k]), alignment: (k === 'realCost' ? 'right' : 'center') as 'right' | 'center', ...extra }));
+  const numCells = (r: SummaryNumbers, extra: Record<string, unknown> = {}) => NUMERIC_COLS.map((k) => ({ text: num(r[k]), alignment: (k === 'realCost' && r[k] ? 'right' : 'center') as 'right' | 'center', ...extra }));
   input.sections.forEach((s, si) => {
     const st = { bold: true, fillColor: sectionFill };
     body.push([{ text: roman(si + 1), alignment: 'center', ...st }, { text: '', ...st }, { text: s.name, ...st }, { text: '', ...st }, { text: '', ...st }, ...numCells(s, st), { text: ' ', ...st }]);
@@ -245,7 +260,7 @@ export function buildInventorySummaryDoc(input: InventorySummaryPrintInput) {
         { text: r.code, bold: true, alignment: 'center' },
         { text: r.name },
         { text: r.unit, alignment: 'center' },
-        { text: num(r.unitPrice), alignment: 'right' },
+        { text: num(r.unitPrice), alignment: r.unitPrice ? 'right' : 'center' },
         ...numCells(r),
         { text: r.note, fontSize: 7 },
       ]),
@@ -256,21 +271,22 @@ export function buildInventorySummaryDoc(input: InventorySummaryPrintInput) {
 
   // Độ rộng (pt) theo tỉ lệ bảng Excel gốc; cột Danh mục lấy phần còn lại (~135pt trên A4 ngang)
   const widths: (number | string)[] = [18, 34, '*', 26, 52, 20, 20, 20, 20, 20, 62, 20, 20, 20, 20, 20, 20, 20, 20, 20, 22, 22, 20, 60];
+  // Khối ký giống mẫu Excel: một hàng chức danh (IN HOA) → khoảng trống ký → một hàng "Cấp bậc Họ tên"; tối đa 6 người/hàng
   const sigRows: unknown[] = [];
   const sigs = input.signatures;
-  for (let i = 0; i < sigs.length; i += 5) {
-    const chunk = sigs.slice(i, i + 5);
+  const perRow = sigs.length <= 6 ? Math.max(1, sigs.length) : Math.ceil(sigs.length / Math.ceil(sigs.length / 6));
+  for (let i = 0; i < sigs.length; i += perRow) {
+    const chunk = sigs.slice(i, i + perRow);
     sigRows.push({
       columns: chunk.map((s) => ({
         width: '*',
         stack: [
-          { text: s.title.toUpperCase(), bold: true, alignment: 'center', fontSize: 10 },
-          { text: '(Ký, ghi rõ họ tên)', italics: true, alignment: 'center', fontSize: 9, margin: [0, 1, 0, 0] },
-          { text: s.names.filter(Boolean).join('\n') || ' ', bold: true, alignment: 'center', fontSize: 10, margin: [0, 42, 0, 0] },
+          { text: s.title.toUpperCase(), bold: true, alignment: 'center', fontSize: 10.5 },
+          { text: s.names.filter(Boolean).join('\n') || ' ', bold: true, alignment: 'center', fontSize: 10.5, margin: [0, 54, 0, 0] },
         ],
       })),
       columnGap: 6,
-      margin: [0, i ? 14 : 4, 0, 0],
+      margin: [0, i ? 16 : 4, 0, 0],
       unbreakable: true,
     });
   }
@@ -293,15 +309,26 @@ export function buildInventorySummaryDoc(input: InventorySummaryPrintInput) {
       layout: { paddingLeft: () => 1.5, paddingRight: () => 1.5, paddingTop: () => 1.5, paddingBottom: () => 1.5, hLineWidth: () => 0.6, vLineWidth: () => 0.6 },
     },
     {
-      columns: [
-        { width: 'auto', text: 'Thành tiền:', bold: true, fontSize: 11 },
-        { width: 'auto', text: `${num(input.total.realCost)} đồng`, bold: true, fontSize: 11, margin: [10, 0, 0, 0] },
+      stack: [
+        {
+          columns: [
+            { width: 70, text: 'Thành tiền:', bold: true, fontSize: 11 },
+            { width: '*', text: `${num(input.total.realCost)} đồng${input.valueByBook ? ' (tạm tính theo sổ sách — đợt chưa quét kiểm kê)' : ''}`, bold: true, fontSize: 11 },
+          ],
+        },
+        {
+          columns: [
+            { width: 70, text: 'Bằng chữ:', italics: true, fontSize: 11 },
+            { width: '*', text: `${vnMoneyWords(input.total.realCost)}.`, italics: true, fontSize: 11 },
+          ],
+          margin: [0, 2, 0, 0],
+        },
       ],
       margin: [60, 8, 0, 0],
       unbreakable: true,
     },
     {
-      stack: [{ text: input.placeDateText, italics: true, fontSize: 10.5, margin: [20, 6, 0, 0] }, ...sigRows],
+      stack: [{ text: input.placeDateText, italics: true, fontSize: 10.5, margin: [20, 8, 0, 4] }, ...sigRows],
       unbreakable: true,
     },
   ];
@@ -334,19 +361,35 @@ export async function renderInventorySummaryPdf(input: InventorySummaryPrintInpu
   });
 }
 
-/** Khối chữ ký từ Hội đồng kiểm kê: gộp người cùng chức trách, Chủ tịch/Trưởng ban đứng cuối (bên phải). */
-export function summarySignatures(committee: { name: string; position?: string; role?: string }[], fallback: { creatorName: string; approverName: string }): SummarySignature[] {
-  const groups = new Map<string, SummarySignature>();
+export interface SummaryCommitteeMember {
+  name: string;
+  /** Cấp bậc in trước họ tên: T1, U4… */
+  rank?: string;
+  position?: string;
+  role?: string;
+  /** Chức danh ký in trên khối chữ ký: Phụ trách CNTT, Thư ký tổ kiểm kê, Chủ tịch HĐKK… */
+  signTitle?: string;
+}
+
+/**
+ * Khối chữ ký từ Hội đồng kiểm kê — theo thứ tự khai báo, gộp người cùng chức danh ký,
+ * Chủ tịch/Trưởng ban đứng cuối (bên phải). Họ tên in kèm cấp bậc: "T1 Lê Quang Tuấn".
+ * Dữ liệu cũ (chỉ có role/position) vẫn in được: chức danh = role → position.
+ */
+export function summarySignatures(committee: SummaryCommitteeMember[], fallback: { creatorName: string; approverName: string }): SummarySignature[] {
+  const groups = new Map<string, SummarySignature & { chair: boolean }>();
   for (const m of committee) {
-    if (!m.name?.trim()) continue;
-    const title = (m.role || m.position || 'Thành viên').trim();
+    const name = m.name?.trim();
+    if (!name) continue;
+    const title = (m.signTitle || m.role || m.position || 'Thành viên').trim().replace(/\s+/g, ' ');
     const key = title.toLowerCase();
-    const g = groups.get(key) ?? { title, names: [] };
-    g.names.push(m.name.trim());
+    const chair = /chủ tịch|trưởng ban/i.test(`${title} ${m.role ?? ''}`);
+    const g = groups.get(key) ?? { title, names: [], chair: false };
+    g.chair ||= chair;
+    g.names.push([m.rank?.trim(), name].filter(Boolean).join(' '));
     groups.set(key, g);
   }
   const list = [...groups.values()];
   if (!list.length) return [{ title: 'Người lập', names: [fallback.creatorName] }, { title: 'Thủ trưởng đơn vị', names: [fallback.approverName] }];
-  const isChair = (s: SummarySignature) => /chủ tịch|trưởng ban/i.test(s.title);
-  return [...list.filter((s) => !isChair(s)), ...list.filter(isChair)];
+  return [...list.filter((s) => !s.chair), ...list.filter((s) => s.chair)].map(({ title, names }) => ({ title, names }));
 }

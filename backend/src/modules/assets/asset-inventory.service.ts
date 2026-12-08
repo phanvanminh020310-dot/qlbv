@@ -484,7 +484,15 @@ export class AssetInventoryService {
   private cleanCommittee(v: unknown): InventoryMember[] {
     return (Array.isArray(v) ? v : [])
       .map((m) => (m && typeof m === 'object' ? (m as Record<string, unknown>) : {}))
-      .map((m) => ({ name: String(m.name ?? '').trim(), position: String(m.position ?? '').trim(), role: String(m.role ?? '').trim() }))
+      .map((m) => {
+        const t = (k: string, max: number) => String(m[k] ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
+        const out: InventoryMember = { name: t('name', 120), position: t('position', 120), role: t('role', 80) };
+        const rank = t('rank', 20);
+        const signTitle = t('signTitle', 80);
+        if (rank) out.rank = rank;
+        if (signTitle) out.signTitle = signTitle;
+        return out;
+      })
       .filter((m) => m.name)
       .slice(0, 30);
   }
@@ -1167,7 +1175,7 @@ export class AssetInventoryService {
       decisionText: d.decisionNo || '………………………………………………',
       scopeText: d.scopeText,
       committeeText: committee.length
-        ? committee.map((m) => `- Ông/bà ${m.name}${m.position ? `, ${m.position}` : ''}${m.role ? ` — ${m.role}` : ''}`).join('\n')
+        ? committee.map((m) => `- Ông/bà ${m.rank ? `${m.rank} ` : ''}${m.name}${m.position ? `, ${m.position}` : ''}${m.role ? ` — ${m.role}` : ''}`).join('\n')
         : '- ………………………………………………',
       summaryText:
         `Theo sổ sách: ${st.expected} tài sản, nguyên giá ${fmt(st.expectedCost)} đồng. Thực tế kiểm kê: có mặt ${Math.max(0, st.found - extraCount)} tài sản, nguyên giá ${fmt(st.foundCost)} đồng. ` +
@@ -1228,6 +1236,8 @@ export class AssetInventoryService {
       modelId: r.model_id == null ? null : n(r.model_id), modelCode: String(r.model_code ?? ''), modelName: String(r.model_name ?? ''), modelGroup: String(r.model_group ?? ''),
       modelPrice: n(r.model_price), categoryCode: String(r.category_code ?? ''), categoryName: String(r.category_name ?? ''), name: String(r.name ?? ''), unit: String(r.unit ?? ''), qty: n(r.quantity) || 1,
     });
+    // Đợt chưa quét tài sản nào → Thành tiền tạm tính theo sổ sách thay vì để trống
+    const valueByBook = items.length > 0 && items.every((r) => (r.check_state ?? 'CHUA_KIEM') === 'CHUA_KIEM');
     const summary = summarizeInventory(
       items.map((r): SummaryItemInput => ({
         ...base(r),
@@ -1237,6 +1247,7 @@ export class AssetInventoryService {
         bookStatus: String(r.book_status ?? ''), resolution: String(r.resolution ?? ''),
       })),
       decreases.map((r): SummaryDecreaseInput => base(r)),
+      { valueByBook },
     );
     const [hospitalName, parentOrgName, place, director] = await Promise.all([
       this.settings.get('hospital.name', ''),
@@ -1254,6 +1265,7 @@ export class AssetInventoryService {
       snapshotDate: snapIso,
       placeDateText: `${place ? `${place}, ngày` : 'Ngày'} ${dd} tháng ${mm} năm ${yy}`,
       draft: d.status !== 'HOAN_TAT',
+      valueByBook,
       ...summary,
       signatures: summarySignatures(d.committee ?? [], { creatorName: d.createdByName, approverName: d.approvedByName || director }),
     });

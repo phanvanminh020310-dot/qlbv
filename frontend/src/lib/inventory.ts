@@ -47,7 +47,7 @@ export interface InventoryRow {
   id: number; code: string; name: string; status: string; statusLabel: string;
   scope: { departmentIds?: number[]; locationIds?: number[]; categoryIds?: number[]; groups?: string[]; includeStore?: boolean };
   scopeText: string; plannedDate: string | null; snapshotAt: string | null; finishedAt: string | null; completedAt: string | null;
-  decisionNo: string; committee: { name: string; position?: string; role?: string }[];
+  decisionNo: string; committee: { name: string; position?: string; role?: string; rank?: string; signTitle?: string }[];
   memberIds: number[]; blind: boolean; note: string; conclusion: string;
   createdByName: string; approvedByName: string;
   stats: InventoryStats;

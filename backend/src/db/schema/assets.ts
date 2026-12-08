@@ -517,6 +517,10 @@ export interface InventoryMember {
   position?: string;
   /** Chức trách trong hội đồng: Chủ tịch, Uỷ viên, Thư ký… */
   role?: string;
+  /** Cấp bậc in trước họ tên ở khối chữ ký (T1, U4…) — tuỳ chọn */
+  rank?: string;
+  /** Chức danh ký trên bảng tổng hợp: Phụ trách CNTT, Thư ký tổ kiểm kê, Chủ tịch HĐKK… — tuỳ chọn */
+  signTitle?: string;
 }
 
 export const assetInventories = pgTable(
