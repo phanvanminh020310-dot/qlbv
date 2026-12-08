@@ -30,7 +30,7 @@ async function bootstrap(): Promise<void> {
 
   app.enableCors({
     origin: config.corsOrigins.includes('*') ? true : config.corsOrigins,
-    credentials: true,
+    credentials: !config.corsOrigins.includes('*'),
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept-Language'],
     exposedHeaders: ['Content-Disposition', 'X-Total-Count'],

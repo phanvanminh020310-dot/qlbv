@@ -66,6 +66,8 @@ export class AuthService {
   async login(dto: LoginDto, meta: { ip: string; userAgent: string }) {
     const username = dto.username.trim();
     const failedKey = `auth:fail:${username.toLowerCase()}`;
+    const ipFailedKey = `auth:fail-ip:${meta.ip || 'unknown'}`;
+    if (Number(await this.cache.get(ipFailedKey) ?? 0) >= 30) throw new ForbiddenException('Quá nhiều lần đăng nhập thất bại từ địa chỉ này. Thử lại sau.');
 
     const [user] = await this.db.db
       .select()
@@ -74,6 +76,7 @@ export class AuthService {
       .limit(1);
 
     if (!user) {
+      await this.cache.incr(ipFailedKey, 900);
       await this.recordLogin(null, username, false, 'Không tồn tại tài khoản', meta);
       throw new UnauthorizedException('Sai tên đăng nhập hoặc mật khẩu');
     }
@@ -93,6 +96,7 @@ export class AuthService {
     const ok = await bcrypt.compare(dto.password, user.passwordHash);
     if (!ok) {
       const fails = await this.cache.incr(failedKey, config.security.lockMinutes * 60);
+      await this.cache.incr(ipFailedKey, 900);
       await this.db.db
         .update(users)
         .set({ failedLoginCount: sql`${users.failedLoginCount} + 1` })
