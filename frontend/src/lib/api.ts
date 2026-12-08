@@ -42,7 +42,8 @@ export class ApiRequestError extends Error {
 function setCookie(name: string, value: string, days = 1): void {
   if (typeof document === 'undefined') return;
   const expires = new Date(Date.now() + days * 86_400_000).toUTCString();
-  document.cookie = `${name}=${encodeURIComponent(value)}; expires=${expires}; path=/; SameSite=Lax`;
+  const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = `${name}=${encodeURIComponent(value)}; expires=${expires}; path=/; SameSite=Lax${secure}`;
 }
 
 function deleteCookie(name: string): void {
@@ -78,6 +79,7 @@ type Options = Omit<RequestInit, 'body'> & {
   raw?: boolean;
   /** Bỏ qua tự động làm mới token */
   noRetry?: boolean;
+  timeoutMs?: number;
 };
 
 let refreshing: Promise<boolean> | null = null;
@@ -112,13 +114,16 @@ async function tryRefresh(): Promise<boolean> {
 }
 
 export async function apiFetch<T = unknown>(path: string, options: Options = {}): Promise<T> {
-  const { body, raw, noRetry, headers, ...rest } = options;
+  const { body, raw, noRetry, headers, timeoutMs = 60_000, signal, ...rest } = options;
+  const timeoutSignal = timeoutMs > 0 ? AbortSignal.timeout(timeoutMs) : undefined;
+  const effectiveSignal = signal && timeoutSignal ? AbortSignal.any([signal, timeoutSignal]) : signal ?? timeoutSignal;
   const access = tokenStore.access;
 
   // FormData / tệp nhị phân (Blob, File) được gửi nguyên vẹn; còn lại gửi JSON
   const passThrough = body instanceof FormData || (typeof Blob !== 'undefined' && body instanceof Blob);
   const response = await fetch(`${API_BASE}${path}`, {
     ...rest,
+    signal: effectiveSignal,
     headers: {
       ...(body !== undefined && !passThrough ? { 'Content-Type': 'application/json' } : {}),
       ...(body instanceof Blob && !(body instanceof FormData) ? { 'Content-Type': 'application/octet-stream' } : {}),

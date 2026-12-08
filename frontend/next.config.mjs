@@ -32,11 +32,17 @@ const nextConfig = {
     // nhập Excel). Tệp sao lưu lớn đi qua route streaming riêng: src/app/api/backups/upload.
     middlewareClientMaxBodySize: '100mb',
   },
+  async headers() {
+    return [{ source: '/:path*', headers: [
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+      { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+      { key: 'Permissions-Policy', value: 'geolocation=(), microphone=(), camera=(self)' },
+    ]}];
+  },
   async rewrites() {
     return [
       { source: '/api/:path*', destination: `${API_PROXY_TARGET}/api/:path*` },
-      // Giữ tương thích logo/tệp ảnh cũ lưu ở backend khi được dùng làm favicon/PWA asset.
-      { source: '/files/:path*', destination: `${API_PROXY_TARGET}/files/:path*` },
       { source: '/health', destination: `${API_PROXY_TARGET}/health` },
     ];
   },
