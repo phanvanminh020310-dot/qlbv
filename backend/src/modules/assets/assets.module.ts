@@ -13,12 +13,14 @@ import { AssetTransactionsService } from './asset-transactions.service';
 import { AssetVoucherService } from './asset-voucher.service';
 import { AssetBooksController, AssetCatalogsController, AssetDepreciationController, AssetsController, AssetTransactionsController } from './assets.controller';
 import { AssetsService } from './assets.service';
+import { AssetEnterpriseController } from './asset-enterprise.controller';
+import { AssetEnterpriseService } from './asset-enterprise.service';
 
 /** Phân hệ Quản lý tài sản: sổ quản lý (CNTT, Dược – TBYT…) · danh mục · hồ sơ · chứng từ nghiệp vụ · khấu hao/hao mòn · in tem · nhập/xuất · kiểm kê · báo cáo · lịch bảo trì */
 @Module({
   imports: [SettingsModule],
-  controllers: [AssetBooksController, AssetCatalogsController, AssetsController, AssetTransactionsController, AssetDepreciationController, AssetInventoryController, AssetReportsController],
-  providers: [AssetAuditService, AssetBooksService, AssetsService, AssetCatalogsService, AssetTransactionsService, AssetDepreciationService, AssetLabelsService, AssetIoService, AssetVoucherService, AssetInventoryService, AssetReportsService],
+  controllers: [AssetBooksController, AssetCatalogsController, AssetsController, AssetTransactionsController, AssetDepreciationController, AssetInventoryController, AssetReportsController, AssetEnterpriseController],
+  providers: [AssetAuditService, AssetBooksService, AssetsService, AssetCatalogsService, AssetTransactionsService, AssetDepreciationService, AssetLabelsService, AssetIoService, AssetVoucherService, AssetInventoryService, AssetReportsService, AssetEnterpriseService],
   exports: [AssetsService, AssetBooksService, AssetAuditService],
 })
 export class AssetsModule {}
