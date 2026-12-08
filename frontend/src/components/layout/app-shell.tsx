@@ -54,7 +54,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <Topbar onOpenMenu={() => setMobileOpen(true)} />
         <main id="app-main" tabIndex={-1} className="app-shell-main min-w-0 flex-1 p-3 lg:p-5">{children}</main>
         <footer className="app-shell-footer shrink-0 border-t px-4 py-3 text-center text-[11px] text-[var(--muted-foreground)]">
-          QLBS — Phần mềm Quản lý Bệnh viện · Sửa hồ sơ bệnh án · Báo cáo khoa · Thiết kế bản in
+          Bệnh viện quân y 4
         </footer>
       </div>
     </div>
