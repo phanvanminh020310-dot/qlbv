@@ -144,6 +144,20 @@ Arena giới hạn credit theo ngày; mỗi tệp/kết quả lệnh đọc vào
 - `STATE.md` §0 giữ ngắn: chi tiết việc đã xong chuyển sang `.ai/LICH-SU.md` (grep khi cần, không đọc cả tệp).
 - Báo cáo cho người dùng ngắn gọn, đúng trọng tâm.
 
+## 8c. Cách làm việc hiệu quả (rút từ các phiên làm tốt)
+
+1. **Hiểu đúng trước khi làm:** đọc kỹ yêu cầu + `STATE.md` §0; mơ hồ thì hỏi 1 lần bằng câu hỏi có lựa chọn.
+2. **Khảo sát có mục tiêu:** `grep -n` tìm đúng hàm/tệp liên quan rồi mới sửa; không đọc lan man cả thư mục.
+3. **Kiểm chứng bằng chính code thật:** chạy đúng service/test liên quan (PGlite) thay vì đoán; báo kết quả thật.
+4. **Tác vụ nặng tuần tự, có kiểm soát:** chỉ MỘT tiến trình nặng mỗi lúc (npm ci → tsc/nest build → test → next build);
+   dùng `start_process` + `get_process_output wait_for=exit`; treo quá 10 phút → `stop_process`, đọc `tail` log, tìm
+   nguyên nhân, không khởi chạy lại y nguyên. Kiểm tra nhanh trước: `npx tsc --noEmit -p backend` (sau `npm ci`).
+5. **Không push khi chưa build đạt.** Không xác nhận được build → KHÔNG push, báo rõ cho người dùng. Lệnh
+   `update.sh` trên VPS phải chạy thành công một lần (người dùng đã phàn nàn khi update.sh báo lỗi).
+6. **Workspace < 128 MB:** không để binary/bộ cài (tailscale, Playwright, dump) trong `/home/user` — đặt ở `/tmp`.
+   Vượt hạn mức thì tệp không được lưu và phiên sau hỏng.
+7. **Báo cáo ngắn:** làm gì, kết quả kiểm chứng, việc người dùng cần làm, việc còn mở.
+
 ## 9. Kết thúc mỗi yêu cầu — checklist
 
 - [ ] Test mới + toàn bộ test backend đạt; `nest build` + khởi động thật; `next build` đạt (nếu đụng frontend)
