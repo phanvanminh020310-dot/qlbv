@@ -402,10 +402,12 @@ export class DutyRequestService {
     const req = await this.getRequest(id);
     if (req.targetUserId !== user.id) throw new ForbiddenException('Chỉ người được đề nghị mới từ chối');
     if (req.status !== 'CHO_NGUOI_NHAN') throw new ConflictException('Yêu cầu không còn chờ bạn phản hồi');
-    await this.db.db
+    const declined = await this.db.db
       .update(dutyRequests)
       .set({ status: 'TU_CHOI', responseNote: dto.note ?? '', targetRespondedAt: new Date(), resolvedAt: new Date(), updatedAt: new Date() })
-      .where(eq(dutyRequests.id, id));
+      .where(and(eq(dutyRequests.id, id), eq(dutyRequests.status, 'CHO_NGUOI_NHAN')))
+      .returning({ id: dutyRequests.id });
+    if (!declined.length) throw new ConflictException('Yêu cầu đã thay đổi trạng thái');
     await this.core.log(this.db.db, { periodId: req.periodId, slotId: req.slotId, requestId: id, action: 'REQUEST_DECLINED', actorId: user.id, userId: req.requesterId, reason: dto.note ?? '' });
     this.core.notifyAfterCommit([req.requesterId], {
       title: 'Đề nghị đổi ca bị từ chối',
@@ -423,10 +425,12 @@ export class DutyRequestService {
     const req = await this.getRequest(id);
     if (req.requesterId !== user.id) throw new ForbiddenException('Chỉ người tạo yêu cầu mới huỷ được');
     if (!OPEN_STATUSES.includes(req.status)) throw new ConflictException('Yêu cầu đã được xử lý, không thể huỷ');
-    await this.db.db
+    const cancelled = await this.db.db
       .update(dutyRequests)
       .set({ status: 'HUY', resolvedAt: new Date(), updatedAt: new Date() })
-      .where(eq(dutyRequests.id, id));
+      .where(and(eq(dutyRequests.id, id), inArray(dutyRequests.status, OPEN_STATUSES)))
+      .returning({ id: dutyRequests.id });
+    if (!cancelled.length) throw new ConflictException('Yêu cầu đã thay đổi trạng thái');
     await this.core.log(this.db.db, { periodId: req.periodId, slotId: req.slotId, requestId: id, action: 'REQUEST_CANCELLED', actorId: user.id });
     if (req.targetUserId) {
       this.core.notifyAfterCommit([req.targetUserId], { title: 'Đề nghị đổi ca đã được huỷ', body: `${user.fullName} đã huỷ đề nghị.`, level: 'INFO', link: '/lich-truc/cua-toi', module: 'DUTY', entityId: String(id) });
@@ -473,10 +477,12 @@ export class DutyRequestService {
         throw new ForbiddenException('Bạn không có quyền duyệt đổi ca của nhân viên khoa này');
       }
     }
-    await this.db.db
+    const rejected = await this.db.db
       .update(dutyRequests)
       .set({ status: 'TU_CHOI', responseNote: dto.note, resolvedBy: user.id, resolvedAt: new Date(), updatedAt: new Date() })
-      .where(eq(dutyRequests.id, id));
+      .where(and(eq(dutyRequests.id, id), eq(dutyRequests.status, 'CHO_DUYET')))
+      .returning({ id: dutyRequests.id });
+    if (!rejected.length) throw new ConflictException('Yêu cầu đã thay đổi trạng thái');
     await this.core.log(this.db.db, { periodId: req.periodId, slotId: req.slotId, requestId: id, action: 'REQUEST_REJECTED', actorId: user.id, userId: req.requesterId, reason: dto.note });
     this.core.notifyAfterCommit([req.requesterId, req.targetUserId], {
       title: 'Yêu cầu ca khám bị từ chối',
@@ -511,7 +517,7 @@ export class DutyRequestService {
       await tx.delete(dutyAssignments).where(eq(dutyAssignments.id, giver.id));
       await tx.insert(dutyAssignments).values({ slotId: req.slotId, userId: receiverId, source: 'NHUONG', createdBy: actorId });
     }
-    await tx
+    const approvedSwap = await tx
       .update(dutyRequests)
       .set({
         status: 'DA_DUYET',
@@ -521,7 +527,9 @@ export class DutyRequestService {
         targetRespondedAt: req.targetRespondedAt ?? new Date(),
         updatedAt: new Date(),
       })
-      .where(eq(dutyRequests.id, req.id));
+      .where(and(eq(dutyRequests.id, req.id), inArray(dutyRequests.status, OPEN_STATUSES)))
+      .returning({ id: dutyRequests.id });
+    if (!approvedSwap.length) throw new ConflictException('Yêu cầu đã thay đổi trạng thái');
     await this.core.log(tx, {
       periodId: req.periodId,
       slotId: req.slotId,
@@ -560,7 +568,7 @@ export class DutyRequestService {
         violations = res.errors.map((e) => e.message);
         await tx.insert(dutyAssignments).values({ slotId: req.slotId, userId: replacementId, source: 'NGOAI_LE', createdBy: user.id, note: dto.note ?? '' });
       }
-      await tx
+      const approvedException = await tx
         .update(dutyRequests)
         .set({
           status: 'DA_DUYET',
@@ -570,7 +578,9 @@ export class DutyRequestService {
           responseNote: dto.note ?? (replacementId ? 'Đã xếp người thay' : 'Đã gỡ, chưa có người thay'),
           updatedAt: new Date(),
         })
-        .where(eq(dutyRequests.id, req.id));
+        .where(and(eq(dutyRequests.id, req.id), eq(dutyRequests.status, 'CHO_DUYET')))
+        .returning({ id: dutyRequests.id });
+      if (!approvedException.length) throw new ConflictException('Yêu cầu đã thay đổi trạng thái');
       await this.core.log(tx, {
         periodId: req.periodId,
         slotId: req.slotId,
