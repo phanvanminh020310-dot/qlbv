@@ -208,3 +208,12 @@ Nguyên văn: "viết tiếp phân hệ quản lý tài sản chuyên nghiệp, 
 - Báo cáo: `ReportResult{columns,rows,summary,chart}`; dòng `_kind: group|subtotal|total`; renderer PDF đọc `row.__style` (đã vá `pdf-renderer.ts` — dòng nhóm in đậm, nền khác, không kẻ ô thụt sai).
 - Lịch bảo trì: `schedule()` chiếu `next_* + interval` tới `to`; sự kiện `projected` (đường đứt). ICS sinh ở client (bảo trì page) — không cần thư viện.
 - Nhắc hạn: dedupe theo `(userId, module=ASSET, entityId=ngày)` để chạy lại không gửi trùng.
+
+## C. Lưu trữ từ STATE.md §0 (07/12/2026)
+
+### Sổ thiết bị CNTT/DSMay (lưu trữ) — ĐÃ sửa theo dữ liệu cũ (10/10/2026, mục 4 dòng 40)
+- File gốc: Google Drive `2026 - Trang thiet bi CNTT moi.xlsm` (id `1tlW4l_P_ktIfuC1zkEZZwL00BAwYS1U_`), tải về `/home/user/google_drive/` (ngoài repo). DSMay A7:AL682 (tiêu đề 3 tầng 7–9, hàng 10 ký hiệu, dữ liệu từ 11; W=S+T−U, X=W×K, AJ=U, AK kiểm tra tổng cấp CL), DMMay (176 mã, hàng tiêu đề mục = nhóm, cột Nhóm lẫn ĐVT), dskhoa (20 khoa), KK_THTB, DS thanh ly; có VBA.
+- **Nguyên tắc chốt:** KHÔNG tạo/sửa khoa hay người dùng; chỉ đối chiếu (mã/tên/tên tắt → dskhoa → bảng `asset_register_aliases` do người dùng chọn). Giữ mã `DS-<hash>-n` cũ (Tên máy BV trùng 41 lần nên không làm mã). Đơn giá × SL thực tế → nguyên giá. Chỉ điền trường hồ sơ đang trống hoặc khi ô sổ đổi; tài sản có chứng từ duyệt/chốt khấu hao → không đổi khoa/vị trí/nguyên giá/ngày/trạng thái (cảnh báo). Trạng thái chỉ đổi giữa TRONG_KHO/DANG_SU_DUNG (+ CHO_THANH_LY khi Xin thanh lý>0 & SL thực tế=0, TRONG_KHO khi “Thu hồi”, HONG khi toàn cấp 5); tình trạng từ cấp CL 1–5.
+- Chạy thật trên file (khoa giả lập kiểu production): 672 dòng, 0 lỗi; 669 gắn khoa (A5, DU khớp qua dskhoa); 621 đang dùng; 332 vị trí tạo dưới khoa; loại: Máy tính/Laptop/Tablet→CNTT-MT, mạng/modem/server→CNTT-MANG, máy in→VP-IN, tạo CNTT-CAMERA/CNTT-MAYCHIEU/CNTT-KHAC; xuất → nhập lại khớp 100% (0 khác biệt, 36 cột).
+- Chưa làm (đề xuất tiếp): chốt kỳ kiểm kê mới (đổi nhãn kỳ, S:=W) và nối với phân hệ Kiểm kê; Phụ lục KK240101 theo mục; hiện đại hoá giao diện toàn app ngoài sổ thiết bị.
+

@@ -9,7 +9,7 @@
 
 ---
 
-## 0. TRẠNG THÁI MỚI NHẤT (cập nhật 06/12/2026 — đọc mục này trước)
+## 0. TRẠNG THÁI MỚI NHẤT (cập nhật 07/12/2026 — đọc mục này trước)
 
 - **Mới: hạn hoàn thành công việc:** tách ngày và giờ để việc chỉ chọn ngày không bị lưu thành không hạn; giờ trống mặc định 23:59 giờ Việt Nam; chặn nhập chưa đầy đủ, giữ không hạn khi bỏ trống, xoá ngày sẽ xoá giờ. Không migration, không sửa dữ liệu cũ; công việc đã lưu hạn trống phải nhập lại. Kiểm thử: bộ backend 264 đạt, 9 bỏ qua; kiểm thử mô phỏng liên quan 2 đạt; desktop 3 trường hợp mô phỏng; ảnh mobile đã xem, kiểm thử mobile tương tác chưa hoàn tất do môi trường chậm; backend/typecheck/build và frontend typecheck/build đã đạt trước chỉnh sửa xoá giờ khi xoá ngày. Theo yêu cầu mới, ưu tiên kiểm thử mô phỏng nhanh trong sandbox; chỉ dùng VPS để đọc/đối chiếu, không kiểm thử hoặc build trực tiếp trên VPS.
 
@@ -30,11 +30,11 @@
 - Không thêm lại banner/lời mời cài PWA.
 - Mọi thay đổi: có test, không ảnh hưởng dữ liệu cũ, giữ deploy 1 lệnh `update.sh`.
 
-### Sổ thiết bị CNTT/DSMay — ĐÃ sửa theo dữ liệu cũ (10/10/2026, mục 4 dòng 40)
-- File gốc: Google Drive `2026 - Trang thiet bi CNTT moi.xlsm` (id `1tlW4l_P_ktIfuC1zkEZZwL00BAwYS1U_`), tải về `/home/user/google_drive/` (ngoài repo). DSMay A7:AL682 (tiêu đề 3 tầng 7–9, hàng 10 ký hiệu, dữ liệu từ 11; W=S+T−U, X=W×K, AJ=U, AK kiểm tra tổng cấp CL), DMMay (176 mã, hàng tiêu đề mục = nhóm, cột Nhóm lẫn ĐVT), dskhoa (20 khoa), KK_THTB, DS thanh ly; có VBA.
-- **Nguyên tắc chốt:** KHÔNG tạo/sửa khoa hay người dùng; chỉ đối chiếu (mã/tên/tên tắt → dskhoa → bảng `asset_register_aliases` do người dùng chọn). Giữ mã `DS-<hash>-n` cũ (Tên máy BV trùng 41 lần nên không làm mã). Đơn giá × SL thực tế → nguyên giá. Chỉ điền trường hồ sơ đang trống hoặc khi ô sổ đổi; tài sản có chứng từ duyệt/chốt khấu hao → không đổi khoa/vị trí/nguyên giá/ngày/trạng thái (cảnh báo). Trạng thái chỉ đổi giữa TRONG_KHO/DANG_SU_DUNG (+ CHO_THANH_LY khi Xin thanh lý>0 & SL thực tế=0, TRONG_KHO khi “Thu hồi”, HONG khi toàn cấp 5); tình trạng từ cấp CL 1–5.
-- Chạy thật trên file (khoa giả lập kiểu production): 672 dòng, 0 lỗi; 669 gắn khoa (A5, DU khớp qua dskhoa); 621 đang dùng; 332 vị trí tạo dưới khoa; loại: Máy tính/Laptop/Tablet→CNTT-MT, mạng/modem/server→CNTT-MANG, máy in→VP-IN, tạo CNTT-CAMERA/CNTT-MAYCHIEU/CNTT-KHAC; xuất → nhập lại khớp 100% (0 khác biệt, 36 cột).
-- Chưa làm (đề xuất tiếp): chốt kỳ kiểm kê mới (đổi nhãn kỳ, S:=W) và nối với phân hệ Kiểm kê; Phụ lục KK240101 theo mục; hiện đại hoá giao diện toàn app ngoài sổ thiết bị.
+### Tài sản CNTT — ĐÃ NHẬP XONG lên web (07/12/2026)
+- Người dùng xác nhận tài sản CNTT đã import thành công vào QLBV. **Google Drive đã ngắt — không đọc lại file Excel CNTT**
+  (quy tắc tiết kiệm token: `AGENTS.md` §8b). Chi tiết cách chuyển đổi DSMay cũ: `grep -n "DSMay" .ai/LICH-SU.md`.
+- Truy cập VPS (chỉ đọc, chưa sửa gì): Tailscale + SSH vào máy **dexx** (100.116.178.55, LAN `.75`, user `dexx`) đã chạy;
+  máy **qlbv** (100.68.51.66, production `.76`) chưa cài key — chỉ vào khi người dùng cho phép. Mọi thay đổi web/DB phải hỏi trước.
 
 ### Đang chờ người dùng trả lời
 1. Có ẩn các chỉ số tích luỹ cũ (`SYS_TRUC_TICH_LUY`, …) không?
