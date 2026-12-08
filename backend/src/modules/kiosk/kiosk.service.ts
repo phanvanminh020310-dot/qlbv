@@ -500,6 +500,15 @@ export class KioskService implements OnModuleInit, OnModuleDestroy {
     ).replace(/\/+$/, "");
   }
 
+  private aiServiceHeaders(): Record<string, string> {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    const apiKey = process.env.AI_SERVICE_API_KEY?.trim();
+    if (apiKey) headers["X-AI-Service-Key"] = apiKey;
+    return headers;
+  }
+
   // --- 1. QUẢN LÝ PHIÊN QR & REALTIME SSE CHO PHÒNG KHÁM ---
 
   registerSseClient(
@@ -2285,7 +2294,7 @@ export class KioskService implements OnModuleInit, OnModuleDestroy {
         {
           method: "POST",
           signal: AbortSignal.timeout(20_000),
-          headers: { "Content-Type": "application/json" },
+          headers: this.aiServiceHeaders(),
           body: JSON.stringify({ image_base64: imageBase64 }),
         },
       );
@@ -2322,7 +2331,7 @@ export class KioskService implements OnModuleInit, OnModuleDestroy {
       const resp = await fetch(`${this.aiServiceUrl}/api/ai/liveness-pad`, {
         method: "POST",
         signal: AbortSignal.timeout(20_000),
-        headers: { "Content-Type": "application/json" },
+        headers: this.aiServiceHeaders(),
         body: JSON.stringify({
           image_base64: imageBase64,
           challenges_passed: challenges,
@@ -2359,7 +2368,7 @@ export class KioskService implements OnModuleInit, OnModuleDestroy {
         {
           method: "POST",
           signal: AbortSignal.timeout(20_000),
-          headers: { "Content-Type": "application/json" },
+          headers: this.aiServiceHeaders(),
           body: JSON.stringify({
             image_base64: imageBase64,
             challenges_passed: challenges,
