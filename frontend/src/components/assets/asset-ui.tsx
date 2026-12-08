@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, BookCopy, Boxes, CalendarClock, ClipboardCheck, ClipboardList, LayoutDashboard, Printer, ScanLine, Search, Settings2, TrendingDown, X } from 'lucide-react';
+import { BarChart3, BookCopy, Boxes, Building2, CalendarClock, ClipboardCheck, ClipboardList, LayoutDashboard, Printer, ScanLine, Search, Settings2, TrendingDown, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -98,7 +98,7 @@ const SUBNAV = [
   { href: '/tai-san/kiem-ke', label: 'Kiểm kê', icon: ClipboardList, perm: ['asset.inventory.view', 'asset.inventory.scan', 'asset.inventory.manage'] },
   { href: '/tai-san/khau-hao', label: 'Khấu hao', icon: TrendingDown, perm: ['asset.depreciation.view'] },
   { href: '/tai-san/bao-tri', label: 'Lịch bảo trì', icon: CalendarClock, perm: ['asset.view'] },
-  { href: '/tai-san/doanh-nghiep', label: 'Doanh nghiệp', icon: CalendarClock, perm: ['asset.view'] },
+  { href: '/tai-san/doanh-nghiep', label: 'Doanh nghiệp', icon: Building2, perm: ['asset.view'] },
   { href: '/tai-san/bao-cao', label: 'Báo cáo', icon: BarChart3, perm: ['asset.report.view'] },
   { href: '/tai-san/in-tem', label: 'In tem', icon: Printer, perm: ['asset.label.print'] },
   { href: '/tai-san/tra-cuu', label: 'Quét mã', icon: ScanLine, perm: ['asset.view'] },
