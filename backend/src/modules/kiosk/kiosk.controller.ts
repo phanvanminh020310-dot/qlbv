@@ -15,7 +15,7 @@ import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Response } from "express";
 import * as fs from "fs";
 import * as path from "path";
-import { ClientInfo, CurrentUser, Public } from "../../common/decorators";
+import { AuthenticatedOnly, ClientInfo, CurrentUser, Public } from "../../common/decorators";
 import type {
   AccessContext,
   ClientMeta,
@@ -230,7 +230,7 @@ export class KioskController {
     });
   }
 
-  @Public()
+  @AuthenticatedOnly()
   @Get("biometrics/status/:userId")
   @ApiOperation({
     summary: "Kiểm tra trạng thái đăng ký sinh trắc học của nhân viên",
@@ -273,6 +273,7 @@ export class KioskController {
     );
   }
 
+  @AuthenticatedOnly()
   @Get("global-release")
   @Header("Cache-Control", "no-store")
   @ApiOperation({
@@ -284,6 +285,7 @@ export class KioskController {
     return this.service.getGlobalEmergencyReleaseStatus(user);
   }
 
+  @AuthenticatedOnly()
   @Post("global-release")
   @ApiOperation({
     summary: "ADMIN mở khẩn cấp mọi Kiosk có ca trực hiện hành",
@@ -307,6 +309,7 @@ export class KioskController {
     return { success: true, message: "Đã khoá phòng khám." };
   }
 
+  @AuthenticatedOnly()
   @Post("enroll")
   @ApiOperation({
     summary: "Đăng ký khuôn mặt Bác sĩ (Kiểm soát quyền & rà soát trùng lặp)",
@@ -324,7 +327,7 @@ export class KioskController {
     );
   }
 
-  @Public()
+  @AuthenticatedOnly()
   @Get("doctors/:userId/avatar")
   @ApiOperation({ summary: "Xem ảnh đại diện sinh trắc học đã lưu của Bác sĩ" })
   async getDoctorAvatar(
