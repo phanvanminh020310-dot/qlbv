@@ -181,6 +181,29 @@ else
   CHANGED=$(git diff --name-only "$OLD" "$NEW")
 fi
 
+# ---------------------------------------------------------------- so với bản ĐÃ TRIỂN KHAI THÀNH CÔNG
+# Chỉ so trước/sau git pull là chưa đủ: nếu code đã được pull từ trước (lần chạy trước lỗi giữa chừng, hoặc
+# ai đó đã git pull trên máy chủ) thì lần sau báo "không có commit mới" và KHÔNG dựng lại → giao diện cũ.
+# Vì vậy ghi commit đã chạy thành công vào data/.deployed-commit và luôn so code hiện tại với commit đó.
+DEPLOYED_FILE="data/.deployed-commit"
+DEPLOYED=$( { tr -cd '0-9a-f' 2>/dev/null <"$DEPLOYED_FILE" | head -c 40; } 2>/dev/null || true)
+if [[ -z "$DEPLOYED" ]]; then
+  warn "Chưa có dấu bản đã triển khai ($DEPLOYED_FILE) — dựng lại api + web một lần để chắc chắn khớp code ${NEW:0:7}"
+  FORCE_API=1; FORCE_WEB=1
+elif [[ "$DEPLOYED" != "$NEW" ]]; then
+  if git cat-file -e "${DEPLOYED}^{commit}" 2>/dev/null; then
+    PENDING=$(git diff --name-only "$DEPLOYED" "$NEW" || true)
+    if [[ -n "$PENDING" ]]; then
+      [[ "$OLD" == "$NEW" ]] && warn "Code ${NEW:0:7} đã có trên máy nhưng chưa được dựng (bản đang chạy: ${DEPLOYED:0:7}) — dựng bù"
+      CHANGED=$(printf '%s\n%s\n' "$CHANGED" "$PENDING" | sed '/^$/d' | sort -u)
+    fi
+  else
+    warn "Không tìm thấy commit đã triển khai ${DEPLOYED:0:7} — dựng lại api + web"
+    FORCE_API=1; FORCE_WEB=1
+  fi
+fi
+mark_deployed() { git rev-parse HEAD >"$DEPLOYED_FILE" 2>/dev/null || true; }
+
 # ---------------------------------------------------------------- HTTPS hostname có certificate CA tin cậy
 # Không proxy Cloudflare: DNS-01 chỉ tạo TXT public; body QR/liveness đi trực tiếp LAN.
 # Cấu hình cũ https://IP:3000 và data/ssl luôn được giữ nguyên.
@@ -471,6 +494,7 @@ grep -qE '^(docker-compose\.yml|\.env\.example)$' <<<"$CHANGED" && COMPOSE_CHANG
 if [[ ${#BUILD[@]} -eq 0 && ${#RECREATE[@]} -eq 0 && $COMPOSE_CHANGED -eq 0 ]]; then
   step "Không có thay đổi cần dựng lại"
   ok "Chỉ đổi tài liệu hoặc không có gì mới — hệ thống giữ nguyên"
+  mark_deployed
   prune_build_cache
   "${DC[@]}" ps
   exit 0
@@ -573,6 +597,7 @@ prune_build_cache
 
 ELAPSED=$(( $(date +%s) - START ))
 if [[ $FAIL -eq 0 ]]; then
+  mark_deployed
   printf '\n%s✓ Cập nhật xong sau %ss.%s Nhớ bấm Ctrl+F5 trên trình duyệt.\n' "$C_G" "$ELAPSED" "$C_0"
 else
   printf '\n%s! Cập nhật xong nhưng có dịch vụ chưa sẵn sàng — xem log ở trên.%s\n' "$C_Y" "$C_0"

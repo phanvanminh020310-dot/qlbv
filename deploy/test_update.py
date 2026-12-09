@@ -59,6 +59,8 @@ class UpdateSafetyTests(unittest.TestCase):
         ssl.mkdir(parents=True)
         (ssl / 'server.crt').write_text('fixture certificate, not a real certificate')
         (ssl / 'server.key').write_text('fixture key, not a real key')
+        # Mặc định coi như bản đang chạy khớp HEAD giả ('a'*40) → giữ nguyên hành vi các test cũ
+        (self.root / 'data/.deployed-commit').write_text('a' * 40 + '\n')
         self.bin = self.root / 'fake-bin'
         self.bin.mkdir()
         for name in ('docker', 'git', 'curl'):
@@ -132,6 +134,37 @@ class UpdateSafetyTests(unittest.TestCase):
         self.assertIn('docker builder prune -af --keep-storage 5GB', calls)
         self.assertLess(calls.index('compose build web'), calls.index('builder prune'))
         self.assertIn('giải phóng 1.2GB', result.stdout)
+
+    def test_missing_deployed_marker_rebuilds_both_once_and_records_commit(self):
+        # Code đã pull từ trước nhưng chưa từng được dựng (không có dấu) → phải dựng lại, không báo "không có gì mới"
+        (self.root / 'data/.deployed-commit').unlink()
+        result, calls = self.run_update(args=['--no-pull'])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('compose build api', calls)
+        self.assertIn('compose build web', calls)
+        self.assertIn('Chưa có dấu bản đã triển khai', result.stdout)
+        self.assertEqual((self.root / 'data/.deployed-commit').read_text().strip(), 'a' * 40)
+        # Lần chạy tiếp theo: đã có dấu khớp HEAD → không dựng lại
+        self.log.write_text('')
+        result, calls = self.run_update(args=['--no-pull'])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn('compose build', calls)
+
+    def test_unknown_deployed_commit_forces_rebuild(self):
+        (self.root / 'data/.deployed-commit').write_text('b' * 40)
+        bad = self.bin / 'git'
+        bad.write_text(FAKE.replace("if name=='git':\n", "if name=='git':\n if a[:1]==['cat-file']: sys.exit(1)\n", 1))
+        bad.chmod(0o700)
+        result, calls = self.run_update(args=['--no-pull'])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('compose build web', calls)
+        self.assertIn('Không tìm thấy commit đã triển khai', result.stdout)
+
+    def test_failed_health_check_does_not_record_deployed_commit(self):
+        (self.root / 'data/.deployed-commit').unlink()
+        result, _ = self.run_update(args=['--no-pull'], API_CRASH='1')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.root / 'data/.deployed-commit').exists(), 'lần chạy lỗi không được đánh dấu đã triển khai')
 
     def test_no_change_run_still_prunes_build_cache(self):
         result, calls = self.run_update(args=['--no-pull'])
