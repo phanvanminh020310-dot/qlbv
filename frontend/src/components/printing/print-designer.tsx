@@ -403,6 +403,40 @@ export function PrintDesigner({
     setSelectedIds(els.map((e) => e.id));
   };
 
+  /* ------------------------------------------------------------ Vị trí ký (Bảng tổng hợp kiểm kê) */
+  /** Thêm một vị trí ký mới: ô chức danh (gắn khoá) + ô tên {signatureSlots.<khoá>.names}, đặt bên phải vị trí ký cuối. */
+  const addSignatureSlot = () => {
+    const cur = docRef.current;
+    const all = (cur.pages ?? pages).flatMap((p) => p.elements ?? []);
+    const titles = all.filter((e) => typeof e.meta?.inventorySignatureTitleKey === 'string');
+    const used = new Set(titles.map((e) => String(e.meta!.inventorySignatureTitleKey)));
+    let n = titles.length + 1;
+    while (used.has(`slot_${n}`)) n++;
+    const key = `slot_${n}`;
+    const last = [...titles].sort((a, b) => b.x - a.x)[0];
+    const w = last?.w ?? 50;
+    const y = last?.y ?? Math.round(dims.height * 0.8);
+    let x = last ? last.x + last.w + 2 : margins.left;
+    if (x + w > dims.width - margins.right) x = Math.max(margins.left, dims.width - margins.right - w);
+    const z = Math.max(0, ...(page.elements ?? []).map((e) => e.z ?? 0)) + 1;
+    const title = 'CHỨC DANH KÝ';
+    const titleEl: PrintElement = {
+      id: nextId('text'), type: 'text', name: `Vị trí ký — ${key}`, x, y, w, h: last?.h ?? 6, z,
+      text: title, style: { ...(last?.style ?? {}), align: 'center', bold: true },
+      meta: { inventorySignatureTitleKey: key },
+    };
+    const namesEl: PrintElement = {
+      id: nextId('text'), type: 'text', name: `Người ký — ${key}`, x: x + 1, y: y + 20, w: w - 2, h: 9, z: z + 1,
+      text: `{signatureSlots.${key}.names}`, style: { align: 'center', bold: true, wrap: true, autoShrink: true },
+      meta: { inventorySignatureNameKey: key },
+    };
+    const variables = [...(cur.variables ?? []), { key: `signatureSlots.${key}.names`, label: `Người ký — ${key}`, type: 'text', group: 'Người ký (tên thay đổi theo đợt; chức danh nằm cố định trong mẫu)' }];
+    const basePages = cur.pages?.length ? cur.pages : pages;
+    apply({ ...cur, variables, pages: basePages.map((p, i) => (i === pIdx ? { ...p, elements: [...p.elements, titleEl, namesEl] } : p)) } as typeof cur);
+    setSelectedIds([titleEl.id]);
+    toast.success('Đã thêm vị trí ký — gõ lại chữ "CHỨC DANH KÝ" thành tên vị trí (vd. KẾ TOÁN), kéo tới chỗ cần in rồi Lưu mẫu');
+  };
+
   /* ------------------------------------------------------------ Tạo phần tử */
 
   const makeOfType = (type: string, x?: number, y?: number): PrintElement | null => {
@@ -1058,6 +1092,14 @@ export function PrintDesigner({
                   />
                 ))}
               </Group>
+              {docType === 'BANG_TONG_HOP_KIEM_KE' ? (
+                <Group label="Vị trí ký — bảng tổng hợp kiểm kê">
+                  <Big icon={<PenLine />} label="+ Vị trí ký" title="Thêm vị trí ký mới (ô chức danh + ô tên người ký). Đổi tên: sửa chữ ô chức danh. Bỏ: xoá cả 2 ô. Thứ tự in: trái → phải." onClick={addSignatureSlot} disabled={readOnly} />
+                  <div className="max-w-56 text-[10px] leading-tight text-[var(--muted-foreground)]">
+                    Vị trí ký lấy từ chính mẫu này: sửa chữ ô chức danh để đổi tên, xoá ô chức danh + ô tên để bỏ, kéo để đổi thứ tự. Lưu mẫu xong, form Hội đồng kiểm kê tự hiện danh sách mới.
+                  </div>
+                </Group>
+              ) : null}
             </>
           ) : null}
 

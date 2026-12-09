@@ -18,6 +18,7 @@ import { apiFetch, downloadFile } from '@/lib/api';
 import { ASSET_STATUS, GROUP_COLORS, money, moneyShort, treeLabel, useAssetBooks, useAssetCatalog, useAssetOptions } from '@/lib/assets';
 import { useAuth } from '@/lib/auth';
 import { cn, formatDate } from '@/lib/utils';
+import { SearchableSelect } from '@/components/ui/search-select';
 
 const ICONS: Record<string, LucideIcon> = {
   BookOpen, ArrowUpDown, Building2, Wrench, CalendarClock, Hourglass, Trash2, ClipboardList, LineChart,
@@ -143,7 +144,7 @@ function ReportShell() {
                 ) : p.type === 'number' ? (
                   <input type="number" className="h-9 w-full rounded-lg border bg-transparent px-2 text-sm" value={resolved[p.key]} onChange={(e) => setParams((x) => ({ ...x, [p.key]: e.target.value }))} />
                 ) : (
-                  <select className="h-9 w-full rounded-lg border bg-transparent px-2 text-sm" value={resolved[p.key]} onChange={(e) => setParams((x) => ({ ...x, [p.key]: e.target.value }))}>
+                  <SearchableSelect className="h-9 w-full rounded-lg border bg-transparent px-2 text-sm" value={resolved[p.key]} onChange={(e) => setParams((x) => ({ ...x, [p.key]: e.target.value }))}>
                     {p.type !== 'select' && <option value="">Tất cả</option>}
                     {p.type === 'book' && (books.data ?? []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                     {p.type === 'department' && (options.data?.departments ?? []).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
@@ -152,7 +153,7 @@ function ReportShell() {
                     {p.type === 'group' && Object.entries({ THIET_BI_Y_TE: 'Thiết bị y tế', CNTT: 'CNTT', MAY_MOC: 'Máy móc, thiết bị', NOI_THAT: 'Nội thất', PHUONG_TIEN: 'Phương tiện', NHA_CUA: 'Nhà cửa', CCDC: 'CCDC', KHAC: 'Khác' }).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                     {p.type === 'status' && <><option value="ACTIVE">Đang theo dõi</option>{Object.entries(ASSET_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}<option value="">Tất cả (kể cả đã giảm)</option></>}
                     {p.type === 'select' && (p.options ?? []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  </select>
+                  </SearchableSelect>
                 )}
               </div>
             ))}

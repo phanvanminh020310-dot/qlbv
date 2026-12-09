@@ -15,6 +15,7 @@ import { apiFetch } from '@/lib/api';
 import { type CatalogItem, money, treeLabel, useAssetBooks, useAssetCatalog, useAssetMeta, useAssetOptions } from '@/lib/assets';
 import { useAuth } from '@/lib/auth';
 import { cn, normalizeVN } from '@/lib/utils';
+import { SearchableSelect } from '@/components/ui/search-select';
 
 type Kind = 'categories' | 'models' | 'locations' | 'suppliers' | 'funding';
 type FieldDef = { key: string; label: string; type: 'text' | 'number' | 'bool' | 'select' | 'parent' | 'dept' | 'roles' | 'textarea' | 'book' | 'category'; enumKey?: string; span?: 2 | 3; hint?: string };
@@ -320,24 +321,24 @@ export default function AssetCatalogPage() {
                 </Select>
               ) : null}
               {f.type === 'category' ? (
-                <Select value={v(f.key)} onChange={(e) => set(f.key, e.target.value || null)}>
+                <SearchableSelect value={v(f.key)} onChange={(e) => set(f.key, e.target.value || null)}>
                   <option value="">—</option>
                   {(allCats.data ?? []).map((c) => (
                     <option key={c.id} value={c.id}>
                       {treeLabel(c)} ({c.code})
                     </option>
                   ))}
-                </Select>
+                </SearchableSelect>
               ) : null}
               {f.type === 'dept' ? (
-                <Select value={v(f.key)} onChange={(e) => set(f.key, e.target.value || null)}>
+                <SearchableSelect value={v(f.key)} onChange={(e) => set(f.key, e.target.value || null)}>
                   <option value="">—</option>
                   {(opts.data?.departments ?? []).map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.name}
                     </option>
                   ))}
-                </Select>
+                </SearchableSelect>
               ) : null}
               {f.type === 'roles' ? (
                 <div className="flex flex-wrap gap-3">

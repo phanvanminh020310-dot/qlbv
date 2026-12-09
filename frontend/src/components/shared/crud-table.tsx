@@ -1,5 +1,6 @@
 'use client';
 
+import { SearchSelect, SearchableSelect } from '@/components/ui/search-select';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
@@ -7,7 +8,7 @@ import { toast } from 'sonner';
 import { Badge, Card, EmptyState, Skeleton } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
-import { Input, Label, Select, Switch, Textarea } from '@/components/ui/input';
+import { Input, Label, Switch, Textarea } from '@/components/ui/input';
 import { TableWrap, Td, Th, Tr } from '@/components/ui/table';
 import { apiFetch } from '@/lib/api';
 import { AdvancedFilter } from '@/components/shared/advanced-filter';
@@ -472,7 +473,7 @@ export function CrudTable({
                     </span>
                   </div>
                 ) : f.type === 'select' ? (
-                  <Select
+                  <SearchableSelect
                     id={`f-${f.name}`}
                     value={String(form[f.name] ?? '')}
                     onChange={(e) => {
@@ -494,25 +495,21 @@ export function CrudTable({
                         {o.label}
                       </option>
                     ))}
-                  </Select>
+                  </SearchableSelect>
                 ) : f.type === 'multi-select' ? (
-                  <select
+                  <SearchSelect
                     id={`f-${f.name}`}
                     multiple
                     value={Array.isArray(form[f.name]) ? (form[f.name] as unknown[]).map((value) => String(value)) : []}
-                    onChange={(event) => {
-                      const values = Array.from(event.currentTarget.selectedOptions).map((option) => {
-                        const found = f.options?.find((item) => String(item.value) === option.value);
-                        return found ? found.value : option.value;
+                    onChange={(picked) => {
+                      const values = picked.map((raw) => {
+                        const found = f.options?.find((item) => String(item.value) === raw);
+                        return found ? found.value : raw;
                       });
                       setForm((state) => ({ ...state, [f.name]: values }));
                     }}
-                    className="min-h-28 w-full rounded-md border bg-background px-3 py-2 text-sm shadow-sm outline-none focus:ring-2 focus:ring-[var(--ring)]"
-                  >
-                    {f.options?.map((option) => (
-                      <option key={String(option.value)} value={String(option.value)}>{option.label}</option>
-                    ))}
-                  </select>
+                    options={(f.options ?? []).map((option) => ({ value: String(option.value), label: option.label }))}
+                  />
                 ) : f.type === 'color' ? (
                   <ColorPicker
                     id={`f-${f.name}`}

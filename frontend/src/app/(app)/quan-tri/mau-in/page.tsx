@@ -12,12 +12,13 @@ import { AdvancedFilter } from '@/components/shared/advanced-filter';
 import { Badge, Card, EmptyState, Skeleton } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
-import { Input, Label, Select } from '@/components/ui/input';
+import { Input, Label } from '@/components/ui/input';
 import { TableWrap, Td, Th, Tr } from '@/components/ui/table';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatDateTime } from '@/lib/utils';
 import type { Paginated } from '@/types/api';
+import { SearchableSelect } from '@/components/ui/search-select';
 
 interface PrintTemplateRow {
   id: number;
@@ -375,7 +376,7 @@ function PrintTemplatesInner() {
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="t-dept">Áp dụng cho khoa</Label>
-          <Select
+          <SearchableSelect
             id="t-dept"
             value={form.departmentId ?? ''}
             onChange={(e) => setForm({ ...form, departmentId: e.target.value ? Number(e.target.value) : null })}
@@ -386,7 +387,7 @@ function PrintTemplatesInner() {
                 {d.name}
               </option>
             ))}
-          </Select>
+          </SearchableSelect>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="t-desc">Mô tả</Label>

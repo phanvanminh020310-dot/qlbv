@@ -9,6 +9,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { PROJECT_STATUS_LABEL, PRIORITY_LABEL, taskKeys, tasksApi, type ProjectDetail, type ProjectInput, type ProjectStatus, type TaskPriority } from '@/lib/tasks';
 import { Field, UserPicker } from './task-ui';
+import { SearchableSelect } from '@/components/ui/search-select';
 
 const COLORS = ['#0f766e', '#2563eb', '#7c3aed', '#db2777', '#ea580c', '#ca8a04', '#16a34a', '#475569'];
 type Role = 'MANAGER' | 'MEMBER' | 'VIEWER';
@@ -78,10 +79,10 @@ export function ProjectFormDialog({ open, onClose, project }: { open: boolean; o
         <Field label="Mô tả / mục tiêu" className="md:col-span-2"><Textarea rows={3} value={f.description ?? ''} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
         {!editing ? (
           <Field label="Khoa/phòng chủ trì">
-            <Select value={f.departmentId ?? ''} onChange={(e) => setF({ ...f, departmentId: e.target.value ? Number(e.target.value) : null })}>
+            <SearchableSelect value={f.departmentId ?? ''} onChange={(e) => setF({ ...f, departmentId: e.target.value ? Number(e.target.value) : null })}>
               <option value="">— Theo khoa của tôi —</option>
               {meta.data?.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-            </Select>
+            </SearchableSelect>
           </Field>
         ) : null}
         <Field label="Chủ nhiệm dự án">

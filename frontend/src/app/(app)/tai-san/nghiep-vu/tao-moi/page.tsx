@@ -15,6 +15,7 @@ import { apiFetch } from '@/lib/api';
 import { ASSET_CONDITION, ASSET_STATUS, type AssetRow, money, treeLabel, useAssetBooks, useAssetCatalog, useAssetMeta, useAssetOptions } from '@/lib/assets';
 import { useAuth } from '@/lib/auth';
 import { cn, todayISO } from '@/lib/utils';
+import { SearchableSelect } from '@/components/ui/search-select';
 
 type Line = { asset: Pick<AssetRow, 'id' | 'code' | 'name' | 'status' | 'departmentName' | 'custodianName' | 'originalCost' | 'bookValue' | 'serialNumber' | 'model'> & { bookId?: number | null }; amount: string; condition: string; note: string };
 
@@ -207,38 +208,38 @@ function CreateContent() {
               {type !== 'THU_HOI' ? (
                 <label className="space-y-1">
                   <span className="text-xs font-medium text-[var(--muted-foreground)]">Đến khoa/phòng {tm?.needsTarget ? '*' : ''}</span>
-                  <Select value={h.toDepartmentId ?? ''} onChange={(e) => (set('toDepartmentId', e.target.value), set('toCustodianId', ''))}>
+                  <SearchableSelect value={h.toDepartmentId ?? ''} onChange={(e) => (set('toDepartmentId', e.target.value), set('toCustodianId', ''))}>
                     <option value="">—</option>
                     {(opts.data?.departments ?? []).map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.name}
                       </option>
                     ))}
-                  </Select>
+                  </SearchableSelect>
                 </label>
               ) : null}
               <label className="space-y-1">
                 <span className="text-xs font-medium text-[var(--muted-foreground)]">{type === 'THU_HOI' ? 'Vị trí kho' : 'Đến vị trí'}</span>
-                <Select value={h.toLocationId ?? ''} onChange={(e) => set('toLocationId', e.target.value)}>
+                <SearchableSelect value={h.toLocationId ?? ''} onChange={(e) => set('toLocationId', e.target.value)}>
                   <option value="">—</option>
                   {(locs.data ?? []).map((c) => (
                     <option key={c.id} value={c.id}>
                       {treeLabel(c)}
                     </option>
                   ))}
-                </Select>
+                </SearchableSelect>
               </label>
               {type !== 'THU_HOI' ? (
                 <label className="space-y-1">
                   <span className="text-xs font-medium text-[var(--muted-foreground)]">Người giữ mới</span>
-                  <Select value={h.toCustodianId ?? ''} onChange={(e) => set('toCustodianId', e.target.value)}>
+                  <SearchableSelect value={h.toCustodianId ?? ''} onChange={(e) => set('toCustodianId', e.target.value)}>
                     <option value="">—</option>
                     {users.map((u) => (
                       <option key={u.id} value={u.id}>
                         {u.fullName} ({u.username})
                       </option>
                     ))}
-                  </Select>
+                  </SearchableSelect>
                 </label>
               ) : null}
             </>
@@ -246,14 +247,14 @@ function CreateContent() {
           {SUPPLIER_TYPES.includes(type) ? (
             <label className="space-y-1">
               <span className="text-xs font-medium text-[var(--muted-foreground)]">Đơn vị thực hiện / mua</span>
-              <Select value={h.supplierId ?? ''} onChange={(e) => set('supplierId', e.target.value)}>
+              <SearchableSelect value={h.supplierId ?? ''} onChange={(e) => set('supplierId', e.target.value)}>
                 <option value="">— Nội bộ —</option>
                 {(sups.data ?? []).map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
                 ))}
-              </Select>
+              </SearchableSelect>
             </label>
           ) : null}
           <label className="space-y-1 sm:col-span-2 lg:col-span-4">

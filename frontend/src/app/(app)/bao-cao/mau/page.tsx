@@ -14,6 +14,7 @@ import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import type { Paginated } from '@/types/api';
+import { SearchableSelect } from '@/components/ui/search-select';
 
 interface Column {
   id?: number;
@@ -366,7 +367,7 @@ export default function ReportTemplatesPage() {
           </div>
           <div className="space-y-1.5">
             <Label>Khoa *</Label>
-            <Select value={String(meta.departmentId ?? '')} onChange={(e) => setMeta((s) => ({ ...s, departmentId: Number(e.target.value) }))}>
+            <SearchableSelect value={String(meta.departmentId ?? '')} onChange={(e) => setMeta((s) => ({ ...s, departmentId: Number(e.target.value) }))}>
               <option value="">— Chọn khoa —</option>
               {(departments ?? []).map((d) => (
                 <option key={d.id} value={d.id}>
@@ -374,7 +375,7 @@ export default function ReportTemplatesPage() {
                   {d.name}
                 </option>
               ))}
-            </Select>
+            </SearchableSelect>
           </div>
           <div className="space-y-1.5">
             <Label>Tiêu đề in trên báo cáo</Label>

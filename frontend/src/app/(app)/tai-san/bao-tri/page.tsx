@@ -11,6 +11,7 @@ import { Card, Skeleton } from '@/components/ui/card';
 import { apiFetch } from '@/lib/api';
 import { money, readSavedBook, useAssetMeta, useAssetOptions } from '@/lib/assets';
 import { cn, formatDate } from '@/lib/utils';
+import { SearchableSelect } from '@/components/ui/search-select';
 
 export interface ScheduleEvent {
   date: string; kind: 'calibration' | 'maintenance' | 'warranty'; projected: boolean;
@@ -134,7 +135,7 @@ export default function MaintenancePage() {
             {KIND[k].label}
           </button>
         ))}
-        <select
+        <SearchableSelect
           className="h-8 rounded-lg border bg-transparent px-2 text-xs"
           value={f.departmentId}
           onChange={(e) => setF((x) => ({ ...x, departmentId: e.target.value }))}
@@ -144,7 +145,7 @@ export default function MaintenancePage() {
           {(options.data?.departments ?? []).map((dp) => (
             <option key={dp.id} value={dp.id}>{dp.name}</option>
           ))}
-        </select>
+        </SearchableSelect>
         <label className="flex items-center gap-1.5 text-xs">
           <input type="checkbox" className="accent-teal-600" checked={f.hideProjected} onChange={(e) => setF((x) => ({ ...x, hideProjected: e.target.checked }))} />
           Ẩn lần lặp dự kiến

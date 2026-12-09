@@ -16,6 +16,7 @@ import { apiFetch, downloadFile } from '@/lib/api';
 import { ASSET_CONDITION, ASSET_STATUS, type AssetRow, bookFieldValue, money, moneyShort, pct, readSavedBook, treeLabel, useAssetBooks, useAssetCatalog, useAssetMeta, useAssetOptions } from '@/lib/assets';
 import { useAuth } from '@/lib/auth';
 import { cn, formatDate } from '@/lib/utils';
+import { SearchableSelect } from '@/components/ui/search-select';
 
 const AssetFormDialog = dynamic(() => import('@/components/assets/asset-form').then(m => m.AssetFormDialog));
 const AssetImportDialog = dynamic(() => import('@/components/assets/asset-import').then(m => m.AssetImportDialog));
@@ -235,15 +236,15 @@ function ListContent() {
             <Search className="absolute left-2.5 top-2.5 size-4 text-[var(--muted-foreground)]" />
             <Input className="pl-8" placeholder="Tìm mã, tên máy BV, tên, serial, model, người giữ, số lưu hành…" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
-          <Select className="w-52" value={f.categoryId ?? ''} onChange={(e) => set('categoryId', e.target.value)}>
+          <SearchableSelect className="w-52" value={f.categoryId ?? ''} onChange={(e) => set('categoryId', e.target.value)}>
             <option value="">Tất cả loại tài sản</option>
             {(cats.data ?? []).map((c) => (
               <option key={c.id} value={c.id}>
                 {treeLabel(c)}
               </option>
             ))}
-          </Select>
-          <Select className="w-48" value={f.departmentId ?? ''} onChange={(e) => set('departmentId', e.target.value)}>
+          </SearchableSelect>
+          <SearchableSelect className="w-48" value={f.departmentId ?? ''} onChange={(e) => set('departmentId', e.target.value)}>
             <option value="">Tất cả khoa/phòng</option>
             <option value="-1">— Trong kho (chưa giao) —</option>
             {(opts.data?.departments ?? []).map((d) => (
@@ -251,7 +252,7 @@ function ListContent() {
                 {d.name}
               </option>
             ))}
-          </Select>
+          </SearchableSelect>
           <Select className="w-44" value={f.due ?? ''} onChange={(e) => set('due', e.target.value)}>
             <option value="">Mọi thời hạn</option>
             <option value="calibration">Sắp/đã đến hạn kiểm định</option>
@@ -268,14 +269,14 @@ function ListContent() {
         </div>
         {advanced ? (
           <div className="grid gap-2 rounded-lg bg-[var(--muted)]/50 p-2 sm:grid-cols-2 lg:grid-cols-4">
-            <Select value={f.locationId ?? ''} onChange={(e) => set('locationId', e.target.value)}>
+            <SearchableSelect value={f.locationId ?? ''} onChange={(e) => set('locationId', e.target.value)}>
               <option value="">Mọi vị trí</option>
               {(locs.data ?? []).map((c) => (
                 <option key={c.id} value={c.id}>
                   {treeLabel(c)}
                 </option>
               ))}
-            </Select>
+            </SearchableSelect>
             <Select value={f.fundingSourceId ?? ''} onChange={(e) => set('fundingSourceId', e.target.value)}>
               <option value="">Mọi nguồn vốn</option>
               {(funds.data ?? []).map((c) => (
@@ -308,14 +309,14 @@ function ListContent() {
                 </option>
               ))}
             </Select>
-            <Select value={f.custodianId ?? ''} onChange={(e) => set('custodianId', e.target.value)}>
+            <SearchableSelect value={f.custodianId ?? ''} onChange={(e) => set('custodianId', e.target.value)}>
               <option value="">Mọi người giữ</option>
               {(opts.data?.users ?? []).map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.fullName}
                 </option>
               ))}
-            </Select>
+            </SearchableSelect>
             <div className="flex items-center gap-1">
               <Input type="number" placeholder="Nguyên giá từ" value={f.costMin ?? ''} onChange={(e) => set('costMin', e.target.value)} />
               <span className="text-xs">–</span>

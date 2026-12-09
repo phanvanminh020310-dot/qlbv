@@ -120,23 +120,65 @@ test('mẫu tổng hợp chỉnh sửa: chức danh lấy từ thiết kế, th�
   assert.equal(signatures.it?.names, 'Trần Văn B');
 
   const incompatible = defaultInventorySummaryDocument();
-  incompatible.pages![0]!.elements = incompatible.pages![0]!.elements.filter((element) => element.id !== 'signature-title-chair');
+  incompatible.pages![0]!.elements = incompatible.pages![0]!.elements.filter((element) => element.id !== 'signature-title-chair' && element.id !== 'signature-names-chair');
   const legacyChair = buildInventorySummaryTemplateData(input, [{ name: 'Nguyễn Văn A', role: 'Chủ tịch HĐKK' }], incompatible);
   assert.equal(legacyChair.canRender, false, 'thiết kế thiếu vị trí ký phải quay về PDF hệ thống');
 });
 
-test('committee mới lưu snapshot cán bộ và vị trí cố định; committee cũ giữ nguyên chức danh ký', () => {
+test('committee mới lưu snapshot cán bộ, khoá vị trí + tên vị trí lúc lưu; committee cũ giữ nguyên chức danh ký', () => {
   const service = Object.create(AssetInventoryService.prototype) as unknown as {
     cleanCommittee: (value: unknown) => Array<Record<string, unknown>>;
   };
   const cleaned = service.cleanCommittee([
-    { userId: 17, name: '  Nguyễn  Văn A ', position: 'Bác sĩ · Trưởng khoa', positionKey: 'chair', role: 'Vai trò gửi từ giao diện sai', rank: 'T1', signTitle: 'Không dùng cho người mới' },
+    { userId: 17, name: '  Nguyễn  Văn A ', position: 'Bác sĩ · Trưởng khoa', positionKey: 'chair', role: 'Vai trò gửi từ giao diện sai', rank: 'T1', signTitle: 'CHỦ TỊCH HĐKK' },
+    { userId: 18, name: 'Lê C', positionKey: 'slot_6', signTitle: 'KẾ TOÁN' },
+    { userId: 19, name: 'Phạm D', positionKey: 'Khoá Sai!', role: 'Uỷ viên' },
     { name: 'Trần Văn B', position: 'Kế toán', role: 'Uỷ viên', rank: 'U4', signTitle: 'Ban Tài chính' },
   ]);
   assert.deepEqual(cleaned, [
-    { name: 'Nguyễn Văn A', position: 'Bác sĩ · Trưởng khoa', role: 'Chủ tịch hội đồng', userId: 17, positionKey: 'chair', rank: 'T1' },
+    { name: 'Nguyễn Văn A', position: 'Bác sĩ · Trưởng khoa', role: 'Chủ tịch hội đồng', userId: 17, positionKey: 'chair', rank: 'T1', signTitle: 'CHỦ TỊCH HĐKK' },
+    { name: 'Lê C', position: '', role: 'Uỷ viên', userId: 18, positionKey: 'slot_6', signTitle: 'KẾ TOÁN' },
+    { name: 'Phạm D', position: '', role: 'Uỷ viên', userId: 19 },
     { name: 'Trần Văn B', position: 'Kế toán', role: 'Uỷ viên', rank: 'U4', signTitle: 'Ban Tài chính' },
   ]);
+});
+
+test('vị trí ký không cố định: thêm / đổi tên / bỏ ngay trong mẫu, form và bản in theo mẫu', () => {
+  const document = defaultInventorySummaryDocument();
+  const els = document.pages![0]!.elements;
+  // bỏ vị trí "Ban Tài chính"
+  document.pages![0]!.elements = els.filter((e) => e.meta?.['inventorySignatureTitleKey'] !== 'finance' && e.meta?.['inventorySignatureNameKey'] !== 'finance');
+  const chair = document.pages![0]!.elements.find((e) => e.meta?.['inventorySignatureTitleKey'] === 'chair')!;
+  // thêm vị trí mới bằng nút "+ Vị trí ký" (ô chức danh có khoá) — đặt bên phải Chủ tịch
+  document.pages![0]!.elements.push(
+    { id: 'kt-title', type: 'text', x: chair.x + chair.w + 2, y: chair.y, w: 40, h: 6, text: 'KẾ TOÁN', meta: { inventorySignatureTitleKey: 'slot_6' } },
+    { id: 'kt-names', type: 'text', x: chair.x + chair.w + 3, y: chair.y + 20, w: 38, h: 9, text: '{signatureSlots.slot_6.names}' },
+    // vị trí tự thêm chỉ bằng biến tên — chức danh lấy từ ô chữ phía trên cùng cột
+    { id: 'tb-title', type: 'text', x: 10, y: 120, w: 40, h: 6, text: 'TRƯỞNG BAN KIỂM KÊ' },
+    { id: 'tb-names', type: 'text', x: 10, y: 140, w: 40, h: 9, text: '{signatureSlots.truong_ban.names}' },
+  );
+  const positions = inventorySummarySignaturePositions(document);
+  const keys = positions.map((p) => p.key);
+  assert.ok(!keys.includes('finance'), 'vị trí đã xoá khỏi mẫu không còn trong danh sách');
+  assert.ok(keys.includes('slot_6') && keys.includes('truong_ban'));
+  assert.equal(positions.find((p) => p.key === 'slot_6')!.title, 'KẾ TOÁN');
+  assert.deepEqual(positions.find((p) => p.key === 'truong_ban'), { key: 'truong_ban', title: 'TRƯỞNG BAN KIỂM KÊ', role: 'Chủ tịch hội đồng', chair: true });
+  assert.ok(keys.indexOf('chair') < keys.indexOf('slot_6'), 'thứ tự theo vị trí trái → phải trong mẫu');
+
+  const { sections, total } = summarizeInventory([item({})]);
+  const input: InventorySummaryPrintInput = { parentOrgName: '', hospitalName: '', title: 'T', subtitle: '', scopeText: '', snapshotDate: '2026-12-08', placeDateText: '', draft: false, sections, total, signatures: [] };
+  const prepared = buildInventorySummaryTemplateData(input, [{ userId: 3, name: 'Lê C', rank: 'U4', positionKey: 'slot_6', signTitle: 'KẾ TOÁN' }], document);
+  assert.equal(prepared.canRender, true);
+  assert.equal((prepared.data.signatureSlots as Record<string, { names: string }>).slot_6?.names, 'U4 Lê C');
+
+  // bản in hệ thống: vị trí mới in theo tên đã chụp lúc lưu, Chủ tịch vẫn cuối
+  const sigs = summarySignatures([
+    { name: 'Phạm Văn Đoan', positionKey: 'chair', signTitle: 'CHỦ TỊCH HĐKK' },
+    { name: 'Lê C', rank: 'U4', positionKey: 'slot_6', signTitle: 'KẾ TOÁN' },
+    { name: 'Ngô D', positionKey: 'slot_7', signTitle: 'KẾ TOÁN' },
+  ], { creatorName: '', approverName: '' });
+  assert.deepEqual(sigs.map((x) => x.title), ['KẾ TOÁN', 'KẾ TOÁN', 'CHỦ TỊCH HĐKK']);
+  assert.deepEqual(sigs[0]!.names, ['U4 Lê C']);
 });
 
 test('bố cục bản in: A4 ngang, tiêu đề 3 tầng + dòng đánh số lặp mỗi trang, 24 cột, chữ dọc', () => {
@@ -267,7 +309,7 @@ test('đợt kiểm kê thật trên CSDL (PGlite): đọc dữ liệu đợt, k
   customDocument.orientation = 'portrait';
   const incompatibleDocument = defaultInventorySummaryDocument();
   incompatibleDocument.orientation = 'portrait';
-  incompatibleDocument.pages![0]!.elements = incompatibleDocument.pages![0]!.elements.filter((element) => element.id !== 'signature-title-chair');
+  incompatibleDocument.pages![0]!.elements = incompatibleDocument.pages![0]!.elements.filter((element) => element.id !== 'signature-title-chair' && element.id !== 'signature-names-chair');
   for (const [id, code, name, document] of [
     [9101, 'KK_SUMMARY_CUSTOM', 'Mẫu tổng hợp tuỳ chỉnh', customDocument],
     [9102, 'KK_SUMMARY_INCOMPATIBLE', 'Mẫu thiếu vị trí ký', incompatibleDocument],

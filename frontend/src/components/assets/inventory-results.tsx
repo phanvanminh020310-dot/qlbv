@@ -15,6 +15,7 @@ import { ASSET_CONDITION, money, useAssetOptions } from '@/lib/assets';
 import { CHECK_BUTTON, INVENTORY_RESOLUTION, INVENTORY_RESULT, type InventoryItemRow } from '@/lib/inventory';
 import { cn, formatDate } from '@/lib/utils';
 import type { InventoryDetail } from '@/app/(app)/tai-san/kiem-ke/[id]/page';
+import { SearchableSelect } from '@/components/ui/search-select';
 
 const stateMap: Record<string, { label: string; color: string }> = {
   CO: { label: 'Có', color: '#16a34a' },
@@ -108,13 +109,13 @@ export function InventoryResults({ id, detail: d }: { id: number; detail: Invent
             <option key={k} value={k}>{v.label}</option>
           ))}
         </select>
-        <select className={selectCls} value={f.departmentId} onChange={(e) => { setF((x) => ({ ...x, departmentId: e.target.value })); setPage(1); }}>
+        <SearchableSelect className={selectCls} value={f.departmentId} onChange={(e) => { setF((x) => ({ ...x, departmentId: e.target.value })); setPage(1); }}>
           <option value="">Khoa (sổ sách): tất cả</option>
           <option value="-1">Kho / chưa cấp phát</option>
           {(opts.data?.departments ?? []).map((dp) => (
             <option key={dp.id} value={dp.id}>{dp.name}</option>
           ))}
-        </select>
+        </SearchableSelect>
         <select className={selectCls} value={f.expected} onChange={(e) => { setF((x) => ({ ...x, expected: e.target.value })); setPage(1); }}>
           <option value="">Sổ + quét thêm</option>
           <option value="true">Chỉ theo sổ sách</option>
@@ -337,12 +338,12 @@ function ItemEditDialog({ id, item, onClose, onSaved }: { id: number; item: Inve
         {form.checkState === 'CO' && (
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Khoa/phòng thực tế">
-              <select className="h-9 w-full rounded-lg border bg-transparent px-2 text-sm" value={form.actualDepartmentId} onChange={(e) => setForm((f) => ({ ...f, actualDepartmentId: e.target.value }))}>
+              <SearchableSelect className="h-9 w-full rounded-lg border bg-transparent px-2 text-sm" value={form.actualDepartmentId} onChange={(e) => setForm((f) => ({ ...f, actualDepartmentId: e.target.value }))}>
                 <option value="">Kho / chưa cấp phát</option>
                 {(opts.data?.departments ?? []).map((dp) => (
                   <option key={dp.id} value={dp.id}>{dp.name}</option>
                 ))}
-              </select>
+              </SearchableSelect>
               {item.actualDepartmentId !== item.bookDepartmentId && form.actualDepartmentId && Number(form.actualDepartmentId) !== item.bookDepartmentId && (
                 <p className="mt-1 text-[11px] text-amber-600">Khác sổ sách ({item.bookDepartmentName ?? 'Kho'})</p>
               )}
