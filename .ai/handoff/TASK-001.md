@@ -1,5 +1,5 @@
 # TASK-001 — Ô chọn có tìm kiếm + vị trí ký không còn cố định
-Trạng thái: CHO_MUSE
+Trạng thái: DAT
 Nhánh: arena/001-tim-kiem-vi-tri-ky
 Lần: 1
 
@@ -42,13 +42,13 @@ Lần: 1
 ## Kết quả (Muse điền)
 | Bước | Kết quả | Ghi chú |
 |---|---|---|
-| 1 | | |
-| 2 | | |
-| 3 | | |
-| 4a | | |
-| 4b | | |
-| 4c | | |
-| 5 | | |
+| 1 | DAT | backend tsc + Nest build |
+| 2 | DAT | 301 test: 292 pass, 0 fail, 9 skipped |
+| 3 | DAT | frontend tsc + Next build |
+| 4a | DAT | Playwright mock API; ảnh TASK-001-4a.png |
+| 4b | DAT | 2 khoa + 2 người quét còn đủ khi Sửa; ảnh TASK-001-4b.png |
+| 4c | DAT | thêm KẾ TOÁN, chọn người và lưu signTitle; ảnh TASK-001-4c.png |
+| 5 | DAT | git diff --check sạch |
 | Deploy | | |
 
 Lỗi chính (nếu có, 20–40 dòng):
