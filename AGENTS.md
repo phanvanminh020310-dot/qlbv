@@ -9,6 +9,18 @@
 
 ---
 
+## 0. Quy trình Arena ↔ Muse (người dùng chốt 08/12/2026 — ưu tiên hơn §2, §5, §9)
+
+- **Arena = viết code + review kết quả.** Arena **không** chạy build hay test toàn bộ, **không** đẩy `main`.
+  Arena chỉ kiểm nhanh (`tsc --noEmit` + test liên quan qua `--test-name-pattern`), đẩy nhánh `arena/<số>-<tên>`
+  và tạo `.ai/handoff/TASK-<số>.md` (theo mẫu trong `.ai/handoff/README.md`).
+- **Muse = build, test, deploy.** Muse chạy lệnh trong TASK, điền mục Kết quả (ngắn gọn, chỉ lỗi chính), commit vào
+  cùng nhánh. Chỉ khi **tất cả đạt** mới gộp vào `main` và deploy. `main` luôn deploy được bằng `update.sh`.
+- Người dùng chuyển lượt: "Làm TASK-xxx" (cho Muse) → "Muse xong TASK-xxx" (cho Arena). Arena đọc bằng
+  `git fetch <remote> arena/…` rồi `git show FETCH_HEAD:.ai/handoff/TASK-xxx.md`, sửa và lặp lại cho tới `DAT`.
+- Cập nhật `STATE.md` vẫn đi cùng commit code trên nhánh; Muse gộp thì STATE.md vào `main` cùng lúc.
+- Arena **không** dùng Tailscale/SSH vào VPS trừ khi người dùng yêu cầu rõ (để nhẹ phiên làm việc).
+
 ## 1. Giao tiếp với người dùng
 
 1. **Luôn trả lời bằng tiếng Việt** — câu ngắn, rõ, không thuật ngữ thừa. Người dùng là cán bộ CNTT bệnh viện,
