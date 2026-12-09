@@ -14,6 +14,7 @@ import { Input, Select } from '@/components/ui/input';
 import { apiFetch } from '@/lib/api';
 import { ASSET_STATUS, type AssetRow, readSavedBook, treeLabel, useAssetCatalog, useAssetOptions } from '@/lib/assets';
 import { cn } from '@/lib/utils';
+import { SearchableSelect } from '@/components/ui/search-select';
 
 type Mini = Pick<AssetRow, 'id' | 'code' | 'name' | 'departmentName'>;
 
@@ -137,7 +138,7 @@ function LabelContent() {
             ) : (
               <div className="grid gap-2">
                 <BookTabs value={Number(filter.bookId) || 0} onChange={(id) => setFilter((f) => ({ ...f, bookId: id ? String(id) : '' }))} />
-                <Select value={filter.departmentId} onChange={(e) => setFilter((f) => ({ ...f, departmentId: e.target.value }))}>
+                <SearchableSelect value={filter.departmentId} onChange={(e) => setFilter((f) => ({ ...f, departmentId: e.target.value }))}>
                   <option value="">Tất cả khoa/phòng</option>
                   <option value="-1">— Trong kho —</option>
                   {(opts.data?.departments ?? []).map((d) => (
@@ -145,15 +146,15 @@ function LabelContent() {
                       {d.name}
                     </option>
                   ))}
-                </Select>
-                <Select value={filter.categoryId} onChange={(e) => setFilter((f) => ({ ...f, categoryId: e.target.value }))}>
+                </SearchableSelect>
+                <SearchableSelect value={filter.categoryId} onChange={(e) => setFilter((f) => ({ ...f, categoryId: e.target.value }))}>
                   <option value="">Tất cả loại</option>
                   {(cats.data ?? []).map((c) => (
                     <option key={c.id} value={c.id}>
                       {treeLabel(c)}
                     </option>
                   ))}
-                </Select>
+                </SearchableSelect>
                 <Select value={filter.status} onChange={(e) => setFilter((f) => ({ ...f, status: e.target.value }))}>
                   <option value="ACTIVE">Đang theo dõi</option>
                   <option value="">Mọi trạng thái</option>

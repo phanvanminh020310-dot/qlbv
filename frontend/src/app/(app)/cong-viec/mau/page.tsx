@@ -12,6 +12,7 @@ import { Badge, Card, EmptyState, Skeleton } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Input, Select, Switch, Textarea } from '@/components/ui/input';
 import { PRIORITY_LABEL, taskKeys, tasksApi, type TaskPriority, type TaskTemplate } from '@/lib/tasks';
+import { SearchableSelect } from '@/components/ui/search-select';
 
 type Draft = { id: number | null; name: string; title: string; description: string; priority: TaskPriority; estimateHours: string; dueDays: string; checklist: string; labels: string; departmentId: string; active: boolean };
 const empty: Draft = { id: null, name: '', title: '', description: '', priority: 'NORMAL', estimateHours: '', dueDays: '', checklist: '', labels: '', departmentId: '', active: true };
@@ -106,10 +107,10 @@ export default function TaskTemplatesPage() {
           <div className="grid gap-3 md:grid-cols-2">
             <Field label="Tên mẫu *"><Input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} autoFocus /></Field>
             <Field label="Phạm vi dùng">
-              <Select value={draft.departmentId} onChange={(e) => setDraft({ ...draft, departmentId: e.target.value })}>
+              <SearchableSelect value={draft.departmentId} onChange={(e) => setDraft({ ...draft, departmentId: e.target.value })}>
                 <option value="">Dùng chung toàn viện</option>
                 {meta.data?.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-              </Select>
+              </SearchableSelect>
             </Field>
             <Field label="Tiêu đề công việc" className="md:col-span-2"><Input value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} placeholder="VD: Báo cáo tình hình khoa tuần" /></Field>
             <Field label="Mô tả / yêu cầu" className="md:col-span-2"><Textarea rows={4} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></Field>

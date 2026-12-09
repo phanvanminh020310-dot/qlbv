@@ -2,6 +2,8 @@ import type { ElementStyle, PrintDocument, PrintElement, TableColumnSpec } from 
 import { vnMoneyWords } from '../../common/utils/vn-number-words';
 import {
   INVENTORY_SUMMARY_SIGNATURE_POSITIONS,
+  SIGNATURE_KEY_RE,
+  signatureSlotTraits,
   type InventorySummaryPrintInput,
   type SummaryCommitteeMember,
   type SummaryNumbers,
@@ -78,9 +80,6 @@ export function defaultInventorySummaryDocument(): PrintDocument {
       text(`signature-title-${slot.key}`, x, 172, slotWidth, 6, slot.title, {
         align: 'center', bold: true, fontSize: 8.2, autoShrink: true,
       }, { meta: { inventorySignatureTitleKey: slot.key } }),
-      text(`signature-hint-${slot.key}`, x, 178, slotWidth, 5, '(Ký, ghi rõ họ tên)', {
-        align: 'center', italic: true, fontSize: 7.5, autoShrink: true,
-      }),
       text(`signature-names-${slot.key}`, x + 1, 192, slotWidth - 2, 9, `{signatureSlots.${slot.key}.names}`, {
         align: 'center', bold: true, fontSize: 8.5, autoShrink: true, wrap: true,
       }, { meta: { inventorySignatureNameKey: slot.key } }),
@@ -119,28 +118,44 @@ export function defaultInventorySummaryDocument(): PrintDocument {
   };
 }
 
-/** Các vị trí ký lấy từ chính phần tử tiêu đề trong thiết kế đang áp dụng. */
+/**
+ * Các vị trí ký lấy từ chính thiết kế đang áp dụng — **không** giới hạn danh sách cố định:
+ *  - ô chức danh: phần tử chữ có meta.inventorySignatureTitleKey = <khoá> (nút “+ Vị trí ký” trong Trình thiết kế tạo sẵn);
+ *  - hoặc chỉ cần một ô chữ chứa biến {signatureSlots.<khoá>.names} — khi đó chức danh lấy từ ô chữ ngay phía trên cùng cột.
+ * Thêm / bớt / đổi tên / kéo vị trí ngay trong Trình thiết kế; thứ tự = trái → phải (Chủ tịch luôn được xếp cuối khi chọn).
+ */
 export function inventorySummarySignaturePositions(document: PrintDocument): InventorySummarySignaturePosition[] {
   const elements = [
     ...(document.pages ?? []).flatMap((page) => page.elements ?? []),
     ...(document.header?.elements ?? []),
     ...(document.footer?.elements ?? []),
   ];
-  const titles = new Map<string, string>();
+  const found = new Map<string, { title: string; x: number; y: number }>();
   for (const element of elements) {
     const key = element.meta?.['inventorySignatureTitleKey'];
-    if (typeof key !== 'string') continue;
-    const slot = INVENTORY_SUMMARY_SIGNATURE_POSITIONS.find((position) => position.key === key);
-    if (!slot) continue;
-    const title = String(element.text ?? '').trim();
-    if (title) titles.set(key, title);
+    if (typeof key !== 'string' || !SIGNATURE_KEY_RE.test(key) || element.meta?.['hidden'] === true) continue;
+    const title = String(element.text ?? '').trim().replace(/\s+/g, ' ');
+    if (title) found.set(key, { title, x: element.x ?? 0, y: element.y ?? 0 });
   }
-  return INVENTORY_SUMMARY_SIGNATURE_POSITIONS.filter((slot) => titles.has(slot.key)).map((slot) => ({
-    key: slot.key,
-    title: titles.get(slot.key) ?? slot.title,
-    role: slot.role,
-    chair: slot.chair,
-  }));
+  // Ô tên tự thêm (biến {signatureSlots.khoa.names}) mà không có ô chức danh gắn khoá → lấy ô chữ gần nhất phía trên
+  const NAMES_RE = /\{signatureSlots\.([a-z][a-z0-9_]{0,39})\.names\}/g;
+  for (const element of elements) {
+    if (element.meta?.['hidden'] === true) continue;
+    for (const match of String(element.text ?? '').matchAll(NAMES_RE)) {
+      const key = match[1]!;
+      if (found.has(key)) continue;
+      const cx = (element.x ?? 0) + (element.w ?? 0) / 2;
+      const above = elements
+        .filter((other) => other !== element && other.type === 'text' && !String(other.text ?? '').includes('{') && (other.y ?? 0) < (element.y ?? 0)
+          && (other.x ?? 0) <= cx && (other.x ?? 0) + (other.w ?? 0) >= cx && String(other.text ?? '').trim() && !/ký,? ghi rõ/i.test(String(other.text)))
+        .sort((p, q) => (q.y ?? 0) - (p.y ?? 0))[0];
+      found.set(key, { title: String(above?.text ?? key).trim().replace(/\s+/g, ' '), x: element.x ?? 0, y: element.y ?? 0 });
+    }
+  }
+  return [...found.entries()]
+    // cùng hàng (lệch dọc < 15 mm) thì xếp trái → phải, khác hàng thì hàng trên trước
+    .sort((p, q) => Math.round(p[1].y / 15) - Math.round(q[1].y / 15) || p[1].x - q[1].x)
+    .map(([key, v]) => ({ key, title: v.title, ...signatureSlotTraits(key, v.title) }));
 }
 
 export function buildInventorySummaryTemplateData(

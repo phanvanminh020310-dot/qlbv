@@ -14,6 +14,7 @@ import { Input, Select } from '@/components/ui/input';
 import { useRealtimeInvalidate } from '@/lib/realtime';
 import { cn } from '@/lib/utils';
 import { STATUS_LABEL, taskKeys, tasksApi, type TaskListQuery, type TaskStatus } from '@/lib/tasks';
+import { SearchableSelect } from '@/components/ui/search-select';
 
 const VIEWS = [
   { key: '', label: 'Tất cả' },
@@ -126,10 +127,10 @@ function ListInner() {
             </Select>
           ) : null}
           {meta.data && meta.data.departments.length > 1 ? (
-            <Select value={filters.departmentId ?? ''} onChange={(e) => set({ departmentId: e.target.value })}>
+            <SearchableSelect value={filters.departmentId ?? ''} onChange={(e) => set({ departmentId: e.target.value })}>
               <option value="">Mọi khoa/phòng</option>
               {meta.data.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-            </Select>
+            </SearchableSelect>
           ) : null}
           {meta.data?.labels.length ? (
             <Select value={filters.label ?? ''} onChange={(e) => set({ label: e.target.value })}>

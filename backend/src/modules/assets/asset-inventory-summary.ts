@@ -372,6 +372,18 @@ export const INVENTORY_SUMMARY_SIGNATURE_POSITIONS = [
   { key: 'chair', title: 'CHỦ TỊCH HĐKK', role: 'Chủ tịch hội đồng', chair: true },
 ] as const;
 
+/** Khoá vị trí ký: chữ thường, số, gạch dưới (vd. "it", "ke_toan", "slot_6") — không còn giới hạn 5 vị trí cố định. */
+export const SIGNATURE_KEY_RE = /^[a-z][a-z0-9_]{0,39}$/;
+
+/** Vai trò/vị trí cuối của một vị trí ký: vị trí dựng sẵn giữ cấu hình cũ, vị trí mới suy từ chức danh. */
+export function signatureSlotTraits(key: string, title: string): { role: string; chair: boolean } {
+  const known = INVENTORY_SUMMARY_SIGNATURE_POSITIONS.find((p) => p.key === key);
+  if (known) return { role: known.role, chair: known.chair };
+  if (/chủ tịch|trưởng ban/i.test(title)) return { role: 'Chủ tịch hội đồng', chair: true };
+  if (/thư ký/i.test(title)) return { role: 'Thư ký', chair: false };
+  return { role: 'Uỷ viên', chair: false };
+}
+
 export interface SummaryCommitteeMember {
   name: string;
   /** ID cán bộ được chọn (không có ở dữ liệu kiểm kê cũ). */
@@ -382,7 +394,7 @@ export interface SummaryCommitteeMember {
   rank?: string;
   position?: string;
   role?: string;
-  /** Chức danh ký cũ; chỉ dùng để in tương thích dữ liệu đã lưu trước đây. */
+  /** Chức danh ký: bản chụp tên vị trí trong mẫu lúc lưu (hoặc chức danh nhập tay ở dữ liệu cũ). */
   signTitle?: string;
 }
 
@@ -397,10 +409,12 @@ export function summarySignatures(committee: SummaryCommitteeMember[], fallback:
     const name = m.name?.trim();
     if (!name) continue;
     const slot = INVENTORY_SUMMARY_SIGNATURE_POSITIONS.find((p) => p.key === m.positionKey);
-    // Vị trí mới lấy tên cố định trong mẫu; signTitle/role/position chỉ là đường lui cho dữ liệu cũ.
-    const title = (slot?.title || m.signTitle || m.role || m.position || 'Thành viên').trim().replace(/\s+/g, ' ');
-    const key = slot?.key ?? title.toLowerCase();
-    const chair = slot?.chair ?? /chủ tịch|trưởng ban/i.test(`${title} ${m.role ?? ''}`);
+    // Ưu tiên tên vị trí đã chụp lúc lưu (mẫu có thể đã đổi tên / thêm vị trí mới), rồi tên dựng sẵn, rồi dữ liệu cũ.
+    const title = (m.signTitle || slot?.title || m.role || m.position || 'Thành viên').trim().replace(/\s+/g, ' ');
+    const key = m.positionKey && SIGNATURE_KEY_RE.test(m.positionKey) ? `k:${m.positionKey}` : title.toLowerCase();
+    const chair = m.positionKey && SIGNATURE_KEY_RE.test(m.positionKey)
+      ? signatureSlotTraits(m.positionKey, title).chair || /chủ tịch|trưởng ban/i.test(m.role ?? '')
+      : /chủ tịch|trưởng ban/i.test(`${title} ${m.role ?? ''}`);
     const g = groups.get(key) ?? { title, names: [], chair: false };
     g.chair ||= chair;
     g.names.push([m.rank?.trim(), name].filter(Boolean).join(' '));

@@ -53,7 +53,7 @@ import {
   INVENTORY_STATUS,
 } from './asset-constants';
 import { defaultInventoryDocument, INVENTORY_TEMPLATE_CODE } from './asset-inventory-template';
-import { renderInventorySummaryPdf, summarizeInventory, summarySignatures, INVENTORY_SUMMARY_SIGNATURE_POSITIONS, INVENTORY_SUMMARY_TEMPLATE_DOC_TYPE, type InventorySummaryPrintInput, type SummaryDecreaseInput, type SummaryItemInput } from './asset-inventory-summary';
+import { renderInventorySummaryPdf, summarizeInventory, summarySignatures, signatureSlotTraits, SIGNATURE_KEY_RE, INVENTORY_SUMMARY_TEMPLATE_DOC_TYPE, type InventorySummaryPrintInput, type SummaryDecreaseInput, type SummaryItemInput } from './asset-inventory-summary';
 import { buildInventorySummaryTemplateData, defaultInventorySummaryDocument } from './asset-inventory-summary-template';
 import { AssetTransactionsService } from './asset-transactions.service';
 import { AssetsService } from './assets.service';
@@ -487,18 +487,18 @@ export class AssetInventoryService {
       .map((m) => (m && typeof m === 'object' ? (m as Record<string, unknown>) : {}))
       .map((m) => {
         const t = (k: string, max: number) => String(m[k] ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
-        const positionKey = t('positionKey', 40);
-        const slot = INVENTORY_SUMMARY_SIGNATURE_POSITIONS.find((item) => item.key === positionKey);
-        const role = slot?.role ?? t('role', 80);
+        const rawKey = t('positionKey', 40);
+        const positionKey = SIGNATURE_KEY_RE.test(rawKey) ? rawKey : '';
+        const signTitle = t('signTitle', 80);
+        // Vị trí ký do mẫu in định nghĩa (thêm/bớt/đổi tên trong Trình thiết kế) — không giới hạn danh sách cố định.
+        const role = positionKey ? signatureSlotTraits(positionKey, signTitle).role : t('role', 80);
         const out: InventoryMember = { name: t('name', 120), position: t('position', 120), role };
         const userId = Math.trunc(Number(m.userId));
         const rank = t('rank', 20);
-        const signTitle = t('signTitle', 80);
         if (userId > 0) out.userId = userId;
-        if (slot) out.positionKey = slot.key;
+        if (positionKey) out.positionKey = positionKey;
         if (rank) out.rank = rank;
-        // Dữ liệu cũ còn signTitle để in nguyên trạng; thành viên mới dùng positionKey và nhãn cố định của mẫu.
-        if (!slot && signTitle) out.signTitle = signTitle;
+        if (signTitle) out.signTitle = signTitle;
         return out;
       })
       .filter((m) => m.name)

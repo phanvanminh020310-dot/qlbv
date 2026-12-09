@@ -15,6 +15,7 @@ import { downloadFile } from '@/lib/api';
 import { PrintButton } from '@/components/printing/print-button';
 import { cn } from '@/lib/utils';
 import { STATUS_COLOR, taskKeys, tasksApi, todayVN, type PerfRow, type ReportQuery } from '@/lib/tasks';
+import { SearchableSelect } from '@/components/ui/search-select';
 
 const PRIORITY_COLOR: Record<string, string> = { LOW: '#94a3b8', NORMAL: '#0ea5e9', HIGH: '#f59e0b', URGENT: '#dc2626' };
 const pct = (v: number | null) => (v === null ? '—' : `${Math.round(v * 1000) / 10}%`);
@@ -123,10 +124,10 @@ export default function TaskReportPage() {
             <option value="month">Theo tháng</option>
           </Select>
           {meta.data && meta.data.departments.length > 1 ? (
-            <Select className="w-56" value={q.departmentId ?? ''} onChange={(e) => setQ({ ...q, departmentId: e.target.value || undefined })}>
+            <SearchableSelect className="w-56" value={q.departmentId ?? ''} onChange={(e) => setQ({ ...q, departmentId: e.target.value || undefined })}>
               <option value="">{perms?.seesAll ? 'Toàn viện' : 'Mọi khoa trong phạm vi'}</option>
               {meta.data.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-            </Select>
+            </SearchableSelect>
           ) : null}
           <Select className="w-56" value={q.projectId ?? ''} onChange={(e) => setQ({ ...q, projectId: e.target.value || undefined })}>
             <option value="">Mọi dự án</option>

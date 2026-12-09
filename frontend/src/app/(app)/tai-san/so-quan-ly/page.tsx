@@ -15,6 +15,7 @@ import { apiFetch, downloadFile } from '@/lib/api';
 import { type AssetBook, type AssetBookField, moneyShort, saveBook, useAssetBookMeta, useAssetBooks, useAssetOptions } from '@/lib/assets';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
+import { SearchableSelect } from '@/components/ui/search-select';
 
 type Draft = Partial<AssetBook> & { members?: { userId: number; role: string }[] };
 const FIELD_TYPE_LABEL: Record<string, string> = { text: 'Chữ', number: 'Số', date: 'Ngày', select: 'Danh sách chọn', bool: 'Có/không', textarea: 'Đoạn văn' };
@@ -229,14 +230,14 @@ export default function AssetBooksPage() {
             </label>
             <label className="space-y-1">
               <span className="text-xs font-medium text-[var(--muted-foreground)]">Khoa/phòng chủ quản</span>
-              <Select value={edit?.managingDepartmentId ?? ''} onChange={(e) => set('managingDepartmentId', e.target.value ? Number(e.target.value) : null)}>
+              <SearchableSelect value={edit?.managingDepartmentId ?? ''} onChange={(e) => set('managingDepartmentId', e.target.value ? Number(e.target.value) : null)}>
                 <option value="">—</option>
                 {(opts.data?.departments ?? []).map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.name}
                   </option>
                 ))}
-              </Select>
+              </SearchableSelect>
             </label>
             <label className="space-y-1 sm:col-span-3">
               <span className="text-xs font-medium text-[var(--muted-foreground)]">Mô tả / phạm vi quản lý</span>
@@ -371,14 +372,14 @@ export default function AssetBooksPage() {
             <div className="space-y-2">
               {members.map((m, i) => (
                 <div key={i} className="flex items-center gap-2">
-                  <Select className="flex-1" value={m.userId || ''} onChange={(e) => set('members', members.map((x, j) => (j === i ? { ...x, userId: Number(e.target.value) } : x)))}>
+                  <SearchableSelect className="flex-1" value={m.userId || ''} onChange={(e) => set('members', members.map((x, j) => (j === i ? { ...x, userId: Number(e.target.value) } : x)))}>
                     <option value="">— Chọn người dùng —</option>
                     {(opts.data?.users ?? []).map((u) => (
                       <option key={u.id} value={u.id}>
                         {u.fullName} ({u.username})
                       </option>
                     ))}
-                  </Select>
+                  </SearchableSelect>
                   <Select className="w-36" value={m.role} onChange={(e) => set('members', members.map((x, j) => (j === i ? { ...x, role: e.target.value } : x)))}>
                     {Object.entries(meta.data?.roles ?? {}).map(([k, l]) => (
                       <option key={k} value={k}>

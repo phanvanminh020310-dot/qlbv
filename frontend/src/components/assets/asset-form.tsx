@@ -10,6 +10,7 @@ import { Input, Select, Switch, Textarea } from '@/components/ui/input';
 import { apiFetch } from '@/lib/api';
 import { ASSET_CONDITION, ASSET_STATUS, type AssetBookField, BOOK_COLUMN_FIELDS, money, readSavedBook, treeLabel, useAssetBooks, useAssetCatalog, useAssetMeta, useAssetOptions } from '@/lib/assets';
 import { cn } from '@/lib/utils';
+import { SearchableSelect } from '@/components/ui/search-select';
 
 type Form = Record<string, unknown>;
 
@@ -194,14 +195,14 @@ export function AssetFormDialog({
           </Select>
         </F>
         <F label="Mẫu máy / chủng loại" hint="Chọn để điền sẵn tên, loại, đơn giá">
-          <Select value={v('modelId')} onChange={(e) => pickModel(e.target.value)}>
+          <SearchableSelect value={v('modelId')} onChange={(e) => pickModel(e.target.value)}>
             <option value="">—</option>
             {(models.data ?? []).map((m) => (
               <option key={m.id} value={m.id}>
                 {m.code} — {m.name}
               </option>
             ))}
-          </Select>
+          </SearchableSelect>
         </F>
         {hasHost ? (
           <F label="Tên máy BV (hostname)" hint="Có thể đổi khi chuyển khoa — khác mã tài sản">
@@ -215,14 +216,14 @@ export function AssetFormDialog({
           <Input value={v('code')} disabled={locked || Number(f.copies) > 1} onChange={(e) => set('code', e.target.value.toUpperCase())} placeholder="Tự sinh" className="font-mono" />
         </F>
         <F label="Loại tài sản" span={2}>
-          <Select value={v('categoryId')} onChange={(e) => pickCategory(e.target.value)}>
+          <SearchableSelect value={v('categoryId')} onChange={(e) => pickCategory(e.target.value)}>
             <option value="">— Chọn loại —</option>
             {(cats.data ?? []).map((c) => (
               <option key={c.id} value={c.id}>
                 {treeLabel(c)} ({c.code})
               </option>
             ))}
-          </Select>
+          </SearchableSelect>
         </F>
         <F label="Phân loại">
           <Select value={v('kind') || 'TSCD_HUU_HINH'} onChange={(e) => set('kind', e.target.value)}>
@@ -306,14 +307,14 @@ export function AssetFormDialog({
           <Input type="number" value={v('yearOfManufacture')} onChange={(e) => set('yearOfManufacture', e.target.value)} />
         </F>
         <F label="Nhà cung cấp">
-          <Select value={v('supplierId')} onChange={(e) => set('supplierId', e.target.value || null)}>
+          <SearchableSelect value={v('supplierId')} onChange={(e) => set('supplierId', e.target.value || null)}>
             <option value="">—</option>
             {suppliers.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
             ))}
-          </Select>
+          </SearchableSelect>
         </F>
         <F label="Số hợp đồng">
           <Input value={v('contractNo')} onChange={(e) => set('contractNo', e.target.value)} />
@@ -376,34 +377,34 @@ export function AssetFormDialog({
           </F>
         ) : null}
         <F label="Khoa/phòng sử dụng" locked={locked}>
-          <Select value={v('departmentId')} disabled={locked} onChange={(e) => set('departmentId', e.target.value || null)}>
+          <SearchableSelect value={v('departmentId')} disabled={locked} onChange={(e) => set('departmentId', e.target.value || null)}>
             <option value="">— Kho —</option>
             {(opts.data?.departments ?? []).map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}
               </option>
             ))}
-          </Select>
+          </SearchableSelect>
         </F>
         <F label="Vị trí" locked={locked}>
-          <Select value={v('locationId')} disabled={locked} onChange={(e) => set('locationId', e.target.value || null)}>
+          <SearchableSelect value={v('locationId')} disabled={locked} onChange={(e) => set('locationId', e.target.value || null)}>
             <option value="">—</option>
             {(locs.data ?? []).map((c) => (
               <option key={c.id} value={c.id}>
                 {treeLabel(c)}
               </option>
             ))}
-          </Select>
+          </SearchableSelect>
         </F>
         <F label="Người giữ / phụ trách" locked={locked}>
-          <Select value={v('custodianId')} disabled={locked} onChange={(e) => set('custodianId', e.target.value || null)}>
+          <SearchableSelect value={v('custodianId')} disabled={locked} onChange={(e) => set('custodianId', e.target.value || null)}>
             <option value="">—</option>
             {users.map((u) => (
               <option key={u.id} value={u.id}>
                 {u.fullName} ({u.username})
               </option>
             ))}
-          </Select>
+          </SearchableSelect>
         </F>
         <F label="Ngày đưa vào sử dụng" locked={locked}>
           <Input type="date" value={v('inUseDate')} disabled={locked} onChange={(e) => set('inUseDate', e.target.value)} />

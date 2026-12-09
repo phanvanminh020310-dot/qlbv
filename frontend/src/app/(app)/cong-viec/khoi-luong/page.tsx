@@ -14,6 +14,7 @@ import { Select } from '@/components/ui/input';
 import { useRealtimeInvalidate } from '@/lib/realtime';
 import { taskKeys, tasksApi, type WorkloadPerson } from '@/lib/tasks';
 import { cn } from '@/lib/utils';
+import { SearchableSelect } from '@/components/ui/search-select';
 
 const LEVEL: Record<WorkloadPerson['level'], { label: string; tone: 'success' | 'muted' | 'default' | 'danger' }> = {
   idle: { label: 'Đang rảnh', tone: 'success' },
@@ -64,10 +65,10 @@ export default function WorkloadPage() {
       <TaskSubnav />
 
       <div className="mb-3 flex flex-wrap gap-2">
-        <Select className="w-56" value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
+        <SearchableSelect className="w-56" value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
           <option value="">{meta.data && meta.data.departments.length > 1 ? 'Mọi khoa/phòng trong phạm vi' : 'Khoa/phòng của tôi'}</option>
           {meta.data?.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-        </Select>
+        </SearchableSelect>
         <Select className="w-64" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
           <option value="">Mọi dự án</option>
           {meta.data?.projects.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}

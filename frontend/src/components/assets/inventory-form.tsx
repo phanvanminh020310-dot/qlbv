@@ -7,6 +7,7 @@ import { Field } from '@/components/assets/asset-ui';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { SearchSelect, type SearchOption } from '@/components/ui/search-select';
 import { apiFetch } from '@/lib/api';
 import { GROUP_COLORS, money, treeLabel, useAssetBooks, useAssetCatalog, useAssetMeta, useAssetOptions } from '@/lib/assets';
 import { useInventorySignaturePositions, type InventoryRow, type InventorySignaturePosition } from '@/lib/inventory';
@@ -87,7 +88,7 @@ export function InventoryFormDialog({
   const locs = useAssetCatalog('locations', true);
   const books = useAssetBooks(true).data ?? [];
   const [form, setForm] = useState({
-    name: '', plannedDate: '', decisionNo: '', note: '', blind: false, memberText: '',
+    name: '', plannedDate: '', decisionNo: '', note: '', blind: false, memberIds: [] as number[],
     scope: { departmentIds: [], locationIds: [], categoryIds: [], groups: [], includeStore: true, bookIds: [] } as Scope,
     committee: [] as CommitteeDraft[],
   });
@@ -105,7 +106,7 @@ export function InventoryFormDialog({
         decisionNo: editing.decisionNo ?? '',
         note: editing.note ?? '',
         blind: editing.blind,
-        memberText: '',
+        memberIds: editing.memberIds ?? [],
         scope: {
           departmentIds: editing.scope?.departmentIds ?? [],
           locationIds: editing.scope?.locationIds ?? [],
@@ -126,7 +127,7 @@ export function InventoryFormDialog({
         })),
       });
     } else {
-      setForm({ name: '', plannedDate: '', decisionNo: '', note: '', blind: false, memberText: '', scope: { departmentIds: [], locationIds: [], categoryIds: [], groups: [], includeStore: true, bookIds: [] }, committee: [{ userId: null, name: '', positionKey: 'chair', position: '', role: 'Chủ tịch hội đồng', rank: '', signTitle: '', legacy: false }] });
+      setForm({ name: '', plannedDate: '', decisionNo: '', note: '', blind: false, memberIds: [], scope: { departmentIds: [], locationIds: [], categoryIds: [], groups: [], includeStore: true, bookIds: [] }, committee: [{ userId: null, name: '', positionKey: 'chair', position: '', role: 'Chủ tịch hội đồng', rank: '', signTitle: '', legacy: false }] });
     }
   }, [open, editing]);
 
@@ -157,15 +158,19 @@ export function InventoryFormDialog({
   const metaGroups = Object.entries(groups as Record<string, string>);
 
   const [saving, setSaving] = useState(false);
-  const members = form.memberText
-    .split(',')
-    .map((t) => users.find((u) => u.fullName === t.trim()))
-    .filter((u): u is EmployeeOption => !!u)
-    .map((u) => u.id);
-  useEffect(() => {
-    if (open && editing) setForm((f) => ({ ...f, memberText: '' }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  const members = form.memberIds;
+  const userOptions = useMemo<SearchOption[]>(
+    () =>
+      users.map((u) => ({
+        value: String(u.id),
+        label: u.fullName,
+        hint: [u.username, u.departmentName, [u.title, u.managementPosition].filter(Boolean).join(' · ')].filter(Boolean).join(' · '),
+      })),
+    [users],
+  );
+  const deptOptions = useMemo<SearchOption[]>(() => depts.map((d) => ({ value: String(d.id), label: d.name })), [depts]);
+  const locOptions = useMemo<SearchOption[]>(() => (locs.data ?? []).map((l) => ({ value: String(l.id), label: treeLabel(l as never) })), [locs.data]);
+  const catOptions = useMemo<SearchOption[]>(() => (cats.data ?? []).map((c) => ({ value: String(c.id), label: treeLabel(c as never) })), [cats.data]);
 
   const save = async (start = false) => {
     if (!form.name.trim()) return toast.error('Chưa nhập tên đợt kiểm kê');
@@ -183,7 +188,10 @@ export function InventoryFormDialog({
             role: c.role,
             rank: c.rank,
             ...(c.userId ? { userId: c.userId, positionKey: c.positionKey } : {}),
-            ...(!c.userId && c.signTitle ? { signTitle: c.signTitle } : {}),
+            // Chụp tên vị trí ký đang có trong mẫu (vị trí có thể được thêm / đổi tên trong Trình thiết kế)
+            ...((c.userId && positions.find((p) => p.key === c.positionKey)?.title) || c.signTitle
+              ? { signTitle: (c.userId && positions.find((p) => p.key === c.positionKey)?.title) || c.signTitle }
+              : {}),
           })),
         scope: scopeBody, ...(editing?.status === 'NHAP' || !editing ? {} : {}), ...(start ? { start: true } : {}),
       };
@@ -284,16 +292,18 @@ export function InventoryFormDialog({
                     </div>
                     <Input className="w-16 shrink-0" placeholder="T1" title="Cấp bậc (tuỳ chọn) — in trước họ tên" value={c.rank} onChange={(e) => set({ rank: e.target.value })} />
                     <div className="min-w-48 flex-[2.2]">
-                      <select className={inputCls} value={employeeValue} onChange={(e) => selectEmployee(e.target.value)} aria-label="Chọn cán bộ ký">
-                        <option value="">— Chọn cán bộ —</option>
-                        {c.legacy && c.name ? <option value={`legacy:${i}`}>Giữ dữ liệu cũ: {c.name}</option> : null}
-                        {c.userId && !users.some((user) => user.id === c.userId) ? <option value={String(c.userId)}>{c.name} (hồ sơ hiện không hoạt động)</option> : null}
-                        {users.map((user) => (
-                          <option key={user.id} value={String(user.id)}>
-                            {user.fullName} ({user.username}){user.departmentName ? ` · ${user.departmentName}` : ''}
-                          </option>
-                        ))}
-                      </select>
+                      <SearchSelect
+                        aria-label="Chọn cán bộ ký"
+                        placeholder="— Chọn cán bộ (gõ tên để tìm) —"
+                        searchPlaceholder="Gõ tên, tài khoản hoặc khoa…"
+                        value={employeeValue}
+                        onChange={selectEmployee}
+                        options={[
+                          ...(c.legacy && c.name ? [{ value: `legacy:${i}`, label: `Giữ dữ liệu cũ: ${c.name}` }] : []),
+                          ...(c.userId && !users.some((user) => user.id === c.userId) ? [{ value: String(c.userId), label: `${c.name} (hồ sơ hiện không hoạt động)` }] : []),
+                          ...userOptions,
+                        ]}
+                      />
                       {selectedUser ? (
                         <div className="mt-0.5 truncate text-[10px] text-[var(--muted-foreground)]" title={[selectedUser.title, selectedUser.managementPosition].filter(Boolean).join(' · ')}>
                           {[selectedUser.title, selectedUser.managementPosition].filter(Boolean).join(' · ') || selectedUser.departmentName || 'Chưa khai báo chức vụ'}
@@ -302,20 +312,23 @@ export function InventoryFormDialog({
                         <div className="mt-0.5 truncate text-[10px] text-amber-700 dark:text-amber-300">Bản ghi cũ — giữ nguyên tên/chức danh cho đến khi chọn lại cán bộ</div>
                       ) : null}
                     </div>
-                    <select
-                      className={`${inputCls} min-w-40 flex-[1.6]`}
-                      value={c.positionKey}
-                      disabled={c.legacy && !c.userId}
-                      onChange={(e) => {
-                        const slot = positions.find((position) => position.key === e.target.value);
-                        set({ positionKey: slot?.key ?? '', role: slot?.role ?? c.role });
-                      }}
-                      aria-label="Chọn vị trí ký trong mẫu"
-                    >
-                      <option value="">{c.legacy && !c.userId ? 'Vị trí cũ — giữ nguyên' : '— Chọn vị trí ký —'}</option>
-                      {c.positionKey && !selectedPosition ? <option value={c.positionKey}>Vị trí đã lưu ({c.positionKey})</option> : null}
-                      {positions.map((position) => <option key={position.key} value={position.key}>{position.title}</option>)}
-                    </select>
+                    <div className="min-w-40 flex-[1.6]">
+                      <SearchSelect
+                        aria-label="Chọn vị trí ký trong mẫu"
+                        placeholder={c.legacy && !c.userId ? 'Vị trí cũ — giữ nguyên' : '— Chọn vị trí ký —'}
+                        searchPlaceholder="Tìm vị trí ký…"
+                        disabled={c.legacy && !c.userId}
+                        value={c.positionKey}
+                        onChange={(key) => {
+                          const slot = positions.find((position) => position.key === key);
+                          set({ positionKey: slot?.key ?? '', role: slot?.role ?? c.role, signTitle: slot?.title ?? c.signTitle });
+                        }}
+                        options={[
+                          ...(c.positionKey && !selectedPosition ? [{ value: c.positionKey, label: `Vị trí đã lưu (${c.positionKey}) — không còn trong mẫu` }] : []),
+                          ...positions.map((position) => ({ value: position.key, label: position.title, hint: position.chair ? 'In ở cuối, bên phải' : undefined })),
+                        ]}
+                      />
+                    </div>
                     <button type="button" className="w-5 shrink-0 text-[var(--muted-foreground)] hover:text-red-600" onClick={() => setForm((f) => ({ ...f, committee: f.committee.filter((_, xi) => xi !== i) }))} aria-label="Xoá">
                       <Trash2 className="size-4" />
                     </button>
@@ -342,7 +355,18 @@ export function InventoryFormDialog({
             )}
           </div>
           <Field label="Phân công quét (ngườ có quyền quét trong đợt này) — chọn nhiều">
-            <Input list="inv-users" value={form.memberText} onChange={(e) => setForm((f) => ({ ...f, memberText: e.target.value }))} placeholder="Gõ tên, cách nhau bởi dấu phẩy — để trống nếu chỉ quản lý kiểm kê quét" />
+            <SearchSelect
+              multiple
+              aria-label="Phân công quét"
+              placeholder="Chọn người quét — để trống nếu chỉ quản lý kiểm kê quét"
+              searchPlaceholder="Gõ tên, tài khoản hoặc khoa…"
+              value={form.memberIds.map(String)}
+              onChange={(v) => setForm((f) => ({ ...f, memberIds: v.map(Number).filter((x) => Number.isFinite(x)) }))}
+              options={[
+                ...form.memberIds.filter((id) => !users.some((u) => u.id === id)).map((id) => ({ value: String(id), label: `Tài khoản #${id} (không hoạt động)` })),
+                ...userOptions,
+              ]}
+            />
             <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">
               Đã chọn: {members.length ? members.length + ' ngườ' : 'chưa — chỉ ngườ có quyền điều hành kiểm kê quét được'}
             </p>
@@ -383,29 +407,41 @@ export function InventoryFormDialog({
               </Field>
             ) : null}
             <Field label="Khoa/phòng (trống = toàn viện)" className="mb-2">
-              <select multiple disabled={!scopeEditable} value={form.scope.departmentIds.map(String)} onChange={(e) => setForm((f) => ({ ...f, scope: { ...f.scope, departmentIds: [...e.target.selectedOptions].map((o) => Number(o.value)) } }))} className="w-full rounded-lg border border-[var(--border)] bg-transparent px-2 py-1.5 text-sm focus-visible:outline-none" size={8}>
-                {depts.map((d) => (
-                  <option key={d.id} value={d.id}>{d.name}</option>
-                ))}
-              </select>
+              <SearchSelect
+                multiple
+                aria-label="Khoa/phòng"
+                disabled={!scopeEditable}
+                placeholder="Tất cả — bấm để chọn"
+                value={form.scope.departmentIds.map(String)}
+                onChange={(v) => setForm((f) => ({ ...f, scope: { ...f.scope, departmentIds: v.map(Number) } }))}
+                options={deptOptions}
+              />
             </Field>
             <label className="mb-2 flex items-center gap-2 text-xs">
               <input type="checkbox" className="accent-teal-600" disabled={!scopeEditable} checked={form.scope.includeStore} onChange={(e) => setForm((f) => ({ ...f, scope: { ...f.scope, includeStore: e.target.checked } }))} />
               Gồm cả tài sản trong kho (chưa cấp phát)
             </label>
             <Field label="Vị trí (gồm cây con)">
-              <select multiple disabled={!scopeEditable} value={form.scope.locationIds.map(String)} onChange={(e) => setForm((f) => ({ ...f, scope: { ...f.scope, locationIds: [...e.target.selectedOptions].map((o) => Number(o.value)) } }))} className="w-full rounded-lg border border-[var(--border)] bg-transparent px-2 py-1.5 text-sm focus-visible:outline-none" size={7}>
-                {(locs.data ?? []).map((l) => (
-                  <option key={l.id} value={l.id}>{treeLabel(l as never)}</option>
-                ))}
-              </select>
+              <SearchSelect
+                multiple
+                aria-label="Vị trí"
+                disabled={!scopeEditable}
+                placeholder="Tất cả — bấm để chọn"
+                value={form.scope.locationIds.map(String)}
+                onChange={(v) => setForm((f) => ({ ...f, scope: { ...f.scope, locationIds: v.map(Number) } }))}
+                options={locOptions}
+              />
             </Field>
             <Field label="Loại tài sản (gồm cây con)" className="my-2">
-              <select multiple disabled={!scopeEditable} value={form.scope.categoryIds.map(String)} onChange={(e) => setForm((f) => ({ ...f, scope: { ...f.scope, categoryIds: [...e.target.selectedOptions].map((o) => Number(o.value)) } }))} className="w-full rounded-lg border border-[var(--border)] bg-transparent px-2 py-1.5 text-sm focus-visible:outline-none" size={7}>
-                {(cats.data ?? []).map((c) => (
-                  <option key={c.id} value={c.id}>{treeLabel(c as never)}</option>
-                ))}
-              </select>
+              <SearchSelect
+                multiple
+                aria-label="Loại tài sản"
+                disabled={!scopeEditable}
+                placeholder="Tất cả — bấm để chọn"
+                value={form.scope.categoryIds.map(String)}
+                onChange={(v) => setForm((f) => ({ ...f, scope: { ...f.scope, categoryIds: v.map(Number) } }))}
+                options={catOptions}
+              />
             </Field>
             <Field label="Nhóm tài sản">
               <div className="flex flex-wrap gap-1">
