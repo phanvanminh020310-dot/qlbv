@@ -1,0 +1,89 @@
+import { BadRequestException } from '@nestjs/common';
+
+export interface PurchaseOrderLineInput {
+  name?: unknown;
+  quantity?: unknown;
+  unitCost?: unknown;
+  code?: unknown;
+  bookId?: unknown;
+  categoryId?: unknown;
+}
+
+export interface ReceiptLineInput {
+  lineIndex: number;
+  acceptedQty: number;
+  rejectedQty: number;
+  rejectionNote: string;
+}
+
+export interface PlannedReceiptLine extends ReceiptLineInput {
+  orderedQty: number;
+  previouslyResolvedQty: number;
+  remainingQty: number;
+  unitCost: number;
+  name: string;
+}
+
+/** Validate và chuẩn hóa phiếu nhận từng phần; rejected cũng được tính là đã xử lý khỏi PO. */
+export function planPurchaseReceipt(
+  orderLines: PurchaseOrderLineInput[],
+  previousResolvedByLine: ReadonlyMap<number, number>,
+  requested?: Array<Partial<ReceiptLineInput>>,
+): PlannedReceiptLine[] {
+  if (!Array.isArray(orderLines) || orderLines.length === 0) throw new BadRequestException('PO chưa có dòng hàng');
+  for (const [lineIndex, line] of orderLines.entries()) {
+    const quantity = Number(line.quantity ?? 1);
+    const unitCost = Number(line.unitCost ?? 0);
+    if (!Number.isInteger(quantity) || quantity < 1) throw new BadRequestException(`Dòng PO ${lineIndex + 1}: số lượng đặt phải là số nguyên dương`);
+    if (!Number.isFinite(unitCost) || unitCost < 0) throw new BadRequestException(`Dòng PO ${lineIndex + 1}: đơn giá không hợp lệ`);
+  }
+  const picks = requested ?? orderLines.map((line, lineIndex) => ({
+    lineIndex,
+    acceptedQty: Math.max(0, Number(line.quantity ?? 1) - (previousResolvedByLine.get(lineIndex) ?? 0)),
+    rejectedQty: 0,
+    rejectionNote: '',
+  })).filter((line) => line.acceptedQty > 0);
+  if (!Array.isArray(picks) || picks.length === 0) throw new BadRequestException('Phiếu nhận cần ít nhất một dòng');
+  const seen = new Set<number>();
+  const result: PlannedReceiptLine[] = [];
+  for (const raw of picks) {
+    const lineIndex = Number(raw.lineIndex);
+    const line = orderLines[lineIndex];
+    if (!Number.isInteger(lineIndex) || lineIndex < 0 || !line) throw new BadRequestException(`Dòng PO ${String(raw.lineIndex)} không tồn tại`);
+    if (seen.has(lineIndex)) throw new BadRequestException(`Dòng PO ${lineIndex + 1} bị gửi lặp`);
+    seen.add(lineIndex);
+    const acceptedQty = Number(raw.acceptedQty ?? 0);
+    const rejectedQty = Number(raw.rejectedQty ?? 0);
+    if (!Number.isInteger(acceptedQty) || acceptedQty < 0 || !Number.isInteger(rejectedQty) || rejectedQty < 0 || acceptedQty + rejectedQty <= 0) {
+      throw new BadRequestException(`Dòng PO ${lineIndex + 1}: số lượng nhận đạt/không đạt phải là số nguyên không âm và tổng phải lớn hơn 0`);
+    }
+    const orderedQty = Math.max(1, Math.trunc(Number(line.quantity ?? 1)));
+    const previouslyResolvedQty = Math.max(0, Math.trunc(previousResolvedByLine.get(lineIndex) ?? 0));
+    if (previouslyResolvedQty > orderedQty) throw new BadRequestException(`Dòng PO ${lineIndex + 1}: tổng nhận cũ vượt số lượng đặt; cần kiểm tra dữ liệu phiếu nhận`);
+    const remainingQty = orderedQty - previouslyResolvedQty;
+    if (acceptedQty + rejectedQty > remainingQty) {
+      throw new BadRequestException(`Dòng PO ${lineIndex + 1}: còn ${Math.max(0, remainingQty)} đơn vị chưa nhận; không thể ghi nhận ${acceptedQty + rejectedQty}`);
+    }
+    if (rejectedQty > 0 && !String(raw.rejectionNote ?? '').trim()) throw new BadRequestException(`Dòng PO ${lineIndex + 1}: hàng không đạt cần ghi rõ lý do`);
+    const unitCost = Number(line.unitCost ?? 0);
+    if (!Number.isFinite(unitCost) || unitCost < 0) throw new BadRequestException(`Dòng PO ${lineIndex + 1}: đơn giá không hợp lệ`);
+    result.push({
+      lineIndex,
+      acceptedQty,
+      rejectedQty,
+      rejectionNote: String(raw.rejectionNote ?? '').trim().slice(0, 1000),
+      orderedQty,
+      previouslyResolvedQty,
+      remainingQty,
+      unitCost,
+      name: String(line.name ?? 'Tài sản').trim() || 'Tài sản',
+    });
+  }
+  return result;
+}
+
+export function purchaseOrderReceiptStatus(orderLines: PurchaseOrderLineInput[], resolvedByLine: ReadonlyMap<number, number>): 'APPROVED' | 'PARTIALLY_RECEIVED' | 'RECEIVED' {
+  const total = orderLines.reduce((n, line, i) => n + Math.max(1, Math.trunc(Number(line.quantity ?? 1))), 0);
+  const resolved = orderLines.reduce((n, line, i) => n + Math.min(Math.max(1, Math.trunc(Number(line.quantity ?? 1))), Math.max(0, Math.trunc(resolvedByLine.get(i) ?? 0))), 0);
+  return resolved <= 0 ? 'APPROVED' : resolved < total ? 'PARTIALLY_RECEIVED' : 'RECEIVED';
+}

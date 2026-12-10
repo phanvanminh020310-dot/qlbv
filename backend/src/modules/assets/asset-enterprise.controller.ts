@@ -10,7 +10,7 @@ import { AssetEnterpriseService } from './asset-enterprise.service';
  @Post('purchase-orders/:id/approve') @RequirePermissions('asset.transaction.approve') po(@Param('id',ParseIntPipe)id:number,@CurrentUser()u:AccessContext){return this.s.approvePurchaseOrder(id,u);}
  @Post('spare-parts/:id/move') @RequirePermissions('asset.catalog.manage') move(@Param('id',ParseIntPipe)id:number,@Body()b:any,@CurrentUser()u:AccessContext){return this.s.moveSparePart(id,Number(b.qty),String(b.reason??''),b.workOrderId??null,u);}
  @Post('assets/:id/assign') @RequirePermissions('asset.update') assign(@Param('id',ParseIntPipe)id:number,@Body()b:any,@CurrentUser()u:AccessContext){return this.s.assignAsset(id,b,u);}
- @Post('purchase-orders/:id/receive') @RequirePermissions('asset.transaction.create') receive(@Param('id',ParseIntPipe)id:number,@CurrentUser()u:AccessContext){return this.s.receivePurchaseOrder(id,u);}
+ @Post('purchase-orders/:id/receive') @RequirePermissions('asset.transaction.create') receive(@Param('id',ParseIntPipe)id:number,@Body()b:any,@CurrentUser()u:AccessContext){return this.s.receivePurchaseOrder(id,u,b);}
  @Post('assets/:id/attachments') @RequirePermissions('asset.update') upload(@Param('id',ParseIntPipe)id:number,@Body()b:any,@CurrentUser()u:AccessContext){return this.s.uploadAttachment(id,b,u);}
  @Get('gl/reconcile/:period') @RequirePermissions('asset.report.view') reconcile(@Param('period')period:string){return this.s.reconcileGl(period);}
  @Post('approval-steps/:id/approve') @RequirePermissions('asset.transaction.approve') step(@Param('id',ParseIntPipe)id:number,@CurrentUser()u:AccessContext){return this.s.approveStep(id,u);}

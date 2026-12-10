@@ -9,11 +9,13 @@ test('cổng vòng đời: tài sản đang quản lý vẫn nhận chứng từ
   }
 });
 
-test('cổng vòng đời: chặn mọi chứng từ thường trên tài sản đã thanh lý hoặc mất', () => {
-  for (const status of ['DA_THANH_LY', 'MAT']) {
-    assert.throws(
-      () => assertAssetCanReceiveLifecycleTransaction({ code: 'TS-002', status }, 'CT-002'),
-      (error: unknown) => error instanceof ConflictException && /TS-002/.test(error.message) && /kết thúc vòng đời/.test(error.message),
-    );
-  }
+test('cổng vòng đời: chặn chứng từ thường trên tài sản đã thanh lý', () => {
+  assert.throws(
+    () => assertAssetCanReceiveLifecycleTransaction({ code: 'TS-002', status: 'DA_THANH_LY' }, 'CT-002'),
+    (error: unknown) => error instanceof ConflictException && /TS-002/.test(error.message) && /kết thúc vòng đời/.test(error.message),
+  );
+});
+
+test('cổng vòng đời: tài sản báo mất chưa kết thúc hồ sơ, vẫn cho phép nghiệp vụ xử lý tiếp', () => {
+  assert.doesNotThrow(() => assertAssetCanReceiveLifecycleTransaction({ code: 'TS-003', status: 'MAT' }, 'TL-003'));
 });

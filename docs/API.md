@@ -336,6 +336,16 @@ nguồn → chủ đề để tự làm mới đúng ô.
 >
 > Tác vụ định kỳ `asset.due-reminder` (mã `NHAC_HAN_TAI_SAN`, 07:30 mỗi ngày): nhắc hạn kiểm định/bảo dưỡng/bảo hành cho người quản lý tài sản (toàn viện) và trưởng khoa (khoa mình), tối đa 1 thông báo/người/ngày; cấu hình `payload.days` (mặc định 15).
 
+### Tài sản doanh nghiệp — mua và nhận hàng (`/api/asset-enterprise`)
+
+| Phương thức | Đường dẫn | Mô tả | Quyền |
+|---|---|---|---|
+| `GET` | `/asset-enterprise/purchaseOrders` | Danh sách PO kèm `receiptSummary` theo chỉ số dòng: số đạt/không đạt đã ghi nhận | `asset.view` |
+| `POST` | `/asset-enterprise/purchase-orders/:id/approve` | Duyệt PO nháp; người lập không tự duyệt | `asset.transaction.approve` |
+| `POST` | `/asset-enterprise/purchase-orders/:id/receive` | Lập phiếu nhận một phần hoặc phần còn lại; chỉ số lượng đạt tạo hồ sơ tài sản trong kho | `asset.transaction.create` |
+
+Thân phiếu nhận: `{requestKey, note, lines:[{lineIndex, acceptedQty, rejectedQty, rejectionNote}]}`. `lineIndex` bắt đầu từ 0 theo thứ tự dòng của PO đã duyệt; tổng đạt + không đạt không được vượt số còn nhận. Hàng không đạt bắt buộc có lý do và được tính là đã xử lý khỏi PO; thay thế hàng cần PO bổ sung. Gửi lại cùng `requestKey` trong cùng PO trả kết quả phiếu cũ (idempotent). Không truyền `lines` thì endpoint nhận toàn bộ số còn lại theo PO. Trạng thái PO: `DRAFT → APPROVED → PARTIALLY_RECEIVED → RECEIVED`; khi có hàng lỗi lúc hoàn tất là `RECEIVED_WITH_REJECTS`. Sau khi duyệt, không được sửa PO trực tiếp. Phiếu nhận không tự ghi GL/vốn hóa.
+
 ### Thông báo (`/api/notifications`)
 
 | Route | Mô tả |

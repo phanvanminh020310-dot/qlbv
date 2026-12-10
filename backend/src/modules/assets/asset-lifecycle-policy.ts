@@ -1,7 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 
-/** Trạng thái kết thúc có nghĩa là tài sản đã rời khỏi danh mục sử dụng. */
-export const ASSET_TERMINAL_STATES = ['DA_THANH_LY', 'MAT'] as const;
+/** Trạng thái kết thúc không còn nhận nghiệp vụ thường. `MAT` chưa phải trạng thái kết thúc: vẫn cần xử lý ghi giảm/đóng hồ sơ. */
+export const ASSET_TERMINAL_STATES = ['DA_THANH_LY'] as const;
 export type AssetTerminalState = (typeof ASSET_TERMINAL_STATES)[number];
 
 export interface AssetLifecycleSubject {

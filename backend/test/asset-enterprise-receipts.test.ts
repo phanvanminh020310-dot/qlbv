@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { test } from 'node:test';
+import { drizzle } from 'drizzle-orm/pglite';
+import { PGlite } from '@electric-sql/pglite';
+import type { AccessContext } from '../src/common/types/access-context';
+import type { DbService } from '../src/db/db.service';
+import * as schema from '../src/db/schema';
+import { AssetEnterpriseService } from '../src/modules/assets/asset-enterprise.service';
+
+const MIGRATIONS = [
+  '0000_init_khoi_tao.sql', '0006_phan_he_tai_san.sql', '0049_so_thiet_bi_cntt.sql', '0050_so_thiet_bi_lien_ket.sql',
+  '0051_so_quan_ly_tai_san.sql', '0053_tang_cuong_toan_ven_tai_san.sql', '0054_bo_rang_buoc_xoa_mem_tai_san.sql',
+  '0055_asset_enterprise.sql', '0056_asset_enterprise_complete.sql', '0057_asset_partial_receipts.sql',
+];
+
+test('PO nhận từng phần: tạo tài sản chỉ cho hàng đạt, chống retry trùng, ghi nhận hàng lỗi và kết thúc PO', async (t) => {
+  const pg = await PGlite.create();
+  t.after(() => pg.close());
+  for (const file of MIGRATIONS) {
+    const sql = readFileSync(resolve(__dirname, '../drizzle', file), 'utf8');
+    for (const statement of sql.split('--> statement-breakpoint')) if (statement.trim()) await pg.exec(statement);
+  }
+  await pg.exec("INSERT INTO users(id,username,full_name,password_hash) VALUES(1,'maker','Người lập','x'),(2,'approver','Người duyệt','x')");
+  const db = drizzle(pg, { schema });
+  const service = new AssetEnterpriseService({ db } as unknown as DbService);
+  const maker = { id: 1, fullName: 'Người lập', isSuperAdmin: false } as unknown as AccessContext;
+  const approver = { id: 2, fullName: 'Người duyệt', isSuperAdmin: false } as unknown as AccessContext;
+  const po = await service.create('purchaseOrders', {
+    code: 'PO-RECV-TEST', supplierName: 'Nhà cung cấp thử', totalAmount: 300,
+    items: [{ name: 'Máy tính', quantity: 3, unitCost: 100 }], status: 'RECEIVED', approvedBy: 2,
+  }, maker);
+  assert.equal(po.status, 'DRAFT', 'không cho caller tự dựng trạng thái duyệt/nhận');
+  await service.approvePurchaseOrder(po.id, approver);
+  await assert.rejects(() => service.update('purchaseOrders', po.id, { items: [{ name: 'Dòng đã đổi', quantity: 99, unitCost: 1 }], status: 'DRAFT' }, maker), /không sửa trực tiếp/);
+  const first = await service.receivePurchaseOrder(po.id, approver, {
+    requestKey: 'arrival-1', lines: [{ lineIndex: 0, acceptedQty: 1, rejectedQty: 1, rejectionNote: 'Móp vỏ khi giao' }],
+  });
+  assert.equal(first.status, 'PARTIALLY_RECEIVED');
+  assert.equal(first.assets.length, 1, 'chỉ hàng đạt sinh hồ sơ tài sản');
+  const replay = await service.receivePurchaseOrder(po.id, approver, {
+    requestKey: 'arrival-1', lines: [{ lineIndex: 0, acceptedQty: 1, rejectedQty: 1, rejectionNote: 'Móp vỏ khi giao' }],
+  });
+  assert.equal(replay.idempotentReplay, true);
+  assert.equal(replay.assets.length, 1);
+  const second = await service.receivePurchaseOrder(po.id, approver, {
+    requestKey: 'arrival-2', lines: [{ lineIndex: 0, acceptedQty: 1, rejectedQty: 0 }],
+  });
+  assert.equal(second.status, 'RECEIVED_WITH_REJECTS', 'PO kết thúc nhưng giữ cờ có hàng lỗi');
+  assert.equal(second.assets.length, 1);
+  const assets = await db.select().from(schema.assets);
+  assert.equal(assets.length, 2);
+  assert.deepEqual(assets.map((a) => a.code).sort(), ['PO-RECV-TEST-L1-01', 'PO-RECV-TEST-L1-02']);
+  const receipts = await db.select().from(schema.assetPurchaseReceipts);
+  const lines = await db.select().from(schema.assetPurchaseReceiptLines);
+  assert.equal(receipts.length, 2);
+  assert.equal(lines.reduce((n, line) => n + line.rejectedQty, 0), 1);
+  assert.equal((await db.select().from(schema.assetGlEntries)).length, 0, 'nhận kho không tự ghi bút toán GL/vốn hóa');
+  const [listed] = await service.list('purchaseOrders');
+  assert.equal(listed.status, 'RECEIVED_WITH_REJECTS');
+  assert.deepEqual(listed.receiptSummary, [{ lineIndex: 0, acceptedQty: 2, rejectedQty: 1 }]);
+});
