@@ -27,6 +27,7 @@ import {
   users,
 } from '../../db/schema';
 import { ASSET_CONDITION, ASSET_STATUS, TX_STATUS, TX_TYPES } from './asset-constants';
+import { assertAssetCanReceiveLifecycleTransaction } from './asset-lifecycle-policy';
 import { addMonthsISO, AssetsService, todayISO, type AssetRow } from './assets.service';
 import { RealtimeService } from '../realtime/realtime.service';
 
@@ -571,6 +572,7 @@ export class AssetTransactionsService {
       const [toDept] = t.toDepartmentId ? await tx.select({ name: departments.name }).from(departments).where(eq(departments.id, t.toDepartmentId)) : [];
       for (const item of items) {
         const a = map.get(item.assetId)!;
+        assertAssetCanReceiveLifecycleTransaction(a, t.code);
         const patch = this.effect(t, item, a, custodianName);
         const before: Record<string, unknown> = {};
         for (const k of Object.keys(patch)) before[k] = (a as Record<string, unknown>)[k] ?? null;
