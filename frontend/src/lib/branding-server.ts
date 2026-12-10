@@ -2,7 +2,7 @@ import { brandingFromSettings, embeddedBrandImage, embeddedBrandMime, type Brand
 
 const FALLBACK_ICON = `data:image/svg+xml;base64,${Buffer.from(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="108" fill="#873d2b"/>
+  <rect width="512" height="512" rx="108" fill="#0f766e"/>
   <path fill="#fff" d="M162 116h188c20 0 36 16 36 36v236c0 20-16 36-36 36H162c-20 0-36-16-36-36V152c0-20 16-36 36-36Zm25 54v200h138V170H187Zm46 32h46v46h46v46h-46v46h-46v-46h-46v-46h46v-46Z"/>
 </svg>`.trim()).toString('base64')}`;
 

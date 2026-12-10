@@ -48,19 +48,19 @@ interface Detail extends AssetRow {
 }
 
 const EVENT_STYLE: Record<string, { color: string; icon: typeof History }> = {
-  CREATED: { color: '#a24b35', icon: FilePlus2 },
-  UPDATED: { color: '#476277', icon: Pencil },
+  CREATED: { color: '#0d9488', icon: FilePlus2 },
+  UPDATED: { color: '#2563eb', icon: Pencil },
   LABEL_PRINTED: { color: '#64748b', icon: Printer },
-  CAP_PHAT: { color: '#4d6547', icon: ArrowLeftRight },
-  DIEU_CHUYEN: { color: '#476277', icon: ArrowLeftRight },
+  CAP_PHAT: { color: '#16a34a', icon: ArrowLeftRight },
+  DIEU_CHUYEN: { color: '#0891b2', icon: ArrowLeftRight },
   THU_HOI: { color: '#64748b', icon: ArrowLeftRight },
-  BAO_HONG: { color: '#a8283e', icon: Wrench },
-  SUA_CHUA: { color: '#996a22', icon: Wrench },
-  HOAN_THANH_SUA: { color: '#4d6547', icon: CheckCircle2 },
-  BAO_DUONG: { color: '#476277', icon: Wrench },
-  KIEM_DINH: { color: '#6b4f66', icon: ShieldCheck },
-  DANH_GIA_LAI: { color: '#996a22', icon: CircleDollarSign },
-  DE_NGHI_THANH_LY: { color: '#6b4f66', icon: ClipboardList },
+  BAO_HONG: { color: '#dc2626', icon: Wrench },
+  SUA_CHUA: { color: '#d97706', icon: Wrench },
+  HOAN_THANH_SUA: { color: '#16a34a', icon: CheckCircle2 },
+  BAO_DUONG: { color: '#0891b2', icon: Wrench },
+  KIEM_DINH: { color: '#7c3aed', icon: ShieldCheck },
+  DANH_GIA_LAI: { color: '#ca8a04', icon: CircleDollarSign },
+  DE_NGHI_THANH_LY: { color: '#9333ea', icon: ClipboardList },
   THANH_LY: { color: '#334155', icon: Trash2 },
   BAO_MAT: { color: '#991b1b', icon: Trash2 },
 };
@@ -414,16 +414,16 @@ export default function AssetDetailPage() {
                             <ComposedChart data={chart} margin={{ left: 8, right: 8, top: 8 }}>
                               <defs>
                                 <linearGradient id="bv" x1="0" y1="0" x2="0" y2="1">
-                                  <stop offset="0%" stopColor="#a24b35" stopOpacity={0.35} />
-                                  <stop offset="100%" stopColor="#a24b35" stopOpacity={0} />
+                                  <stop offset="0%" stopColor="#0d9488" stopOpacity={0.35} />
+                                  <stop offset="100%" stopColor="#0d9488" stopOpacity={0} />
                                 </linearGradient>
                               </defs>
                               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
                               <XAxis dataKey="period" tick={{ fontSize: 11 }} />
                               <YAxis tickFormatter={(v) => moneyShort(v)} tick={{ fontSize: 11 }} width={70} />
                               <Tooltip formatter={(v, n) => [`${money(v)} đ`, n === 'bookValue' ? 'Còn lại (đã chốt)' : n === 'forecast' ? 'Còn lại (dự kiến)' : 'Hao mòn kỳ']} />
-                              <Area type="monotone" dataKey="bookValue" stroke="#a24b35" fill="url(#bv)" strokeWidth={2} connectNulls />
-                              <Line type="monotone" dataKey="forecast" stroke="#a24b35" strokeDasharray="5 4" strokeWidth={2} dot={{ r: 2 }} />
+                              <Area type="monotone" dataKey="bookValue" stroke="#0d9488" fill="url(#bv)" strokeWidth={2} connectNulls />
+                              <Line type="monotone" dataKey="forecast" stroke="#0d9488" strokeDasharray="5 4" strokeWidth={2} dot={{ r: 2 }} />
                             </ComposedChart>
                           </ResponsiveContainer>
                         </div>

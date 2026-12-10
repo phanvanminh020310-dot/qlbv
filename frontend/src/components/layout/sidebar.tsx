@@ -97,10 +97,10 @@ function isActive(pathname: string, href?: string): boolean {
 
 const linkClass = (active: boolean) =>
   cn(
-    'flex items-center gap-2.5 rounded-sm border-l-2 px-2.5 py-1.5 text-sm transition-colors',
+    'flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors',
     active
-      ? 'border-[var(--primary)] bg-[var(--card)] font-semibold text-[var(--accent-foreground)]'
-      : 'border-transparent text-[var(--foreground)] hover:bg-[var(--card)]/70',
+      ? 'bg-[var(--accent)] font-semibold text-[var(--accent-foreground)]'
+      : 'text-[var(--foreground)] hover:bg-[var(--muted)]',
   );
 
 /** Menu dọc: tự ẩn mục không đủ quyền, tự thu gọn trên màn hình nhỏ. */
@@ -295,7 +295,7 @@ export function Sidebar({ onNavigate, searchRef }: { onNavigate?: () => void; se
   );
 
   return (
-    <aside className="flex h-full w-72 shrink-0 flex-col border-r bg-[var(--sidebar)]">
+    <aside className="flex h-full w-72 shrink-0 flex-col border-r bg-[var(--card)]">
       <div className="flex items-center gap-2 border-b px-4 py-3">
         <div className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[var(--primary)] text-white">
           <Hospital className="size-5" />

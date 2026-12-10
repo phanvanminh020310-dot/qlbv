@@ -35,8 +35,8 @@ export function extractCode(raw: string): string {
 }
 
 const RES_COLOR: Record<string, string> = {
-  FOUND: '#4d6547', DUPLICATE: '#64748b', EXTRA: '#6b4f66', UNKNOWN: '#be185d', INVALID: '#a8283e',
-  KHOP: '#4d6547', SAI_VI_TRI: '#476277', SAI_TINH_TRANG: '#996a22', THIEU: '#a8283e', THUA: '#6b4f66', KHONG_RO: '#be185d',
+  FOUND: '#16a34a', DUPLICATE: '#64748b', EXTRA: '#9333ea', UNKNOWN: '#be185d', INVALID: '#dc2626',
+  KHOP: '#16a34a', SAI_VI_TRI: '#2563eb', SAI_TINH_TRANG: '#d97706', THIEU: '#dc2626', THUA: '#9333ea', KHONG_RO: '#be185d',
 };
 const OUTCOME_LABEL: Record<string, string> = { FOUND: 'Tìm thấy', DUPLICATE: 'Đã quét', EXTRA: 'Ngoài phạm vi', UNKNOWN: 'Chưa có hồ sơ' };
 

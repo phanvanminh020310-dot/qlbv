@@ -61,7 +61,7 @@ export function ColorPicker({
           <input
             type="color"
             aria-label="Chọn màu khác"
-            value={current ? current.toLowerCase() : "#873d2b"}
+            value={current ? current.toLowerCase() : "#0f766e"}
             onChange={(e) => onChange(e.target.value.toUpperCase())}
             className="h-5 w-5 cursor-pointer appearance-none rounded border-0 bg-transparent p-0"
           />

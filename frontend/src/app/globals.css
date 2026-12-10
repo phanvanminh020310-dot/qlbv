@@ -3,74 +3,87 @@
 /* Chế độ tối theo nút chuyển giao diện (lớp .dark trên <html>), không theo cài đặt hệ điều hành */
 @custom-variant dark (&:where(.dark, .dark *));
 
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* =========================================================================
    QLBS — bảng màu & thiết kế dùng chung (light/dark), phong cách bệnh viện:
    xanh y tế làm màu chính, nền sáng dịu, chữ rõ ràng khi in và khi xem màn hình.
    ========================================================================= */
 @theme {
-  --color-brand-50: #eff6ff;
-  --color-brand-100: #dbeafe;
-  --color-brand-200: #bfdbfe;
-  --color-brand-300: #93c5fd;
-  --color-brand-400: #60a5fa;
-  --color-brand-500: #2563eb;
-  --color-brand-600: #1d4ed8;
-  --color-brand-700: #1e40af;
-  --color-brand-800: #1e3a8a;
-  --color-brand-900: #172554;
+  --color-brand-50: #ecfbf3;
+  --color-brand-100: #d3f5e3;
+  --color-brand-200: #a7eac8;
+  --color-brand-300: #6fd8a5;
+  --color-brand-400: #34c07d;
+  --color-brand-500: #12a862;
+  --color-brand-600: #0e9454;
+  --color-brand-700: #0c7745;
+  --color-brand-800: #0d5e39;
+  --color-brand-900: #0b4d30;
+  /* teal cũ = màu chính trong nhiều trang → xanh lá tươi đồng bộ với màu chính */
+  --color-teal-50: #ecfbf3;
+  --color-teal-100: #d3f5e3;
+  --color-teal-200: #a7eac8;
+  --color-teal-300: #6fd8a5;
+  --color-teal-400: #34c07d;
+  --color-teal-500: #12a862;
+  --color-teal-600: #0e9454;
+  --color-teal-700: #0c7745;
+  --color-teal-800: #0d5e39;
+  --color-teal-900: #0b4d30;
 
   --color-surface: #ffffff;
-  --color-surface-muted: #f8fafc;
-  --color-border-soft: #e2e8f0;
+  --color-surface-muted: #f7f9fb;
+  --color-border-soft: #e6e9ee;
 
-  --font-sans: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
-  --font-serif: "Newsreader", "Times New Roman", Georgia, serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
 
-  --radius-card: 4px;
+  --radius-card: 12px;
+  --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.05);
+  --shadow: 0 2px 6px rgb(16 24 40 / 0.06);
+  --shadow-md: 0 4px 12px rgb(16 24 40 / 0.07);
 }
 
 :root {
-  /* Operational Ledger — nền giấy ngà, mặt sổ trắng ngà, mực xám xanh đậm, nhấn màu gạch nung */
-  --background: #ecebe5;
-  --foreground: #202b30;
-  --card: #fffef9;
-  --card-foreground: #202b30;
-  --sidebar: #e6e4dd;
-  --muted: #f3f2ec;
-  --muted-foreground: #586366;
-  --border: #d3d4cd;
-  --rule: #4b5a4f;
-  --primary: #a24b35;
-  --primary-foreground: #fffef9;
-  --accent: #f4e8e1;
-  --accent-foreground: #7f3a29;
-  --success: #4d6547;
-  --warning: #996a22;
-  --danger: #a8283e;
-  --ring: #c97a5e;
+  /* Kiểu "văn phòng tươi sáng" (tham khảo MISA): nền xám rất nhạt, thẻ trắng, xanh lá tươi làm màu chính */
+  --background: #f3f5f8;
+  --foreground: #1f2937;
+  --card: #ffffff;
+  --card-foreground: #1f2937;
+  --muted: #f5f7fa;
+  --muted-foreground: #6b7280;
+  --border: #e6e9ee;
+  --primary: #0e9454;
+  --primary-foreground: #ffffff;
+  --accent: #e9f8f0;
+  --accent-foreground: #0c7745;
+  --success: #12a862;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+  --ring: #6fd8a5;
   /* Replaced by MobileViewportStabilizer on iPhone Safari. */
   --qlbs-viewport-height: 100dvh;
 }
 
 .dark {
-  --background: #151b1e;
-  --foreground: #ecebe5;
-  --card: #1d2528;
-  --card-foreground: #ecebe5;
-  --sidebar: #182023;
-  --muted: #263034;
-  --muted-foreground: #a3aaa8;
-  --border: #334044;
-  --rule: #8fa38a;
-  --primary: #d08368;
-  --primary-foreground: #151b1e;
-  --accent: #3a2a24;
-  --accent-foreground: #f1c9b9;
-  --success: #8fb487;
-  --warning: #d9aa5a;
-  --danger: #e2788a;
-  --ring: #a24b35;
+  --background: #0b1220;
+  --foreground: #e2e8f0;
+  --card: #111a2e;
+  --card-foreground: #e2e8f0;
+  --muted: #1e293b;
+  --muted-foreground: #94a3b8;
+  --border: #1e293b;
+  --primary: #34c07d;
+  --primary-foreground: #06281a;
+  --accent: #0f2e22;
+  --accent-foreground: #a7eac8;
+  --ring: #0e9454;
 }
 
 * {
@@ -221,7 +234,6 @@ canvas {
 
 /* Vùng in: khi bấm in, chỉ in nội dung cần thiết */
 @media print {
-  :where(thead) :where(th) { color: #000; }
   .no-print {
     display: none !important;
   }
@@ -236,8 +248,8 @@ canvas {
   width: 8px;
 }
 .thin-scroll::-webkit-scrollbar-thumb {
-  background: #c4c5be;
-  border-radius: 2px;
+  background: #cbd5e1;
+  border-radius: 8px;
 }
 
 /* Khổ giấy khi in báo cáo/biểu mẫu: canh giữa, viền mảnh, chữ rõ */
@@ -301,10 +313,10 @@ canvas {
 .qlbs-skel {
   position: relative;
   overflow: hidden;
-  border-radius: 2px;
-  background: #dddcd5;
+  border-radius: 0.375rem;
+  background: #e2e8f0;
 }
-.dark .qlbs-skel { background: #334044; }
+.dark .qlbs-skel { background: #334155; }
 .qlbs-skel::after {
   content: '';
   position: absolute;
@@ -334,147 +346,35 @@ canvas {
 /* ───────── Lịch trực khám bệnh: bảng màu tươi mát, dịu mắt, phù hợp y khoa.
    Chỉ áp dụng trong khu vực Lịch trực (lớp .duty-theme); các module khác không đổi. */
 .duty-theme {
-  --duty-mint: #f1f3ee;
+  --primary: #0e9454;
+  --primary-foreground: #ffffff;
+  --accent: #e9f8f0;
+  --accent-foreground: #0c7745;
+  --ring: #2dd4bf;
+  --duty-mint: #e6faf6;
   background-image: linear-gradient(180deg, var(--duty-mint) 0px, transparent 320px);
-  --duty-sky: #eef2f4;
-  --duty-sand: #f8f1e1;
-  --duty-rose: #f8ecee;
-  --duty-line: #dfe4da;
+  --duty-sky: #f0f9ff;
+  --duty-sand: #fffbeb;
+  --duty-rose: #fff1f2;
+  --duty-line: #ccfbf1;
 }
 .dark .duty-theme {
-  --duty-mint: #1a2422;
+  --primary: #34c07d;
+  --primary-foreground: #06281a;
+  --accent: #0f2e22;
+  --accent-foreground: #a7eac8;
+  --ring: #5eead4;
+  --duty-mint: #0c2b2a;
   background-image: linear-gradient(180deg, var(--duty-mint) 0px, transparent 320px);
-  --duty-sky: #19252c;
-  --duty-sand: #2a2417;
-  --duty-rose: #2b1b1f;
-  --duty-line: #2c3a35;
+  --duty-sky: #0b2535;
+  --duty-sand: #2b2410;
+  --duty-rose: #2d1419;
+  --duty-line: #134e4a;
 }
 
-/* =========================================================================
-   OPERATIONAL LEDGER — lớp giao diện doanh nghiệp (theo erphq/design-skills, MIT; font OFL).
-   Định nghĩa lại bảng màu Tailwind ngay ở tầng theme → mọi lớp teal/slate/amber… viết sẵn trong
-   các trang tự đổi theo, không phải sửa từng tệp. Màu trạng thái giữ đúng ý nghĩa (xanh = đạt,
-   vàng đất = cảnh báo, đỏ thẫm = lỗi, xanh thép = thông tin), chỉ dịu đi cho hợp mặt giấy.
-   ========================================================================= */
-@font-face { font-family: "IBM Plex Sans"; src: url("/fonts/ibm-plex-sans.woff2") format("woff2"); font-weight: 100 700; font-style: normal; font-display: swap; }
-@font-face { font-family: "Newsreader"; src: url("/fonts/newsreader.woff2") format("woff2"); font-weight: 200 800; font-style: normal; font-display: swap; }
-@font-face { font-family: "IBM Plex Mono"; src: url("/fonts/ibm-plex-mono.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
-
-@theme {
-  /* Tím/chàm/hồng/cam → mận & nâu đất trầm (giữ khác biệt nhưng không rực) */
-  --color-violet-50: #f5f0f4; --color-violet-100: #ebe1e9; --color-violet-200: #d7c4d3; --color-violet-300: #bb9fb6; --color-violet-400: #987890; --color-violet-500: #7d5d76; --color-violet-600: #6b4f66; --color-violet-700: #573f53; --color-violet-800: #3f2e3c; --color-violet-900: #2c2029;
-  --color-purple-50: #f5f0f4; --color-purple-100: #ebe1e9; --color-purple-200: #d7c4d3; --color-purple-300: #bb9fb6; --color-purple-400: #987890; --color-purple-500: #7d5d76; --color-purple-600: #6b4f66; --color-purple-700: #573f53; --color-purple-800: #3f2e3c; --color-purple-900: #2c2029;
-  --color-fuchsia-50: #f5f0f4; --color-fuchsia-100: #ebe1e9; --color-fuchsia-200: #d7c4d3; --color-fuchsia-300: #bb9fb6; --color-fuchsia-400: #987890; --color-fuchsia-500: #7d5d76; --color-fuchsia-600: #6b4f66; --color-fuchsia-700: #573f53; --color-fuchsia-800: #3f2e3c; --color-fuchsia-900: #2c2029;
-  --color-indigo-50: #f5f0f4; --color-indigo-100: #ebe1e9; --color-indigo-200: #d7c4d3; --color-indigo-300: #bb9fb6; --color-indigo-400: #987890; --color-indigo-500: #7d5d76; --color-indigo-600: #6b4f66; --color-indigo-700: #573f53; --color-indigo-800: #3f2e3c; --color-indigo-900: #2c2029;
-  --color-pink-50: #f5f0f4; --color-pink-100: #ebe1e9; --color-pink-200: #d7c4d3; --color-pink-300: #bb9fb6; --color-pink-400: #987890; --color-pink-500: #7d5d76; --color-pink-600: #6b4f66; --color-pink-700: #573f53; --color-pink-800: #3f2e3c; --color-pink-900: #2c2029;
-  --color-orange-50: #f8efe6; --color-orange-100: #f0dcc8; --color-orange-200: #e2bc98; --color-orange-300: #cf9767; --color-orange-400: #bb7744; --color-orange-500: #a8622f; --color-orange-600: #8f5226; --color-orange-700: #734221; --color-orange-800: #56321b; --color-orange-900: #3d2414;
-  --color-yellow-50: #f8efe6; --color-yellow-100: #f0dcc8; --color-yellow-200: #e2bc98; --color-yellow-300: #cf9767; --color-yellow-400: #bb7744; --color-yellow-500: #a8622f; --color-yellow-600: #8f5226; --color-yellow-700: #734221; --color-yellow-800: #56321b; --color-yellow-900: #3d2414;
-
-  /* Màu thương hiệu (teal/brand/blue cũ) → gạch nung */
-  --color-teal-50: #fbf3ef; --color-teal-100: #f5e3da; --color-teal-200: #ebc6b5; --color-teal-300: #dc9f86;
-  --color-teal-400: #c97a5e; --color-teal-500: #b65f43; --color-teal-600: #a24b35; --color-teal-700: #873d2b;
-  --color-teal-800: #6d3225; --color-teal-900: #5a2b21; --color-teal-950: #31150f;
-  --color-brand-50: #fbf3ef; --color-brand-100: #f5e3da; --color-brand-200: #ebc6b5; --color-brand-300: #dc9f86;
-  --color-brand-400: #c97a5e; --color-brand-500: #a24b35; --color-brand-600: #873d2b; --color-brand-700: #6d3225;
-  --color-brand-800: #5a2b21; --color-brand-900: #31150f;
-  --color-blue-50: #fbf3ef; --color-blue-100: #f5e3da; --color-blue-200: #ebc6b5; --color-blue-300: #dc9f86;
-  --color-blue-400: #c97a5e; --color-blue-500: #b65f43; --color-blue-600: #a24b35; --color-blue-700: #873d2b;
-  --color-blue-800: #6d3225; --color-blue-900: #5a2b21; --color-blue-950: #31150f;
-  /* Trung tính lạnh (slate) → mực xám xanh trên giấy ngà */
-  --color-slate-50: #f6f5f0; --color-slate-100: #eeede7; --color-slate-200: #dddcd5; --color-slate-300: #c4c5be;
-  --color-slate-400: #969a95; --color-slate-500: #6e7573; --color-slate-600: #535c5e; --color-slate-700: #3c474b;
-  --color-slate-800: #2a3539; --color-slate-900: #202b30; --color-slate-950: #141b1f;
-  --color-gray-50: #f6f5f0; --color-gray-100: #eeede7; --color-gray-200: #dddcd5; --color-gray-300: #c4c5be;
-  --color-gray-400: #969a95; --color-gray-500: #6e7573; --color-gray-600: #535c5e; --color-gray-700: #3c474b;
-  --color-gray-800: #2a3539; --color-gray-900: #202b30; --color-gray-950: #141b1f;
-  --color-white: #fffef9;
-  /* Thông tin (sky/cyan) → xanh thép */
-  --color-sky-50: #f1f4f6; --color-sky-100: #e2e9ee; --color-sky-200: #c7d4dd; --color-sky-300: #a1b6c4;
-  --color-sky-400: #7894a8; --color-sky-500: #5a788e; --color-sky-600: #476277; --color-sky-700: #3b5163;
-  --color-sky-800: #334453; --color-sky-900: #2d3a46; --color-sky-950: #1b242c;
-  --color-cyan-50: #f1f4f6; --color-cyan-100: #e2e9ee; --color-cyan-200: #c7d4dd; --color-cyan-600: #476277; --color-cyan-700: #3b5163;
-  /* Đạt (emerald/green) → xanh lá xô thơm */
-  --color-emerald-50: #f2f5f0; --color-emerald-100: #e3e9df; --color-emerald-200: #c8d4c2; --color-emerald-300: #a3b59b;
-  --color-emerald-400: #7f9776; --color-emerald-500: #627c5a; --color-emerald-600: #4d6547; --color-emerald-700: #3f523b;
-  --color-emerald-800: #354332; --color-emerald-900: #2d382b; --color-emerald-950: #1a2119;
-  --color-green-50: #f2f5f0; --color-green-100: #e3e9df; --color-green-500: #627c5a; --color-green-600: #4d6547; --color-green-700: #3f523b;
-  /* Cảnh báo (amber/orange) → vàng đất */
-  --color-amber-50: #fbf6ea; --color-amber-100: #f5ead0; --color-amber-200: #ead39f; --color-amber-300: #dcb66a;
-  --color-amber-400: #cc9a42; --color-amber-500: #b6822c; --color-amber-600: #996a22; --color-amber-700: #7b531e;
-  --color-amber-800: #64441d; --color-amber-900: #54391b; --color-amber-950: #2e1f0e;
-  /* Lỗi (red/rose) → đỏ thẫm, tách bạch với màu gạch nung của nút chính */
-  --color-red-50: #fbf0f2; --color-red-100: #f6dde2; --color-red-200: #ecb9c3; --color-red-300: #dd8a9b;
-  --color-red-400: #c95b73; --color-red-500: #b63a55; --color-red-600: #a8283e; --color-red-700: #8b2134;
-  --color-red-800: #731d2d; --color-red-900: #5f1b28; --color-red-950: #350c15;
-  --color-rose-50: #fbf0f2; --color-rose-100: #f6dde2; --color-rose-200: #ecb9c3; --color-rose-300: #dd8a9b;
-  --color-rose-400: #c95b73; --color-rose-500: #b63a55; --color-rose-600: #a8283e; --color-rose-700: #8b2134;
-  --color-rose-800: #731d2d; --color-rose-900: #5f1b28; --color-rose-950: #350c15;
-
-  /* Góc vuông vức kiểu sổ cái, bóng đổ phẳng — tách lớp bằng đường kẻ thay vì bóng */
-  --radius-xs: 1px; --radius-sm: 2px; --radius: 3px; --radius-md: 3px; --radius-lg: 4px;
-  --radius-xl: 5px; --radius-2xl: 6px; --radius-3xl: 8px;
-  --shadow-2xs: none;
-  --shadow-xs: 0 1px 0 rgb(32 43 48 / 0.04);
-  --shadow-sm: 0 1px 0 rgb(32 43 48 / 0.05);
-  --shadow: 0 1px 2px rgb(32 43 48 / 0.06);
-  --shadow-md: 0 2px 6px rgb(32 43 48 / 0.08);
-  --shadow-lg: 0 8px 24px rgb(32 43 48 / 0.10);
-  --shadow-xl: 0 16px 40px rgb(32 43 48 / 0.16);
-  --shadow-2xl: 0 24px 56px rgb(32 43 48 / 0.20);
-}
-
-body {
-  font-size: 14px;
-  line-height: 1.5;
-  font-feature-settings: "kern", "liga";
-}
-
-/* Tiêu đề hồ sơ: chữ có chân (Newsreader) — tách khỏi hệ chữ số và nhãn */
-:where(h1):not(.print-sheet *) {
-  font-family: var(--font-serif);
-  font-weight: 500;
-  letter-spacing: -0.01em;
-}
-
-/* Số liệu: chữ số đều cột trong mọi bảng; tổng/tiền canh phải theo lớp sẵn có */
-table,
-.tabular-nums,
-input[type='number'] {
-  font-variant-numeric: tabular-nums lining-nums;
-}
-
-/* Bảng phẳng kiểu sổ: tiêu đề cột nhỏ, giãn chữ, màu mực nhạt; dòng ngăn bằng kẻ ngang.
-   Dùng :where() để không ghi đè lớp riêng của từng bảng (bảng chấm công, lịch trực…). */
-:where(thead) :where(th):not(.print-sheet *) {
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--muted-foreground);
-}
-:where(tbody) :where(tr) {
-  border-color: var(--border);
-}
-
-/* Nhãn mục (chữ hoa nhỏ) thường gặp trong form/thẻ */
-:where(.uppercase.tracking-wide, .uppercase.tracking-wider, .uppercase.tracking-widest) {
-  letter-spacing: 0.05em;
-}
-
-/* Ô nhập/chọn: viền mực mảnh, nền mặt sổ, focus bằng viền màu nhấn */
-:where(input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea) {
-  background-color: var(--card);
-}
-:where(input, select, textarea, button):focus-visible {
-  outline-color: var(--ring);
-}
-input[type='checkbox'],
-input[type='radio'] {
-  accent-color: var(--primary);
-}
-
-::selection {
-  background: #ebc6b5;
-  color: #202b30;
-}
+/* Số liệu: chữ số đều cột trong bảng để dễ so sánh */
+table, .tabular-nums, input[type='number'] { font-variant-numeric: tabular-nums; }
+body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
 
 /* Chế độ tối: chữ màu đậm (600–900) chưa có biến thể dark: riêng → sáng lên để đủ tương phản */
 .dark .text-teal-600 { color: var(--color-teal-300); }
@@ -549,9 +449,9 @@ input[type='radio'] {
 .dark .text-orange-900 { color: var(--color-orange-200); }
 .dark .text-yellow-900 { color: var(--color-yellow-200); }
 .dark .text-lime-900 { color: var(--color-lime-200); }
-.dark .text-slate-600, .dark .text-gray-600 { color: #a3adb0; }
-.dark .text-slate-700, .dark .text-gray-700 { color: #c3cacc; }
-.dark .text-slate-800, .dark .text-gray-800 { color: #dde1e2; }
-.dark .text-slate-900, .dark .text-gray-900 { color: #eef0f0; }
-.dark .bg-slate-200, .dark .bg-gray-200 { background-color: #2c3639; }
-.dark .bg-slate-100, .dark .bg-gray-100, .dark .bg-slate-50, .dark .bg-gray-50 { background-color: #232c2f; }
+.dark .text-slate-600, .dark .text-gray-600 { color: #94a3b8; }
+.dark .text-slate-700, .dark .text-gray-700 { color: #cbd5e1; }
+.dark .text-slate-800, .dark .text-gray-800 { color: #e2e8f0; }
+.dark .text-slate-900, .dark .text-gray-900 { color: #f1f5f9; }
+.dark .bg-slate-200, .dark .bg-gray-200 { background-color: #263247; }
+.dark .bg-slate-100, .dark .bg-gray-100, .dark .bg-slate-50, .dark .bg-gray-50 { background-color: #182238; }

@@ -220,7 +220,7 @@ export default function AssetCatalogPage() {
                         <td className="p-2">
                           <div className="flex flex-wrap gap-1">
                             {((r.roles as string[]) ?? []).map((x) => (
-                              <Pill key={x} color="#a24b35">{meta.data?.supplierRoles?.[x] ?? x}</Pill>
+                              <Pill key={x} color="#0d9488">{meta.data?.supplierRoles?.[x] ?? x}</Pill>
                             ))}
                           </div>
                         </td>

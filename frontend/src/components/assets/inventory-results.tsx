@@ -18,8 +18,8 @@ import type { InventoryDetail } from '@/app/(app)/tai-san/kiem-ke/[id]/page';
 import { SearchableSelect } from '@/components/ui/search-select';
 
 const stateMap: Record<string, { label: string; color: string }> = {
-  CO: { label: 'Có', color: '#4d6547' },
-  KHONG_THAY: { label: 'Không thấy', color: '#a8283e' },
+  CO: { label: 'Có', color: '#16a34a' },
+  KHONG_THAY: { label: 'Không thấy', color: '#dc2626' },
   CHUA_KIEM: { label: 'Chưa kiểm', color: '#64748b' },
 };
 

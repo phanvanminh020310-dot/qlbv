@@ -312,7 +312,7 @@ export default function KioskPage() {
         width: 240,
         margin: 2,
         color: {
-          dark: "#873d2b",
+          dark: "#0f766e",
           light: "#ffffff",
         },
       }).catch((err) => {

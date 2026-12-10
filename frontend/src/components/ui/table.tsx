@@ -13,7 +13,7 @@ export function Th({ className, children, ...props }: ThHTMLAttributes<HTMLTable
   return (
     <th
       className={cn(
-        'sticky top-0 z-10 whitespace-nowrap border-b border-b-[var(--rule)]/50 bg-[var(--card)] px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)]',
+        'sticky top-0 z-10 whitespace-nowrap border-b bg-[var(--muted)] px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]',
         className,
       )}
       {...props}
@@ -25,7 +25,7 @@ export function Th({ className, children, ...props }: ThHTMLAttributes<HTMLTable
 
 export function Td({ className, children, ...props }: TdHTMLAttributes<HTMLTableCellElement>) {
   return (
-    <td className={cn('border-b px-3 py-1.5 align-middle', className)} {...props}>
+    <td className={cn('border-b px-3 py-2 align-middle', className)} {...props}>
       {children}
     </td>
   );

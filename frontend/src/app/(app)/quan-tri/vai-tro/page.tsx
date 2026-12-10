@@ -103,8 +103,8 @@ const SENSITIVE_PREFIXES = ['user.', 'role.', 'setting.', 'backup.', 'audit.'];
 
 /** Màu preset để gắn nhận diện vai trò trên giao diện. */
 const ROLE_COLORS = [
-  '#a8283e', '#8f5226', '#996a22', '#627c5a', '#4d6547', '#a24b35',
-  '#476277', '#476277', '#6b4f66', '#6b4f66', '#7d5d76', '#8f3d5c',
+  '#DC2626', '#EA580C', '#D97706', '#65A30D', '#059669', '#0D9488',
+  '#0891B2', '#2563EB', '#4F46E5', '#7C3AED', '#C026D3', '#DB2777',
   '#475569', '#111827',
 ];
 

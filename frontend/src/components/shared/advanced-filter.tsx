@@ -398,7 +398,7 @@ export function AdvancedFilter({ resource, value, onChange, className, defaultOp
                                     );
                                   }}
                                   className={cn(
-                                    'rounded-sm border px-1.5 py-0.5 text-[11px]',
+                                    'rounded-full border px-2 py-0.5 text-[11px]',
                                     selected
                                       ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
                                       : 'hover:bg-[var(--accent)]',

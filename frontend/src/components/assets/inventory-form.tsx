@@ -398,7 +398,7 @@ export function InventoryFormDialog({
                       type="button"
                       disabled={!scopeEditable}
                       onClick={() => toggle('bookIds', b.id)}
-                      className={cn('rounded-sm px-1.5 py-0.5 text-[11px] font-medium ring-1 transition-colors', form.scope.bookIds.includes(b.id) ? 'bg-indigo-600 text-white' : 'bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]')}
+                      className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 transition-colors', form.scope.bookIds.includes(b.id) ? 'bg-indigo-600 text-white' : 'bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]')}
                     >
                       {b.shortName || b.name}
                     </button>
@@ -451,7 +451,7 @@ export function InventoryFormDialog({
                     type="button"
                     disabled={!scopeEditable}
                     onClick={() => toggle('groups', k)}
-                    className={cn('rounded-sm px-1.5 py-0.5 text-[11px] font-medium ring-1 transition-colors', form.scope.groups.includes(k) ? 'text-white' : 'bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]')}
+                    className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 transition-colors', form.scope.groups.includes(k) ? 'text-white' : 'bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]')}
                     style={form.scope.groups.includes(k) ? { backgroundColor: GROUP_COLORS[i % GROUP_COLORS.length] } : {}}
                   >
                     {label}

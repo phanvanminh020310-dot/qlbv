@@ -42,23 +42,24 @@ export default function LoginPage() {
 
   return (
     <div className="app-viewport-min app-safe-page grid lg:grid-cols-2">
-      <div className="relative hidden flex-col justify-between border-r-4 border-[var(--primary)] bg-[#202b30] p-10 text-[#f4f1e8] lg:flex">
+      <div className="relative hidden flex-col justify-between overflow-hidden border-r bg-gradient-to-br from-[#e3f6ec] via-[#f4fbf7] to-[#e6f0ff] p-10 text-[var(--foreground)] lg:flex dark:from-[#0f2e22] dark:via-[var(--card)] dark:to-[#10203a]">
         <div className="flex items-center gap-3">
-          <div className="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-[var(--primary)]">
+          <div className="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[var(--primary)] text-white shadow-sm">
             <Hospital className="size-6" />
             {branding?.logo ? <img src={branding.logo} alt="" className="absolute inset-0 size-full bg-white object-contain" onError={(event) => { event.currentTarget.style.display = 'none'; }} /> : null}
           </div>
           <div>
             <div className="text-lg font-semibold">{branding?.name ?? 'QLBS'}</div>
-            <div className="text-xs text-white/75">{branding?.subtitle ?? 'Quản lý bệnh viện'}</div>
+            <div className="text-xs text-[var(--muted-foreground)]">{branding?.subtitle ?? 'Quản lý bệnh viện'}</div>
           </div>
         </div>
-        <div className="max-w-md">
-          <div className="mb-3 text-[11px] uppercase tracking-wider text-[#c97a5e]">Sổ vận hành bệnh viện</div>
-          <div className="font-serif text-4xl leading-tight">{branding?.hospitalName ?? 'Bệnh viện'}</div>
-          <div className="mt-4 border-t border-white/15 pt-4 text-sm text-white/70">Hồ sơ bệnh án · Báo cáo khoa · Lịch trực · Chấm công · Tài sản</div>
+        <div className="relative max-w-md">
+          <div className="mb-3 inline-flex rounded-full border border-emerald-200 bg-white/80 px-3 py-1 text-xs font-medium text-emerald-700 dark:border-emerald-800 dark:bg-transparent dark:text-emerald-300">Hệ thống quản lý bệnh viện</div>
+          <div className="text-3xl font-bold leading-tight tracking-tight">{branding?.hospitalName ?? 'Bệnh viện'}</div>
+          <div className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">Hồ sơ bệnh án · Báo cáo khoa · Lịch trực · Chấm công · Tài sản — tất cả trên một nền tảng.</div>
         </div>
-        <div className="text-xs text-white/60">Hệ thống dùng nội bộ — {branding?.hospitalName ?? 'Bệnh viện'}</div>
+        <div className="pointer-events-none absolute -bottom-24 -right-16 size-72 rounded-full bg-emerald-200/40 blur-3xl dark:bg-emerald-500/10" />
+        <div className="relative text-xs text-[var(--muted-foreground)]">Hệ thống dùng nội bộ — {branding?.hospitalName ?? 'Bệnh viện'}</div>
       </div>
 
       <div className="flex items-center justify-center p-6">

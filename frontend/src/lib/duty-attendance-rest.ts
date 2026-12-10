@@ -72,7 +72,7 @@ export function restEntryState(day: RestDayInfo, credit: RestCredit | undefined,
  * mỗi ô ngày (th/td) mang `data-col="YYYY-MM-DD"`. Chạy y hệt trong chế độ toàn màn hình.
  * ---------------------------------------------------------------------------------------------- */
 export const ATTENDANCE_BOARD_CLASS = 'att-board';
-const ACCENT = '#476277';
+const ACCENT = '#0284c7';
 const TINT = 'rgb(14 165 233 / 0.11)';
 const TINT_STRONG = 'rgb(14 165 233 / 0.22)';
 const fill = (color: string) => `inset 0 0 0 9999px ${color}`;

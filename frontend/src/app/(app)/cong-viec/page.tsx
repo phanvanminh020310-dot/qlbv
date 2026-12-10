@@ -13,7 +13,7 @@ import { Card, CardBody, CardHeader, EmptyState, Skeleton } from '@/components/u
 import { useRealtimeInvalidate } from '@/lib/realtime';
 import { STATUS_COLOR, taskKeys, tasksApi, type TaskRow } from '@/lib/tasks';
 
-const PRIORITY_COLOR: Record<string, string> = { LOW: '#94a3b8', NORMAL: '#5a788e', HIGH: '#b6822c', URGENT: '#a8283e' };
+const PRIORITY_COLOR: Record<string, string> = { LOW: '#94a3b8', NORMAL: '#0ea5e9', HIGH: '#f59e0b', URGENT: '#dc2626' };
 
 function TaskMiniList({ items, empty, showAssignee }: { items: TaskRow[]; empty: string; showAssignee?: boolean }) {
   if (!items.length) return <EmptyState title={empty} />;
@@ -109,9 +109,9 @@ export default function TaskOverviewPage() {
                   <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                   <Tooltip />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Bar dataKey="done" name="Hoàn thành" fill="#4d6547" />
-                  <Bar dataKey="late" name="Trong đó trễ hạn" fill="#8f5226" />
-                  <Line type="monotone" dataKey="assigned" name="Được giao" stroke="#873d2b" strokeWidth={2} dot={false} />
+                  <Bar dataKey="done" name="Hoàn thành" fill="#16a34a" />
+                  <Bar dataKey="late" name="Trong đó trễ hạn" fill="#ea580c" />
+                  <Line type="monotone" dataKey="assigned" name="Được giao" stroke="#0f766e" strokeWidth={2} dot={false} />
                 </ComposedChart>
               </ResponsiveContainer>
             )}

@@ -8,18 +8,18 @@ import { apiFetch } from '@/lib/api';
 
 export const INVENTORY_STATUS: Record<string, { label: string; color: string }> = {
   NHAP: { label: 'Nháp', color: '#64748b' },
-  DANG_KIEM_KE: { label: 'Đang kiểm kê', color: '#476277' },
-  CHO_DUYET: { label: 'Chờ duyệt', color: '#996a22' },
-  HOAN_TAT: { label: 'Hoàn tất', color: '#4d6547' },
+  DANG_KIEM_KE: { label: 'Đang kiểm kê', color: '#2563eb' },
+  CHO_DUYET: { label: 'Chờ duyệt', color: '#d97706' },
+  HOAN_TAT: { label: 'Hoàn tất', color: '#16a34a' },
   DA_HUY: { label: 'Đã huỷ', color: '#334155' },
 };
 
 export const INVENTORY_RESULT: Record<string, { label: string; color: string; hint: string }> = {
-  KHOP: { label: 'Khớp', color: '#4d6547', hint: 'Có mặt đúng nơi sử dụng, tình trạng như sổ sách' },
-  SAI_VI_TRI: { label: 'Sai vị trí', color: '#476277', hint: 'Có mặt nhưng ở khoa/vị trí khác sổ sách' },
-  SAI_TINH_TRANG: { label: 'Khác tình trạng', color: '#996a22', hint: 'Có mặt, tình trạng thực tế khác sổ sách' },
-  THIEU: { label: 'Thiếu', color: '#a8283e', hint: 'Có trong sổ sách nhưng không tìm thấy' },
-  THUA: { label: 'Thừa', color: '#6b4f66', hint: 'Tìm thấy nhưng không thuộc phạm vi/sổ sách' },
+  KHOP: { label: 'Khớp', color: '#16a34a', hint: 'Có mặt đúng nơi sử dụng, tình trạng như sổ sách' },
+  SAI_VI_TRI: { label: 'Sai vị trí', color: '#2563eb', hint: 'Có mặt nhưng ở khoa/vị trí khác sổ sách' },
+  SAI_TINH_TRANG: { label: 'Khác tình trạng', color: '#d97706', hint: 'Có mặt, tình trạng thực tế khác sổ sách' },
+  THIEU: { label: 'Thiếu', color: '#dc2626', hint: 'Có trong sổ sách nhưng không tìm thấy' },
+  THUA: { label: 'Thừa', color: '#9333ea', hint: 'Tìm thấy nhưng không thuộc phạm vi/sổ sách' },
   KHONG_RO: { label: 'Chưa có hồ sơ', color: '#be185d', hint: 'Mã không có trong hồ sơ tài sản' },
 };
 
@@ -48,8 +48,8 @@ export function useInventorySignaturePositions() {
 }
 
 export const CHECK_BUTTON: Record<string, { label: string; color: string }> = {
-  CO: { label: 'Có mặt', color: '#4d6547' },
-  KHONG_THAY: { label: 'Không thấy', color: '#a8283e' },
+  CO: { label: 'Có mặt', color: '#16a34a' },
+  KHONG_THAY: { label: 'Không thấy', color: '#dc2626' },
   CHUA_KIEM: { label: 'Đặt lại', color: '#64748b' },
 };
 

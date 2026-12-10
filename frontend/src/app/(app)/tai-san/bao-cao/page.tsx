@@ -245,7 +245,7 @@ function ReportView({ r }: { r: ReportResult }) {
                   <YAxis tick={{ fontSize: 10 }} tickFormatter={moneyShort} />
                   <Tooltip formatter={(v: unknown) => `${money(v)} đ`} labelStyle={{ fontWeight: 700 }} />
                   <Legend />
-                  <Bar dataKey="value" name={r.chart.valueLabel ?? 'Giá trị 1'} fill="#a24b35" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="value" name={r.chart.valueLabel ?? 'Giá trị 1'} fill="#0d9488" radius={[4, 4, 0, 0]} />
                   {r.chart.value2Label && <Bar dataKey="value2" name={r.chart.value2Label} fill="#94a3b8" radius={[4, 4, 0, 0]} />}
                 </BarChart>
               )}

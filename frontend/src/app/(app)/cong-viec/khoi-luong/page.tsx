@@ -106,10 +106,10 @@ export default function WorkloadPage() {
                       }}
                     />
                     <Legend wrapperStyle={{ fontSize: 12 }} />
-                    <Bar dataKey="Chờ nhận" stackId="a" fill="#5a788e" />
-                    <Bar dataKey="Đang làm" stackId="a" fill="#873d2b" />
-                    <Bar dataKey="Tạm hoãn" stackId="a" fill="#b6822c" />
-                    <Bar dataKey="Chờ duyệt" stackId="a" fill="#7d5d76" />
+                    <Bar dataKey="Chờ nhận" stackId="a" fill="#0ea5e9" />
+                    <Bar dataKey="Đang làm" stackId="a" fill="#0f766e" />
+                    <Bar dataKey="Tạm hoãn" stackId="a" fill="#f59e0b" />
+                    <Bar dataKey="Chờ duyệt" stackId="a" fill="#a855f7" />
                     {t && t.avgActive > 0 ? <ReferenceLine x={t.avgActive} stroke="#64748b" strokeDasharray="4 4" /> : null}
                   </BarChart>
                 </ResponsiveContainer>
@@ -177,10 +177,10 @@ export default function WorkloadPage() {
                           <td className="px-2 py-2 text-right text-base font-semibold tabular-nums">{p.active}</td>
                           <td className="w-40 px-2 py-2">
                             <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--muted)]">
-                              {seg(p.waiting, '#5a788e', 'Chờ nhận')}
-                              {seg(p.inProgress, '#873d2b', 'Đang làm')}
-                              {seg(p.onHold, '#b6822c', 'Tạm hoãn')}
-                              {seg(p.submitted, '#7d5d76', 'Chờ duyệt')}
+                              {seg(p.waiting, '#0ea5e9', 'Chờ nhận')}
+                              {seg(p.inProgress, '#0f766e', 'Đang làm')}
+                              {seg(p.onHold, '#f59e0b', 'Tạm hoãn')}
+                              {seg(p.submitted, '#a855f7', 'Chờ duyệt')}
                             </div>
                           </td>
                           <td className="px-2 py-2 text-right tabular-nums">{p.submitted || ''}</td>

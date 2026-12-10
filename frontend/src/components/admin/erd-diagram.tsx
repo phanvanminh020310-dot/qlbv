@@ -23,14 +23,14 @@ export interface ErdDomain {
 }
 
 export const ERD_DOMAINS: ErdDomain[] = [
-  { key: 'org', label: 'Tổ chức & người dùng', color: '#476277', test: (n) => /^(users?|user_|roles?|role_|permissions?|departments?|department_|job_titles|management_positions|signatures?|sessions?|refresh_tokens|user_biometrics)/.test(n) },
-  { key: 'task', label: 'Công việc', color: '#6b4f66', test: (n) => /^(tasks?|task_|projects?|project_)/.test(n) },
-  { key: 'hsba', label: 'Hồ sơ bệnh án', color: '#8f3d5c', test: (n) => n.startsWith('hsba') },
-  { key: 'attendance', label: 'Chấm công', color: '#8f5226', test: (n) => n.includes('attendance') },
-  { key: 'duty', label: 'Lịch khám / lịch học', color: '#476277', test: (n) => /^(duty|staff_learning|national_holiday|holiday)/.test(n) },
-  { key: 'asset', label: 'Tài sản', color: '#a24b35', test: (n) => n.startsWith('asset') },
-  { key: 'report', label: 'Báo cáo', color: '#4d6547', test: (n) => /^(report|studio|dashboard)/.test(n) },
-  { key: 'print', label: 'In ấn', color: '#996a22', test: (n) => n.startsWith('print') || n.startsWith('font') },
+  { key: 'org', label: 'Tổ chức & người dùng', color: '#0891b2', test: (n) => /^(users?|user_|roles?|role_|permissions?|departments?|department_|job_titles|management_positions|signatures?|sessions?|refresh_tokens|user_biometrics)/.test(n) },
+  { key: 'task', label: 'Công việc', color: '#7c3aed', test: (n) => /^(tasks?|task_|projects?|project_)/.test(n) },
+  { key: 'hsba', label: 'Hồ sơ bệnh án', color: '#db2777', test: (n) => n.startsWith('hsba') },
+  { key: 'attendance', label: 'Chấm công', color: '#ea580c', test: (n) => n.includes('attendance') },
+  { key: 'duty', label: 'Lịch khám / lịch học', color: '#2563eb', test: (n) => /^(duty|staff_learning|national_holiday|holiday)/.test(n) },
+  { key: 'asset', label: 'Tài sản', color: '#0d9488', test: (n) => n.startsWith('asset') },
+  { key: 'report', label: 'Báo cáo', color: '#16a34a', test: (n) => /^(report|studio|dashboard)/.test(n) },
+  { key: 'print', label: 'In ấn', color: '#ca8a04', test: (n) => n.startsWith('print') || n.startsWith('font') },
   { key: 'system', label: 'Hệ thống khác', color: '#64748b', test: () => true },
 ];
 
@@ -183,7 +183,7 @@ const NodesLayer = memo(function NodesLayer({
               return (
                 <g key={r.name} transform={`translate(0,${y})`}>
                   {i % 2 === 1 ? <rect x={1} width={NODE_W - 2} height={ROW_H} fill="#f8fafc" /> : null}
-                  <text x={10} y={13} fontSize={10} fill={r.pk ? '#996a22' : r.fk ? '#6b4f66' : '#cbd5e1'} fontWeight={700}>
+                  <text x={10} y={13} fontSize={10} fill={r.pk ? '#d97706' : r.fk ? '#7c3aed' : '#cbd5e1'} fontWeight={700}>
                     {r.pk ? 'PK' : r.fk ? 'FK' : '•'}
                   </text>
                   <text x={32} y={13} fontSize={11} fill={r.pk ? '#92400e' : '#0f172a'} fontWeight={r.pk ? 700 : 500} fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace">
@@ -253,7 +253,7 @@ const EdgesLayer = memo(function EdgesLayer({
             ? `M${a.x + NODE_W},${ay} C${a.x + NODE_W + 80},${ay} ${b.x + NODE_W + 80},${by} ${b.x + NODE_W},${by}`
             : `M${ax},${ay} C${ax + (rightward ? c : -c)},${ay} ${bx + (rightward ? -c : c)},${by} ${bx},${by}`;
         }
-        const color = active ? (r.from === focus ? '#6b4f66' : '#476277') : '#94a3b8';
+        const color = active ? (r.from === focus ? '#7c3aed' : '#0284c7') : '#94a3b8';
         return (
           <g key={r.id} opacity={dim ? 0.06 : active ? 1 : focus ? 0.35 : 0.55}>
             <title>{`${r.from}.${r.fromCol} → ${r.to}.${r.toCol}\n${r.name}\nKhi xoá: ${r.onDelete} · khi sửa khoá: ${r.onUpdate}`}</title>
@@ -644,7 +644,7 @@ export function ErdDiagram({ tables, loading }: { tables: SqlSchemaTable[]; load
                   return n;
                 })
               }
-              className={cn('inline-flex items-center gap-1.5 rounded-sm border px-1.5 py-0.5 transition', off ? 'opacity-40 line-through' : 'hover:bg-[var(--muted)]')}
+              className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 transition', off ? 'opacity-40 line-through' : 'hover:bg-[var(--muted)]')}
               title={off ? 'Hiện phân hệ này' : 'Ẩn phân hệ này'}
             >
               <span className="size-2.5 rounded-sm" style={{ background: d.color }} />
@@ -680,10 +680,10 @@ export function ErdDiagram({ tables, loading }: { tables: SqlSchemaTable[]; load
                 <path d="M0,0 L10,5 L0,10 z" fill="#94a3b8" />
               </marker>
               <marker id="erd-arrow-out" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                <path d="M0,0 L10,5 L0,10 z" fill="#6b4f66" />
+                <path d="M0,0 L10,5 L0,10 z" fill="#7c3aed" />
               </marker>
               <marker id="erd-arrow-in" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                <path d="M0,0 L10,5 L0,10 z" fill="#476277" />
+                <path d="M0,0 L10,5 L0,10 z" fill="#0284c7" />
               </marker>
             </defs>
             <g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
@@ -720,7 +720,7 @@ export function ErdDiagram({ tables, loading }: { tables: SqlSchemaTable[]; load
                 width={(size.w / view.k) * mm}
                 height={(size.h / view.k) * mm}
                 fill="rgba(14,165,233,0.08)"
-                stroke="#476277"
+                stroke="#0284c7"
                 strokeWidth={1.2}
               />
             </svg>

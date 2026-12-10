@@ -13,17 +13,17 @@ import { money } from '@/lib/assets';
 import { cn } from '@/lib/utils';
 
 const META:any={
- workOrders:{label:'Work order',desc:'Bảo trì, sửa chữa, hiệu chuẩn',icon:Wrench,color:'#8f5226',fields:[['assetId','ID tài sản','number'],['title','Tiêu đề công việc'],['type','Loại','select',['REPAIR','MAINTENANCE','CALIBRATION']],['priority','Ưu tiên','select',['LOW','NORMAL','HIGH','URGENT']],['description','Mô tả'],['estimatedCost','Dự toán (đ)','number']]},
- contracts:{label:'Hợp đồng',desc:'Bảo hành, bảo hiểm, thuê, dịch vụ',icon:ShieldCheck,color:'#476277',fields:[['code','Mã hợp đồng'],['name','Tên hợp đồng'],['type','Loại','select',['WARRANTY','INSURANCE','LEASE','SERVICE']],['partnerName','Đối tác'],['startDate','Từ ngày','date'],['endDate','Đến ngày','date'],['value','Giá trị (đ)','number']]},
- purchaseOrders:{label:'Đơn mua hàng',desc:'PO → duyệt → nhận hàng → ghi tăng',icon:ShoppingCart,color:'#6b4f66',fields:[['code','Mã PO'],['supplierName','Nhà cung cấp'],['totalAmount','Tổng tiền (đ)','number'],['expectedDate','Ngày dự kiến','date'],['itemName','Tên tài sản'],['quantity','Số lượng','number'],['unitCost','Đơn giá (đ)','number']]},
- spareParts:{label:'Phụ tùng',desc:'Tồn kho, lô và hạn dùng',icon:Package,color:'#476277',fields:[['code','Mã phụ tùng'],['name','Tên phụ tùng'],['unit','Đơn vị'],['stockQty','Tồn kho','number'],['minStock','Tồn tối thiểu','number'],['lotNo','Số lô'],['expiryDate','Hạn dùng','date']]},
- entities:{label:'Pháp nhân',desc:'Đơn vị sở hữu tài sản',icon:Landmark,color:'#a24b35',fields:[['code','Mã'],['name','Tên pháp nhân'],['taxCode','Mã số thuế'],['currency','Tiền tệ']]},
- sites:{label:'Cơ sở',desc:'Bệnh viện, chi nhánh, địa điểm',icon:Building2,color:'#4d6547',fields:[['code','Mã'],['name','Tên cơ sở'],['address','Địa chỉ']]},
- costCenters:{label:'Trung tâm chi phí',desc:'Phân bổ chi phí theo đơn vị',icon:Coins,color:'#996a22',fields:[['code','Mã'],['name','Tên trung tâm chi phí']]},
+ workOrders:{label:'Work order',desc:'Bảo trì, sửa chữa, hiệu chuẩn',icon:Wrench,color:'#ea580c',fields:[['assetId','ID tài sản','number'],['title','Tiêu đề công việc'],['type','Loại','select',['REPAIR','MAINTENANCE','CALIBRATION']],['priority','Ưu tiên','select',['LOW','NORMAL','HIGH','URGENT']],['description','Mô tả'],['estimatedCost','Dự toán (đ)','number']]},
+ contracts:{label:'Hợp đồng',desc:'Bảo hành, bảo hiểm, thuê, dịch vụ',icon:ShieldCheck,color:'#2563eb',fields:[['code','Mã hợp đồng'],['name','Tên hợp đồng'],['type','Loại','select',['WARRANTY','INSURANCE','LEASE','SERVICE']],['partnerName','Đối tác'],['startDate','Từ ngày','date'],['endDate','Đến ngày','date'],['value','Giá trị (đ)','number']]},
+ purchaseOrders:{label:'Đơn mua hàng',desc:'PO → duyệt → nhận hàng → ghi tăng',icon:ShoppingCart,color:'#7c3aed',fields:[['code','Mã PO'],['supplierName','Nhà cung cấp'],['totalAmount','Tổng tiền (đ)','number'],['expectedDate','Ngày dự kiến','date'],['itemName','Tên tài sản'],['quantity','Số lượng','number'],['unitCost','Đơn giá (đ)','number']]},
+ spareParts:{label:'Phụ tùng',desc:'Tồn kho, lô và hạn dùng',icon:Package,color:'#0891b2',fields:[['code','Mã phụ tùng'],['name','Tên phụ tùng'],['unit','Đơn vị'],['stockQty','Tồn kho','number'],['minStock','Tồn tối thiểu','number'],['lotNo','Số lô'],['expiryDate','Hạn dùng','date']]},
+ entities:{label:'Pháp nhân',desc:'Đơn vị sở hữu tài sản',icon:Landmark,color:'#0d9488',fields:[['code','Mã'],['name','Tên pháp nhân'],['taxCode','Mã số thuế'],['currency','Tiền tệ']]},
+ sites:{label:'Cơ sở',desc:'Bệnh viện, chi nhánh, địa điểm',icon:Building2,color:'#059669',fields:[['code','Mã'],['name','Tên cơ sở'],['address','Địa chỉ']]},
+ costCenters:{label:'Trung tâm chi phí',desc:'Phân bổ chi phí theo đơn vị',icon:Coins,color:'#d97706',fields:[['code','Mã'],['name','Tên trung tâm chi phí']]},
  warehouses:{label:'Kho',desc:'Kho và vị trí lưu trữ',icon:Warehouse,color:'#475569',fields:[['code','Mã kho'],['name','Tên kho']]},
- glEntries:{label:'Bút toán GL',desc:'Đối chiếu sổ tài sản và sổ cái',icon:ClipboardList,color:'#8f3d5c',fields:[['period','Kỳ (YYYY-MM)'],['debitAccount','Tài khoản Nợ'],['creditAccount','Tài khoản Có'],['amount','Số tiền (đ)','number'],['reference','Chứng từ tham chiếu']]},
+ glEntries:{label:'Bút toán GL',desc:'Đối chiếu sổ tài sản và sổ cái',icon:ClipboardList,color:'#db2777',fields:[['period','Kỳ (YYYY-MM)'],['debitAccount','Tài khoản Nợ'],['creditAccount','Tài khoản Có'],['amount','Số tiền (đ)','number'],['reference','Chứng từ tham chiếu']]},
 };
-const STATUS:any={OPEN:['Đang mở','#996a22'],IN_PROGRESS:['Đang xử lý','#476277'],ON_HOLD:['Tạm dừng','#64748b'],COMPLETED:['Hoàn thành','#4d6547'],CANCELLED:['Đã hủy','#a8283e'],DRAFT:['Nháp','#64748b'],APPROVED:['Đã duyệt','#476277'],RECEIVED:['Đã nhận hàng','#4d6547'],ACTIVE:['Đang hiệu lực','#4d6547'],POSTED:['Đã ghi sổ','#4d6547']};
+const STATUS:any={OPEN:['Đang mở','#d97706'],IN_PROGRESS:['Đang xử lý','#2563eb'],ON_HOLD:['Tạm dừng','#64748b'],COMPLETED:['Hoàn thành','#059669'],CANCELLED:['Đã hủy','#dc2626'],DRAFT:['Nháp','#64748b'],APPROVED:['Đã duyệt','#2563eb'],RECEIVED:['Đã nhận hàng','#059669'],ACTIVE:['Đang hiệu lực','#059669'],POSTED:['Đã ghi sổ','#059669']};
 export default function Page(){
  const qc=useQueryClient();const [kind,setKind]=useState('workOrders');const [form,setForm]=useState<any>({type:'REPAIR',priority:'NORMAL'});const [msg,setMsg]=useState<{ok:boolean;text:string}|null>(null);const [assetId,setAssetId]=useState('');const [q,setQ]=useState('');
  const dash=useQuery({queryKey:['asset-enterprise-dashboard'],queryFn:()=>apiFetch<any>('/asset-enterprise/dashboard'),refetchInterval:30000});
@@ -37,12 +37,12 @@ export default function Page(){
   <PageHeader breadcrumb={<Link href="/tai-san">Quản lý tài sản</Link>} title="Quản trị tài sản doanh nghiệp" description="Vòng đời tài sản bệnh viện lớn: pháp nhân, cơ sở, bảo trì, mua sắm, kho, hợp đồng và kế toán."/>
   <AssetSubnav/>
   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
-   <Kpi label="Tài sản đang theo dõi" value={(d.assets??0).toLocaleString('vi-VN')} hint={`Nguyên giá ${money(d.total_cost||0)} đ`} icon={<Building2 className="size-4"/>} color="#a24b35"/>
-   <Kpi label="Work order đang mở" value={d.open_work_orders??0} hint="Bảo trì, sửa chữa, hiệu chuẩn" icon={<Wrench className="size-4"/>} color="#8f5226"/>
-   <Kpi label="Quá hạn SLA" value={d.overdue_sla??0} hint="Cần ưu tiên xử lý" icon={<ShieldCheck className="size-4"/>} color="#a8283e"/>
-   <Kpi label="Đơn mua hàng đang mở" value={d.open_purchase_orders??0} hint="Chờ duyệt hoặc nhận hàng" icon={<ShoppingCart className="size-4"/>} color="#6b4f66"/>
-   <Kpi label="Phụ tùng sắp hết" value={d.low_stock??0} hint="Tồn kho dưới mức tối thiểu" icon={<Package className="size-4"/>} color="#476277"/>
-   <Kpi label="Hợp đồng sắp hết hạn" value={d.contracts_expiring??0} hint="Trong 90 ngày tới" icon={<ClipboardList className="size-4"/>} color="#476277"/>
+   <Kpi label="Tài sản đang theo dõi" value={(d.assets??0).toLocaleString('vi-VN')} hint={`Nguyên giá ${money(d.total_cost||0)} đ`} icon={<Building2 className="size-4"/>} color="#0d9488"/>
+   <Kpi label="Work order đang mở" value={d.open_work_orders??0} hint="Bảo trì, sửa chữa, hiệu chuẩn" icon={<Wrench className="size-4"/>} color="#ea580c"/>
+   <Kpi label="Quá hạn SLA" value={d.overdue_sla??0} hint="Cần ưu tiên xử lý" icon={<ShieldCheck className="size-4"/>} color="#dc2626"/>
+   <Kpi label="Đơn mua hàng đang mở" value={d.open_purchase_orders??0} hint="Chờ duyệt hoặc nhận hàng" icon={<ShoppingCart className="size-4"/>} color="#7c3aed"/>
+   <Kpi label="Phụ tùng sắp hết" value={d.low_stock??0} hint="Tồn kho dưới mức tối thiểu" icon={<Package className="size-4"/>} color="#0891b2"/>
+   <Kpi label="Hợp đồng sắp hết hạn" value={d.contracts_expiring??0} hint="Trong 90 ngày tới" icon={<ClipboardList className="size-4"/>} color="#2563eb"/>
   </div>
   <div className="thin-scroll flex gap-2 overflow-x-auto pb-1">{Object.entries(META).map(([k,m]:any)=><button key={k} onClick={()=>{setKind(k);setForm({});setQ('');}} className={cn('inline-flex shrink-0 items-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-medium shadow-sm transition-all hover:-translate-y-0.5 hover:shadow',kind===k?'border-teal-600 bg-teal-600 text-white':'bg-[var(--card)] hover:border-teal-400')}><m.icon className="size-4"/>{m.label}</button>)}</div>
   {msg&&<div className={cn('flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-medium',msg.ok?'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200':'border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200')}><CheckCircle2 className="size-4"/>{msg.text}</div>}

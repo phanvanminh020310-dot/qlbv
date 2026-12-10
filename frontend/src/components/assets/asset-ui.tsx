@@ -17,7 +17,7 @@ import { cn, formatDate } from '@/lib/utils';
 export function Pill({ color, children, className }: { color: string; children: ReactNode; className?: string }) {
   return (
     <span
-      className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-sm px-1.5 py-0.5 text-[11px] font-semibold', className)}
+      className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold', className)}
       style={{ color, backgroundColor: `${color}1a`, boxShadow: `inset 0 0 0 1px ${color}33` }}
     >
       <span className="size-1.5 rounded-full" style={{ backgroundColor: color }} />
@@ -40,7 +40,7 @@ export const TxStatus = ({ status }: { status: string }) => {
 export function DueBadge({ date, empty = '—' }: { date?: string | null; empty?: string }) {
   const d = daysUntil(date);
   if (d === null) return <span className="text-[var(--muted-foreground)]">{empty}</span>;
-  const color = d < 0 ? '#a8283e' : d <= 30 ? '#996a22' : '#64748b';
+  const color = d < 0 ? '#dc2626' : d <= 30 ? '#d97706' : '#64748b';
   return (
     <span className="inline-flex flex-col leading-tight">
       <span>{formatDate(date)}</span>
@@ -57,7 +57,7 @@ export function Kpi({
   value,
   hint,
   icon,
-  color = '#a24b35',
+  color = '#0d9488',
   href,
   progress,
 }: {

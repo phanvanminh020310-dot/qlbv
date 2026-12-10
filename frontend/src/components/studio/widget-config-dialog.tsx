@@ -660,7 +660,7 @@ function FilterValueInput({
                 if (active) next.delete(o.value); else next.add(o.value);
                 onChange({ value: [...next] });
               }}
-              className={`rounded-sm border px-1.5 py-0.5 text-xs ${
+              className={`rounded-full border px-2 py-0.5 text-xs ${
                 active ? 'border-[var(--primary)] bg-[var(--primary)] text-white' : 'hover:bg-[var(--accent)]'
               }`}
             >
