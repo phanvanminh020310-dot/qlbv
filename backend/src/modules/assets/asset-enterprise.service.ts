@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import { config } from '../../config/env';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { AccessContext } from '../../common/types/access-context';
 import { DbService } from '../../db/db.service';
 import { assetAssignments, assetAttachments, assetContracts, assetGlEntries, assetIdentifiers, assetPurchaseOrders, assetPurchaseReceipts, assetPurchaseReceiptLines, assetWorkOrders, assets, costCenters, legalEntities, sites, sparePartMovements, spareParts, warehouses, warehouseBins, assetApprovalSteps, assetOutbox } from '../../db/schema';
@@ -39,6 +39,16 @@ const TABLES:any={entities:legalEntities,sites,costCenters,identifiers:assetIden
    const resolved=new Map<number,number>(),acceptedBefore=new Map<number,number>();
    for(const x of previous){resolved.set(x.lineIndex,(resolved.get(x.lineIndex)||0)+x.acceptedQty+x.rejectedQty);acceptedBefore.set(x.lineIndex,(acceptedBefore.get(x.lineIndex)||0)+x.acceptedQty);}
    const plan=planPurchaseReceipt(orderLines,resolved,Array.isArray(body.lines)?body.lines:undefined);
+   const normalizedSerials=plan.flatMap(line=>line.serialNumbers.map(value=>value.toUpperCase()));
+   if(normalizedSerials.length){
+    const duplicateWithinRequest=normalizedSerials.find((value,index)=>normalizedSerials.indexOf(value)!==index);
+    if(duplicateWithinRequest)throw new BadRequestException(`Serial ${duplicateWithinRequest} bị lặp trong phiếu nhận`);
+    const serialChecks=normalizedSerials.map(value=>sql`upper(trim(${assetIdentifiers.value}))=${value}`);
+    const [knownIdentifier]=await tx.select({value:assetIdentifiers.value}).from(assetIdentifiers).where(and(eq(assetIdentifiers.type,'SERIAL'),or(...serialChecks))).limit(1);
+    if(knownIdentifier)throw new ConflictException(`Serial ${knownIdentifier.value} đã được gắn với một tài sản khác`);
+    const [knownAsset]=await tx.select({serialNumber:assets.serialNumber,code:assets.code}).from(assets).where(or(...normalizedSerials.map(value=>sql`upper(trim(${assets.serialNumber}))=${value}`))).limit(1);
+    if(knownAsset)throw new ConflictException(`Serial ${knownAsset.serialNumber} đã tồn tại trên tài sản ${knownAsset.code}`);
+   }
    const receiptCode=`NR-${po.code}-${Date.now()}-${Math.random().toString(36).slice(2,7).toUpperCase()}`;
    const hasRejects=plan.some(x=>x.rejectedQty>0)||previous.some(x=>x.rejectedQty>0);
    const [receipt]=await tx.insert(assetPurchaseReceipts).values({purchaseOrderId:id,receiptCode,requestKey,status:hasRejects?'RECEIVED_WITH_REJECTS':'RECEIVED',note,createdBy:user.id}).returning();
@@ -48,12 +58,14 @@ const TABLES:any={entities:legalEntities,sites,costCenters,identifiers:assetIden
     for(let i=0;i<line.acceptedQty;i++){
      const seq=(acceptedBefore.get(line.lineIndex)||0)+i+1;
      const code=`${po.code}-L${line.lineIndex+1}-${String(seq).padStart(2,'0')}`;
-     const [a]:any=await tx.insert(assets).values({code,name:line.name,bookId:item.bookId??null,categoryId:item.categoryId??null,originalCost:line.unitCost,status:'TRONG_KHO',createdBy:user.id} as any).returning();
+     const serialNumber=line.serialNumbers[i]||'';
+     const [a]:any=await tx.insert(assets).values({code,name:line.name,serialNumber,bookId:item.bookId??null,categoryId:item.categoryId??null,originalCost:line.unitCost,status:'TRONG_KHO',createdBy:user.id} as any).returning();
      created.push(a);ids.push(a.id);
      await tx.insert(assetIdentifiers).values({assetId:a.id,type:'CODE',value:a.code}).onConflictDoNothing();
+     if(serialNumber)await tx.insert(assetIdentifiers).values({assetId:a.id,type:'SERIAL',value:serialNumber.toUpperCase()});
      await tx.insert(assetAssignments).values({assetId:a.id,reason:`Nhận hàng ${receiptCode}`,createdBy:user.id});
     }
-    await tx.insert(assetPurchaseReceiptLines).values({receiptId:receipt.id,lineIndex:line.lineIndex,itemName:line.name,acceptedQty:line.acceptedQty,rejectedQty:line.rejectedQty,unitCost:line.unitCost,rejectionNote:line.rejectionNote,assetIds:ids});
+    await tx.insert(assetPurchaseReceiptLines).values({receiptId:receipt.id,lineIndex:line.lineIndex,itemName:line.name,acceptedQty:line.acceptedQty,rejectedQty:line.rejectedQty,unitCost:line.unitCost,rejectionNote:line.rejectionNote,assetIds:ids,serialNumbers:line.serialNumbers});
    }
    const nextResolved=new Map(resolved);
    for(const line of plan) nextResolved.set(line.lineIndex,(nextResolved.get(line.lineIndex)||0)+line.acceptedQty+line.rejectedQty);

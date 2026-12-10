@@ -9,7 +9,7 @@ test('nhận hàng: cho phép nhận một phần, giữ lại số lượng cò
     [{ lineIndex: 0, acceptedQty: 2, rejectedQty: 1, rejectionNote: 'Móp vỏ' }],
   );
   assert.deepEqual(plan[0], {
-    lineIndex: 0, acceptedQty: 2, rejectedQty: 1, rejectionNote: 'Móp vỏ',
+    lineIndex: 0, acceptedQty: 2, rejectedQty: 1, rejectionNote: 'Móp vỏ', serialNumbers: [],
     orderedQty: 5, previouslyResolvedQty: 1, remainingQty: 4, unitCost: 12_000_000, name: 'Laptop',
   });
 });
@@ -32,6 +32,16 @@ test('nhận hàng: chặn nhận vượt số lượng PO, dòng trùng, số l
   assert.throws(() => planPurchaseReceipt(lines, new Map(), [{ lineIndex: 0, acceptedQty: 0, rejectedQty: 1 }]), /lý do/);
   assert.throws(() => planPurchaseReceipt([{ ...lines[0], quantity: 1.5 }], new Map(), [{ lineIndex: 0, acceptedQty: 1 }]), /số nguyên dương/);
   assert.throws(() => planPurchaseReceipt(lines, new Map([[0, 3]]), [{ lineIndex: 0, acceptedQty: 1 }]), /nhận cũ vượt/);
+});
+
+test('nhận hàng: serial tuỳ chọn nhưng nếu nhập phải khớp từng chiếc đạt và duy nhất không phân biệt hoa thường', () => {
+  const lines = [{ name: 'Máy', quantity: 3, unitCost: 100 }];
+  const plan = planPurchaseReceipt(lines, new Map(), [{ lineIndex: 0, acceptedQty: 2, rejectedQty: 0, serialNumbers: [' sn-a ', 'SN-B'] }]);
+  assert.deepEqual(plan[0].serialNumbers, ['sn-a', 'SN-B']);
+  assert.throws(() => planPurchaseReceipt(lines, new Map(), [{ lineIndex: 0, acceptedQty: 2, serialNumbers: ['ONLY-ONE'] }]), /số serial phải bằng/);
+  assert.throws(() => planPurchaseReceipt([{ ...lines[0], quantity: 4 }, { ...lines[0], quantity: 4 }], new Map(), [
+    { lineIndex: 0, acceptedQty: 1, serialNumbers: ['SN-DUP'] }, { lineIndex: 1, acceptedQty: 1, serialNumbers: ['sn-dup'] },
+  ]), /bị lặp trong phiếu/);
 });
 
 test('nhận hàng: trạng thái theo số lượng đã xử lý; phân biệt chưa nhận, dở dang và hoàn tất', () => {

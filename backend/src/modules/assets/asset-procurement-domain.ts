@@ -14,6 +14,7 @@ export interface ReceiptLineInput {
   acceptedQty: number;
   rejectedQty: number;
   rejectionNote: string;
+  serialNumbers: string[];
 }
 
 export interface PlannedReceiptLine extends ReceiptLineInput {
@@ -37,14 +38,16 @@ export function planPurchaseReceipt(
     if (!Number.isInteger(quantity) || quantity < 1) throw new BadRequestException(`Dòng PO ${lineIndex + 1}: số lượng đặt phải là số nguyên dương`);
     if (!Number.isFinite(unitCost) || unitCost < 0) throw new BadRequestException(`Dòng PO ${lineIndex + 1}: đơn giá không hợp lệ`);
   }
-  const picks = requested ?? orderLines.map((line, lineIndex) => ({
+  const picks: Array<Partial<ReceiptLineInput>> = requested ?? orderLines.map((line, lineIndex) => ({
     lineIndex,
     acceptedQty: Math.max(0, Number(line.quantity ?? 1) - (previousResolvedByLine.get(lineIndex) ?? 0)),
     rejectedQty: 0,
     rejectionNote: '',
+    serialNumbers: [],
   })).filter((line) => line.acceptedQty > 0);
   if (!Array.isArray(picks) || picks.length === 0) throw new BadRequestException('Phiếu nhận cần ít nhất một dòng');
   const seen = new Set<number>();
+  const serialSet = new Set<string>();
   const result: PlannedReceiptLine[] = [];
   for (const raw of picks) {
     const lineIndex = Number(raw.lineIndex);
@@ -65,6 +68,15 @@ export function planPurchaseReceipt(
       throw new BadRequestException(`Dòng PO ${lineIndex + 1}: còn ${Math.max(0, remainingQty)} đơn vị chưa nhận; không thể ghi nhận ${acceptedQty + rejectedQty}`);
     }
     if (rejectedQty > 0 && !String(raw.rejectionNote ?? '').trim()) throw new BadRequestException(`Dòng PO ${lineIndex + 1}: hàng không đạt cần ghi rõ lý do`);
+    if (raw.serialNumbers !== undefined && !Array.isArray(raw.serialNumbers)) throw new BadRequestException(`Dòng PO ${lineIndex + 1}: danh sách serial không hợp lệ`);
+    const serialNumbers = (raw.serialNumbers ?? []).map((value: unknown) => String(value ?? '').trim()).filter(Boolean);
+    if (serialNumbers.some((value) => value.length > 160)) throw new BadRequestException(`Dòng PO ${lineIndex + 1}: serial dài quá 160 ký tự`);
+    if (serialNumbers.length > 0 && serialNumbers.length !== acceptedQty) throw new BadRequestException(`Dòng PO ${lineIndex + 1}: số serial phải bằng số lượng đạt, hoặc để trống toàn bộ`);
+    for (const value of serialNumbers) {
+      const normalized = value.toUpperCase();
+      if (serialSet.has(normalized)) throw new BadRequestException(`Serial ${value} bị lặp trong phiếu nhận`);
+      serialSet.add(normalized);
+    }
     const unitCost = Number(line.unitCost ?? 0);
     if (!Number.isFinite(unitCost) || unitCost < 0) throw new BadRequestException(`Dòng PO ${lineIndex + 1}: đơn giá không hợp lệ`);
     result.push({
@@ -72,6 +84,7 @@ export function planPurchaseReceipt(
       acceptedQty,
       rejectedQty,
       rejectionNote: String(raw.rejectionNote ?? '').trim().slice(0, 1000),
+      serialNumbers,
       orderedQty,
       previouslyResolvedQty,
       remainingQty,

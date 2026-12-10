@@ -60,7 +60,7 @@ export const TABLE_COMMENTS: Record<string, string> = {
   'assets': 'Hồ sơ tài sản: TSCĐ/CCDC, nguyên giá, khấu hao, nơi giữ, bảo hành/kiểm định',
   'asset_transactions': 'Chứng từ nghiệp vụ tài sản (ghi tăng/giảm, điều chuyển, thanh lý, sửa chữa…)',
   'asset_purchase_receipts': 'Phiếu nhận hàng theo từng đợt của PO; idempotency theo khóa yêu cầu và lưu người nhận',
-  'asset_purchase_receipt_lines': 'Số lượng đạt/không đạt theo dòng PO, lý do từ chối và các hồ sơ tài sản đã tạo',
+  'asset_purchase_receipt_lines': 'Số lượng đạt/không đạt theo dòng PO, serial từng chiếc, lý do từ chối và các hồ sơ tài sản đã tạo',
   'asset_transaction_items': 'Từng tài sản trong chứng từ, lưu trường trước/sau thay đổi',
   'asset_events': 'Dòng thời gian sự kiện của tài sản (tạo, sửa, duyệt chứng từ, kiểm kê…)',
   'asset_depreciation_runs': 'Kỳ tính khấu hao/hao mòn (theo tháng/quý/năm, có chặn trùng kỳ)',
@@ -530,6 +530,7 @@ export const COLUMN_COMMENTS: Record<string, Record<string, string>> = {
     'unit_cost': 'Đơn giá chụp theo PO',
     'rejection_note': 'Lý do hàng không đạt',
     'asset_ids': 'Các hồ sơ tài sản tạo từ số lượng đạt',
+    'serial_numbers': 'Serial nhà sản xuất được ghi nhận tại đợt nhận; theo thứ tự từng đơn vị đạt',
   },
   'asset_transaction_items': {
     'transaction_id': 'Chứng từ (asset_transactions)',

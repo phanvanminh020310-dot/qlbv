@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { test } from 'node:test';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { PGlite } from '@electric-sql/pglite';
 import type { AccessContext } from '../src/common/types/access-context';
@@ -12,7 +13,7 @@ import { AssetEnterpriseService } from '../src/modules/assets/asset-enterprise.s
 const MIGRATIONS = [
   '0000_init_khoi_tao.sql', '0006_phan_he_tai_san.sql', '0049_so_thiet_bi_cntt.sql', '0050_so_thiet_bi_lien_ket.sql',
   '0051_so_quan_ly_tai_san.sql', '0053_tang_cuong_toan_ven_tai_san.sql', '0054_bo_rang_buoc_xoa_mem_tai_san.sql',
-  '0055_asset_enterprise.sql', '0056_asset_enterprise_complete.sql', '0057_asset_partial_receipts.sql',
+  '0055_asset_enterprise.sql', '0056_asset_enterprise_complete.sql', '0057_asset_partial_receipts.sql', '0058_asset_receipt_serials.sql',
 ];
 
 test('PO nhận từng phần: tạo tài sản chỉ cho hàng đạt, chống retry trùng, ghi nhận hàng lỗi và kết thúc PO', async (t) => {
@@ -35,23 +36,25 @@ test('PO nhận từng phần: tạo tài sản chỉ cho hàng đạt, chống 
   await service.approvePurchaseOrder(po.id, approver);
   await assert.rejects(() => service.update('purchaseOrders', po.id, { items: [{ name: 'Dòng đã đổi', quantity: 99, unitCost: 1 }], status: 'DRAFT' }, maker), /không sửa trực tiếp/);
   const first = await service.receivePurchaseOrder(po.id, approver, {
-    requestKey: 'arrival-1', lines: [{ lineIndex: 0, acceptedQty: 1, rejectedQty: 1, rejectionNote: 'Móp vỏ khi giao' }],
+    requestKey: 'arrival-1', lines: [{ lineIndex: 0, acceptedQty: 1, rejectedQty: 1, rejectionNote: 'Móp vỏ khi giao', serialNumbers: ['SN-001'] }],
   });
   assert.equal(first.status, 'PARTIALLY_RECEIVED');
   assert.equal(first.assets.length, 1, 'chỉ hàng đạt sinh hồ sơ tài sản');
   const replay = await service.receivePurchaseOrder(po.id, approver, {
-    requestKey: 'arrival-1', lines: [{ lineIndex: 0, acceptedQty: 1, rejectedQty: 1, rejectionNote: 'Móp vỏ khi giao' }],
+    requestKey: 'arrival-1', lines: [{ lineIndex: 0, acceptedQty: 1, rejectedQty: 1, rejectionNote: 'Móp vỏ khi giao', serialNumbers: ['SN-001'] }],
   });
   assert.equal(replay.idempotentReplay, true);
   assert.equal(replay.assets.length, 1);
   const second = await service.receivePurchaseOrder(po.id, approver, {
-    requestKey: 'arrival-2', lines: [{ lineIndex: 0, acceptedQty: 1, rejectedQty: 0 }],
+    requestKey: 'arrival-2', lines: [{ lineIndex: 0, acceptedQty: 1, rejectedQty: 0, serialNumbers: ['SN-002'] }],
   });
   assert.equal(second.status, 'RECEIVED_WITH_REJECTS', 'PO kết thúc nhưng giữ cờ có hàng lỗi');
   assert.equal(second.assets.length, 1);
   const assets = await db.select().from(schema.assets);
   assert.equal(assets.length, 2);
   assert.deepEqual(assets.map((a) => a.code).sort(), ['PO-RECV-TEST-L1-01', 'PO-RECV-TEST-L1-02']);
+  assert.deepEqual(assets.map((a) => a.serialNumber).sort(), ['SN-001', 'SN-002']);
+  assert.deepEqual((await db.select().from(schema.assetIdentifiers).where(eq(schema.assetIdentifiers.type, 'SERIAL'))).map((x) => x.value).sort(), ['SN-001', 'SN-002']);
   const receipts = await db.select().from(schema.assetPurchaseReceipts);
   const lines = await db.select().from(schema.assetPurchaseReceiptLines);
   assert.equal(receipts.length, 2);
@@ -60,4 +63,8 @@ test('PO nhận từng phần: tạo tài sản chỉ cho hàng đạt, chống 
   const [listed] = await service.list('purchaseOrders');
   assert.equal(listed.status, 'RECEIVED_WITH_REJECTS');
   assert.deepEqual(listed.receiptSummary, [{ lineIndex: 0, acceptedQty: 2, rejectedQty: 1 }]);
+  const otherPo = await service.create('purchaseOrders', { code: 'PO-RECV-OTHER', supplierName: 'NCC khác', items: [{ name: 'Máy khác', quantity: 1, unitCost: 50 }] }, maker);
+  await service.approvePurchaseOrder(otherPo.id, approver);
+  await assert.rejects(() => service.receivePurchaseOrder(otherPo.id, approver, { requestKey: 'duplicate-sn', lines: [{ lineIndex: 0, acceptedQty: 1, serialNumbers: ['sn-001'] }] }), /đã được gắn với một tài sản khác/);
+  assert.equal((await db.select().from(schema.assets)).length, 2, 'serial trùng bị chặn nguyên tử, không tạo tài sản dở dang');
 });
