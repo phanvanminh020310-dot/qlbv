@@ -58,7 +58,7 @@ export type RequestFormErrors = Partial<
 
 function FieldError({ message }: { message?: string }) {
   if (!message) return null;
-  return <p className="text-[11px] font-medium text-[var(--destructive,#b91c1c)]">{message}</p>;
+  return <p className="text-[11px] font-medium text-[var(--destructive,#8b2134)]">{message}</p>;
 }
 
 export function HsbaRequestForm({
@@ -186,7 +186,7 @@ export function HsbaRequestForm({
               onChange={(e) => set('patientName', e.target.value)}
               required
               aria-invalid={!!errors?.patientName}
-              className={errors?.patientName ? 'border-[var(--destructive,#b91c1c)]' : undefined}
+              className={errors?.patientName ? 'border-[var(--destructive,#8b2134)]' : undefined}
             />
             <FieldError message={errors?.patientName} />
           </div>
@@ -242,7 +242,7 @@ export function HsbaRequestForm({
             rows={3}
             value={value.reason ?? ''}
             aria-invalid={!!errors?.reason}
-            className={errors?.reason ? 'border-[var(--destructive,#b91c1c)]' : undefined}
+            className={errors?.reason ? 'border-[var(--destructive,#8b2134)]' : undefined}
             onChange={(e) => set('reason', e.target.value)}
             placeholder="Ví dụ: Nhập sai ngày ra viện do hồ sơ giấy chưa khớp với phần mềm HIS…"
           />
@@ -255,7 +255,7 @@ export function HsbaRequestForm({
             rows={4}
             value={value.content ?? ''}
             aria-invalid={!!errors?.content}
-            className={errors?.content ? 'border-[var(--destructive,#b91c1c)]' : undefined}
+            className={errors?.content ? 'border-[var(--destructive,#8b2134)]' : undefined}
             onChange={(e) => set('content', e.target.value)}
             placeholder="Ví dụ: Sửa ngày ra viện từ 12/09/2026 thành 15/09/2026; điều chỉnh lại chẩn đoán…"
           />

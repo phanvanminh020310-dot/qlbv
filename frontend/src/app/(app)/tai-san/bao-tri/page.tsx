@@ -24,8 +24,8 @@ export interface ScheduleData {
 }
 
 const KIND = {
-  calibration: { label: 'Kiểm định', color: '#2563eb', icon: Shield },
-  maintenance: { label: 'Bảo dưỡng', color: '#d97706', icon: Wrench },
+  calibration: { label: 'Kiểm định', color: '#476277', icon: Shield },
+  maintenance: { label: 'Bảo dưỡng', color: '#996a22', icon: Wrench },
   warranty: { label: 'Hết bảo hành', color: '#64748b', icon: CalendarClock },
 };
 const DOW = ['CN', 'Th 2', 'Th 3', 'Th 4', 'Th 5', 'Th 6', 'Th 7'];

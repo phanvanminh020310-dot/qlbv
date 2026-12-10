@@ -30,9 +30,9 @@ interface Dash {
 }
 
 const DUE_LABEL: Record<string, { label: string; color: string }> = {
-  KIEM_DINH: { label: 'Kiểm định', color: '#7c3aed' },
-  BAO_DUONG: { label: 'Bảo dưỡng', color: '#0891b2' },
-  BAO_HANH: { label: 'Hết bảo hành', color: '#ea580c' },
+  KIEM_DINH: { label: 'Kiểm định', color: '#6b4f66' },
+  BAO_DUONG: { label: 'Bảo dưỡng', color: '#476277' },
+  BAO_HANH: { label: 'Hết bảo hành', color: '#8f5226' },
 };
 
 function ChartCard({ title, subtitle, children, className, action }: { title: string; subtitle?: string; children: React.ReactNode; className?: string; action?: React.ReactNode }) {
@@ -110,13 +110,13 @@ export default function AssetDashboardPage() {
       <AssetSubnav />
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi label="Tài sản đang theo dõi" value={t.activeCount.toLocaleString('vi-VN')} hint={`${t.count.toLocaleString('vi-VN')} hồ sơ (gồm đã thanh lý)`} icon={<Boxes className="size-4" />} color="#0d9488" href="/tai-san/danh-sach?status=ACTIVE" />
-        <Kpi label="Tổng nguyên giá" value={moneyShort(t.cost)} hint={`${money(t.cost)} đ`} icon={<Coins className="size-4" />} color="#2563eb" />
-        <Kpi label="Giá trị còn lại" value={moneyShort(t.bookValue)} hint={`Đã hao mòn ${wearPct}% · ${t.fullyDepreciated} tài sản hết khấu hao`} progress={100 - wearPct} icon={<TrendingDown className="size-4" />} color="#7c3aed" href="/tai-san/khau-hao" />
-        <Kpi label="Chứng từ chờ duyệt" value={data.pendingTotal} hint={data.pendingTx.map((p) => `${p.label}: ${p.count}`).join(' · ') || 'Không có chứng từ tồn'} icon={<ClipboardCheck className="size-4" />} color="#d97706" href="/tai-san/nghiep-vu?status=CHO_DUYET" />
-        <Kpi label="Kiểm định / hiệu chuẩn" value={calAlerts} hint={<><b className="text-red-600">{t.calOverdue} quá hạn</b> · {t.calDue30} đến hạn trong 30 ngày</>} icon={<ShieldAlert className="size-4" />} color="#dc2626" href="/tai-san/danh-sach?due=calibration" />
-        <Kpi label="Bảo dưỡng định kỳ" value={mtAlerts} hint={<><b className="text-red-600">{t.mtOverdue} quá hạn</b> · {t.mtDue30} đến hạn trong 30 ngày</>} icon={<CalendarClock className="size-4" />} color="#0891b2" href="/tai-san/danh-sach?due=maintenance" />
-        <Kpi label="Hỏng / đang sửa" value={`${t.broken} / ${t.repairing}`} hint="Cần xử lý: sửa chữa, điều chuyển hoặc thanh lý" icon={<Wrench className="size-4" />} color="#ea580c" href="/tai-san/danh-sach?status=HONG,DANG_SUA_CHUA" />
+        <Kpi label="Tài sản đang theo dõi" value={t.activeCount.toLocaleString('vi-VN')} hint={`${t.count.toLocaleString('vi-VN')} hồ sơ (gồm đã thanh lý)`} icon={<Boxes className="size-4" />} color="#a24b35" href="/tai-san/danh-sach?status=ACTIVE" />
+        <Kpi label="Tổng nguyên giá" value={moneyShort(t.cost)} hint={`${money(t.cost)} đ`} icon={<Coins className="size-4" />} color="#476277" />
+        <Kpi label="Giá trị còn lại" value={moneyShort(t.bookValue)} hint={`Đã hao mòn ${wearPct}% · ${t.fullyDepreciated} tài sản hết khấu hao`} progress={100 - wearPct} icon={<TrendingDown className="size-4" />} color="#6b4f66" href="/tai-san/khau-hao" />
+        <Kpi label="Chứng từ chờ duyệt" value={data.pendingTotal} hint={data.pendingTx.map((p) => `${p.label}: ${p.count}`).join(' · ') || 'Không có chứng từ tồn'} icon={<ClipboardCheck className="size-4" />} color="#996a22" href="/tai-san/nghiep-vu?status=CHO_DUYET" />
+        <Kpi label="Kiểm định / hiệu chuẩn" value={calAlerts} hint={<><b className="text-red-600">{t.calOverdue} quá hạn</b> · {t.calDue30} đến hạn trong 30 ngày</>} icon={<ShieldAlert className="size-4" />} color="#a8283e" href="/tai-san/danh-sach?due=calibration" />
+        <Kpi label="Bảo dưỡng định kỳ" value={mtAlerts} hint={<><b className="text-red-600">{t.mtOverdue} quá hạn</b> · {t.mtDue30} đến hạn trong 30 ngày</>} icon={<CalendarClock className="size-4" />} color="#476277" href="/tai-san/danh-sach?due=maintenance" />
+        <Kpi label="Hỏng / đang sửa" value={`${t.broken} / ${t.repairing}`} hint="Cần xử lý: sửa chữa, điều chuyển hoặc thanh lý" icon={<Wrench className="size-4" />} color="#8f5226" href="/tai-san/danh-sach?status=HONG,DANG_SUA_CHUA" />
         <Kpi label="Chưa kiểm kê > 12 tháng" value={t.noInventory12m} hint={`${t.warrantyDue30} tài sản hết bảo hành trong 30 ngày`} icon={<AlertTriangle className="size-4" />} color="#64748b" />
       </div>
 
@@ -146,7 +146,7 @@ export default function AssetDashboardPage() {
                 <Tooltip formatter={tooltipMoney} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
                 <Bar dataKey="cost" name="Nguyên giá" fill="#99f6e4" radius={[0, 4, 4, 0]} />
-                <Bar dataKey="bookValue" name="Còn lại" fill="#0d9488" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="bookValue" name="Còn lại" fill="#a24b35" radius={[0, 4, 4, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -160,8 +160,8 @@ export default function AssetDashboardPage() {
               <ComposedChart data={data.byYear} margin={{ right: 8 }}>
                 <defs>
                   <linearGradient id="gYear" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#2563eb" stopOpacity={0.35} />
-                    <stop offset="100%" stopColor="#2563eb" stopOpacity={0.02} />
+                    <stop offset="0%" stopColor="#476277" stopOpacity={0.35} />
+                    <stop offset="100%" stopColor="#476277" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
@@ -170,8 +170,8 @@ export default function AssetDashboardPage() {
                 <YAxis yAxisId="r" orientation="right" fontSize={11} allowDecimals={false} />
                 <Tooltip formatter={tooltipMoney} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Area yAxisId="l" type="monotone" dataKey="cost" name="Nguyên giá" stroke="#2563eb" fill="url(#gYear)" strokeWidth={2} />
-                <Line yAxisId="r" type="monotone" dataKey="count" name="Số tài sản" stroke="#ea580c" strokeWidth={2} dot={{ r: 3 }} />
+                <Area yAxisId="l" type="monotone" dataKey="cost" name="Nguyên giá" stroke="#476277" fill="url(#gYear)" strokeWidth={2} />
+                <Line yAxisId="r" type="monotone" dataKey="count" name="Số tài sản" stroke="#8f5226" strokeWidth={2} dot={{ r: 3 }} />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
@@ -186,7 +186,7 @@ export default function AssetDashboardPage() {
                 <Tooltip formatter={(v, n) => [n === 'Số tài sản' ? String(v) : `${money(v)} đ`, n]} />
                 <Bar dataKey="count" name="Số tài sản" radius={[6, 6, 0, 0]}>
                   {data.byAge.map((_, i) => (
-                    <Cell key={i} fill={['#16a34a', '#0d9488', '#d97706', '#dc2626'][i] ?? '#64748b'} />
+                    <Cell key={i} fill={['#4d6547', '#a24b35', '#996a22', '#a8283e'][i] ?? '#64748b'} />
                   ))}
                 </Bar>
               </BarChart>

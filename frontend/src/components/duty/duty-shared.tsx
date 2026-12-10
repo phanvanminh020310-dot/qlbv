@@ -32,7 +32,7 @@ export function ShiftChip({ code, color, className = "" }: { code: string; color
   return (
     <span
       className={`inline-flex min-w-[2.25rem] items-center justify-center rounded-md px-1.5 py-0.5 text-[11px] font-bold leading-none text-white ${className}`}
-      style={{ background: color || "#0F766E" }}
+      style={{ background: color || "#873d2b" }}
     >
       {code}
     </span>

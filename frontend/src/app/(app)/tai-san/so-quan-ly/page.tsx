@@ -19,7 +19,7 @@ import { SearchableSelect } from '@/components/ui/search-select';
 
 type Draft = Partial<AssetBook> & { members?: { userId: number; role: string }[] };
 const FIELD_TYPE_LABEL: Record<string, string> = { text: 'Chữ', number: 'Số', date: 'Ngày', select: 'Danh sách chọn', bool: 'Có/không', textarea: 'Đoạn văn' };
-const ROLE_COLOR: Record<string, string> = { QUAN_LY: '#0d9488', DUYET: '#7c3aed', XEM: '#64748b' };
+const ROLE_COLOR: Record<string, string> = { QUAN_LY: '#a24b35', DUYET: '#6b4f66', XEM: '#64748b' };
 
 export default function AssetBooksPage() {
   const can = useAuth((s) => s.can);

@@ -103,7 +103,7 @@ export default function KanbanPage() {
                       <div className="flex items-center gap-1 text-[11px] text-[var(--muted-foreground)]">
                         <GripVertical className="size-3" />
                         <span className="font-mono">{t.code}</span>
-                        {t.projectName ? <span className="ml-1 inline-flex min-w-0 items-center gap-1 truncate"><span className="size-2 shrink-0 rounded-full" style={{ background: t.projectColor ?? '#0f766e' }} />{t.projectName}</span> : null}
+                        {t.projectName ? <span className="ml-1 inline-flex min-w-0 items-center gap-1 truncate"><span className="size-2 shrink-0 rounded-full" style={{ background: t.projectColor ?? '#873d2b' }} />{t.projectName}</span> : null}
                         <button type="button" className="ml-auto rounded p-0.5 hover:bg-[var(--muted)]" onClick={() => setMenu(menu === t.id ? null : t.id)} aria-label="Chuyển sang…">
                           <MoreHorizontal className="size-4" />
                         </button>

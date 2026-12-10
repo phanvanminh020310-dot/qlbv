@@ -241,7 +241,7 @@ export default function DepreciationPage() {
                       <XAxis type="number" tickFormatter={(v) => moneyShort(v)} tick={{ fontSize: 10 }} />
                       <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 10 }} />
                       <Tooltip formatter={(v) => [`${money(v)} đ`, 'Số tiền']} />
-                      <Bar dataKey="amount" fill="#0d9488" radius={[0, 4, 4, 0]} />
+                      <Bar dataKey="amount" fill="#a24b35" radius={[0, 4, 4, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -292,7 +292,7 @@ export default function DepreciationPage() {
                     <div className="text-[var(--muted-foreground)]">{formatDateTime(r.createdAt)}</div>
                   </td>
                   <td className="p-2 text-xs">{r.note}</td>
-                  <td className="p-2">{r.status === 'DA_CHOT' ? <Pill color="#16a34a">Đã chốt</Pill> : <Pill color="#64748b">Đã huỷ</Pill>}</td>
+                  <td className="p-2">{r.status === 'DA_CHOT' ? <Pill color="#4d6547">Đã chốt</Pill> : <Pill color="#64748b">Đã huỷ</Pill>}</td>
                   <td className="whitespace-nowrap p-2 text-right">
                     <Button size="sm" variant="ghost" onClick={() => setViewRun(r.id)} title="Xem">
                       <Eye className="size-4" />

@@ -21,7 +21,7 @@ type ColumnDraft = Omit<AttendanceColumn, 'id'>;
 type ValidationDraft = Omit<AttendanceValidation, 'id'>;
 const blankGroup = (): CodeGroupDraft => ({ code: '', name: '', sortOrder: 100, active: true });
 const groupDraftFrom = (group: AttendanceCodeGroup): CodeGroupDraft => ({ code: group.code, name: group.name, sortOrder: group.sortOrder, active: group.active });
-const blankCode = (): CodeDraft => ({ code: '', name: '', group: 'OTHER', color: '#0f766e', countsAsDuty: false, showSummary: true, countValue: '1', calculationRole: 'NONE', deductsWorkday: false, restSource: 'ANY_DUTY', sortOrder: 100, active: true, note: '' });
+const blankCode = (): CodeDraft => ({ code: '', name: '', group: 'OTHER', color: '#873d2b', countsAsDuty: false, showSummary: true, countValue: '1', calculationRole: 'NONE', deductsWorkday: false, restSource: 'ANY_DUTY', sortOrder: 100, active: true, note: '' });
 const codeDraftFrom = (code: AttendanceCode): CodeDraft => ({ code: code.code, name: code.name, group: code.group, color: code.color, countsAsDuty: code.countsAsDuty, showSummary: code.showSummary, countValue: code.countValue, calculationRole: code.calculationRole ?? 'NONE', deductsWorkday: code.deductsWorkday ?? false, restSource: code.restSource ?? 'ANY_DUTY', sortOrder: code.sortOrder, active: code.active, note: code.note });
 const blankSection = (): SectionDraft => ({ code: '', name: '', color: '#64748b', sortOrder: 100, active: true, kind: 'CUSTOM' });
 const sectionDraftFrom = (section: AttendanceSection): SectionDraft => ({ code: section.code, name: section.name, color: section.color, sortOrder: section.sortOrder, active: section.active, kind: section.kind });

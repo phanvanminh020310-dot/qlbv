@@ -317,14 +317,14 @@ export const STATUS_TONE: Record<TaskStatus, 'default' | 'success' | 'warning' |
 };
 export const STATUS_COLOR: Record<TaskStatus, string> = {
   DRAFT: '#94a3b8',
-  ASSIGNED: '#0ea5e9',
-  ACCEPTED: '#14b8a6',
-  DECLINED: '#ef4444',
-  IN_PROGRESS: '#0f766e',
-  ON_HOLD: '#f59e0b',
-  SUBMITTED: '#a855f7',
-  RETURNED: '#f97316',
-  DONE: '#16a34a',
+  ASSIGNED: '#5a788e',
+  ACCEPTED: '#b65f43',
+  DECLINED: '#b63a55',
+  IN_PROGRESS: '#873d2b',
+  ON_HOLD: '#b6822c',
+  SUBMITTED: '#7d5d76',
+  RETURNED: '#a8622f',
+  DONE: '#4d6547',
   CANCELLED: '#64748b',
 };
 export const PRIORITY_LABEL: Record<TaskPriority, string> = { LOW: 'Thấp', NORMAL: 'Bình thường', HIGH: 'Cao', URGENT: 'Khẩn' };

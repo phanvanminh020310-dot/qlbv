@@ -13,12 +13,12 @@ export function PageHeader({
   breadcrumb?: ReactNode;
 }) {
   return (
-    <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-3 border-b border-[var(--border)] pb-3">
       <div className="min-w-0 space-y-0.5">
         {breadcrumb ? (
-          <div className="text-[11px] text-[var(--muted-foreground)]">{breadcrumb}</div>
+          <div className="text-[11px] uppercase tracking-wider text-[var(--muted-foreground)]">{breadcrumb}</div>
         ) : null}
-        <h1 className="truncate text-xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="truncate font-serif text-[26px] leading-tight font-medium">{title}</h1>
         {description ? (
           <p className="text-sm text-[var(--muted-foreground)]">{description}</p>
         ) : null}

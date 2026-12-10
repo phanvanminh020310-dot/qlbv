@@ -30,9 +30,9 @@ export interface InventoryDetail extends InventoryRow {
 }
 
 const OUTCOME_META: Record<string, { label: string; color: string }> = {
-  FOUND: { label: 'Tìm thấy', color: '#16a34a' },
+  FOUND: { label: 'Tìm thấy', color: '#4d6547' },
   DUPLICATE: { label: 'Quét lặp', color: '#64748b' },
-  EXTRA: { label: 'Ngoài phạm vi', color: '#9333ea' },
+  EXTRA: { label: 'Ngoài phạm vi', color: '#6b4f66' },
   UNKNOWN: { label: 'Chưa có hồ sơ', color: '#be185d' },
   INVALID: { label: 'Mã lỗi', color: '#64748b' },
 };
@@ -102,7 +102,7 @@ export default function InventoryDetailPage() {
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                 <Pill color={st!.color}>{st!.label}</Pill>
                 {d.blind && (
-                  <Pill color="#9333ea">
+                  <Pill color="#6b4f66">
                     <EyeOff className="size-3" /> Kiểm kê mù
                   </Pill>
                 )}
@@ -191,11 +191,11 @@ export default function InventoryDetailPage() {
             <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
               {[
                 { label: 'Theo sổ sách', value: s!.expected, sub: s!.expectedCost ? `${money(s!.expectedCost)} đ` : '', color: '#334155' },
-                { label: 'Đã kiểm', value: `${s!.checked}/${s!.expected}`, sub: s!.expected ? `${Math.round((s!.checked / Math.max(1, s!.expected)) * 100)}%` : '', color: '#2563eb' },
-                { label: 'Khớp', value: s!.KHOP, color: '#16a34a' },
-                { label: 'Sai vị trí', value: s!.SAI_VI_TRI + s!.SAI_TINH_TRANG, sub: s!.SAI_TINH_TRANG ? `${s!.SAI_VI_TRI} vị trí · ${s!.SAI_TINH_TRANG} tình trạng` : undefined, color: '#d97706' },
-                { label: 'Thiếu', value: s!.THIEU, sub: s!.THIEU ? `${money(s!.missingValue)} đ còn lại` : undefined, color: '#dc2626' },
-                { label: 'Thừa / chưa hồ sơ', value: s!.THUA + s!.KHONG_RO, sub: `${s!.THUA} thừa · ${s!.KHONG_RO} chưa hồ sơ`, color: '#9333ea' },
+                { label: 'Đã kiểm', value: `${s!.checked}/${s!.expected}`, sub: s!.expected ? `${Math.round((s!.checked / Math.max(1, s!.expected)) * 100)}%` : '', color: '#476277' },
+                { label: 'Khớp', value: s!.KHOP, color: '#4d6547' },
+                { label: 'Sai vị trí', value: s!.SAI_VI_TRI + s!.SAI_TINH_TRANG, sub: s!.SAI_TINH_TRANG ? `${s!.SAI_VI_TRI} vị trí · ${s!.SAI_TINH_TRANG} tình trạng` : undefined, color: '#996a22' },
+                { label: 'Thiếu', value: s!.THIEU, sub: s!.THIEU ? `${money(s!.missingValue)} đ còn lại` : undefined, color: '#a8283e' },
+                { label: 'Thừa / chưa hồ sơ', value: s!.THUA + s!.KHONG_RO, sub: `${s!.THUA} thừa · ${s!.KHONG_RO} chưa hồ sơ`, color: '#6b4f66' },
               ].map((k) => (
                 <div key={k.label} className="rounded-lg border p-2.5" style={{ backgroundColor: `${k.color}08` }}>
                   <div className="text-[10px] font-semibold uppercase tracking-wide" style={{ color: k.color }}>{k.label}</div>

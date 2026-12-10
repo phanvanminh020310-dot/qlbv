@@ -204,7 +204,7 @@ export default function CreateHsbaPage() {
 
       {draftRestored ? (
         <div
-          className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--warning,#b45309)]/40 bg-[var(--warning,#b45309)]/10 px-4 py-2.5 text-sm"
+          className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--warning,#7b531e)]/40 bg-[var(--warning,#7b531e)]/10 px-4 py-2.5 text-sm"
           role="status"
         >
           <Badge tone="warning">Nháp</Badge>
@@ -242,8 +242,8 @@ export default function CreateHsbaPage() {
             />
           )}
           {(duplicates?.length ?? 0) > 0 ? (
-            <div className="mt-4 rounded-xl border border-[var(--warning,#b45309)]/50 bg-[var(--warning,#b45309)]/10 p-3" role="alert">
-              <div className="text-sm font-semibold text-[var(--warning,#b45309)]">
+            <div className="mt-4 rounded-xl border border-[var(--warning,#7b531e)]/50 bg-[var(--warning,#7b531e)]/10 p-3" role="alert">
+              <div className="text-sm font-semibold text-[var(--warning,#7b531e)]">
                 Phát hiện {duplicates!.length} phiếu đang mở trùng mã KCB / mã thẻ BHYT
               </div>
               <ul className="mt-2 space-y-1.5">

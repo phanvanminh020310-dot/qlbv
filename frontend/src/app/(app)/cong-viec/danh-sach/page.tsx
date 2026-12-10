@@ -170,7 +170,7 @@ function ListInner() {
                       <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
                         <span className="font-mono">{t.code}</span>
                         {t.parentId ? <span>· việc con</span> : null}
-                        {t.projectName ? <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full" style={{ background: t.projectColor ?? '#0f766e' }} />{t.projectName}</span> : null}
+                        {t.projectName ? <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full" style={{ background: t.projectColor ?? '#873d2b' }} />{t.projectName}</span> : null}
                         {t.recurrence ? <Repeat className="size-3" /> : null}
                       </div>
                       <Link href={`/cong-viec/${t.id}`} className="line-clamp-2 font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{t.title}</Link>

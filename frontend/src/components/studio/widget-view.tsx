@@ -45,14 +45,14 @@ import { Skeleton } from '@/components/ui/card';
 
 const PALETTE = [
   'var(--primary)',
-  '#10b981',
-  '#f59e0b',
-  '#8b5cf6',
-  '#ef4444',
-  '#0ea5e9',
-  '#f97316',
-  '#14b8a6',
-  '#a855f7',
+  '#627c5a',
+  '#b6822c',
+  '#7d5d76',
+  '#b63a55',
+  '#5a788e',
+  '#a8622f',
+  '#b65f43',
+  '#7d5d76',
   '#64748b',
 ];
 
@@ -402,7 +402,7 @@ function BuiltinJobs() {
           </div>
           <div className="shrink-0 text-right">
             <span
-              className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-medium ${
+              className={`inline-block rounded-sm px-1.5 py-0.5 text-[10px] font-medium ${
                 !job.active
                   ? 'bg-zinc-100 text-zinc-500'
                   : job.lastStatus === 'SUCCESS'

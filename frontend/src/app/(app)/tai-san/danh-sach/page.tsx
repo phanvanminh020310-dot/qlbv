@@ -529,7 +529,7 @@ function ListContent() {
                           <td className="p-2">
                             <div className="flex items-center gap-1.5">
                               <div className="h-1.5 w-14 overflow-hidden rounded-full bg-slate-200">
-                                <div className="h-full rounded-full" style={{ width: `${Math.min(100, wear)}%`, background: wear >= 100 ? '#64748b' : wear > 75 ? '#d97706' : '#0d9488' }} />
+                                <div className="h-full rounded-full" style={{ width: `${Math.min(100, wear)}%`, background: wear >= 100 ? '#64748b' : wear > 75 ? '#996a22' : '#a24b35' }} />
                               </div>
                               <span className="text-[11px] tabular-nums text-[var(--muted-foreground)]">{wear}%</span>
                             </div>

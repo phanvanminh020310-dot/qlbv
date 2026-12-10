@@ -42,7 +42,7 @@ export function ProgressBar({ value, className, color }: { value: number; classN
   const v = Math.max(0, Math.min(100, Math.round(value)));
   return (
     <div className={cn('h-1.5 w-full overflow-hidden rounded-full bg-[var(--muted)]', className)} title={`${v}%`}>
-      <div className="h-full rounded-full transition-all" style={{ width: `${v}%`, background: color ?? (v >= 100 ? '#16a34a' : '#0f766e') }} />
+      <div className="h-full rounded-full transition-all" style={{ width: `${v}%`, background: color ?? (v >= 100 ? '#4d6547' : '#873d2b') }} />
     </div>
   );
 }

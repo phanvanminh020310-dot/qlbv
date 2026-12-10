@@ -91,20 +91,20 @@ function MetricCard({
   href?: string;
 }) {
   const tones = {
-    blue: 'from-blue-600 to-cyan-500 shadow-blue-500/20',
-    emerald: 'from-emerald-600 to-teal-500 shadow-emerald-500/20',
-    amber: 'from-amber-500 to-orange-500 shadow-amber-500/20',
-    violet: 'from-violet-600 to-fuchsia-500 shadow-violet-500/20',
+    blue: 'border-sky-200 bg-sky-50 text-sky-700',
+    emerald: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+    amber: 'border-amber-200 bg-amber-50 text-amber-700',
+    violet: 'border-brand-200 bg-brand-50 text-brand-600',
   };
   const body = (
     <Card className="group h-full overflow-hidden transition duration-200 hover:-translate-y-0.5 hover:shadow-md">
       <CardBody className="relative flex min-h-31 items-start justify-between gap-3 p-4">
         <div className="min-w-0">
-          <div className="text-xs font-semibold uppercase tracking-[0.11em] text-[var(--muted-foreground)]">{label}</div>
+          <div className="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">{label}</div>
           <div className="mt-2 text-3xl font-semibold tracking-tight tabular-nums">{value}</div>
           <div className="mt-2 truncate text-xs text-[var(--muted-foreground)]">{hint}</div>
         </div>
-        <div className={cn('flex size-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-lg', tones[tone])}>
+        <div className={cn('flex size-10 shrink-0 items-center justify-center rounded-sm border', tones[tone])}>
           {icon}
         </div>
         {href ? <ArrowRight className="absolute bottom-3 right-3 size-4 text-[var(--muted-foreground)] opacity-0 transition group-hover:translate-x-0.5 group-hover:opacity-100" /> : null}
@@ -162,23 +162,21 @@ export function DashboardOverview() {
 
   return (
     <section className="space-y-4" aria-label="Tổng quan vận hành">
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-blue-900 to-cyan-700 px-5 py-5 text-white shadow-xl shadow-blue-950/15 sm:px-7 sm:py-6">
-        <div className="pointer-events-none absolute -right-14 -top-20 size-64 rounded-full bg-cyan-300/20 blur-2xl" />
-        <div className="pointer-events-none absolute -bottom-24 left-1/3 size-64 rounded-full bg-blue-400/20 blur-3xl" />
+      <div className="relative overflow-hidden rounded-sm border-l-4 border-[var(--primary)] bg-[#202b30] px-5 py-5 text-[#f4f1e8] sm:px-7 sm:py-6">
         <div className="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0">
-            <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-cyan-50 backdrop-blur">
+            <div className="mb-2 inline-flex items-center gap-2 rounded-sm border border-white/20 px-2 py-0.5 text-[11px] font-medium uppercase tracking-wider text-[#d9d4c7]">
               <LayoutDashboard className="size-3.5" /> Trung tâm điều hành
             </div>
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{greeting}{firstName ? `, ${firstName}` : ''}</h1>
             <p className="mt-1.5 max-w-2xl text-sm leading-6 text-blue-100">Nắm bắt vận hành bệnh viện từ các chỉ số quan trọng, cập nhật theo thời gian thực trong đúng phạm vi được cấp quyền.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <div className="rounded-xl border border-white/15 bg-slate-950/20 px-3 py-2 backdrop-blur">
+            <div className="rounded-sm border border-white/15 px-3 py-2">
               <div className="text-blue-100/80">{scopeLabel(data?.scope)}</div>
               <div className="mt-0.5 font-medium text-white">{new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(now)}</div>
             </div>
-            <div className="rounded-xl border border-white/15 bg-slate-950/20 px-3 py-2 backdrop-blur">
+            <div className="rounded-sm border border-white/15 px-3 py-2">
               <RealtimeDot className="text-white [&_span:last-child]:text-blue-50" />
             </div>
           </div>
@@ -207,20 +205,20 @@ export function DashboardOverview() {
                 <AreaChart data={trend} margin={{ top: 12, right: 8, left: -18, bottom: 0 }}>
                   <defs>
                     <linearGradient id="dashboardTotal" x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="0%" stopColor="#2563eb" stopOpacity={0.35} />
-                      <stop offset="100%" stopColor="#2563eb" stopOpacity={0.02} />
+                      <stop offset="0%" stopColor="#476277" stopOpacity={0.35} />
+                      <stop offset="100%" stopColor="#476277" stopOpacity={0.02} />
                     </linearGradient>
                     <linearGradient id="dashboardDone" x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="0%" stopColor="#10b981" stopOpacity={0.28} />
-                      <stop offset="100%" stopColor="#10b981" stopOpacity={0.02} />
+                      <stop offset="0%" stopColor="#627c5a" stopOpacity={0.28} />
+                      <stop offset="100%" stopColor="#627c5a" stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 3" />
                   <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} minTickGap={22} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} />
                   <Tooltip contentStyle={{ borderRadius: 12, borderColor: 'var(--border)', background: 'var(--card)', fontSize: 12 }} labelStyle={{ color: 'var(--muted-foreground)' }} />
-                  <Area type="monotone" dataKey="total" name="Phát sinh" stroke="#2563eb" strokeWidth={2.5} fill="url(#dashboardTotal)" />
-                  <Area type="monotone" dataKey="completed" name="Hoàn tất" stroke="#10b981" strokeWidth={2.5} fill="url(#dashboardDone)" />
+                  <Area type="monotone" dataKey="total" name="Phát sinh" stroke="#476277" strokeWidth={2.5} fill="url(#dashboardTotal)" />
+                  <Area type="monotone" dataKey="completed" name="Hoàn tất" stroke="#627c5a" strokeWidth={2.5} fill="url(#dashboardDone)" />
                 </AreaChart>
               </ResponsiveContainer>
             ) : <div className="flex h-full items-center justify-center text-sm text-[var(--muted-foreground)]">Chưa có dữ liệu hồ sơ trong 14 ngày gần nhất</div>}
@@ -262,7 +260,7 @@ export function DashboardOverview() {
               <div className="divide-y">
                 {data.recentAudit.slice(0, 5).map((item) => (
                   <div key={item.id} className="flex min-w-0 items-start gap-3 px-4 py-3">
-                    <span className="mt-1.5 size-2 shrink-0 rounded-full bg-gradient-to-br from-blue-500 to-cyan-400 shadow-sm shadow-blue-400/40" />
+                    <span className="mt-1.5 size-2 shrink-0 rounded-full bg-[var(--primary)]" />
                     <div className="min-w-0 flex-1"><div className="truncate text-sm"><span className="font-semibold">{item.fullName || item.username}</span> <span className="text-[var(--muted-foreground)]">{item.description || item.module}</span></div><div className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">{item.module} · {formatDateTime(item.createdAt)}</div></div>
                   </div>
                 ))}

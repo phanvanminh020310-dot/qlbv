@@ -473,10 +473,10 @@ function RequestsContent() {
               Bỏ chọn
             </Button>
             {bulkSign.isError ? (
-              <span className="text-xs text-[var(--destructive,#b91c1c)]">Có lỗi khi ký — thử lại</span>
+              <span className="text-xs text-[var(--destructive,#8b2134)]">Có lỗi khi ký — thử lại</span>
             ) : null}
             {bulkSign.isSuccess && bulkSign.data && bulkSign.data.failed > 0 ? (
-              <span className="text-xs text-[var(--warning,#b45309)]">
+              <span className="text-xs text-[var(--warning,#7b531e)]">
                 {bulkSign.data.success}/{bulkSign.data.total} phiếu đã ký — {bulkSign.data.failed} phiếu giữ lại để xử lý
               </span>
             ) : null}
@@ -619,7 +619,7 @@ function RequestsContent() {
                   <Td>
                     <StatusBadge status={row.status} label={row.statusLabel} />
                     {row.returnCount > 0 ? (
-                      <div className="mt-0.5 text-[10px] text-[var(--warning, #b45309)]">Đã trả lại {row.returnCount} lần</div>
+                      <div className="mt-0.5 text-[10px] text-[var(--warning, #7b531e)]">Đã trả lại {row.returnCount} lần</div>
                     ) : null}
                   </Td>
                   <Td className="text-xs">{row.pendingStepName || row.pendingStepKey || '—'}</Td>
@@ -627,7 +627,7 @@ function RequestsContent() {
                     {row.amount ? Number(row.amount).toLocaleString('vi-VN') : '—'}
                   </Td>
                   <Td className="whitespace-nowrap text-right">
-                    <div className={cn('text-xs tabular-nums', row.overdue && 'font-semibold text-[var(--destructive,#b91c1c)]')}>
+                    <div className={cn('text-xs tabular-nums', row.overdue && 'font-semibold text-[var(--destructive,#8b2134)]')}>
                       {(row.waitingHours ?? 0) < 48 ? `${row.waitingHours ?? 0}h` : `${Math.floor((row.waitingHours ?? 0) / 24)} ngày`}
                     </div>
                     {row.overdue ? (

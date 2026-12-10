@@ -42,9 +42,9 @@ export default function LoginPage() {
 
   return (
     <div className="app-viewport-min app-safe-page grid lg:grid-cols-2">
-      <div className="relative hidden flex-col justify-between bg-[var(--primary)] p-10 text-white lg:flex">
+      <div className="relative hidden flex-col justify-between border-r-4 border-[var(--primary)] bg-[#202b30] p-10 text-[#f4f1e8] lg:flex">
         <div className="flex items-center gap-3">
-          <div className="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white/15">
+          <div className="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-[var(--primary)]">
             <Hospital className="size-6" />
             {branding?.logo ? <img src={branding.logo} alt="" className="absolute inset-0 size-full bg-white object-contain" onError={(event) => { event.currentTarget.style.display = 'none'; }} /> : null}
           </div>
@@ -53,7 +53,11 @@ export default function LoginPage() {
             <div className="text-xs text-white/75">{branding?.subtitle ?? 'Quản lý bệnh viện'}</div>
           </div>
         </div>
-        <div />
+        <div className="max-w-md">
+          <div className="mb-3 text-[11px] uppercase tracking-wider text-[#c97a5e]">Sổ vận hành bệnh viện</div>
+          <div className="font-serif text-4xl leading-tight">{branding?.hospitalName ?? 'Bệnh viện'}</div>
+          <div className="mt-4 border-t border-white/15 pt-4 text-sm text-white/70">Hồ sơ bệnh án · Báo cáo khoa · Lịch trực · Chấm công · Tài sản</div>
+        </div>
         <div className="text-xs text-white/60">Hệ thống dùng nội bộ — {branding?.hospitalName ?? 'Bệnh viện'}</div>
       </div>
 

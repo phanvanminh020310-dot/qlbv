@@ -31,8 +31,8 @@ export async function GET() {
     start_url: '/',
     scope: '/',
     display: 'standalone',
-    background_color: '#f6f8fb',
-    theme_color: '#0f766e',
+    background_color: '#ecebe5',
+    theme_color: '#202b30',
     lang: 'vi',
     icons,
   };

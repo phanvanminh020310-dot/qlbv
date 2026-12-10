@@ -555,16 +555,16 @@ export const DUTY_KEYS = {
 
 /** Bảng màu cho ca khám: dịu mắt, tươi mát, đủ tương phản với chữ trắng trên ô lịch */
 export const SHIFT_PALETTE: { value: string; label: string }[] = [
-  { value: '#0F766E', label: 'Ngọc lam' },
-  { value: '#0E7490', label: 'Xanh cổ vịt' },
-  { value: '#0369A1', label: 'Xanh biển' },
-  { value: '#1D4ED8', label: 'Xanh dương' },
+  { value: '#873d2b', label: 'Ngọc lam' },
+  { value: '#3b5163', label: 'Xanh cổ vịt' },
+  { value: '#3b5163', label: 'Xanh biển' },
+  { value: '#3b5163', label: 'Xanh dương' },
   { value: '#4338CA', label: 'Chàm' },
-  { value: '#6D28D9', label: 'Oải hương' },
+  { value: '#573f53', label: 'Oải hương' },
   { value: '#BE185D', label: 'Hồng mận' },
-  { value: '#BE123C', label: 'Đỏ san hô' },
-  { value: '#C2410C', label: 'Cam đất' },
-  { value: '#B45309', label: 'Hổ phách' },
-  { value: '#15803D', label: 'Xanh lá' },
+  { value: '#8b2134', label: 'Đỏ san hô' },
+  { value: '#734221', label: 'Cam đất' },
+  { value: '#7b531e', label: 'Hổ phách' },
+  { value: '#3f523b', label: 'Xanh lá' },
   { value: '#475569', label: 'Xám đá' },
 ];

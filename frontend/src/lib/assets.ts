@@ -6,26 +6,26 @@ import { apiFetch } from './api';
 
 export const ASSET_STATUS: Record<string, { label: string; color: string }> = {
   TRONG_KHO: { label: 'Trong kho', color: '#64748b' },
-  DANG_SU_DUNG: { label: 'Đang sử dụng', color: '#16a34a' },
-  DANG_SUA_CHUA: { label: 'Đang sửa chữa', color: '#d97706' },
-  HONG: { label: 'Hỏng', color: '#dc2626' },
-  CHO_THANH_LY: { label: 'Chờ thanh lý', color: '#9333ea' },
+  DANG_SU_DUNG: { label: 'Đang sử dụng', color: '#4d6547' },
+  DANG_SUA_CHUA: { label: 'Đang sửa chữa', color: '#996a22' },
+  HONG: { label: 'Hỏng', color: '#a8283e' },
+  CHO_THANH_LY: { label: 'Chờ thanh lý', color: '#6b4f66' },
   DA_THANH_LY: { label: 'Đã thanh lý', color: '#334155' },
   MAT: { label: 'Mất', color: '#991b1b' },
-  NIEM_CAT: { label: 'Niêm cất', color: '#0e7490' },
+  NIEM_CAT: { label: 'Niêm cất', color: '#3b5163' },
 };
 
 export const ASSET_CONDITION: Record<string, string> = { TOT: 'Tốt', KHA: 'Khá', TRUNG_BINH: 'Trung bình', KEM: 'Kém', HONG: 'Hỏng' };
 
 export const TX_STATUS: Record<string, { label: string; color: string }> = {
   NHAP: { label: 'Nháp', color: '#64748b' },
-  CHO_DUYET: { label: 'Chờ duyệt', color: '#d97706' },
-  DA_DUYET: { label: 'Đã duyệt', color: '#16a34a' },
-  TU_CHOI: { label: 'Từ chối', color: '#dc2626' },
+  CHO_DUYET: { label: 'Chờ duyệt', color: '#996a22' },
+  DA_DUYET: { label: 'Đã duyệt', color: '#4d6547' },
+  TU_CHOI: { label: 'Từ chối', color: '#a8283e' },
   DA_HUY: { label: 'Đã huỷ', color: '#334155' },
 };
 
-export const GROUP_COLORS = ['#0d9488', '#2563eb', '#7c3aed', '#db2777', '#ea580c', '#ca8a04', '#16a34a', '#0891b2', '#64748b', '#9333ea'];
+export const GROUP_COLORS = ['#a24b35', '#476277', '#6b4f66', '#8f3d5c', '#8f5226', '#996a22', '#4d6547', '#476277', '#64748b', '#6b4f66'];
 
 export interface TxTypeMeta {
   label: string;
