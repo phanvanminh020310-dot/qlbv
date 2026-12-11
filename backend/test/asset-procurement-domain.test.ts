@@ -4,8 +4,8 @@ import { normalizePurchaseOrderLines, planPurchaseReceipt, purchaseOrderReceiptS
 
 test('PO line: chuẩn hoá nhiều dòng, làm tròn đơn giá và tương thích dòng legacy', () => {
   assert.deepEqual(normalizePurchaseOrderLines([{ name: ' Máy A ', quantity: 2, unitCost: 100.105 }, { itemName: 'Máy B', quantity: 1, unitCost: 50, itemCode: 'B' }]), [
-    { code: '', name: 'Máy A', description: '', quantity: 2, unitCost: 100.11, bookId: null, categoryId: null },
-    { code: 'B', name: 'Máy B', description: '', quantity: 1, unitCost: 50, bookId: null, categoryId: null },
+    { code: '', name: 'Máy A', description: '', quantity: 2, unitCost: 100.11, unit: 'cái', classification: 'ASSET', bookId: null, categoryId: null },
+    { code: 'B', name: 'Máy B', description: '', quantity: 1, unitCost: 50, unit: 'cái', classification: 'ASSET', bookId: null, categoryId: null },
   ]);
 });
 
@@ -13,6 +13,14 @@ test('PO line: chặn danh sách rỗng, trường bắt buộc, số lượng s
   for (const lines of [[], [{ name: '', quantity: 1 }], [{ name: 'Máy', quantity: 0 }], [{ name: 'Máy', quantity: 1, unitCost: -1 }], [{ name: 'Máy', quantity: 2, unitCost: 9_999_999_999_999_999 }]]) {
     assert.throws(() => normalizePurchaseOrderLines(lines));
   }
+});
+
+test('PO line: phân loại hàng và đơn vị tính rõ ràng, serial chỉ dành cho asset/CCDC', () => {
+  const [part] = normalizePurchaseOrderLines([{ name: 'Vòng bi', classification: 'SPARE_PART', unit: 'bộ', quantity: 4 }]);
+  assert.equal(part.classification, 'SPARE_PART');
+  assert.equal(part.unit, 'bộ');
+  assert.throws(() => normalizePurchaseOrderLines([{ name: 'Sai', classification: 'OTHER', quantity: 1 }]), /phân loại tiếp nhận không hợp lệ/);
+  assert.throws(() => planPurchaseReceipt([{ name: 'Vòng bi', classification: 'SPARE_PART', quantity: 1 }], new Map(), [{ lineIndex: 0, acceptedQty: 1, serialNumbers: ['SN-1'] }]), /serial chỉ nhập cho tài sản\/CCDC/);
 });
 
 test('nhận hàng: cho phép nhận một phần, giữ lại số lượng còn thiếu', () => {
@@ -23,7 +31,7 @@ test('nhận hàng: cho phép nhận một phần, giữ lại số lượng cò
   );
   assert.deepEqual(plan[0], {
     lineIndex: 0, acceptedQty: 2, rejectedQty: 1, rejectionNote: 'Móp vỏ', serialNumbers: [], warehouseId: null, binId: null,
-    orderedQty: 5, previouslyResolvedQty: 1, remainingQty: 4, unitCost: 12_000_000, name: 'Laptop',
+    orderedQty: 5, previouslyResolvedQty: 1, remainingQty: 4, unitCost: 12_000_000, name: 'Laptop', unit: 'cái', classification: 'ASSET',
   });
 });
 

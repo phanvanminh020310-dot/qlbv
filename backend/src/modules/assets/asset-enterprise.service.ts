@@ -14,7 +14,7 @@ const TABLES:any={entities:legalEntities,sites,costCenters,identifiers:assetIden
  async dashboard(){const r:any=await this.db.db.execute(sql`select (select count(*)::int from assets where deleted_at is null) assets,(select coalesce(sum(original_cost),0)::float from assets where deleted_at is null) total_cost,(select count(*)::int from asset_work_orders where status in ('OPEN','IN_PROGRESS','ON_HOLD')) open_work_orders,(select count(*)::int from asset_work_orders where status in ('OPEN','IN_PROGRESS') and sla_due_at<now()) overdue_sla,(select count(*)::int from asset_contracts where status='ACTIVE' and end_date between current_date and current_date+90) contracts_expiring,(select count(*)::int from spare_parts where stock_qty<=min_stock) low_stock,(select count(*)::int from asset_purchase_orders where status in ('DRAFT','APPROVED','PARTIALLY_RECEIVED','RECEIVING')) open_purchase_orders`).then((x:any)=>x.rows[0]);return r;}
  async purchaseOrderItems(orderId:number,executor:any=this.db.db) {
   const rows:any[]=await executor.select().from(assetPurchaseOrderLines).where(eq(assetPurchaseOrderLines.purchaseOrderId,orderId)).orderBy(asc(assetPurchaseOrderLines.lineNumber));
-  return rows.map((line:any)=>({id:line.id,lineIndex:line.lineNumber-1,lineNumber:line.lineNumber,code:line.itemCode,name:line.itemName,description:line.description,quantity:line.quantity,unitCost:line.unitCost,bookId:line.bookId,categoryId:line.categoryId}));
+  return rows.map((line:any)=>({id:line.id,lineIndex:line.lineNumber-1,lineNumber:line.lineNumber,code:line.itemCode,name:line.itemName,description:line.description,quantity:line.quantity,unit:line.unit,classification:line.classification,unitCost:line.unitCost,bookId:line.bookId,categoryId:line.categoryId}));
  }
  async list(kind:string){
   const t=TABLES[kind];if(!t)throw new NotFoundException();
@@ -28,7 +28,7 @@ const TABLES:any={entities:legalEntities,sites,costCenters,identifiers:assetIden
     this.db.db.select().from(assetPurchaseOrderLines).where(inArray(assetPurchaseOrderLines.purchaseOrderId,ids)).orderBy(asc(assetPurchaseOrderLines.purchaseOrderId),asc(assetPurchaseOrderLines.lineNumber)),
     this.db.db.select({purchaseOrderId:assetPurchaseReceipts.purchaseOrderId,lineIndex:assetPurchaseReceiptLines.lineIndex,acceptedQty:assetPurchaseReceiptLines.acceptedQty,rejectedQty:assetPurchaseReceiptLines.rejectedQty}).from(assetPurchaseReceiptLines).innerJoin(assetPurchaseReceipts,eq(assetPurchaseReceipts.id,assetPurchaseReceiptLines.receiptId)).where(inArray(assetPurchaseReceipts.purchaseOrderId,ids)),
    ]);
-   const byOrder=new Map<number,any[]>();for(const line of lines){const list=byOrder.get(line.purchaseOrderId)||[];list.push({id:line.id,lineIndex:line.lineNumber-1,lineNumber:line.lineNumber,code:line.itemCode,name:line.itemName,description:line.description,quantity:line.quantity,unitCost:line.unitCost,bookId:line.bookId,categoryId:line.categoryId});byOrder.set(line.purchaseOrderId,list);}
+   const byOrder=new Map<number,any[]>();for(const line of lines){const list=byOrder.get(line.purchaseOrderId)||[];list.push({id:line.id,lineIndex:line.lineNumber-1,lineNumber:line.lineNumber,code:line.itemCode,name:line.itemName,description:line.description,quantity:line.quantity,unit:line.unit,classification:line.classification,unitCost:line.unitCost,bookId:line.bookId,categoryId:line.categoryId});byOrder.set(line.purchaseOrderId,list);}
    const summary=new Map<number,Map<number,{acceptedQty:number;rejectedQty:number}>>();for(const line of receipts){if(!summary.has(line.purchaseOrderId))summary.set(line.purchaseOrderId,new Map());const byIndex=summary.get(line.purchaseOrderId)!;const prior=byIndex.get(line.lineIndex)||{acceptedQty:0,rejectedQty:0};byIndex.set(line.lineIndex,{acceptedQty:prior.acceptedQty+line.acceptedQty,rejectedQty:prior.rejectedQty+line.rejectedQty});}
    return orders.map(order=>({...order,items:byOrder.get(order.id)||[],receiptSummary:[...(summary.get(order.id)||new Map())].map(([lineIndex,qty])=>({lineIndex,...qty}))}));
   }
@@ -39,7 +39,7 @@ const TABLES:any={entities:legalEntities,sites,costCenters,identifiers:assetIden
   if(kind==='workOrders'&&(!Number(data.assetId)||!String(data.title||'').trim()))throw new BadRequestException('Work order cần ID tài sản và tiêu đề công việc');if(kind==='workOrders'&&!data.code)data.code=`WO-${Date.now()}`;
   if(kind==='purchaseOrders'){
    const items=normalizePurchaseOrderLines(data.items);delete data.items;data.status='DRAFT';data.approvedBy=null;data.totalAmount=Math.round(items.reduce((sum,line)=>sum+line.quantity*line.unitCost,0)*100)/100;data.createdBy=user.id;
-   try{return await this.db.db.transaction(async(tx)=>{const [row]:any=await tx.insert(assetPurchaseOrders).values(data).returning();await tx.insert(assetPurchaseOrderLines).values(items.map((line,index)=>({purchaseOrderId:row.id,lineNumber:index+1,itemCode:line.code,itemName:line.name,description:line.description,quantity:line.quantity,unitCost:line.unitCost,bookId:line.bookId,categoryId:line.categoryId})));return {...row,items:await this.purchaseOrderItems(row.id,tx)};});}catch(e:any){if(e instanceof BadRequestException)throw e;throw new BadRequestException(e?.cause?.message||e?.message||'Dữ liệu không hợp lệ');}
+   try{return await this.db.db.transaction(async(tx)=>{const [row]:any=await tx.insert(assetPurchaseOrders).values(data).returning();await tx.insert(assetPurchaseOrderLines).values(items.map((line,index)=>({purchaseOrderId:row.id,lineNumber:index+1,itemCode:line.code,itemName:line.name,description:line.description,quantity:line.quantity,unit:line.unit,classification:line.classification,unitCost:line.unitCost,bookId:line.bookId,categoryId:line.categoryId})));return {...row,items:await this.purchaseOrderItems(row.id,tx)};});}catch(e:any){if(e instanceof BadRequestException)throw e;throw new BadRequestException(e?.cause?.message||e?.message||'Dữ liệu không hợp lệ');}
   }
   if(kind==='workOrders')data.createdBy=user.id;if(kind==='glEntries')data.createdBy=user.id;if(kind==='attachments')data.uploadedBy=user.id;
   try{const [row]:any=await this.db.db.insert(t).values(data).returning();return row;}catch(e:any){throw new BadRequestException(e?.cause?.message||e?.message||'Dữ liệu không hợp lệ');}
@@ -49,7 +49,7 @@ const TABLES:any={entities:legalEntities,sites,costCenters,identifiers:assetIden
   if(kind==='purchaseOrders')return this.db.db.transaction(async(tx)=>{
    const [current]=await tx.select().from(assetPurchaseOrders).where(eq(assetPurchaseOrders.id,id)).for('update');if(!current)throw new NotFoundException();if(current.status!=='DRAFT')throw new ConflictException('PO đã gửi duyệt hoặc đã phát sinh nhận hàng; không sửa trực tiếp. Hãy lập quy trình điều chỉnh PO có phê duyệt.');
    delete data.status;delete data.approvedBy;delete data.createdBy;delete data.totalAmount;const items=data.items===undefined?undefined:normalizePurchaseOrderLines(data.items);delete data.items;data.updatedAt=new Date();
-   if(items){data.totalAmount=Math.round(items.reduce((sum,line)=>sum+line.quantity*line.unitCost,0)*100)/100;await tx.delete(assetPurchaseOrderLines).where(eq(assetPurchaseOrderLines.purchaseOrderId,id));await tx.insert(assetPurchaseOrderLines).values(items.map((line,index)=>({purchaseOrderId:id,lineNumber:index+1,itemCode:line.code,itemName:line.name,description:line.description,quantity:line.quantity,unitCost:line.unitCost,bookId:line.bookId,categoryId:line.categoryId})));}
+   if(items){data.totalAmount=Math.round(items.reduce((sum,line)=>sum+line.quantity*line.unitCost,0)*100)/100;await tx.delete(assetPurchaseOrderLines).where(eq(assetPurchaseOrderLines.purchaseOrderId,id));await tx.insert(assetPurchaseOrderLines).values(items.map((line,index)=>({purchaseOrderId:id,lineNumber:index+1,itemCode:line.code,itemName:line.name,description:line.description,quantity:line.quantity,unit:line.unit,classification:line.classification,unitCost:line.unitCost,bookId:line.bookId,categoryId:line.categoryId})));}
    const [row]=await tx.update(assetPurchaseOrders).set(data).where(eq(assetPurchaseOrders.id,id)).returning();return {...row,items:await this.purchaseOrderItems(id,tx)};
   });
   if('updatedAt' in t)data.updatedAt=new Date();const [row]:any=await this.db.db.update(t).set(data).where(eq(t.id,id)).returning();if(!row)throw new NotFoundException();return row;
@@ -123,28 +123,37 @@ const TABLES:any={entities:legalEntities,sites,costCenters,identifiers:assetIden
    const receiptCode=`NR-${po.code}-${Date.now()}-${Math.random().toString(36).slice(2,7).toUpperCase()}`;
    const hasRejects=plan.some(x=>x.rejectedQty>0)||previous.some(x=>x.rejectedQty>0);
    const [receipt]=await tx.insert(assetPurchaseReceipts).values({purchaseOrderId:id,receiptCode,requestKey,status:hasRejects?'RECEIVED_WITH_REJECTS':'RECEIVED',note,createdBy:user.id}).returning();
-   const created:any[]=[];
+   const created:any[]=[];const classifiedReceipts:any[]=[];
    for(const line of plan){
-    const ids:number[]=[];const item=orderLines[line.lineIndex]||{};const storage=storageByLine.get(line.lineIndex)!;
-    for(let i=0;i<line.acceptedQty;i++){
+    const ids:number[]=[];const item=orderLines[line.lineIndex]||{};const storage=storageByLine.get(line.lineIndex)!;let sparePartId:number|null=null;
+    if(['ASSET','CCDC'].includes(line.classification))for(let i=0;i<line.acceptedQty;i++){
      const seq=(acceptedBefore.get(line.lineIndex)||0)+i+1;
      const code=`${po.code}-L${line.lineIndex+1}-${String(seq).padStart(2,'0')}`;
      const serialNumber=line.serialNumbers[i]||'';
-     const [a]:any=await tx.insert(assets).values({code,name:line.name,serialNumber,bookId:item.bookId??null,categoryId:item.categoryId??null,originalCost:line.unitCost,status:'CHO_NGHIEM_THU',warehouseId:storage.warehouseId,warehouseBinId:storage.binId,siteId:storage.siteId,legalEntityId:storage.legalEntityId,createdBy:user.id} as any).returning();
+     const [a]:any=await tx.insert(assets).values({code,name:line.name,serialNumber,kind:line.classification==='CCDC'?'CCDC':undefined,bookId:item.bookId??null,categoryId:item.categoryId??null,originalCost:line.unitCost,status:'CHO_NGHIEM_THU',warehouseId:storage.warehouseId,warehouseBinId:storage.binId,siteId:storage.siteId,legalEntityId:storage.legalEntityId,createdBy:user.id} as any).returning();
      created.push(a);ids.push(a.id);
      await tx.insert(assetIdentifiers).values({assetId:a.id,type:'CODE',value:a.code}).onConflictDoNothing();
      if(serialNumber)await tx.insert(assetIdentifiers).values({assetId:a.id,type:'SERIAL',value:serialNumber.toUpperCase()});
      await tx.insert(assetAssignments).values({assetId:a.id,reason:`Nhận hàng ${receiptCode}`,createdBy:user.id});
     }
-    const [receiptLine]=await tx.insert(assetPurchaseReceiptLines).values({receiptId:receipt.id,lineIndex:line.lineIndex,itemName:line.name,acceptedQty:line.acceptedQty,rejectedQty:line.rejectedQty,unitCost:line.unitCost,rejectionNote:line.rejectionNote,assetIds:ids,serialNumbers:line.serialNumbers,warehouseId:storage.warehouseId,binId:storage.binId}).returning();
+    if(line.acceptedQty>0&&['SPARE_PART','CONSUMABLE'].includes(line.classification)){
+     const partCode=String(item.code||`PO-${po.code}-L${line.lineIndex+1}`).trim().toUpperCase().slice(0,100);
+     const [part]=await tx.insert(spareParts).values({code:partCode,name:line.name,unit:line.unit,itemKind:line.classification,stockQty:line.acceptedQty,active:true}).onConflictDoUpdate({target:spareParts.code,set:{stockQty:sql`${spareParts.stockQty}+${line.acceptedQty}`,updatedAt:new Date()}}).returning();
+     if(part.itemKind!==line.classification)throw new ConflictException(`Mã hàng ${partCode} đã thuộc phân loại ${part.itemKind}, không thể nhận thành ${line.classification}`);
+     if(part.unit!==line.unit)throw new ConflictException(`Mã hàng ${partCode} đang dùng đơn vị ${part.unit}, không thể nhận theo ${line.unit}`);
+     sparePartId=part.id;
+    }
+    const [receiptLine]=await tx.insert(assetPurchaseReceiptLines).values({receiptId:receipt.id,lineIndex:line.lineIndex,itemName:line.name,acceptedQty:line.acceptedQty,rejectedQty:line.rejectedQty,unitCost:line.unitCost,rejectionNote:line.rejectionNote,assetIds:ids,serialNumbers:line.serialNumbers,warehouseId:storage.warehouseId,binId:storage.binId,classification:line.classification,sparePartId}).returning();
     if(ids.length)await tx.insert(assetPurchaseOrderInspections).values(ids.map((assetId)=>({purchaseOrderId:id,receiptId:receipt.id,receiptLineId:receiptLine.id,assetId,attemptNo:1,outcome:'PENDING'})));
+    if(sparePartId&&line.acceptedQty>0)await tx.insert(sparePartMovements).values({sparePartId,qty:line.acceptedQty,reason:`Nhận hàng ${receiptCode} · dòng ${line.lineIndex+1}`,purchaseOrderId:id,purchaseReceiptId:receipt.id,purchaseReceiptLineId:receiptLine.id,warehouseId:storage.warehouseId,binId:storage.binId,createdBy:user.id});
+    classifiedReceipts.push({lineIndex:line.lineIndex,classification:line.classification,acceptedQty:line.acceptedQty,assetIds:ids,sparePartId});
    }
    const nextResolved=new Map(resolved);
    for(const line of plan) nextResolved.set(line.lineIndex,(nextResolved.get(line.lineIndex)||0)+line.acceptedQty+line.rejectedQty);
    const nextStatus=purchaseOrderReceiptStatus(orderLines,nextResolved);
    const finalStatus=nextStatus==='RECEIVED'&&hasRejects?'RECEIVED_WITH_REJECTS':nextStatus;
    await tx.update(assetPurchaseOrders).set({status:finalStatus,updatedAt:new Date()}).where(eq(assetPurchaseOrders.id,id));
-   await tx.insert(assetOutbox).values({eventType:'asset.purchase_order.received',payload:{poId:id,receiptId:receipt.id,receiptCode,assetIds:created.map(a=>a.id),status:finalStatus}});
+   await tx.insert(assetOutbox).values({eventType:'asset.purchase_order.received',payload:{poId:id,receiptId:receipt.id,receiptCode,assetIds:created.map(a=>a.id),classifiedReceipts,status:finalStatus}});
    return {poId:id,receiptId:receipt.id,receiptCode,status:finalStatus,assets:created,idempotentReplay:false};
   });
  }

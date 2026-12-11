@@ -7,6 +7,8 @@ export interface PurchaseOrderLineInput {
   code?: unknown;
   bookId?: unknown;
   categoryId?: unknown;
+  classification?: unknown;
+  unit?: unknown;
 }
 
 export interface NormalizedPurchaseOrderLine {
@@ -15,6 +17,8 @@ export interface NormalizedPurchaseOrderLine {
   description: string;
   quantity: number;
   unitCost: number;
+  unit: string;
+  classification: 'ASSET' | 'CCDC' | 'SPARE_PART' | 'CONSUMABLE' | 'LEASED' | 'CIP';
   bookId: number | null;
   categoryId: number | null;
 }
@@ -29,9 +33,14 @@ export function normalizePurchaseOrderLines(input: unknown): NormalizedPurchaseO
     const name = String(raw.name ?? raw.itemName ?? '').trim();
     const description = String(raw.description ?? '').trim();
     const code = String(raw.code ?? raw.itemCode ?? '').trim();
+    const classification = String(raw.classification ?? 'ASSET').trim().toUpperCase();
+    const unit = String(raw.unit ?? 'cái').trim();
+    const classifications = ['ASSET', 'CCDC', 'SPARE_PART', 'CONSUMABLE', 'LEASED', 'CIP'];
     const quantity = Number(raw.quantity);
     const unitCost = Number(raw.unitCost ?? 0);
     if (!name || name.length > 300) throw new BadRequestException(`Dòng PO ${index + 1}: tên hàng bắt buộc, tối đa 300 ký tự`);
+    if (!classifications.includes(classification)) throw new BadRequestException(`Dòng PO ${index + 1}: phân loại tiếp nhận không hợp lệ`);
+    if (!unit || unit.length > 40) throw new BadRequestException(`Dòng PO ${index + 1}: đơn vị tính bắt buộc, tối đa 40 ký tự`);
     if (code.length > 100 || description.length > 2000) throw new BadRequestException(`Dòng PO ${index + 1}: mã hàng hoặc mô tả quá dài`);
     if (!Number.isSafeInteger(quantity) || quantity < 1) throw new BadRequestException(`Dòng PO ${index + 1}: số lượng phải là số nguyên dương`);
     if (!Number.isFinite(unitCost) || unitCost < 0 || unitCost > 9_999_999_999_999_999) throw new BadRequestException(`Dòng PO ${index + 1}: đơn giá không hợp lệ`);
@@ -45,7 +54,7 @@ export function normalizePurchaseOrderLines(input: unknown): NormalizedPurchaseO
       if (!Number.isSafeInteger(id) || id < 1) throw new BadRequestException(`Dòng PO ${index + 1}: ${label} không hợp lệ`);
       return id;
     };
-    return { code, name, description, quantity, unitCost: Math.round(unitCost * 100) / 100, bookId: optionalId(raw.bookId, 'sổ quản lý'), categoryId: optionalId(raw.categoryId, 'loại tài sản') };
+    return { code, name, description, quantity, unitCost: Math.round(unitCost * 100) / 100, unit, classification: classification as NormalizedPurchaseOrderLine['classification'], bookId: optionalId(raw.bookId, 'sổ quản lý'), categoryId: optionalId(raw.categoryId, 'loại tài sản') };
   });
   return lines;
 }
@@ -66,6 +75,8 @@ export interface PlannedReceiptLine extends ReceiptLineInput {
   remainingQty: number;
   unitCost: number;
   name: string;
+  unit: string;
+  classification: NormalizedPurchaseOrderLine['classification'];
 }
 
 /** Validate và chuẩn hóa phiếu nhận từng phần; rejected cũng được tính là đã xử lý khỏi PO. */
@@ -105,6 +116,9 @@ export function planPurchaseReceipt(
     if (!Number.isInteger(acceptedQty) || acceptedQty < 0 || !Number.isInteger(rejectedQty) || rejectedQty < 0 || acceptedQty + rejectedQty <= 0) {
       throw new BadRequestException(`Dòng PO ${lineIndex + 1}: số lượng nhận đạt/không đạt phải là số nguyên không âm và tổng phải lớn hơn 0`);
     }
+    const classification = String(line.classification ?? 'ASSET').toUpperCase() as NormalizedPurchaseOrderLine['classification'];
+    const unit = String(line.unit ?? 'cái');
+    if (!['ASSET', 'CCDC', 'SPARE_PART', 'CONSUMABLE', 'LEASED', 'CIP'].includes(classification)) throw new BadRequestException(`Dòng PO ${lineIndex + 1}: phân loại tiếp nhận không hợp lệ`);
     const orderedQty = Math.max(1, Math.trunc(Number(line.quantity ?? 1)));
     const previouslyResolvedQty = Math.max(0, Math.trunc(previousResolvedByLine.get(lineIndex) ?? 0));
     if (previouslyResolvedQty > orderedQty) throw new BadRequestException(`Dòng PO ${lineIndex + 1}: tổng nhận cũ vượt số lượng đặt; cần kiểm tra dữ liệu phiếu nhận`);
@@ -116,6 +130,7 @@ export function planPurchaseReceipt(
     if (raw.serialNumbers !== undefined && !Array.isArray(raw.serialNumbers)) throw new BadRequestException(`Dòng PO ${lineIndex + 1}: danh sách serial không hợp lệ`);
     const serialNumbers = (raw.serialNumbers ?? []).map((value: unknown) => String(value ?? '').trim()).filter(Boolean);
     if (serialNumbers.some((value) => value.length > 160)) throw new BadRequestException(`Dòng PO ${lineIndex + 1}: serial dài quá 160 ký tự`);
+    if (serialNumbers.length > 0 && !['ASSET', 'CCDC'].includes(classification)) throw new BadRequestException(`Dòng PO ${lineIndex + 1}: serial chỉ nhập cho tài sản/CCDC`);
     if (serialNumbers.length > 0 && serialNumbers.length !== acceptedQty) throw new BadRequestException(`Dòng PO ${lineIndex + 1}: số serial phải bằng số lượng đạt, hoặc để trống toàn bộ`);
     for (const value of serialNumbers) {
       const normalized = value.toUpperCase();
@@ -142,6 +157,8 @@ export function planPurchaseReceipt(
       remainingQty,
       unitCost,
       name: String(line.name ?? 'Tài sản').trim() || 'Tài sản',
+      unit,
+      classification,
     });
   }
   return result;

@@ -7,7 +7,7 @@ import { PGlite } from '@electric-sql/pglite';
 test('migration 0057: tạo schema nhận từng phần, chạy lại an toàn và chặn số lượng sai', async (t) => {
   const db = new PGlite();
   t.after(async () => db.close());
-  await db.exec(`CREATE TABLE users(id serial primary key); CREATE TABLE asset_books(id serial primary key); CREATE TABLE asset_categories(id serial primary key); CREATE TABLE asset_purchase_orders(id serial primary key, items jsonb not null default '[]'::jsonb); CREATE TABLE assets(id serial primary key); CREATE TABLE warehouses(id serial primary key); CREATE TABLE warehouse_bins(id serial primary key); INSERT INTO asset_books(id) VALUES(1); INSERT INTO asset_categories(id) VALUES(1); INSERT INTO asset_purchase_orders(id,items) VALUES(10,'[{"code":"MAY","name":"Máy xét nghiệm","description":"Mẫu cũ","quantity":2,"unitCost":1250000,"bookId":1,"categoryId":1}]'::jsonb);`);
+  await db.exec(`CREATE TABLE users(id serial primary key); CREATE TABLE asset_books(id serial primary key); CREATE TABLE asset_categories(id serial primary key); CREATE TABLE asset_purchase_orders(id serial primary key, items jsonb not null default '[]'::jsonb); CREATE TABLE assets(id serial primary key); CREATE TABLE warehouses(id serial primary key); CREATE TABLE warehouse_bins(id serial primary key); CREATE TABLE spare_parts(id serial primary key); CREATE TABLE spare_part_movements(id serial primary key); INSERT INTO asset_books(id) VALUES(1); INSERT INTO asset_categories(id) VALUES(1); INSERT INTO asset_purchase_orders(id,items) VALUES(10,'[{"code":"MAY","name":"Máy xét nghiệm","description":"Mẫu cũ","quantity":2,"unitCost":1250000,"bookId":1,"categoryId":1}]'::jsonb);`);
   const migration = readFileSync(resolve(__dirname, '../drizzle/0057_asset_partial_receipts.sql'), 'utf8');
   await db.exec(migration);
   await db.exec(migration);
@@ -23,8 +23,11 @@ test('migration 0057: tạo schema nhận từng phần, chạy lại an toàn v
   const inspectionMigration = readFileSync(resolve(__dirname, '../drizzle/0061_asset_purchase_technical_inspection.sql'), 'utf8');
   await db.exec(inspectionMigration);
   await db.exec(inspectionMigration);
-  const { rows: migratedLines } = await db.query("SELECT line_number,item_code,item_name,description,quantity,unit_cost,book_id,category_id FROM asset_purchase_order_lines WHERE purchase_order_id=10");
-  assert.deepEqual(migratedLines, [{ line_number: 1, item_code: 'MAY', item_name: 'Máy xét nghiệm', description: 'Mẫu cũ', quantity: 2, unit_cost: '1250000.00', book_id: 1, category_id: 1 }]);
+  const classificationMigration = readFileSync(resolve(__dirname, '../drizzle/0062_asset_receipt_classification.sql'), 'utf8');
+  await db.exec(classificationMigration);
+  await db.exec(classificationMigration);
+  const { rows: migratedLines } = await db.query("SELECT line_number,item_code,item_name,description,quantity,unit,unit_cost,book_id,category_id,classification FROM asset_purchase_order_lines WHERE purchase_order_id=10");
+  assert.deepEqual(migratedLines, [{ line_number: 1, item_code: 'MAY', item_name: 'Máy xét nghiệm', description: 'Mẫu cũ', quantity: 2, unit: 'cái', unit_cost: '1250000.00', book_id: 1, category_id: 1, classification: 'ASSET' }]);
   const { rows } = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('asset_purchase_receipts','asset_purchase_receipt_lines')");
   assert.equal(rows[0]?.n, 2);
   const { rows: serialColumns } = await db.query("SELECT column_name FROM information_schema.columns WHERE table_name='asset_purchase_receipt_lines' AND column_name='serial_numbers'");
@@ -32,6 +35,8 @@ test('migration 0057: tạo schema nhận từng phần, chạy lại an toàn v
   const { rows: warehouseColumns } = await db.query("SELECT table_name,column_name FROM information_schema.columns WHERE (table_name='assets' AND column_name IN ('warehouse_id','warehouse_bin_id')) OR (table_name='asset_purchase_receipt_lines' AND column_name IN ('warehouse_id','bin_id'))");
   assert.equal(warehouseColumns.length, 4);
   await db.exec("INSERT INTO asset_purchase_orders DEFAULT VALUES; INSERT INTO asset_purchase_receipts(purchase_order_id,receipt_code,request_key) VALUES(1,'NR-1','key-1');");
+  await assert.rejects(() => db.exec("INSERT INTO asset_purchase_order_lines(purchase_order_id,line_number,item_name,quantity,classification) VALUES(1,1,'Sai loại',1,'UNKNOWN')"), /check constraint/i);
+  await assert.rejects(() => db.exec("INSERT INTO spare_parts(item_kind) VALUES('UNKNOWN')"), /check constraint/i);
   await assert.rejects(() => db.exec("INSERT INTO asset_purchase_receipt_lines(receipt_id,line_index,item_name,accepted_qty,rejected_qty) VALUES(1,0,'Máy',0,0)"), /check constraint/i);
   await db.exec("INSERT INTO asset_purchase_receipt_lines(receipt_id,line_index,item_name,accepted_qty,rejected_qty) VALUES(1,0,'Máy',1,0)");
   await db.exec('INSERT INTO assets DEFAULT VALUES');

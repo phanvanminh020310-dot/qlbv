@@ -13,7 +13,7 @@ import { AssetEnterpriseService } from '../src/modules/assets/asset-enterprise.s
 const MIGRATIONS = [
   '0000_init_khoi_tao.sql', '0006_phan_he_tai_san.sql', '0049_so_thiet_bi_cntt.sql', '0050_so_thiet_bi_lien_ket.sql',
   '0051_so_quan_ly_tai_san.sql', '0053_tang_cuong_toan_ven_tai_san.sql', '0054_bo_rang_buoc_xoa_mem_tai_san.sql',
-  '0055_asset_enterprise.sql', '0056_asset_enterprise_complete.sql', '0057_asset_partial_receipts.sql', '0058_asset_receipt_serials.sql', '0059_asset_receipt_warehouse.sql', '0060_asset_purchase_order_lines.sql', '0061_asset_purchase_technical_inspection.sql',
+  '0055_asset_enterprise.sql', '0056_asset_enterprise_complete.sql', '0057_asset_partial_receipts.sql', '0058_asset_receipt_serials.sql', '0059_asset_receipt_warehouse.sql', '0060_asset_purchase_order_lines.sql', '0061_asset_purchase_technical_inspection.sql', '0062_asset_receipt_classification.sql',
 ];
 
 test('PO nhận từng phần: tạo tài sản chỉ cho hàng đạt, chống retry trùng, ghi nhận hàng lỗi và kết thúc PO', async (t) => {
@@ -110,4 +110,28 @@ test('PO nhận từng phần: tạo tài sản chỉ cho hàng đạt, chống 
   await service.approvePurchaseOrder(otherPo.id, approver);
   await assert.rejects(() => service.receivePurchaseOrder(otherPo.id, approver, { requestKey: 'duplicate-sn', lines: [{ lineIndex: 0, acceptedQty: 1, serialNumbers: ['sn-001'] }] }), /đã được gắn với một tài sản khác/);
   assert.equal((await db.select().from(schema.assets)).length, 2, 'serial trùng bị chặn nguyên tử, không tạo tài sản dở dang');
+  const mixedPo = await service.create('purchaseOrders', { code: 'PO-MIXED-CLASS', supplierName: 'NCC phân loại', items: [
+    { code: 'SP-01', name: 'Vòng bi', classification: 'SPARE_PART', unit: 'cái', quantity: 5, unitCost: 10 },
+    { code: 'CS-01', name: 'Khẩu trang', classification: 'CONSUMABLE', unit: 'hộp', quantity: 2, unitCost: 25 },
+    { name: 'Thiết bị thuê', classification: 'LEASED', quantity: 1, unitCost: 100 },
+    { name: 'Máy trong dự án', classification: 'CIP', quantity: 1, unitCost: 200 },
+  ] }, maker);
+  await service.approvePurchaseOrder(mixedPo.id, approver);
+  const mixedReceipt = await service.receivePurchaseOrder(mixedPo.id, approver, { requestKey: 'mixed-receipt', lines: [
+    { lineIndex: 0, acceptedQty: 5 }, { lineIndex: 1, acceptedQty: 2 }, { lineIndex: 2, acceptedQty: 1 }, { lineIndex: 3, acceptedQty: 1 },
+  ] });
+  assert.equal(mixedReceipt.assets.length, 0, 'không tạo asset cho phụ tùng, vật tư, thuê và CIP');
+  const parts = await db.select().from(schema.spareParts);
+  assert.deepEqual(parts.map((part: any) => [part.code, part.itemKind, part.unit, part.stockQty]).sort(), [['CS-01', 'CONSUMABLE', 'hộp', 2], ['SP-01', 'SPARE_PART', 'cái', 5]]);
+  const stockMoves = await db.select().from(schema.sparePartMovements).where(eq(schema.sparePartMovements.purchaseOrderId, mixedPo.id));
+  assert.equal(stockMoves.length, 2);
+  assert.ok(stockMoves.every((movement: any) => movement.purchaseReceiptId === mixedReceipt.receiptId && movement.warehouseId === mainWarehouse.id));
+  const mixedReceiptLines = await db.select().from(schema.assetPurchaseReceiptLines).where(eq(schema.assetPurchaseReceiptLines.receiptId, mixedReceipt.receiptId));
+  assert.deepEqual(mixedReceiptLines.map((line: any) => line.classification), ['SPARE_PART', 'CONSUMABLE', 'LEASED', 'CIP']);
+  assert.equal((await db.select().from(schema.assets)).length, 2, 'chỉ các dòng phân loại tài sản/CCDC sinh hồ sơ tài sản');
+  const mismatchedPartPo = await service.create('purchaseOrders', { code: 'PO-MISMATCH-KIND', items: [{ code: 'SP-01', name: 'Vòng bi tiêu hao', classification: 'CONSUMABLE', quantity: 1, unitCost: 10 }] }, maker);
+  await service.approvePurchaseOrder(mismatchedPartPo.id, approver);
+  await assert.rejects(() => service.receivePurchaseOrder(mismatchedPartPo.id, approver, { requestKey: 'kind-conflict', lines: [{ lineIndex: 0, acceptedQty: 1 }] }), /đã thuộc phân loại SPARE_PART/);
+  assert.equal((await db.select().from(schema.spareParts).where(eq(schema.spareParts.code, 'SP-01')))[0].stockQty, 5, 'xung đột phân loại rollback cả phần cộng tồn');
+  assert.equal((await db.select().from(schema.assetPurchaseReceipts).where(eq(schema.assetPurchaseReceipts.purchaseOrderId, mismatchedPartPo.id))).length, 0, 'không để phiếu nhận một phần khi loại tồn không khớp');
 });
