@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { planPurchaseReceipt, purchaseOrderReceiptStatus } from '../src/modules/assets/asset-procurement-domain';
+import { normalizePurchaseOrderLines, planPurchaseReceipt, purchaseOrderReceiptStatus } from '../src/modules/assets/asset-procurement-domain';
+
+test('PO line: chuẩn hoá nhiều dòng, làm tròn đơn giá và tương thích dòng legacy', () => {
+  assert.deepEqual(normalizePurchaseOrderLines([{ name: ' Máy A ', quantity: 2, unitCost: 100.105 }, { itemName: 'Máy B', quantity: 1, unitCost: 50, itemCode: 'B' }]), [
+    { code: '', name: 'Máy A', description: '', quantity: 2, unitCost: 100.11, bookId: null, categoryId: null },
+    { code: 'B', name: 'Máy B', description: '', quantity: 1, unitCost: 50, bookId: null, categoryId: null },
+  ]);
+});
+
+test('PO line: chặn danh sách rỗng, trường bắt buộc, số lượng sai và tổng vượt giới hạn', () => {
+  for (const lines of [[], [{ name: '', quantity: 1 }], [{ name: 'Máy', quantity: 0 }], [{ name: 'Máy', quantity: 1, unitCost: -1 }], [{ name: 'Máy', quantity: 2, unitCost: 9_999_999_999_999_999 }]]) {
+    assert.throws(() => normalizePurchaseOrderLines(lines));
+  }
+});
 
 test('nhận hàng: cho phép nhận một phần, giữ lại số lượng còn thiếu', () => {
   const plan = planPurchaseReceipt(

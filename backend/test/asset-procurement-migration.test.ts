@@ -7,7 +7,7 @@ import { PGlite } from '@electric-sql/pglite';
 test('migration 0057: tạo schema nhận từng phần, chạy lại an toàn và chặn số lượng sai', async (t) => {
   const db = new PGlite();
   t.after(async () => db.close());
-  await db.exec('CREATE TABLE users(id serial primary key); CREATE TABLE asset_purchase_orders(id serial primary key); CREATE TABLE assets(id serial primary key); CREATE TABLE warehouses(id serial primary key); CREATE TABLE warehouse_bins(id serial primary key);');
+  await db.exec(`CREATE TABLE users(id serial primary key); CREATE TABLE asset_books(id serial primary key); CREATE TABLE asset_categories(id serial primary key); CREATE TABLE asset_purchase_orders(id serial primary key, items jsonb not null default '[]'::jsonb); CREATE TABLE assets(id serial primary key); CREATE TABLE warehouses(id serial primary key); CREATE TABLE warehouse_bins(id serial primary key); INSERT INTO asset_books(id) VALUES(1); INSERT INTO asset_categories(id) VALUES(1); INSERT INTO asset_purchase_orders(id,items) VALUES(10,'[{"code":"MAY","name":"Máy xét nghiệm","description":"Mẫu cũ","quantity":2,"unitCost":1250000,"bookId":1,"categoryId":1}]'::jsonb);`);
   const migration = readFileSync(resolve(__dirname, '../drizzle/0057_asset_partial_receipts.sql'), 'utf8');
   await db.exec(migration);
   await db.exec(migration);
@@ -17,6 +17,11 @@ test('migration 0057: tạo schema nhận từng phần, chạy lại an toàn v
   const warehouseMigration = readFileSync(resolve(__dirname, '../drizzle/0059_asset_receipt_warehouse.sql'), 'utf8');
   await db.exec(warehouseMigration);
   await db.exec(warehouseMigration);
+  const poLineMigration = readFileSync(resolve(__dirname, '../drizzle/0060_asset_purchase_order_lines.sql'), 'utf8');
+  await db.exec(poLineMigration);
+  await db.exec(poLineMigration);
+  const { rows: migratedLines } = await db.query("SELECT line_number,item_code,item_name,description,quantity,unit_cost,book_id,category_id FROM asset_purchase_order_lines WHERE purchase_order_id=10");
+  assert.deepEqual(migratedLines, [{ line_number: 1, item_code: 'MAY', item_name: 'Máy xét nghiệm', description: 'Mẫu cũ', quantity: 2, unit_cost: '1250000.00', book_id: 1, category_id: 1 }]);
   const { rows } = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('asset_purchase_receipts','asset_purchase_receipt_lines')");
   assert.equal(rows[0]?.n, 2);
   const { rows: serialColumns } = await db.query("SELECT column_name FROM information_schema.columns WHERE table_name='asset_purchase_receipt_lines' AND column_name='serial_numbers'");

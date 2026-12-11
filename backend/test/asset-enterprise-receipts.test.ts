@@ -13,7 +13,7 @@ import { AssetEnterpriseService } from '../src/modules/assets/asset-enterprise.s
 const MIGRATIONS = [
   '0000_init_khoi_tao.sql', '0006_phan_he_tai_san.sql', '0049_so_thiet_bi_cntt.sql', '0050_so_thiet_bi_lien_ket.sql',
   '0051_so_quan_ly_tai_san.sql', '0053_tang_cuong_toan_ven_tai_san.sql', '0054_bo_rang_buoc_xoa_mem_tai_san.sql',
-  '0055_asset_enterprise.sql', '0056_asset_enterprise_complete.sql', '0057_asset_partial_receipts.sql', '0058_asset_receipt_serials.sql', '0059_asset_receipt_warehouse.sql',
+  '0055_asset_enterprise.sql', '0056_asset_enterprise_complete.sql', '0057_asset_partial_receipts.sql', '0058_asset_receipt_serials.sql', '0059_asset_receipt_warehouse.sql', '0060_asset_purchase_order_lines.sql',
 ];
 
 test('PO nhận từng phần: tạo tài sản chỉ cho hàng đạt, chống retry trùng, ghi nhận hàng lỗi và kết thúc PO', async (t) => {
@@ -33,6 +33,17 @@ test('PO nhận từng phần: tạo tài sản chỉ cho hàng đạt, chống 
     items: [{ name: 'Máy tính', quantity: 3, unitCost: 100 }], status: 'RECEIVED', approvedBy: 2,
   }, maker);
   assert.equal(po.status, 'DRAFT', 'không cho caller tự dựng trạng thái duyệt/nhận');
+  assert.deepEqual(po.items.map((line: any) => ({ lineNumber: line.lineNumber, name: line.name, quantity: line.quantity, unitCost: line.unitCost })), [{ lineNumber: 1, name: 'Máy tính', quantity: 3, unitCost: 100 }]);
+  assert.equal(po.totalAmount, 300, 'tổng PO được tính từ dòng chuẩn hoá, không lấy số client tự gửi');
+  const poLineRows = await db.select().from(schema.assetPurchaseOrderLines).where(eq(schema.assetPurchaseOrderLines.purchaseOrderId, po.id));
+  assert.equal(poLineRows.length, 1, 'mỗi dòng hàng được lưu thành dòng quan hệ riêng');
+  const editable = await service.create('purchaseOrders', { code: 'PO-LINES-EDIT', items: [{ name: 'Máy A', quantity: 2, unitCost: 10 }, { name: 'Máy B', quantity: 1, unitCost: 5 }] }, maker);
+  assert.equal(editable.totalAmount, 25, 'tự cộng thành tiền các dòng');
+  const edited = await service.update('purchaseOrders', editable.id, { items: [{ code: 'C', name: 'Máy C', quantity: 3, unitCost: 7 }], totalAmount: 999 }, maker);
+  assert.equal(edited.totalAmount, 21);
+  assert.deepEqual(edited.items.map((line: any) => [line.lineNumber, line.code, line.name, line.quantity]), [[1, 'C', 'Máy C', 3]], 'thay dòng PO nháp nguyên tử, đánh lại số dòng');
+  await assert.rejects(() => service.update('purchaseOrders', editable.id, { items: [] }, maker), /ít nhất một dòng hàng/);
+  assert.equal((await service.list('purchaseOrders')).find((order: any) => order.id === editable.id).items.length, 1, 'từ chối cập nhật rỗng không làm mất dòng cũ');
   await service.approvePurchaseOrder(po.id, approver);
   await assert.rejects(() => service.update('purchaseOrders', po.id, { items: [{ name: 'Dòng đã đổi', quantity: 99, unitCost: 1 }], status: 'DRAFT' }, maker), /không sửa trực tiếp/);
   const [mainWarehouse] = await db.select().from(schema.warehouses).where(eq(schema.warehouses.code, 'MAIN'));
@@ -71,7 +82,7 @@ test('PO nhận từng phần: tạo tài sản chỉ cho hàng đạt, chống 
   assert.equal(receipts.length, 2);
   assert.equal(lines.reduce((n, line) => n + line.rejectedQty, 0), 1);
   assert.equal((await db.select().from(schema.assetGlEntries)).length, 0, 'nhận kho không tự ghi bút toán GL/vốn hóa');
-  const [listed] = await service.list('purchaseOrders');
+  const listed = (await service.list('purchaseOrders')).find((order: any) => order.id === po.id)!;
   assert.equal(listed.status, 'RECEIVED_WITH_REJECTS');
   assert.deepEqual(listed.receiptSummary, [{ lineIndex: 0, acceptedQty: 2, rejectedQty: 1 }]);
   const otherPo = await service.create('purchaseOrders', { code: 'PO-RECV-OTHER', supplierName: 'NCC khác', items: [{ name: 'Máy khác', quantity: 1, unitCost: 50 }] }, maker);

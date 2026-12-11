@@ -9,6 +9,47 @@ export interface PurchaseOrderLineInput {
   categoryId?: unknown;
 }
 
+export interface NormalizedPurchaseOrderLine {
+  code: string;
+  name: string;
+  description: string;
+  quantity: number;
+  unitCost: number;
+  bookId: number | null;
+  categoryId: number | null;
+}
+
+/** Chuẩn hoá PO line trước khi ghi vào bảng quan hệ; nhận cả payload một dòng đời cũ. */
+export function normalizePurchaseOrderLines(input: unknown): NormalizedPurchaseOrderLine[] {
+  if (!Array.isArray(input) || input.length === 0) throw new BadRequestException('PO cần ít nhất một dòng hàng');
+  if (input.length > 500) throw new BadRequestException('PO không được vượt quá 500 dòng hàng');
+  let totalCents = 0;
+  const lines = input.map((raw: any, index): NormalizedPurchaseOrderLine => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new BadRequestException(`Dòng PO ${index + 1} không hợp lệ`);
+    const name = String(raw.name ?? raw.itemName ?? '').trim();
+    const description = String(raw.description ?? '').trim();
+    const code = String(raw.code ?? raw.itemCode ?? '').trim();
+    const quantity = Number(raw.quantity);
+    const unitCost = Number(raw.unitCost ?? 0);
+    if (!name || name.length > 300) throw new BadRequestException(`Dòng PO ${index + 1}: tên hàng bắt buộc, tối đa 300 ký tự`);
+    if (code.length > 100 || description.length > 2000) throw new BadRequestException(`Dòng PO ${index + 1}: mã hàng hoặc mô tả quá dài`);
+    if (!Number.isSafeInteger(quantity) || quantity < 1) throw new BadRequestException(`Dòng PO ${index + 1}: số lượng phải là số nguyên dương`);
+    if (!Number.isFinite(unitCost) || unitCost < 0 || unitCost > 9_999_999_999_999_999) throw new BadRequestException(`Dòng PO ${index + 1}: đơn giá không hợp lệ`);
+    const cents = Math.round(unitCost * 100) * quantity;
+    if (!Number.isSafeInteger(cents) || cents > 999_999_999_999_999_999) throw new BadRequestException(`Dòng PO ${index + 1}: thành tiền vượt giới hạn`);
+    totalCents += cents;
+    if (!Number.isSafeInteger(totalCents) || totalCents > 999_999_999_999_999_999) throw new BadRequestException('Tổng tiền PO vượt giới hạn');
+    const optionalId = (value: unknown, label: string) => {
+      if (value == null || value === '') return null;
+      const id = Number(value);
+      if (!Number.isSafeInteger(id) || id < 1) throw new BadRequestException(`Dòng PO ${index + 1}: ${label} không hợp lệ`);
+      return id;
+    };
+    return { code, name, description, quantity, unitCost: Math.round(unitCost * 100) / 100, bookId: optionalId(raw.bookId, 'sổ quản lý'), categoryId: optionalId(raw.categoryId, 'loại tài sản') };
+  });
+  return lines;
+}
+
 export interface ReceiptLineInput {
   lineIndex: number;
   acceptedQty: number;
