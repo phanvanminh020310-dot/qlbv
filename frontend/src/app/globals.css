@@ -455,3 +455,56 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
 .dark .text-slate-900, .dark .text-gray-900 { color: #f1f5f9; }
 .dark .bg-slate-200, .dark .bg-gray-200 { background-color: #263247; }
 .dark .bg-slate-100, .dark .bg-gray-100, .dark .bg-slate-50, .dark .bg-gray-50 { background-color: #182238; }
+/* Bảng chấm công: lưới kiểu spreadsheet rõ ràng và màu chữ/nền có tương phản ở cả hai giao diện. */
+.att-board {
+  border: 2px solid #475569;
+}
+.att-board th,
+.att-board td {
+  border-right: 1px solid #64748b;
+  border-bottom: 1px solid #64748b;
+}
+
+/* Trong giao diện tối, giữ header sáng để chữ đậm dễ đọc; màu tiêu đề phần (inline) vẫn được giữ nguyên. */
+.dark .att-board thead th {
+  color: #0f172a;
+  background-color: #e2e8f0;
+  border-color: #64748b;
+}
+.dark .att-board tbody td {
+  color: #f8fafc;
+  background-color: #111827;
+  border-color: #64748b;
+}
+.dark .att-board tbody tr:nth-child(even) > td {
+  background-color: #1e293b;
+}
+.dark .att-board tbody td.bg-rose-50 {
+  color: #ffe4e6;
+  background-color: #4c1d2a;
+}
+.dark .att-board tbody td.bg-amber-50 {
+  color: #fef3c7;
+  background-color: #422006;
+}
+.dark .att-board tbody td.bg-emerald-50 {
+  color: #d1fae5;
+  background-color: #064e3b;
+}
+.dark .att-board tbody td button[aria-haspopup='dialog'] {
+  color: #f8fafc;
+  background-color: #0f172a;
+  border-color: #94a3b8;
+}
+.dark .att-board tbody td button[aria-haspopup='dialog'].bg-rose-50 {
+  color: #ffe4e6;
+  background-color: #4c1d2a;
+}
+.dark .att-board tbody td button[aria-haspopup='dialog'].bg-amber-50 {
+  color: #fef3c7;
+  background-color: #422006;
+}
+.dark .att-board tbody td button[aria-haspopup='dialog'].bg-emerald-50 {
+  color: #d1fae5;
+  background-color: #064e3b;
+}
