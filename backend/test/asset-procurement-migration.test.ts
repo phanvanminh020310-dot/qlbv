@@ -20,6 +20,9 @@ test('migration 0057: tạo schema nhận từng phần, chạy lại an toàn v
   const poLineMigration = readFileSync(resolve(__dirname, '../drizzle/0060_asset_purchase_order_lines.sql'), 'utf8');
   await db.exec(poLineMigration);
   await db.exec(poLineMigration);
+  const inspectionMigration = readFileSync(resolve(__dirname, '../drizzle/0061_asset_purchase_technical_inspection.sql'), 'utf8');
+  await db.exec(inspectionMigration);
+  await db.exec(inspectionMigration);
   const { rows: migratedLines } = await db.query("SELECT line_number,item_code,item_name,description,quantity,unit_cost,book_id,category_id FROM asset_purchase_order_lines WHERE purchase_order_id=10");
   assert.deepEqual(migratedLines, [{ line_number: 1, item_code: 'MAY', item_name: 'Máy xét nghiệm', description: 'Mẫu cũ', quantity: 2, unit_cost: '1250000.00', book_id: 1, category_id: 1 }]);
   const { rows } = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('asset_purchase_receipts','asset_purchase_receipt_lines')");
@@ -31,5 +34,11 @@ test('migration 0057: tạo schema nhận từng phần, chạy lại an toàn v
   await db.exec("INSERT INTO asset_purchase_orders DEFAULT VALUES; INSERT INTO asset_purchase_receipts(purchase_order_id,receipt_code,request_key) VALUES(1,'NR-1','key-1');");
   await assert.rejects(() => db.exec("INSERT INTO asset_purchase_receipt_lines(receipt_id,line_index,item_name,accepted_qty,rejected_qty) VALUES(1,0,'Máy',0,0)"), /check constraint/i);
   await db.exec("INSERT INTO asset_purchase_receipt_lines(receipt_id,line_index,item_name,accepted_qty,rejected_qty) VALUES(1,0,'Máy',1,0)");
+  await db.exec('INSERT INTO assets DEFAULT VALUES');
+  const { rows: receiptLineIds } = await db.query<{ id: number }>("SELECT id FROM asset_purchase_receipt_lines WHERE receipt_id=1 AND line_index=0");
+  const receiptLineId = receiptLineIds[0].id;
+  await assert.rejects(() => db.exec(`INSERT INTO asset_purchase_order_inspections(purchase_order_id,receipt_id,receipt_line_id,asset_id,attempt_no,outcome) VALUES(1,1,${receiptLineId},1,1,'UNKNOWN')`), /check constraint/i);
+  await db.exec(`INSERT INTO asset_purchase_order_inspections(purchase_order_id,receipt_id,receipt_line_id,asset_id,attempt_no) VALUES(1,1,${receiptLineId},1,1)`);
+  await assert.rejects(() => db.exec(`INSERT INTO asset_purchase_order_inspections(purchase_order_id,receipt_id,receipt_line_id,asset_id,attempt_no) VALUES(1,1,${receiptLineId},1,1)`), /unique constraint/i);
   await assert.rejects(() => db.exec("INSERT INTO asset_purchase_receipts(purchase_order_id,receipt_code,request_key) VALUES(1,'NR-2','key-1')"), /unique constraint/i);
 });

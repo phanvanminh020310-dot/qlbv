@@ -1,6 +1,7 @@
 /** Hằng số nghiệp vụ phân hệ Quản lý tài sản (dùng chung backend; frontend có bản sao trong lib/assets.ts) */
 
 export const ASSET_STATUS: Record<string, { label: string; color: string }> = {
+  CHO_NGHIEM_THU: { label: 'Chờ nghiệm thu kỹ thuật', color: '#d97706' },
   TRONG_KHO: { label: 'Trong kho', color: '#64748b' },
   DANG_SU_DUNG: { label: 'Đang sử dụng', color: '#16a34a' },
   DANG_SUA_CHUA: { label: 'Đang sửa chữa', color: '#d97706' },

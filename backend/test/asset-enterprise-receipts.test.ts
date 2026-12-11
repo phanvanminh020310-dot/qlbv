@@ -13,7 +13,7 @@ import { AssetEnterpriseService } from '../src/modules/assets/asset-enterprise.s
 const MIGRATIONS = [
   '0000_init_khoi_tao.sql', '0006_phan_he_tai_san.sql', '0049_so_thiet_bi_cntt.sql', '0050_so_thiet_bi_lien_ket.sql',
   '0051_so_quan_ly_tai_san.sql', '0053_tang_cuong_toan_ven_tai_san.sql', '0054_bo_rang_buoc_xoa_mem_tai_san.sql',
-  '0055_asset_enterprise.sql', '0056_asset_enterprise_complete.sql', '0057_asset_partial_receipts.sql', '0058_asset_receipt_serials.sql', '0059_asset_receipt_warehouse.sql', '0060_asset_purchase_order_lines.sql',
+  '0055_asset_enterprise.sql', '0056_asset_enterprise_complete.sql', '0057_asset_partial_receipts.sql', '0058_asset_receipt_serials.sql', '0059_asset_receipt_warehouse.sql', '0060_asset_purchase_order_lines.sql', '0061_asset_purchase_technical_inspection.sql',
 ];
 
 test('PO nhận từng phần: tạo tài sản chỉ cho hàng đạt, chống retry trùng, ghi nhận hàng lỗi và kết thúc PO', async (t) => {
@@ -28,6 +28,7 @@ test('PO nhận từng phần: tạo tài sản chỉ cho hàng đạt, chống 
   const service = new AssetEnterpriseService({ db } as unknown as DbService);
   const maker = { id: 1, fullName: 'Người lập', isSuperAdmin: false } as unknown as AccessContext;
   const approver = { id: 2, fullName: 'Người duyệt', isSuperAdmin: false } as unknown as AccessContext;
+  const passedChecklist = ['model_serial', 'appearance', 'specifications', 'functional_test', 'warranty'].map((key) => ({ key, passed: true }));
   const po = await service.create('purchaseOrders', {
     code: 'PO-RECV-TEST', supplierName: 'Nhà cung cấp thử', totalAmount: 300,
     items: [{ name: 'Máy tính', quantity: 3, unitCost: 100 }], status: 'RECEIVED', approvedBy: 2,
@@ -54,6 +55,23 @@ test('PO nhận từng phần: tạo tài sản chỉ cho hàng đạt, chống 
   });
   assert.equal(first.status, 'PARTIALLY_RECEIVED');
   assert.equal(first.assets.length, 1, 'chỉ hàng đạt sinh hồ sơ tài sản');
+  const firstAssetId = first.assets[0].id;
+  assert.equal(first.assets[0].status, 'CHO_NGHIEM_THU', 'nhận đạt ban đầu chưa đồng nghĩa đạt nghiệm thu kỹ thuật');
+  assert.equal((await service.list('inspections')).length, 1, 'mỗi tài sản nhận được có một phiếu nghiệm thu chờ xử lý');
+  await assert.rejects(() => service.assignAsset(firstAssetId, { custodianName: 'Người dùng' }, approver), /chưa đạt nghiệm thu kỹ thuật/);
+  await assert.rejects(() => service.completeTechnicalInspection(firstAssetId, { outcome: 'REJECTED' }, approver), /cần ghi rõ lỗi/);
+  await assert.rejects(() => service.completeTechnicalInspection(firstAssetId, { outcome: 'ACCEPTED' }, approver), /thiếu checklist/);
+  await assert.rejects(() => service.completeTechnicalInspection(firstAssetId, { outcome: 'ACCEPTED', checklist: [{ key: 'functional_test', passed: false }] }, approver), /thiếu checklist hoặc còn tiêu chí không đạt/);
+  const rejectedInspection = await service.completeTechnicalInspection(firstAssetId, { outcome: 'REJECTED', note: 'Không đạt độ ổn định khi chạy thử', checklist: [{ key: 'functional_test', passed: false }] }, approver);
+  assert.equal(rejectedInspection.attemptNo, 1);
+  assert.equal((await db.select().from(schema.assets).where(eq(schema.assets.id, firstAssetId)))[0].status, 'HONG');
+  const acceptedInspection = await service.completeTechnicalInspection(firstAssetId, { outcome: 'ACCEPTED', note: 'Đã khắc phục và chạy thử đạt', checklist: passedChecklist }, approver);
+  assert.equal(acceptedInspection.attemptNo, 2, 'lần kiểm tra lại được ghi thêm, không ghi đè lịch sử không đạt');
+  const inspectionHistory = await db.select().from(schema.assetPurchaseOrderInspections).where(eq(schema.assetPurchaseOrderInspections.assetId, firstAssetId)).orderBy(schema.assetPurchaseOrderInspections.attemptNo);
+  assert.deepEqual(inspectionHistory.map((row: any) => row.outcome), ['REJECTED', 'ACCEPTED'], 'kết quả đã kết thúc không giữ lần pending giả');
+  assert.equal((await db.select().from(schema.assets).where(eq(schema.assets.id, firstAssetId)))[0].status, 'TRONG_KHO');
+  await service.assignAsset(firstAssetId, { custodianName: 'Người dùng', reason: 'Kiểm tra đã đạt' }, approver);
+  assert.equal((await service.list('inspections')).length, 0, 'tài sản đạt không còn trong hàng đợi nghiệm thu');
   const replay = await service.receivePurchaseOrder(po.id, approver, {
     requestKey: 'arrival-1', lines: [{ lineIndex: 0, acceptedQty: 1, rejectedQty: 1, rejectionNote: 'Móp vỏ khi giao', serialNumbers: ['SN-001'], warehouseId: altWarehouse.id, binId: altBin.id }],
   });
@@ -64,6 +82,9 @@ test('PO nhận từng phần: tạo tài sản chỉ cho hàng đạt, chống 
   });
   assert.equal(second.status, 'RECEIVED_WITH_REJECTS', 'PO kết thúc nhưng giữ cờ có hàng lỗi');
   assert.equal(second.assets.length, 1);
+  assert.equal(second.assets[0].status, 'CHO_NGHIEM_THU');
+  await service.completeTechnicalInspection(second.assets[0].id, { outcome: 'ACCEPTED', checklist: passedChecklist }, approver);
+  assert.equal((await service.list('inspections')).length, 0);
   const assets = await db.select().from(schema.assets);
   assert.equal(assets.length, 2);
   assert.deepEqual(assets.map((a) => a.code).sort(), ['PO-RECV-TEST-L1-01', 'PO-RECV-TEST-L1-02']);

@@ -18,6 +18,7 @@ import {
   assetCategories,
   assetModels,
   assetRegisterRows,
+  assetPurchaseOrderInspections,
   assetDepreciationLines,
   assetInventories,
   assetInventoryItems,
@@ -658,6 +659,7 @@ export class AssetsService implements OnModuleInit {
   async createRecords(tx: Tx, body: Record<string, unknown>, user: AccessContext, keepMissingDates = false, opts: { eventTitle?: string } = {}) {
     const copies = Math.min(500, Math.max(1, Math.trunc(Number(body.copies) || 1)));
     const data = this.cleanBody(body, true);
+    if (data.status === 'CHO_NGHIEM_THU') throw new BadRequestException('Trạng thái chờ nghiệm thu chỉ được tạo từ quy trình nhận PO');
     if (!data.name) throw new BadRequestException('Chưa nhập tên tài sản');
     if (!this.canSeeAll(user)) {
       const deptIds = this.scopeDeptIds(user);
@@ -728,6 +730,10 @@ export class AssetsService implements OnModuleInit {
     await this.books.assertRole(user, cur.bookId, 'QUAN_LY', tx);
     const locked = await this.hasHistory(id, tx);
     const data = this.cleanBody(body, !locked);
+    if ('status' in data && data.status !== cur.status) {
+      const [inspection] = await tx.select({ outcome: assetPurchaseOrderInspections.outcome }).from(assetPurchaseOrderInspections).where(eq(assetPurchaseOrderInspections.assetId, id)).orderBy(desc(assetPurchaseOrderInspections.attemptNo)).limit(1);
+      if (inspection && inspection.outcome !== 'ACCEPTED') throw new ConflictException('Trạng thái tài sản đang chờ hoặc không đạt nghiệm thu kỹ thuật chỉ được đổi qua quy trình nghiệm thu');
+    }
     const blocked = Object.keys(CONTROLLED).filter((k) => k in body && !(k in data) && (body as Record<string, unknown>)[k] !== (cur as Record<string, unknown>)[k]);
     if (locked && blocked.length) {
       const changed = blocked.filter((k) => String(body[k] ?? '') !== String((cur as Record<string, unknown>)[k] ?? ''));
