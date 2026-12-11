@@ -44,6 +44,21 @@ test('danh sách biến: đổi tên nghỉ bù trực, bỏ nghỉ tăng cườ
   assert.equal(ATTENDANCE_SYSTEM_METRICS.find((m) => m.key === 'SYS_NGHI_BU_TRUC_NGAY_LE')?.label, 'Nghỉ bù trực ngày lễ');
 });
 
+test('chỉ Trực đơn độc cấp nghỉ bù; Trực ghép vẫn vào tổng Trực nhưng bị loại khỏi biến làm thêm', () => {
+  const entries = [
+    { date: '2026-08-03', code: 'T' },
+    { date: '2026-08-04', code: 'T' },
+    { date: '2026-08-04', code: 'P' },
+    { date: '2026-08-05', code: 'NB' },
+  ];
+  const result = calculateAttendanceMetrics({ monthDates: ['2026-08-03', '2026-08-04', '2026-08-05'], holidayDates: [], codes, entries, restExpiry: 'NONE' });
+  assert.equal(result.values.SYS_TRUC_NGAY_THUONG, 2, 'tổng Trực cũ không đổi');
+  assert.equal(result.values.SYS_NGHI_BU_TRUC_NGAY_THUONG, 1);
+  assert.equal(result.values.SYS_LAM_THEM_NGAY_THUONG, 0, 'một T đơn trừ một NB; T+P không cấp tín dụng');
+  const credits = allocateAttendanceRest({ codes, entries, expiry: 'NONE' });
+  assert.equal(credits.dutyByDate.get('2026-08-04'), undefined, 'T ghép không phải nguồn nghỉ bù');
+});
+
 test('ngày liền trước/liền sau qua ranh giới tháng và năm', () => {
   assert.equal(previousDate('2026-12-01'), '2026-11-30');
   assert.equal(previousDate('2027-01-01'), '2026-12-31');

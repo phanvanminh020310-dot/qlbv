@@ -23,6 +23,9 @@ export const ATTENDANCE_SYSTEM_METRICS = [
   { key: 'SYS_TRUC_NGAY_THUONG', label: 'Trực ngày thường', description: 'Ký hiệu vai trò Trực vào ngày làm việc.' },
   { key: 'SYS_TRUC_NGAY_NGHI', label: 'Trực ngày nghỉ', description: 'Ký hiệu vai trò Trực vào Thứ Bảy/Chủ nhật không phải ngày lễ.' },
   { key: 'SYS_TRUC_NGAY_LE', label: 'Trực ngày lễ', description: 'Ký hiệu vai trò Trực vào ngày lễ; ngày lễ luôn ưu tiên hơn cuối tuần.' },
+  { key: 'SYS_LAM_THEM_NGAY_THUONG', label: 'Làm thêm ngày thường', description: '(Ca Trực đơn độc ngày thường − nghỉ bù được ghép vào các ca Trực đơn độc ngày thường) ÷ 2.' },
+  { key: 'SYS_LAM_THEM_NGAY_NGHI', label: 'Làm thêm ngày nghỉ', description: '(Ca Trực đơn độc ngày nghỉ − nghỉ bù được ghép vào các ca Trực đơn độc ngày nghỉ) ÷ 2.' },
+  { key: 'SYS_LAM_THEO_NGAY_LE', label: 'Làm theo ngày lễ', description: '(Ca Trực đơn độc ngày lễ − nghỉ bù được ghép vào các ca Trực đơn độc ngày lễ) ÷ 2.' },
   { key: 'SYS_NGHI_BU_TRUC_NGAY_THUONG', label: 'Nghỉ bù trực ngày thường', description: 'Nghỉ bù (NB = 1, NB2 = 0,5…) trong tháng được trừ vào một ca Trực ngày thường — mỗi lần nghỉ bù trừ ca Trực gần nhất còn chưa bù, kể cả ca Trực cuối cùng của tháng trước (trong hạn).' },
   { key: 'SYS_NGHI_BU_TRUC_NGAY_NGHI', label: 'Nghỉ bù trực ngày nghỉ', description: 'Nghỉ bù trong tháng được trừ vào một ca Trực Thứ Bảy/Chủ nhật.' },
   { key: 'SYS_NGHI_BU_TRUC_NGAY_LE', label: 'Nghỉ bù trực ngày lễ', description: 'Nghỉ bù trong tháng được trừ vào một ca Trực ngày lễ.' },
@@ -227,9 +230,16 @@ export function allocateAttendanceRest(input: { codes: AttendancePairingCode[]; 
   const dutyByDate = new Map<string, number>();
   const restByDate = new Map<string, number>();
   const includedDates = new Set<string>();
+  // Chỉ ký hiệu Trực đơn độc lập được dùng làm nguồn nghỉ bù; T ghép cùng bất kỳ mã nào khác không cấp tín dụng.
+  const codesPerDate = new Map<string, Set<string>>();
+  for (const entry of input.entries) {
+    const set = codesPerDate.get(entry.date) ?? new Set<string>();
+    set.add(entry.code.toUpperCase());
+    codesPerDate.set(entry.date, set);
+  }
   for (const entry of input.entries) {
     const code = codes.get(entry.code.toUpperCase());
-    if (code?.calculationRole === 'DUTY') { if (count(code.countValue) > 0) dutyByDate.set(entry.date, (dutyByDate.get(entry.date) ?? 0) + 1); }
+    if (code?.calculationRole === 'DUTY') { if (count(code.countValue) > 0 && codesPerDate.get(entry.date)?.size === 1) dutyByDate.set(entry.date, (dutyByDate.get(entry.date) ?? 0) + 1); }
     else if (code?.calculationRole === 'REST') {
       restByDate.set(entry.date, rounded((restByDate.get(entry.date) ?? 0) + count(code.countValue)));
       if (!input.restFilter || input.restFilter(entry)) includedDates.add(entry.date);
@@ -371,9 +381,28 @@ export function calculateAttendanceMetrics(input: {
   values.SYS_CON_DUOC_BU = balance.remaining;
   const isWorkingDay = (date: string) => attendanceDayClass(date, holidaySet, workdaySet) === 'WEEKDAY';
   const allocation = allocateAttendanceRest({ codes: input.codes, entries: input.entries, restFilter: isCurrent, isWorkingDay, expiry: input.restExpiry });
+  const overtimeDuty = { WEEKDAY: 0, WEEKEND: 0, HOLIDAY: 0 };
+  const overtimeRest = { WEEKDAY: 0, WEEKEND: 0, HOLIDAY: 0 };
+  const eligibleCurrentDutyDates = new Set<string>();
+  const codesPerDate = new Map<string, Set<string>>();
+  for (const entry of input.entries) {
+    const set = codesPerDate.get(entry.date) ?? new Set<string>(); set.add(entry.code.toUpperCase()); codesPerDate.set(entry.date, set);
+  }
+  for (const entry of currentEntries) {
+    const code = codes.get(entry.code.toUpperCase());
+    if (code?.calculationRole === 'DUTY' && codesPerDate.get(entry.date)?.size === 1) {
+      const kind = attendanceDayClass(entry.date, holidaySet, workdaySet);
+      overtimeDuty[kind] += 1;
+      eligibleCurrentDutyDates.add(entry.date);
+    }
+  }
   for (const day of allocation.days) {
     if (!day.included) continue;
-    for (const item of day.allocations) values[metricKey('SYS_NGHI_BU_TRUC', attendanceDayClass(item.dutyDate, holidaySet, workdaySet))] += item.paired;
+    for (const item of day.allocations) {
+      const kind = attendanceDayClass(item.dutyDate, holidaySet, workdaySet);
+      values[metricKey('SYS_NGHI_BU_TRUC', kind)] += item.paired;
+      if (eligibleCurrentDutyDates.has(item.dutyDate)) overtimeRest[kind] += item.paired;
+    }
     if (day.excess > 0) {
       values.SYS_NGHI_BU_CHUA_GAN += day.excess;
       warnings.push(day.reason === 'NON_WORKING_DAY'
@@ -385,6 +414,10 @@ export function calculateAttendanceMetrics(input: {
         : `Ngày ${formatDay(day.date)}: nghỉ bù nhưng trước đó không có ca Trực nào còn trong hạn — ${restExpiryLabel(input.restExpiry ?? 'MONTH_BRIDGE')}`);
     }
   }
+  values.SYS_LAM_THEM_NGAY_THUONG = (overtimeDuty.WEEKDAY - overtimeRest.WEEKDAY) / 2;
+  values.SYS_LAM_THEM_NGAY_NGHI = (overtimeDuty.WEEKEND - overtimeRest.WEEKEND) / 2;
+  values.SYS_LAM_THEO_NGAY_LE = (overtimeDuty.HOLIDAY - overtimeRest.HOLIDAY) / 2;
+
   // Ca Trực trong tháng ở khoa này chưa được nghỉ bù (chia theo tỉ lệ nếu ngày đó có ca Trực ở nhiều khoa).
   const currentDuty = new Map<string, number>();
   for (const entry of currentEntries) {

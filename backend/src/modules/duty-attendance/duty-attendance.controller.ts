@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Put, Query, StreamableFile } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Put, Query, StreamableFile } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { applyCopies, parseCopies } from '../printing/pdf-copies';
 import { Audit, CurrentUser, RequirePermissions } from '../../common/decorators';
@@ -46,7 +46,9 @@ export class DutyAttendanceController {
   @Get('export/:format') @RequirePermissions('duty-attendance.export')
   @Audit({ module: 'DUTY_ATTENDANCE', action: 'EXPORT', entity: 'duty_attendance_entries', description: 'Xuất bảng chấm công tháng' })
   async export(@CurrentUser() user: AccessContext, @Param('format') format: string, @Query() q: AttendanceMonthQueryDto, @Query('copies') copies?: string) {
-    const result = format === 'xlsx' ? await this.service.exportExcel(user, q.month, q.departmentId, q.departmentIds, q.includeDailyNotes ?? false) : format === 'docx' ? await this.service.exportWord(user, q.month, q.departmentId, q.departmentIds) : format === 'pdf' ? await this.service.exportPdf(user, q.month, q.departmentId, q.departmentIds) : null;
+    if ((q.startDay === undefined) !== (q.endDay === undefined)) throw new BadRequestException('Cần chọn cả ngày bắt đầu và ngày kết thúc');
+    const dayRange = q.startDay !== undefined && q.endDay !== undefined ? { startDay: q.startDay, endDay: q.endDay } : undefined;
+    const result = format === 'xlsx' ? await this.service.exportExcel(user, q.month, q.departmentId, q.departmentIds, q.includeDailyNotes ?? false, dayRange) : format === 'docx' ? await this.service.exportWord(user, q.month, q.departmentId, q.departmentIds, dayRange) : format === 'pdf' ? await this.service.exportPdf(user, q.month, q.departmentId, q.departmentIds, dayRange) : null;
     if (!result) throw new Error('Định dạng xuất không hỗ trợ');
     if (format === 'pdf' && parseCopies(copies) > 1) result.buffer = await applyCopies(result.buffer, copies);
     return new StreamableFile(result.buffer, { type: result.mime, disposition: `attachment; filename="${encodeURIComponent(result.fileName)}"`, length: result.buffer.length });

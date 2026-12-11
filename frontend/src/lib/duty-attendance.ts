@@ -91,7 +91,7 @@ export const dutyAttendanceApi = {
   /** codes thay thế toàn bộ danh sách tick của ngày; code đơn vẫn được giữ cho ứng dụng khách cũ. Ghi chú độc lập với ký hiệu. */
   save: (entries: Array<{ userId: number; workDate: string; code?: string | null; codes?: string[]; note?: string }>, departmentId: number) => put<{ saved: number }>('/duty-attendance/entries', { entries, departmentId }),
   saveManualValues: (month: string, values: Array<{ userId: number; columnId: number; value?: string | null }>, departmentId: number) => put<{ saved: number }>('/duty-attendance/manual-values', { month, values, departmentId }),
-  exportPath: (format: 'xlsx' | 'docx' | 'pdf', month: string, departmentIds: number[], includeDailyNotes = false) => { const params = attendanceScopeParams(month, departmentIds); if (format === 'xlsx' && includeDailyNotes) params.set('includeDailyNotes', 'true'); return `/duty-attendance/export/${format}?${params}`; },
+  exportPath: (format: 'xlsx' | 'docx' | 'pdf', month: string, departmentIds: number[], includeDailyNotes = false, dayRange?: { startDay: number; endDay: number }) => { const params = attendanceScopeParams(month, departmentIds); if (format === 'xlsx' && includeDailyNotes) params.set('includeDailyNotes', 'true'); if (dayRange) { params.set('startDay', String(dayRange.startDay)); params.set('endDay', String(dayRange.endDay)); } return `/duty-attendance/export/${format}?${params}`; },
   codeGroups: () => get<AttendanceCodeGroup[]>('/duty-attendance/code-groups'),
   createCodeGroup: (body: CodeGroupPayload) => post<AttendanceCodeGroup>('/duty-attendance/code-groups', body),
   updateCodeGroup: (id: number, body: CodeGroupPayload) => put<AttendanceCodeGroup>(`/duty-attendance/code-groups/${id}`, body),

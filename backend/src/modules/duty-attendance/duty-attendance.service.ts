@@ -331,7 +331,7 @@ export class DutyAttendanceService {
   }
 
   /** Xây dựng bảng của một khoa, bao gồm mốc chuyển khoa và dữ liệu lịch sử đã ghi. */
-  private async buildSingleBoard(departmentId: number, month: string, overrides = new Map<string, string | null>()) {
+  private async buildSingleBoard(departmentId: number, month: string, overrides = new Map<string, string | null>(), dayRange?: { startDay: number; endDay: number }) {
     this.assertMonth(month);
     const [lockPolicy, staffOrderMode, restExpiry, showEmployeeType] = await Promise.all([this.attendanceLockPolicy(), this.attendanceStaffOrderMode(), this.attendanceRestExpiry(), this.attendanceShowEmployeeType()]);
     const { from, to } = monthBounds(month);
@@ -415,12 +415,14 @@ export class DutyAttendanceService {
     const holidayDates = new Set(metricHolidayRows.map((holiday) => holiday.holidayDate));
     const workdayDates = new Set(metricWorkdayRows.map((workday) => workday.workDate));
     const isCalendarWorkingDay = (date: string) => attendanceDayClass(date, holidayDates, workdayDates) === 'WEEKDAY';
+    const firstDay = dayRange?.startDay ?? 1; const lastDay = dayRange?.endDay ?? daysInMonth(month);
+    if (firstDay < 1 || lastDay < firstDay || lastDay > daysInMonth(month)) throw new BadRequestException('Khoảng ngày xuất không hợp lệ trong tháng đã chọn');
     const dates = Array.from({ length: daysInMonth(month) }, (_, index) => {
       const date = `${month}-${String(index + 1).padStart(2, '0')}`; const dow = new Date(`${date}T00:00:00`).getDay(); const isWeekend = dow === 0 || dow === 6; const holiday = holidays.find((item) => item.holidayDate === date); const workday = workdayOverrides.find((item) => item.workDate === date);
       const isRest = holiday ? true : isWeekend && !workday;
       // Ca Trực của những ngày nào được nghỉ bù vào ngày này (ngày làm việc): ngày liền trước + chuỗi ngày nghỉ/lễ liền trước đó.
       return { date, day: index + 1, weekday: vnWeekday(date), isWeekend, isPast: date < today, isLocked: isDateLocked(date, today, lockPolicy), isRest, holidayName: holiday?.name ?? '', workdayName: !holiday ? workday?.name ?? '' : '', isWorkingOverride: !!workday && !holiday };
-    });
+    }).filter((date) => date.day >= firstDay && date.day <= lastDay);
     // entry_codes là nguồn nhiều ký hiệu. Dòng entries cũ chỉ được dùng dự phòng khi có máy chủ cũ vừa ghi dữ liệu.
     const codeSort = new Map(allCodes.map((code, index) => [code.code.toUpperCase(), index]));
     const codesByCell = new Map<string, string[]>();
@@ -541,8 +543,8 @@ export class DutyAttendanceService {
   }
 
   /** Ghép nhiều bảng khoa thành một phạm vi xem/xuất, không làm lẫn hàng của cùng nhân viên ở các khoa khác nhau. */
-  private async buildBoard(departmentIds: number[], month: string) {
-    const boards = await Promise.all(departmentIds.map((departmentId) => this.buildSingleBoard(departmentId, month)));
+  private async buildBoard(departmentIds: number[], month: string, dayRange?: { startDay: number; endDay: number }) {
+    const boards = await Promise.all(departmentIds.map((departmentId) => this.buildSingleBoard(departmentId, month, new Map(), dayRange)));
     const first = boards[0];
     if (!first) throw new BadRequestException('Vui lòng chọn ít nhất một khoa/phòng');
     if (boards.length === 1) return first;
@@ -1193,13 +1195,16 @@ export class DutyAttendanceService {
     if (column.key === 'STT') return person.stt; if (column.key === 'FULL_NAME') return person.fullName; if (column.key === 'TITLE') return person.managementPosition || person.title; if (column.key === 'EMPLOYEE_TYPE') return person.employeeType ?? ''; if (column.key === 'DEPARTMENT') return person.departmentName; return person.manv;
   }
   private matrix(data: Board) { const columns = this.displayColumns(data); return data.staff.map((person) => columns.map((column) => this.cellValue(person, column, data))); }
-  private async exportData(user: AccessContext, month: string, departmentId?: number, departmentIds?: number[]) { return this.month(user, { month, departmentId, departmentIds }); }
+  private async exportData(user: AccessContext, month: string, departmentId?: number, departmentIds?: number[], dayRange?: { startDay: number; endDay: number }) {
+    this.assertMonth(month);
+    return this.buildBoard(await this.deptIds(user, departmentId, departmentIds), month, dayRange);
+  }
 
-  async exportExcel(user: AccessContext, month: string, departmentId?: number, departmentIds?: number[], includeDailyNotes = false): Promise<AttendanceExport> {
-    const data = await this.exportData(user, month, departmentId, departmentIds); const workbook = new ExcelJS.Workbook(); const sheet = workbook.addWorksheet('Cham cong'); const groups = this.groups(data); const columns = groups.flatMap((group) => group.columns); const total = columns.length;
+  async exportExcel(user: AccessContext, month: string, departmentId?: number, departmentIds?: number[], includeDailyNotes = false, dayRange?: { startDay: number; endDay: number }): Promise<AttendanceExport> {
+    const data = await this.exportData(user, month, departmentId, departmentIds, dayRange); const workbook = new ExcelJS.Workbook(); const sheet = workbook.addWorksheet('Cham cong'); const groups = this.groups(data); const columns = groups.flatMap((group) => group.columns); const total = columns.length;
     sheet.mergeCells(1, 1, 1, total); sheet.getCell('A1').value = data.department.hospital.toUpperCase(); sheet.getCell('A1').font = { name: 'Times New Roman', bold: true, size: 12 }; sheet.getCell('A1').alignment = { horizontal: 'center' };
     sheet.mergeCells(2, 1, 2, total); sheet.getCell('A2').value = 'BẢNG CHẤM CÔNG TRỰC VÀ CHẤM CÔNG KHÁC'; sheet.getCell('A2').font = { name: 'Times New Roman', bold: true, size: 15 }; sheet.getCell('A2').alignment = { horizontal: 'center' };
-    sheet.mergeCells(3, 1, 3, total); sheet.getCell('A3').value = `Khoa/Phòng: ${data.department.name} — Tháng ${month.slice(5)}/${month.slice(0, 4)}`; sheet.getCell('A3').alignment = { horizontal: 'center' };
+    sheet.mergeCells(3, 1, 3, total); sheet.getCell('A3').value = `Khoa/Phòng: ${data.department.name} — Tháng ${month.slice(5)}/${month.slice(0, 4)}${dayRange ? ` (ngày ${dayRange.startDay}–${dayRange.endDay})` : ''}`; sheet.getCell('A3').alignment = { horizontal: 'center' };
     // Tiêu đề nhiều tầng: hàng 4 = phần, các hàng nhóm, rồi tên cột (gộp dọc tới hàng cuối), sau cùng là hàng thứ/ghi chú.
     const header = this.headerCells(columns); const headerTop = 4; const infoRow = headerTop + header.rows; const firstDataRow = infoRow + 1;
     const thin = { style: 'thin' as const }; const borderAll = { top: thin, bottom: thin, left: thin, right: thin };
@@ -1251,22 +1256,22 @@ export class DutyAttendanceService {
     return { buffer: Buffer.from(await workbook.xlsx.writeBuffer()), fileName: `BANG_CHAM_CONG_${month}_${data.department.id}.xlsx`, mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
   }
 
-  async exportWord(user: AccessContext, month: string, departmentId?: number, departmentIds?: number[]): Promise<AttendanceExport> {
-    const data = await this.exportData(user, month, departmentId, departmentIds); const groups = this.groups(data); const columns = groups.flatMap((group) => group.columns); const mkCell = (value: unknown, bold = false) => new TableCell({ width: { size: Math.max(180, Math.floor(9500 / columns.length)), type: WidthType.DXA }, children: [new Paragraph({ alignment: 'center', children: [new TextRun({ text: String(value ?? ''), bold, size: 14 })] })] });
+  async exportWord(user: AccessContext, month: string, departmentId?: number, departmentIds?: number[], dayRange?: { startDay: number; endDay: number }): Promise<AttendanceExport> {
+    const data = await this.exportData(user, month, departmentId, departmentIds, dayRange); const groups = this.groups(data); const columns = groups.flatMap((group) => group.columns); const mkCell = (value: unknown, bold = false) => new TableCell({ width: { size: Math.max(180, Math.floor(9500 / columns.length)), type: WidthType.DXA }, children: [new Paragraph({ alignment: 'center', children: [new TextRun({ text: String(value ?? ''), bold, size: 14 })] })] });
     const header = this.headerCells(columns);
     const headerRows = Array.from({ length: header.rows }, (_, row) => new TableRow({ tableHeader: true, children: header.cells.filter((item) => item.row === row).map((item) => this.wordHeaderCell(item, columns.length)) }));
     const rows = [...headerRows, new TableRow({ tableHeader: true, children: columns.map((column) => mkCell(column.source === 'DAY' ? column.day!.weekday : '', true)) }), ...this.matrix(data).map((row) => new TableRow({ children: row.map((value) => mkCell(value)) }))];
-    const doc = new Document({ sections: [{ properties: { page: { size: { width: 16840, height: 11900 }, margin: { top: 600, right: 500, bottom: 600, left: 500 } } }, children: [new Paragraph({ alignment: 'center', children: [new TextRun({ text: data.department.hospital.toUpperCase(), bold: true, size: 20 })] }), new Paragraph({ alignment: 'center', children: [new TextRun({ text: 'BẢNG CHẤM CÔNG TRỰC VÀ CHẤM CÔNG KHÁC', bold: true, size: 26 })] }), new Paragraph({ alignment: 'center', children: [new TextRun({ text: `Khoa/Phòng: ${data.department.name} — Tháng ${month.slice(5)}/${month.slice(0, 4)}`, italics: true, size: 18 })] }), new Table({ rows, width: { size: 100, type: WidthType.PERCENTAGE } })] }] });
+    const doc = new Document({ sections: [{ properties: { page: { size: { width: 16840, height: 11900 }, margin: { top: 600, right: 500, bottom: 600, left: 500 } } }, children: [new Paragraph({ alignment: 'center', children: [new TextRun({ text: data.department.hospital.toUpperCase(), bold: true, size: 20 })] }), new Paragraph({ alignment: 'center', children: [new TextRun({ text: 'BẢNG CHẤM CÔNG TRỰC VÀ CHẤM CÔNG KHÁC', bold: true, size: 26 })] }), new Paragraph({ alignment: 'center', children: [new TextRun({ text: `Khoa/Phòng: ${data.department.name} — Tháng ${month.slice(5)}/${month.slice(0, 4)}${dayRange ? ` (ngày ${dayRange.startDay}–${dayRange.endDay})` : ''}`, italics: true, size: 18 })] }), new Table({ rows, width: { size: 100, type: WidthType.PERCENTAGE } })] }] });
     return { buffer: await Packer.toBuffer(doc), fileName: `BANG_CHAM_CONG_${month}_${data.department.id}.docx`, mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
   }
 
-  async exportPdf(user: AccessContext, month: string, departmentId?: number, departmentIds?: number[]): Promise<AttendanceExport> {
-    const data = await this.exportData(user, month, departmentId, departmentIds); const columns = this.displayColumns(data); const rows = data.staff.map((person) => Object.fromEntries(columns.map((column, index) => [`c${index}`, this.cellValue(person, column, data)])));
+  async exportPdf(user: AccessContext, month: string, departmentId?: number, departmentIds?: number[], dayRange?: { startDay: number; endDay: number }): Promise<AttendanceExport> {
+    const data = await this.exportData(user, month, departmentId, departmentIds, dayRange); const columns = this.displayColumns(data); const rows = data.staff.map((person) => Object.fromEntries(columns.map((column, index) => [`c${index}`, this.cellValue(person, column, data)])));
     const width = columns.length > 42 ? 5.4 : 7.5; const W = 273; const L = 12;
     const doc = { paperSize: 'A4', orientation: 'landscape', margins: { top: 8, right: 8, bottom: 10, left: 8 }, defaultStyle: { fontFamily: 'Times New Roman', fontSize: 6.5 }, pageNumbering: { show: true, position: 'bottom-right', format: 'Trang {page}/{pages}' }, pages: [{ id: 'p', name: 'Bảng chấm công', elements: [
       { id: 'org', type: 'text', x: L, y: 7, w: W, h: 5, text: data.department.hospital.toUpperCase(), style: { bold: true, align: 'center', fontSize: 9 } },
       { id: 'title', type: 'text', x: L, y: 13, w: W, h: 7, text: 'BẢNG CHẤM CÔNG TRỰC VÀ CHẤM CÔNG KHÁC', style: { bold: true, align: 'center', fontSize: 12 } },
-      { id: 'sub', type: 'text', x: L, y: 21, w: W, h: 5, text: `Khoa/Phòng: ${data.department.name} — Tháng ${month.slice(5)}/${month.slice(0, 4)}`, style: { italic: true, align: 'center', fontSize: 8 } },
+      { id: 'sub', type: 'text', x: L, y: 21, w: W, h: 5, text: `Khoa/Phòng: ${data.department.name} — Tháng ${month.slice(5)}/${month.slice(0, 4)}${dayRange ? ` (ngày ${dayRange.startDay}–${dayRange.endDay})` : ''}`, style: { italic: true, align: 'center', fontSize: 8 } },
       { id: 'table', type: 'table', x: L, y: 29, w: W, h: 10, style: { fontSize: 5.8 }, table: { dataSource: 'rows', repeatHeader: true, minRowHeight: 5, columns: columns.map((column, index) => ({ id: `c${index}`, title: column.source === 'DAY' ? `${column.name}\n${column.day!.weekday}` : column.path.length ? `${column.path.map((group) => group.name).join(' › ')}\n${column.name}` : column.name, width: column.key === 'FULL_NAME' ? 24 : column.key === 'TITLE' ? 17 : column.key === 'EMPLOYEE_TYPE' ? 14 : width, align: ['FULL_NAME', 'TITLE', 'EMPLOYEE_TYPE'].includes(column.key) ? 'left' : 'center', binding: { source: 'row', path: `c${index}` } })) } },
       { id: 'legend', type: 'text', x: L, y: 185, w: W, h: 5, text: `Ký hiệu: ${data.codes.map((code) => `${code.code} – ${code.name} (${code.countValue})`).join('; ')}`, style: { fontSize: 7, wrap: true } },
     ] }] } as any;

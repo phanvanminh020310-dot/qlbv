@@ -16,7 +16,7 @@ const actor: AccessContext = {
 };
 const actorB: AccessContext = { ...actor, id: 98, username: 'manager-b', departmentId: 20, departmentName: 'Khoa B', departmentIds: [20] };
 
-const MIGRATIONS = ['0005_them_danh_muc_chuc_danh.sql', '0025_bang_cham_cong_truc.sql', '0029_cau_hinh_bo_cuc_bang_cham_cong.sql', '0030_nhom_ky_hieu_cham_cong.sql', '0031_cong_thuc_nghiep_vu_cham_cong.sql', '0032_lich_nghi_le_nha_nuoc_theo_nam.sql', '0033_ngay_lam_bu_va_dieu_chinh_lich_le.sql', '0034_ma_nhan_vien_lien_thong.sql', '0035_lich_su_chuyen_khoa_cham_cong.sql', '0037_danh_muc_chuc_vu_va_thu_tu_cham_cong.sql', '0052_danh_muc_loai_nhan_vien.sql', '0039_ghi_chu_cham_cong_theo_ngay.sql', '0040_nhieu_ky_hieu_cham_cong_trong_ngay.sql', '0047_nhom_tieu_de_cot_cham_cong.sql', '0048_nghi_bu_truc_ngay_lien_sau.sql'];
+const MIGRATIONS = ['0005_them_danh_muc_chuc_danh.sql', '0025_bang_cham_cong_truc.sql', '0029_cau_hinh_bo_cuc_bang_cham_cong.sql', '0030_nhom_ky_hieu_cham_cong.sql', '0031_cong_thuc_nghiep_vu_cham_cong.sql', '0032_lich_nghi_le_nha_nuoc_theo_nam.sql', '0033_ngay_lam_bu_va_dieu_chinh_lich_le.sql', '0034_ma_nhan_vien_lien_thong.sql', '0035_lich_su_chuyen_khoa_cham_cong.sql', '0037_danh_muc_chuc_vu_va_thu_tu_cham_cong.sql', '0052_danh_muc_loai_nhan_vien.sql', '0039_ghi_chu_cham_cong_theo_ngay.sql', '0040_nhieu_ky_hieu_cham_cong_trong_ngay.sql', '0047_nhom_tieu_de_cot_cham_cong.sql', '0048_nghi_bu_truc_ngay_lien_sau.sql', '0063_duty_overtime_metrics.sql'];
 
 async function fixture() {
   const pg = await PGlite.create();
@@ -104,8 +104,9 @@ test('bỏ/đổi ca Trực mà nghỉ bù đang trừ vào bị chặn (còn ca
   ] });
   await assert.rejects(service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-01-06', codes: [] }] }), /Không thể bỏ ca Trực ngày 06\/01\/2098 của Nhân viên Một: nghỉ bù ngày 07\/01\/2098 đang được trừ vào ca Trực này/);
   await assert.rejects(service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-01-06', codes: ['TC'] }] }), /Không thể bỏ ca Trực/, 'đổi Trực thành Tăng cường cũng mất căn cứ nghỉ bù');
-  await service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-01-06', codes: ['T', 'TC'] }] });
   await service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-01-07', codes: [] }] });
+  await service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-01-06', codes: ['T', 'TC'] }] });
+  await assert.rejects(service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-01-07', code: 'NB' }] }), /trước ngày này không có ca Trực nào còn được nghỉ bù/, 'T ghép TC không cấp tín dụng nghỉ bù');
   await service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-01-06', codes: [] }] });
 
   // Trực 13/01 + 15/01, nghỉ bù 17/01 (trừ ca 15/01). Bỏ ca 15/01 được — nghỉ bù chuyển sang ca 13/01; bỏ tiếp ca 13/01 thì chặn.
