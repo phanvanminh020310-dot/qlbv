@@ -4,7 +4,7 @@
 >
 > **Trạng thái:** tài liệu yêu cầu và tiêu chí nghiệm thu. Đây chưa phải thông báo rằng toàn bộ 71 trang đã được redesign.
 >
-> **Cập nhật:** 2026-12-10 · Nhánh `main` đang ở `0943411` tại thời điểm rà soát.
+> **Cập nhật:** 2026-12-10 · Nhánh `main` đang ở `8d00d0d` tại thời điểm rà soát.
 
 ---
 
@@ -29,14 +29,25 @@ Hãy tạo một giao diện “hospital operations software”: nền sáng tin
 - Không tạo card lồng card, badge/pill cho mọi thứ, icon trang trí không có nghĩa, shadow nặng, bo góc quá lớn, typography quá nhỏ hoặc palette trạng thái tuỳ tiện.
 - Không đổi text, nhãn nghiệp vụ, thứ tự cột, quy tắc chấm công, quyền, route, API, định dạng export, data-testid hay behavior đang được người dùng dựa vào nếu không có yêu cầu riêng.
 
+THIẾT KẾ LẠI LUỒNG THAO TÁC — KHÔNG CHỈ ĐỔI MÀU VÀ CARD
+- Audit từng phân hệ theo nhiệm vụ thật: người dùng vào từ đâu, cần xem/so sánh/chọn gì, thao tác chính/phụ là gì, trạng thái sau mỗi hành động, cách huỷ/hoàn tác và đường thoát. Tạo interaction map trước khi sửa component.
+- Với mỗi bảng/grid, định nghĩa rõ: row/column identity, sort/filter/search, selection, pagination/virtualization, fixed/sticky rows/columns, cell editing, bulk action, toolbar/context menu, empty/loading/error, keyboard focus và mobile fallback. Không thêm affordance (click row, double click, drag, swipe, long press) nếu không có chỉ dẫn và alternative keyboard/touch rõ.
+- Với nút/menu/tabs/accordion/drawer/dialog/popover: xác định hành động, trạng thái open/closed, trigger, close behavior (Escape, click outside khi an toàn, nút đóng), focus vào đâu khi mở, trả focus về đâu khi đóng, disabled/pending state, và thứ tự tab. Không để overlay che mất trạng thái hoặc nút lưu.
+- Bố trí CTA theo tần suất và mức độ rủi ro: hành động chính ổn định một vị trí; hành động hàng loạt chỉ hiện khi chọn dòng; hành động phá huỷ tách khỏi hành động lưu/duyệt; không dùng icon-only nếu không có accessible name và tooltip.
+- Khi dữ liệu chưa lưu: không đóng modal, đổi tab, đổi route, đổi nhân viên/kỳ hoặc reset form âm thầm. Báo rõ thay đổi chưa lưu và cho ở lại/huỷ/tiếp tục; giữ draft khi request lỗi.
+- Với save async: khóa double submit, hiển thị pending, chống request trùng, báo kết quả đúng sau phản hồi server; rollback optimistic UI nếu lỗi; không tự retry hành động không idempotent.
+- Mọi thao tác ảnh hưởng dữ liệu phải giữ endpoint, payload, validation và quyền hiện hữu. Đổi cách bấm/drag không được vô tình đổi selection hay ghi dữ liệu. Bulk edit, reorder hoặc swipe-to-delete không được thêm nếu chưa có xác nhận nghiệp vụ và test hồi quy.
+- Tối ưu thao tác lặp bằng keyboard shortcut/chọn nhiều chỉ khi có nhu cầu, có discoverability, không xung đột browser/OS, không cản người dùng screen reader và luôn có đường dùng chuột/touch.
+
 CÁCH LÀM — KHÔNG ĐƯỢC BẮT ĐẦU BẰNG VIỆC SỬA 71 TRANG MỘT LƯỢT
 1. Đọc README, package scripts, globals.css, app shell/sidebar/topbar, design tokens, các component Button/Card/Input/Table/Dialog/Tabs/PageHeader, auth/layout, module CSS và lịch sử commit. Kiểm tra trạng thái Git; giữ nguyên mọi thay đổi có sẵn.
 2. Lập inventory mọi route và gom thành archetype: dashboard, danh sách/bảng, form/edit, detail, workflow/approval, calendar/schedule, analytics/report, admin/config, kiosk/mobile scan. Nêu các route trọng yếu và các component dùng chung trước khi sửa.
-3. Audit ảnh chụp ở light/dark và các chiều rộng tối thiểu 1440, 1024, 768, 390, 320 px; kiểm tra cả page cuộn, dialog/dropdown, sticky header/sidebar, table overflow và trạng thái hover/focus/disabled/loading/error/empty. Nếu chưa có login/test data, ghi rõ blocker, không giả vờ đã test.
-4. Viết design read ngắn: người dùng chính, tác vụ tốn thời gian nhất, rủi ro khi bấm nhầm, cấu trúc thông tin, điểm lệch hệ thống. Chốt token và 2–4 màn hình đại diện làm pilot trước. Tránh làm thay đổi rộng trước khi review pilot.
-5. Chuẩn hoá token + component dùng chung; sau đó migrate theo archetype/module nhỏ, không làm big-bang. Mỗi nhóm thay đổi phải build/typecheck/test và kiểm tra screenshot trước/sau.
-6. Chỉ khi pilot đạt tiêu chí mới lan ra toàn hệ thống. Dùng diff nhỏ, giữ business logic và data contract. Không làm refactor backend/migration trong công việc UI.
-7. Chạy test, typecheck, production build; dùng browser thật/Playwright nếu môi trường có. Lưu ảnh ở các viewport và theme. Tổng hợp route đã audit, route đã đổi, chưa đổi, lỗi còn mở và cách rollback.
+3. Với mỗi phân hệ, lập task flow theo vai trò: entry point → xem/tìm/lọc → chọn đối tượng → thao tác → xác nhận/lưu → phản hồi → quay lại/đóng/undo. Đánh dấu bước có nguy cơ nhầm nhân viên/người bệnh/khoa/kỳ hoặc ghi đè dữ liệu; xác minh từ source/test, không suy đoán.
+4. Audit ảnh chụp ở light/dark và các chiều rộng tối thiểu 1440, 1024, 768, 390, 320 px; kiểm tra cả page cuộn, dialog/dropdown, sticky header/sidebar, table overflow và trạng thái hover/focus/disabled/loading/error/empty. Nếu chưa có login/test data, ghi rõ blocker, không giả vờ đã test.
+5. Viết design read ngắn: người dùng chính, tác vụ tốn thời gian nhất, rủi ro khi bấm nhầm, cấu trúc thông tin, điểm lệch hệ thống. Chốt token và 2–4 màn hình đại diện làm pilot trước. Tránh làm thay đổi rộng trước khi review pilot.
+6. Chuẩn hoá token + component dùng chung; sau đó migrate theo archetype/module nhỏ, không làm big-bang. Mỗi nhóm thay đổi phải build/typecheck/test và kiểm tra screenshot trước/sau.
+7. Chỉ khi pilot đạt tiêu chí mới lan ra toàn hệ thống. Dùng diff nhỏ, giữ business logic và data contract. Không làm refactor backend/migration trong công việc UI.
+8. Chạy test, typecheck, production build; dùng browser thật/Playwright nếu môi trường có. Lưu ảnh ở các viewport và theme. Tổng hợp route đã audit, route đã đổi, chưa đổi, lỗi còn mở và cách rollback.
 
 YÊU CẦU HỆ THỐNG THIẾT KẾ
 - Tạo một nguồn chuẩn cho token màu, typography, spacing, radius, border, elevation, focus ring, z-index, breakpoints và motion; dùng CSS variables semantic thay vì ghép màu Tailwind rời rạc khắp nơi.
@@ -52,6 +63,9 @@ RESPONSIVE VÀ THAO TÁC
 - Mobile 390 px và nhỏ nhất 320 px: không có overflow ngang ở page shell; bảng ma trận lớn có phương án cuộn ngang có chỉ dẫn/frozen identity columns hoặc chuyển sang danh sách theo nhân viên/ngày nếu không làm mất khả năng so sánh. Không ẩn hành động quan trọng không có đường truy cập thay thế.
 - Touch target mục tiêu tối thiểu 44×44 CSS px cho hành động thường dùng; vùng bấm có nhãn accessible.
 - Tôn trọng `prefers-reduced-motion`; motion ngắn, có mục đích, không làm chậm nhập liệu/đọc bảng. Tránh transition trên tất cả thuộc tính.
+- Mỗi hành động mở/đóng phải có quy tắc nhất quán: drawer mở từ nút nào, overlay có đóng bằng Escape không, click ngoài có an toàn không, focus vào tiêu đề/control nào, đóng xong focus quay về đâu. Tab/panel giữ state khi chuyển nếu không gây stale data; nếu route đổi thì báo state đã đổi.
+- Với grid/table có edit: chọn rõ cell/row selection và edit mode; không dùng click một lần vừa chọn vừa ghi. Enter/F2 hoặc nút sửa có thể bắt đầu edit nếu pattern nhất quán; Escape huỷ draft ô; Enter/Tab commit đúng theo quy tắc đã có; lỗi giữ nguyên draft và focus về ô lỗi. Không thêm keyboard shortcut làm submit/delete bất ngờ.
+- Drag-and-drop chỉ dùng cho sắp xếp có thể đảo ngược; có drag handle riêng, trạng thái kéo, vùng thả, phương án nút “Lên/Xuống” hoặc menu cho keyboard/touch. Không dùng swipe/long-press để xoá hoặc ghi dữ liệu nếu không có bước xác nhận rõ.
 
 ACCESSIBILITY VÀ AN TOÀN NGHIỆP VỤ
 - Mục tiêu WCAG 2.2 AA: tương phản chữ thường tối thiểu 4.5:1; chữ lớn và thành phần đồ hoạ/viền điều khiển quan trọng tối thiểu 3:1. Không chỉ dùng màu để phân biệt trạng thái; có text/icon/pattern phù hợp.
@@ -82,10 +96,11 @@ Hãy bắt đầu bằng audit và kế hoạch pilot; không cài skill/script 
 
 ### 2.1 Các commit gần nhất trên `main`
 
-Rà soát lịch sử tại `0943411`:
+Rà soát lịch sử tại `8d00d0d`:
 
 | Commit | Nội dung | Ý nghĩa với đợt thiết kế |
 |---|---|---|
+| `8d00d0d` | Thêm design contract cho đợt chuẩn hoá giao diện | Đợt tiếp theo bổ sung interaction map và tiêu chí thao tác an toàn xuyên phân hệ; tài liệu vẫn là hướng dẫn, chưa phải redesign toàn bộ. |
 | `0943411` | Sửa tương phản bảng chấm công ở giao diện tối | Đã thêm quy tắc scoped cho `.att-board`; kiểm chứng theme không chỉ ở màu nền tổng thể mà từng ô và chữ. |
 | `873ce92` | Tăng độ tương phản viền bảng chấm công | Tăng viền lưới bảng. Cần review bằng browser; screenshot gần nhất cho thấy vẫn cần kiểm định hiển thị thực tế. |
 | `4e33045` | Hiện mặc định phần đếm công và tăng viền bảng | Chỉnh mặc định hiển thị phần ký hiệu/tính công trong bảng. |
@@ -236,6 +251,66 @@ Các mã dưới đây là **điểm khởi đầu**, không được thay trự
 
 ---
 
+## 6.1 Thiết kế luồng thao tác xuyên phân hệ
+
+Agent phải cải thiện **cách người dùng tìm, mở, thao tác, xác nhận, đóng và quay lại chức năng**, không chỉ sắp xếp lại card. Trước khi đổi layout, lập bản đồ tác vụ có vai trò và rủi ro dữ liệu:
+
+| Điểm trong luồng | Câu hỏi bắt buộc | Tiêu chí thiết kế |
+|---|---|---|
+| Vào chức năng | Người dùng đến từ sidebar, dashboard, link chi tiết hay thông báo? | Breadcrumb/tiêu đề/đối tượng hiện tại rõ; active nav đúng; không tạo nhiều đường dẫn trùng gây nhầm. |
+| Tìm và thu hẹp | Có search, filter, kỳ, khoa, trạng thái? | Control đặt gần dữ liệu; filter active nhìn thấy; reset dễ tìm; không mất filter ngoài ý muốn khi mở/đóng detail. |
+| Chọn đối tượng | Đang thao tác trên nhân viên, người bệnh, tài sản, khoa hay kỳ nào? | Tên + mã/định danh phải hiển thị ở điểm xác nhận; selection không mơ hồ; không ngầm đổi đối tượng khi load lại. |
+| Thực hiện | Đây là xem, sửa, duyệt, xuất, khoá hay xoá? | Nút dùng động từ rõ; primary/secondary/destructive phân biệt; action gần hàng tương ứng; quyền disabled có lý do. |
+| Xác nhận/lưu | Có lưu tức thì, lưu theo form, autosave hay transaction nhiều bước? | Hiển thị phạm vi ảnh hưởng; pending; khóa double-submit; phản hồi success/error chỉ sau kết quả server. |
+| Hoàn tất/quay lại | Đóng modal quay về đâu? Filter/scroll/selection có giữ? | Trả focus về trigger; giữ context khi hợp lý; trạng thái mới được cập nhật và thông báo. |
+| Huỷ/đóng | Có draft chưa lưu hoặc request đang chạy? | Cảnh báo mất thay đổi; cancel an toàn; không đóng trong lúc mutation không thể huỷ mà không báo. |
+
+### Bố cục bảng và grid
+
+1. **Chọn đúng mô hình:** HTML table cho dữ liệu đọc; data grid chỉ khi cần tương tác từng ô/selection/keyboard; calendar/schedule grid cho thời gian; card list cho mobile nếu có thể giữ đủ định danh và so sánh. Đừng gắn role `grid` vào table tĩnh nếu không triển khai đầy đủ keyboard model.
+2. **Thông tin nhận diện:** cột tên/mã/đơn vị và kỳ/ngày là anchor; freeze/sticky có giới hạn, z-index đúng; không để sticky columns che tiêu đề hoặc cell đang focus.
+3. **Toolbar theo ngữ cảnh:** search/filter/export luôn sẵn khi phù hợp; bulk action chỉ hiện khi có dòng chọn và ghi rõ số lượng/đối tượng tác động; nhóm action hiếm vào menu “Thêm”.
+4. **Sort/filter:** thể hiện cột đang sort, chiều sort, filter áp dụng và count kết quả; không sắp xếp nếu thay đổi thứ tự làm mất thứ bậc nghiệp vụ (ví dụ thứ tự ưu tiên hoặc STT cố định).
+5. **Selection/edit:** phân biệt checkbox chọn dòng với click mở chi tiết và click edit cell. Hành vi nhất quán trên cả row/cell; tránh cả row là link khi row chứa nút/input.
+6. **Edit cell:** chỉ bật nếu hành vi hiện hữu cho phép; ô focus có outline rõ; trạng thái chưa lưu/lỗi/locked rõ; điều hướng Tab/Enter không nhảy tới đối tượng khác một cách bất ngờ; không commit khi chỉ đổi focus nếu hiện tại không làm vậy.
+7. **Table density:** cung cấp density compact/comfortable chỉ khi có nhu cầu; giữ line-height đọc được, hit target đủ lớn. Không giảm font để ép tất cả cột vào viewport; cuộn trong table container, có hint cuộn và giữ cột định danh.
+8. **Long data:** pagination/virtualization chỉ sau khi đo; giữ selection/filter khi chuyển page nếu expected; không giả lập virtual rows làm screen reader mất thông tin.
+9. **Empty/error/loading:** skeleton phản ánh cấu trúc; empty state nói filter nào đang loại hết dữ liệu và cách reset; lỗi giữ filter/draft, có retry; partial error không che dữ liệu còn đọc được.
+10. **Chống thao tác nhầm:** với bảng chấm công/nhân sự, cell label accessible chứa tên + ngày; đang focus phải hiện cả dòng và cột nhưng không làm nội dung mờ; trước khi lưu bulk change cho xem summary đối tượng và số ô bị ảnh hưởng.
+
+### Mẫu interaction cần audit theo phân hệ (xác minh với code/role hiện hành trước khi đổi)
+
+| Phân hệ | Context luôn cần thấy | Bố cục thao tác nên xem xét | Guard chống nhầm |
+|---|---|---|---|
+| Hồ sơ bệnh án | Bệnh nhân + mã hồ sơ/đợt khám + trạng thái | Timeline/section hồ sơ, panel phụ, hành động theo quyền và trạng thái workflow | Trước hành động ảnh hưởng hồ sơ, xác nhận đúng bệnh nhân/đợt; tránh đặt action lâm sàng sát nhau; không tự đổi tab/record khi refresh. |
+| Chấm công | Khoa/phòng + tháng + tên/MANV + ngày đang chọn | Toolbar filter tháng/khoa; cố định cột định danh; cell grid; phần tính tổng có toggle; legend ngày | Accessible label cho nhân viên + ngày; hover/focus cả row/column; không lưu do rê/chọn; pending cell rõ; bulk update phải có preview. |
+| Lịch trực | Khoa/phòng + tuần/tháng + người/ca | Calendar/grid có chuyển kỳ và filter; side panel chi tiết khi cần giữ lịch nền | Drag chỉ nếu nghiệp vụ hiện tại cho phép; chỉ lưu sau xác nhận/response server; hiển thị xung đột/khóa trước khi commit. |
+| Tài sản | Mã tài sản/serial + vị trí + trạng thái vòng đời | List có filter/search, detail pane, scan/barcode flow; nhóm action theo trạng thái | Confirm đúng mã tài sản và vị trí; nhận/điều chuyển/kiểm kê không được chạy do click row; giữ trace/audit hiện có. |
+| Công việc/dự án | Tên task + người phụ trách + hạn + trạng thái | List/board/calendar tùy tác vụ; lọc nhanh; menu row; detail side panel | Đổi trạng thái qua transition được server chấp nhận; drag/drop không được vượt permission/workflow; tránh mất draft khi mở task khác. |
+| Báo cáo | Kỳ + đơn vị + bộ lọc + thời điểm áp dụng | Filter bar/panel, preview bảng/chart, export action tách biệt | Trước export hiển thị scope/kỳ; disable nếu filter chưa hợp lệ; không để export lấy nhầm filter cũ hoặc nhiều khoa ngoài ý muốn. |
+| Quản trị/cấu hình | Đối tượng cấu hình + phạm vi ảnh hưởng | Form sectioned, action lưu/hủy cố định, preview/diff nếu setting ảnh hưởng nhiều người | Nêu rõ phạm vi và hiệu lực; cảnh báo dirty state; destructive action tách xa save; không tự áp dụng khi chỉ đổi tab. |
+
+Bảng này là **checklist audit**, không khẳng định mọi chức năng đều có đúng workflow trên. Đọc source, permission, API và tests để xác nhận từng luồng trước khi đề xuất thay đổi.
+
+### Quy tắc nút, menu, modal, tab và chuyển màn
+
+- Dùng button cho action, link cho điều hướng; không gắn click handler vào text/div nếu thiếu semantics và keyboard support.
+- Một vùng có một primary CTA. Lưu/duyệt nằm ở vị trí ổn định; Cancel/Back là secondary; Delete/Lock/Reject có màu semantic và khoảng cách. Icon-only chỉ được dùng khi icon phổ biến, có accessible name và tooltip.
+- Menu mở bằng click/keyboard, giữ focus logic; Escape đóng; click ngoài đóng khi không có draft/hoặc đóng không làm mất dữ liệu; menu item điều hướng phải đóng menu. Không dùng hover-only menu.
+- Modal/dialog: tiêu đề nêu đối tượng và tác vụ; focus vào heading hoặc field đầu tiên theo context; Escape/backdrop theo mức an toàn; close trả focus về trigger. Dialog form có unsaved guard; modal không được vượt viewport và nội dung dài có vùng cuộn bên trong.
+- Drawer dùng cho detail/filters khi cần giữ context bảng; mobile drawer phải có focus trap/close control; mở panel không làm mất scroll/filter của list.
+- Tabs không dùng làm thay thế cho phân cấp trang nếu nội dung có thể deep-link; khi đổi tab có draft thì guard; active tab luôn nhìn ra được và keyboard arrow hỗ trợ khi phù hợp.
+- Toast chỉ cho kết quả ngắn, không thay thế lỗi inline hoặc xác nhận nguy hiểm; thông điệp phải nêu việc gì đã xảy ra, không chỉ “Thành công”.
+- Swipe chỉ dùng cho thao tác không phá huỷ hoặc khi có affordance rõ; không đặt delete/approve thành gesture ẩn. Drag có handle và phương án keyboard/touch. Không thêm shortcut toàn cục trùng browser.
+
+### Contract an toàn dữ liệu và release một lệnh
+
+- UI redesign không được thay đổi API/payload/validation/permission, unique keys, thứ tự nghiệp vụ, idempotency, transaction hay audit log. Không thêm autosave hoặc optimistic save nếu chưa chứng minh phù hợp API hiện tại.
+- Không thực hiện mutation chỉ bằng hover, focus, row select, mở/đóng panel, đổi tab, scroll, swipe hay kéo thả. User phải chủ động xác nhận action ghi dữ liệu; disable double-submit khi đang pending.
+- Test trước/sau ở dữ liệu giả lập và snapshot DB; kiểm tra quyền từng role, request payload, server validation, optimistic rollback, stale data, refresh/retry, double click, chuyển route khi pending và đóng tab khi còn draft.
+- Phạm vi giao diện thuần phải giữ **không có migration/backend data change**. Sau khi merge, quy trình deploy VPS phải chỉ cần một lệnh chuẩn `cd /opt/qlbs && sudo bash deploy/update.sh` (không thêm lệnh build/restart thủ công, không dùng `--web` nếu script tự nhận diện diff). Chạy CI/typecheck/build trước; update script phải hoàn tất health check. Nếu có migration bắt buộc, không hứa “một lệnh không lỗi” trước khi test upgrade trên bản sao của database cũ và đường rollback.
+- Không tuyên bố deploy production đã thành công khi chỉ có unit test/build; chỉ xác nhận sau khi chạy trên VPS và kiểm tra health/logs.
+
 ## 7. Responsive matrix và kiểm thử
 
 | Viewport | Kiểm tra bắt buộc |
@@ -258,13 +333,18 @@ Mỗi viewport phải được xem ở **light và dark**. Screenshot kiểm tra
 
 ---
 
-## 8. Cách dùng Taste Skill an toàn và phù hợp
+## 8. Skill và tài liệu tham khảo cho từng loại vấn đề
 
-Taste Skill là một bộ agent skills công khai trong GitHub; mô tả nó nhấn mạnh art direction, tránh UI chung chung và kiểm tra trang trong browser. Skill `design-taste-frontend` hướng mạnh đến company/marketing pages và chứa quy tắc hero, section-height, photo, moments/effects. QLBV là ứng dụng vận hành bệnh viện nên **chỉ mượn các nguyên tắc hữu ích**: có design read, nhất quán art direction, không dùng template vô thức, kiểm tra bằng screenshot/browser và tiêu chí hoàn thiện rõ. Không đưa ảnh/hero/scroll scene hoặc quy tắc “one section per screen” vào bảng/form nghiệp vụ.
+Dùng các nguồn này để tham khảo phương pháp, không coi số sao hay checklist của bên thứ ba là bằng chứng UI của QLBV đã đạt. Không cài/copy code chỉ vì skill nổi tiếng; agent phải xem README/SKILL.md, license, phạm vi, phiên bản/commit, dependencies và tác động trước.
 
-Nguồn tham khảo:
-- Repo: <https://github.com/Leonxlnx/taste-skill>
-- Skill chính: <https://github.com/Leonxlnx/taste-skill/blob/main/skills/taste-skill/SKILL.md>
+| Nguồn | Phù hợp tham khảo | Giới hạn cần nhớ |
+|---|---|---|
+| [Taste Skill — `design-taste-frontend`](https://github.com/Leonxlnx/taste-skill) | Art direction, chống giao diện generic, consistency và browser-check. | Hướng nhiều đến company/marketing pages, hero/section/photos/moments. Không áp dụng one-section-per-screen, ảnh lớn hay scroll scene vào dashboard/bảng nghiệp vụ. |
+| [UI UX Pro Max Skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | Tạo design-system direction; gợi ý palette/typography/UX rules, domain, chart và stack; có khuyến cáo anti-patterns. Dùng như checklist để so sánh phương án, đặc biệt no purple-gradient. | Kết quả generator là đề xuất, không phải thiết kế đúng tuyệt đối; phải fit với brand hiện tại, tiếng Việt, hospital workflows, Tailwind v4 và component stack. Không nhận token/palette mà chưa contrast-check. |
+| [Yafa-UI Dashboard Agent Skill](https://github.com/rejourneyco/yafa-ui-dashboard) | Dashboard/admin analytics, sidebar, KPI/chart/table/filter, responsive behavior và states; liên quan hơn Taste Skill đối với data-heavy product surfaces. | Chỉ lấy patterns phù hợp từng dashboard; không chuyển toàn bộ dashboard template thành layout bắt buộc cho hồ sơ, lịch, form hoặc chấm công. |
+| [React Aria — Table / Interactions](https://react-aria.adobe.com/Table/useTable.html) | Reference cho semantics, roving focus, arrow-key navigation, sorting/selection announcements, focus restoration, overlay behavior. | Đây là interaction/accessibility library/reference, không phải “skill” và không đồng nghĩa phải thay thư viện hiện tại. Chỉ mượn behavior patterns tương thích DOM/component có sẵn. |
+
+Taste Skill là agent-skill công khai trên GitHub; mô tả chính nhấn mạnh art direction và kiểm tra browser. UI UX Pro Max công bố searchable design/UX guidance cho nhiều ngành và stack; Yafa tập trung dashboard; React Aria mô tả bảng có tương tác và keyboard. Các nguồn này bổ trợ nhau: **Taste = visual direction; UI UX Pro Max = design-system/UX prompts; Yafa = dashboard architecture patterns; React Aria = interaction semantics/accessibility.** Không có nguồn nào được áp nguyên xi lên toàn bộ app.
 
 Trước khi cài skill/script bên thứ ba vào repo, agent phải nêu rõ cần cài gì, phiên bản/commit nào, files nào sẽ thêm, license và tác động. Không tự động chạy installer hoặc để script sửa hàng loạt. Với dự án này, tài liệu này là project-specific design contract; không thay thế audit bảo mật hoặc kiểm tra code của skill.
 
@@ -294,8 +374,11 @@ Mỗi phase có thể phát hành nhỏ; không yêu cầu một release chứa 
 
 ### Functional safety
 - [ ] Không đổi route, quyền, API, validation, business rules, output/export, DB hoặc dữ liệu cũ.
-- [ ] Bảng giữ identifier đối tượng và kỳ/ngày; màu trạng thái có text/icon tương trợ.
-- [ ] Saving/error/empty/disabled/locked đều nói rõ trạng thái.
+- [ ] Task flow theo role ghi rõ entry → find/filter → select → action → confirm/save → feedback → close/back/undo.
+- [ ] Bảng giữ identifier đối tượng và kỳ/ngày; selection/edit/open-detail không bị trộn; màu trạng thái có text/icon tương trợ.
+- [ ] Saving/error/empty/disabled/locked đều nói rõ trạng thái; lỗi không làm mất draft.
+- [ ] Modal/menu/drawer/tab có quy tắc mở/đóng/focus/Escape/click-outside/unsaved changes rõ ràng.
+- [ ] Double submit, stale data, retry, close while pending và hành động nhiều dòng được kiểm thử.
 - [ ] Không có action nguy hiểm đặt cạnh CTA chính mà không xác nhận.
 
 ### Responsive/accessibility
