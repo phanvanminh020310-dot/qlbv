@@ -1,0 +1,94 @@
+# QLBV — Phase 0: kiểm kê và audit giao diện
+
+**Ngày audit:** 2026-12-10  
+**Branch / commit:** `main` / `d44723f`  
+**Loại audit:** đọc source + cấu trúc, chưa có browser login/test data; không phải xác nhận visual toàn bộ route.  
+**DB/deploy:** không truy cập, không sửa, không chạy migration hay `update.sh`.
+
+---
+
+## 1. Kết quả kiểm kê
+
+Đếm tự động `frontend/src/app/**/page.tsx`: **71 route page**. Tổng hợp theo module:
+
+| Module | Số route | Archetype chính | Ưu tiên audit |
+|---|---:|---|---|
+| Tài sản | 17 | dashboard, list, detail, inventory scan, transaction, report, catalog | P0/P1: số lượng lớn, nhiều hành động vòng đời/scan |
+| Quản trị | 15 | CRUD, settings, audit, backup/restore, schema, SQL, printing | P0/P1: thao tác quyền/cấu hình/backup có rủi ro cao |
+| Công việc | 10 | overview, list, Kanban, calendar, detail, project, report, template | P1: tương tác row/status/calendar cần nhất quán |
+| Lịch trực | 7 | schedule grid, personal schedule, requests, period/catalog, tracking | P0/P1: xếp lịch, duyệt/đổi ca, nhiều trạng thái |
+| Báo cáo | 6 | input, view, summary, templates, custom reports | P1: filter, kỳ dữ liệu, export cần rõ scope |
+| Hồ sơ bệnh án | 4 | list, create, detail, workflow | P0: định danh đúng bệnh nhân/phiếu, workflow và audit |
+| Chấm công | 2 | attendance matrix, catalog/config | P0: tránh nhầm nhân viên/ngày, bảng dày dữ liệu |
+| Dashboard | 2 | dashboard, custom dashboard detail | P1: KPI/chart phải có ngữ cảnh và đơn vị |
+| Cá nhân | 2 | profile, password | P2 |
+| Thông báo | 1 | notification list | P2 |
+| Tiện ích mã truy cập `/ts/[code]` | 1 | public/utility | P1: xác định mục đích/permission từ route/API |
+| Public/root/login/kiosk/scan | 4 | login, root, kiosk, scan | P0: kiosk/scan dùng ngoài app shell, cần audit thiết bị và offline/touch |
+
+### Danh sách route đã phát hiện
+
+- **Tài sản (17):** `/tai-san`, `/tai-san/[id]`, `/tai-san/bao-cao`, `/tai-san/bao-tri`, `/tai-san/danh-muc`, `/tai-san/doanh-nghiep`, `/tai-san/in-tem`, `/tai-san/khau-hao`, `/tai-san/kiem-ke`, `/tai-san/kiem-ke/[id]`, `/tai-san/kiem-ke/[id]/quet`, `/tai-san/nghiep-vu`, `/tai-san/nghiep-vu/[id]`, `/tai-san/nghiep-vu/tao-moi`, `/tai-san/so-quan-ly`, `/tai-san/tra-cuu`, `/tai-san/danh-sach`.
+- **Quản trị (15):** `/quan-tri/cau-hinh`, `/quan-tri/chuc-danh`, `/quan-tri/chuc-vu`, `/quan-tri/khoa-phong`, `/quan-tri/kiosk-khan-cap`, `/quan-tri/loai-nhan-vien`, `/quan-tri/mau-in`, `/quan-tri/nguoi-dung`, `/quan-tri/nhat-ky`, `/quan-tri/sao-luu`, `/quan-tri/so-do-csdl`, `/quan-tri/tac-vu`, `/quan-tri/tien-ich`, `/quan-tri/truy-van-sql`, `/quan-tri/vai-tro`.
+- **Công việc (10):** `/cong-viec`, `/cong-viec/[id]`, `/cong-viec/bao-cao`, `/cong-viec/danh-sach`, `/cong-viec/du-an`, `/cong-viec/du-an/[id]`, `/cong-viec/kanban`, `/cong-viec/khoi-luong`, `/cong-viec/lich`, `/cong-viec/mau`.
+- **Lịch trực (7):** `/lich-truc`, `/lich-truc/cua-toi`, `/lich-truc/danh-muc`, `/lich-truc/ky-lich`, `/lich-truc/lich-hoc`, `/lich-truc/theo-doi-xac-thuc`, `/lich-truc/yeu-cau`.
+- **Báo cáo (6):** `/bao-cao`, `/bao-cao/mau`, `/bao-cao/nhap-lieu`, `/bao-cao/tong-hop`, `/bao-cao/tuy-bien`, `/bao-cao/tuy-bien/[id]`.
+- **Hồ sơ bệnh án (4):** `/ho-so-benh-an`, `/ho-so-benh-an/[id]`, `/ho-so-benh-an/quy-trinh`, `/ho-so-benh-an/tao-moi`.
+- **Chấm công (2):** `/cham-cong-truc`, `/cham-cong-truc/danh-muc`.
+- **Dashboard (2):** `/dashboard`, `/dashboard/trang/[id]`.
+- **Cá nhân (2):** `/ca-nhan`, `/ca-nhan/doi-mat-khau`.
+- **Thông báo (1):** `/thong-bao`.
+- **Tiện ích mã truy cập (1):** `/ts/[code]`.
+- **Public/kiosk/scan/root (4):** `/`, `/login`, `/kiosk/[roomCode]`, `/scan/[sessionId]`.
+
+---
+
+## 2. Shared UI / interaction baseline (source audit)
+
+### Đã xác nhận từ source
+
+- Stack: Next.js App Router, React, TypeScript, Tailwind CSS v4; 71 page routes; global theme ở `frontend/src/app/globals.css`; shared primitives trong `frontend/src/components/ui` và `frontend/src/components/shared`.
+- Shell: desktop sidebar sticky 288 px; mobile sidebar dạng overlay/drawer; `AppShell` đóng drawer bằng Escape, có skip link và `Ctrl/⌘+K` focus tìm menu. Sidebar lưu trạng thái nhóm bằng localStorage, lọc theo permission và prefetch route khi idle.
+- Topbar có search theo ngữ cảnh, theme switch, notification popover; theme lưu trong localStorage. Cần test lần tải đầu để xem flash theme và click-away/focus của từng popover.
+- `Button`, `Card`, `Input`, `TableWrap`, `Dialog`, `CrudTable`, `PageHeader` là các shared component ảnh hưởng nhiều route. Button dùng CSS variables cho primary; Card mặc định border + shadow; TableWrap dùng table border-collapse; CRUD table có sort/filter/pagination/form/delete.
+- `globals.css` có token theme sáng/tối nhưng utility classes trực tiếp (`bg-white`, `text-slate-*`, `dark:*`) vẫn phổ biến. Primary token hiện thiên xanh lá, trong khi chủ sản phẩm yêu cầu direction trắng–xanh/blue. Cần migrate từng component có test, không thay màu toàn cục một lượt.
+- Tìm kiếm pattern `gradient` trong `frontend/src`: có ở dashboard, login, hồ sơ cá nhân, attendance, tài sản, kiosk/scan và inventory scan. Có gradient teal–sky/indigo và teal–green; chưa kết luận gradient nào phải bỏ trước khi chụp màn hình/kiểm tra meaning. Màu violet/indigo cũng xuất hiện ở nhãn loại cột formula/manual và báo cáo; đó có thể là taxonomy semantic nên không được xoá hàng loạt.
+
+### Rủi ro tương tác cần ưu tiên xác minh (P0)
+
+1. **Shared `Dialog` chưa quản lý trọn focus lifecycle:** source có `role="dialog"` và `aria-modal`, nhưng chưa thấy `aria-labelledby`/`aria-describedby` liên kết ID, initial focus, focus trap hay trả focus về trigger. Escape luôn gọi `onClose`; không có guard chung cho pending/dirty form.
+2. **CRUD modal có thể bỏ draft âm thầm:** `CrudTable` truyền `onClose` để đóng create/edit dialog và xoá state; Dialog nghe Escape và gọi callback này. Nếu người dùng đang nhập mà bấm Escape/đóng, source hiện tại không hỏi xác nhận unsaved changes. Cần thiết kế, test và sửa cẩn thận vì shared component dùng nhiều danh mục.
+3. **Sort header trong CRUD chưa có semantics button:** `Th` nhận `onClick` trực tiếp; tiêu đề cột sortable không thể hiện rõ keyboard operation/`aria-sort` theo source đã xem. Cần kiểm tra screen reader và keyboard, sau đó pilot riêng.
+4. **Row click có thể xung đột action:** shared `Tr` có `onClick` toàn dòng, action buttons stopPropagation ở cột action; cần kiểm tra mọi trang truyền `onRowClick`, vùng bấm input/checkbox/link trong row và keyboard focus để tránh mở detail ngoài ý muốn.
+5. **Nhiều thao tác destructive dùng `window.confirm`:** xuất hiện ở inventory scan, group management, HSBA attachments/comments, print designer, custom reports, studio, tasks, attendance catalog. Không thay đồng loạt trước khi kiểm kê mức rủi ro/dirty state; native confirm có hành vi browser và không cho biết đối tượng/phạm vi nhất quán.
+6. **Mobile drawer:** Escape và click backdrop đóng; cần kiểm tra lock body scroll, focus trap/restore, aria semantics, kích thước target và không đóng khi click vào nội dung.
+
+Đây là findings từ code, chưa phải test chứng minh có lỗi trong production; phải dựng test để xác nhận trước khi sửa.
+
+---
+
+## 3. Phân kỳ và trạng thái thực hiện
+
+| Phase | Trạng thái | Đầu ra kế tiếp |
+|---|---|---|
+| 0 — Inventory/source audit | **Đã làm một phần bằng source**; route list và shared interaction risks đã thống kê | Cần browser screenshot/tương tác trên staging, light + dark, desktop + mobile để hoàn tất visual baseline. |
+| 1 — Foundations + pilot | **Chưa bắt đầu sửa giao diện trong lượt này** | Pilot đề xuất: CRUD catalog dùng `CrudTable` + `Dialog` (focus/dirty-state) và một list/table dày dữ liệu; bảng chấm công giữ làm regression benchmark. Chốt token sau ảnh baseline. |
+| 2 — Core workflows | Chưa làm | Chấm công/lịch trực, HSBA, tài sản, công việc; flow theo role và data safety. |
+| 3 — Reports/admin | Chưa làm | Report/filter/export, admin/settings/permissions/audit. |
+| 4 — Responsive/accessibility | Chưa test browser | 1440/1024/768/390/320, theme sáng/tối, keyboard/touch/reduced motion. |
+| 5 — Remove legacy styling | Chưa làm | Tìm gradient/purple/legacy utility theo route map; chỉ xoá khi không mang ý nghĩa nghiệp vụ. |
+
+### Pilot ưu tiên
+
+1. **Shared CRUD + Dialog:** tác động nhiều màn, có rủi ro mất draft; chỉ thay sau khi có regression test create/edit/cancel/Escape/pending/invalid/save error.
+2. **Tài sản list/detail hoặc báo cáo:** chọn sau khi browser review và test role. Không thay dữ liệu / endpoints / migration.
+3. **Bảng chấm công:** benchmark độ rõ lưới, sticky identity, focus cell, light/dark; đã có các commit `4e33045`, `873ce92`, `0943411`, cần chụp ảnh mới trước khi thay tiếp.
+
+---
+
+## 4. Verification blockers và điều kiện tiếp tục
+
+- Workspace không có `frontend/.env.local` hay `backend/.env`; chưa có credential/test user hoặc seed data được cung cấp. Do đó không thể audit screenshot sau đăng nhập hoặc xác nhận permission/workflow trên browser ở thời điểm này.
+- Không được dùng production credential hoặc dữ liệu bệnh nhân thật trong test/screenshot. Cần staging/test account ít quyền phù hợp từng phân hệ hoặc bộ dữ liệu giả lập.
+- Trước khi Phase 1 bắt đầu, cần ảnh/screenshot hoặc access tới staging để xác nhận design direction và test screens. Nếu không có staging, có thể tiếp tục test static/login và unit interaction, nhưng phải ghi rõ các route authenticated chưa kiểm chứng.
+- Phase deploy: chỉ sau merge/CI/build/visual smoke test; UI-only phải không có migration. Không chạy `update.sh` hoặc sửa production như một phần của source audit.
