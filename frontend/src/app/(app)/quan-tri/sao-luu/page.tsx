@@ -195,6 +195,9 @@ export default function BackupsPage() {
       apiFetch<RestoreResult>(`/backups/${encodeURIComponent(name)}/restore`, {
         method: 'POST',
         body: { confirm },
+        // Phục hồi gồm giải nén, snapshot an toàn, transaction CSDL và tệp lưu trữ; phải lâu hơn timeout chung 60 giây.
+        // Giới hạn 14 phút để hoàn tất trước proxyTimeout của Next (15 phút), tránh báo timeout trong khi server còn phục hồi.
+        timeoutMs: 14 * 60 * 1000,
       }),
     onMutate: () => {
       window.__qlbsRestoring = true;
