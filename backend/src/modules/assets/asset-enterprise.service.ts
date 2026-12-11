@@ -39,6 +39,23 @@ const TABLES:any={entities:legalEntities,sites,costCenters,identifiers:assetIden
    const resolved=new Map<number,number>(),acceptedBefore=new Map<number,number>();
    for(const x of previous){resolved.set(x.lineIndex,(resolved.get(x.lineIndex)||0)+x.acceptedQty+x.rejectedQty);acceptedBefore.set(x.lineIndex,(acceptedBefore.get(x.lineIndex)||0)+x.acceptedQty);}
    const plan=planPurchaseReceipt(orderLines,resolved,Array.isArray(body.lines)?body.lines:undefined);
+   const [mainWarehouse]=await tx.select().from(warehouses).where(and(eq(warehouses.code,'MAIN'),eq(warehouses.active,true))).limit(1);
+   const storageByLine=new Map<number,{warehouseId:number;binId:number|null;siteId:number|null;legalEntityId:number|null}>();
+   for(const line of plan){
+    const warehouseId=line.warehouseId??mainWarehouse?.id;
+    if(!warehouseId)throw new BadRequestException('Chưa chọn kho nhận và chưa có kho MAIN mặc định');
+    const [warehouse]=await tx.select().from(warehouses).where(and(eq(warehouses.id,warehouseId),eq(warehouses.active,true))).limit(1);
+    if(!warehouse)throw new BadRequestException(`Kho #${warehouseId} không tồn tại hoặc đã ngừng sử dụng`);
+    let binId:number|null=null;
+    if(line.binId!==null){
+     const [bin]=await tx.select().from(warehouseBins).where(and(eq(warehouseBins.id,line.binId),eq(warehouseBins.warehouseId,warehouse.id),eq(warehouseBins.active,true))).limit(1);
+     if(!bin)throw new BadRequestException(`Vị trí kho #${line.binId} không thuộc kho ${warehouse.name} hoặc đã ngừng sử dụng`);
+     binId=bin.id;
+    }
+    let legalEntityId:number|null=null;
+    if(warehouse.siteId){const [site]=await tx.select({legalEntityId:sites.legalEntityId}).from(sites).where(eq(sites.id,warehouse.siteId)).limit(1);legalEntityId=site?.legalEntityId??null;}
+    storageByLine.set(line.lineIndex,{warehouseId:warehouse.id,binId,siteId:warehouse.siteId,legalEntityId});
+   }
    const normalizedSerials=plan.flatMap(line=>line.serialNumbers.map(value=>value.toUpperCase()));
    if(normalizedSerials.length){
     const duplicateWithinRequest=normalizedSerials.find((value,index)=>normalizedSerials.indexOf(value)!==index);
@@ -54,18 +71,18 @@ const TABLES:any={entities:legalEntities,sites,costCenters,identifiers:assetIden
    const [receipt]=await tx.insert(assetPurchaseReceipts).values({purchaseOrderId:id,receiptCode,requestKey,status:hasRejects?'RECEIVED_WITH_REJECTS':'RECEIVED',note,createdBy:user.id}).returning();
    const created:any[]=[];
    for(const line of plan){
-    const ids:number[]=[];const item=orderLines[line.lineIndex]||{};
+    const ids:number[]=[];const item=orderLines[line.lineIndex]||{};const storage=storageByLine.get(line.lineIndex)!;
     for(let i=0;i<line.acceptedQty;i++){
      const seq=(acceptedBefore.get(line.lineIndex)||0)+i+1;
      const code=`${po.code}-L${line.lineIndex+1}-${String(seq).padStart(2,'0')}`;
      const serialNumber=line.serialNumbers[i]||'';
-     const [a]:any=await tx.insert(assets).values({code,name:line.name,serialNumber,bookId:item.bookId??null,categoryId:item.categoryId??null,originalCost:line.unitCost,status:'TRONG_KHO',createdBy:user.id} as any).returning();
+     const [a]:any=await tx.insert(assets).values({code,name:line.name,serialNumber,bookId:item.bookId??null,categoryId:item.categoryId??null,originalCost:line.unitCost,status:'TRONG_KHO',warehouseId:storage.warehouseId,warehouseBinId:storage.binId,siteId:storage.siteId,legalEntityId:storage.legalEntityId,createdBy:user.id} as any).returning();
      created.push(a);ids.push(a.id);
      await tx.insert(assetIdentifiers).values({assetId:a.id,type:'CODE',value:a.code}).onConflictDoNothing();
      if(serialNumber)await tx.insert(assetIdentifiers).values({assetId:a.id,type:'SERIAL',value:serialNumber.toUpperCase()});
      await tx.insert(assetAssignments).values({assetId:a.id,reason:`Nhận hàng ${receiptCode}`,createdBy:user.id});
     }
-    await tx.insert(assetPurchaseReceiptLines).values({receiptId:receipt.id,lineIndex:line.lineIndex,itemName:line.name,acceptedQty:line.acceptedQty,rejectedQty:line.rejectedQty,unitCost:line.unitCost,rejectionNote:line.rejectionNote,assetIds:ids,serialNumbers:line.serialNumbers});
+    await tx.insert(assetPurchaseReceiptLines).values({receiptId:receipt.id,lineIndex:line.lineIndex,itemName:line.name,acceptedQty:line.acceptedQty,rejectedQty:line.rejectedQty,unitCost:line.unitCost,rejectionNote:line.rejectionNote,assetIds:ids,serialNumbers:line.serialNumbers,warehouseId:storage.warehouseId,binId:storage.binId});
    }
    const nextResolved=new Map(resolved);
    for(const line of plan) nextResolved.set(line.lineIndex,(nextResolved.get(line.lineIndex)||0)+line.acceptedQty+line.rejectedQty);

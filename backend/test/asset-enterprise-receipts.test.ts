@@ -13,7 +13,7 @@ import { AssetEnterpriseService } from '../src/modules/assets/asset-enterprise.s
 const MIGRATIONS = [
   '0000_init_khoi_tao.sql', '0006_phan_he_tai_san.sql', '0049_so_thiet_bi_cntt.sql', '0050_so_thiet_bi_lien_ket.sql',
   '0051_so_quan_ly_tai_san.sql', '0053_tang_cuong_toan_ven_tai_san.sql', '0054_bo_rang_buoc_xoa_mem_tai_san.sql',
-  '0055_asset_enterprise.sql', '0056_asset_enterprise_complete.sql', '0057_asset_partial_receipts.sql', '0058_asset_receipt_serials.sql',
+  '0055_asset_enterprise.sql', '0056_asset_enterprise_complete.sql', '0057_asset_partial_receipts.sql', '0058_asset_receipt_serials.sql', '0059_asset_receipt_warehouse.sql',
 ];
 
 test('PO nhận từng phần: tạo tài sản chỉ cho hàng đạt, chống retry trùng, ghi nhận hàng lỗi và kết thúc PO', async (t) => {
@@ -35,13 +35,16 @@ test('PO nhận từng phần: tạo tài sản chỉ cho hàng đạt, chống 
   assert.equal(po.status, 'DRAFT', 'không cho caller tự dựng trạng thái duyệt/nhận');
   await service.approvePurchaseOrder(po.id, approver);
   await assert.rejects(() => service.update('purchaseOrders', po.id, { items: [{ name: 'Dòng đã đổi', quantity: 99, unitCost: 1 }], status: 'DRAFT' }, maker), /không sửa trực tiếp/);
+  const [mainWarehouse] = await db.select().from(schema.warehouses).where(eq(schema.warehouses.code, 'MAIN'));
+  const [altWarehouse] = await db.insert(schema.warehouses).values({ code: 'WH-ALT', name: 'Kho thiết bị mới', siteId: mainWarehouse.siteId }).returning();
+  const [altBin] = await db.insert(schema.warehouseBins).values({ warehouseId: altWarehouse.id, code: 'A-01', name: 'Kệ A01' }).returning();
   const first = await service.receivePurchaseOrder(po.id, approver, {
-    requestKey: 'arrival-1', lines: [{ lineIndex: 0, acceptedQty: 1, rejectedQty: 1, rejectionNote: 'Móp vỏ khi giao', serialNumbers: ['SN-001'] }],
+    requestKey: 'arrival-1', lines: [{ lineIndex: 0, acceptedQty: 1, rejectedQty: 1, rejectionNote: 'Móp vỏ khi giao', serialNumbers: ['SN-001'], warehouseId: altWarehouse.id, binId: altBin.id }],
   });
   assert.equal(first.status, 'PARTIALLY_RECEIVED');
   assert.equal(first.assets.length, 1, 'chỉ hàng đạt sinh hồ sơ tài sản');
   const replay = await service.receivePurchaseOrder(po.id, approver, {
-    requestKey: 'arrival-1', lines: [{ lineIndex: 0, acceptedQty: 1, rejectedQty: 1, rejectionNote: 'Móp vỏ khi giao', serialNumbers: ['SN-001'] }],
+    requestKey: 'arrival-1', lines: [{ lineIndex: 0, acceptedQty: 1, rejectedQty: 1, rejectionNote: 'Móp vỏ khi giao', serialNumbers: ['SN-001'], warehouseId: altWarehouse.id, binId: altBin.id }],
   });
   assert.equal(replay.idempotentReplay, true);
   assert.equal(replay.assets.length, 1);
@@ -54,6 +57,14 @@ test('PO nhận từng phần: tạo tài sản chỉ cho hàng đạt, chống 
   assert.equal(assets.length, 2);
   assert.deepEqual(assets.map((a) => a.code).sort(), ['PO-RECV-TEST-L1-01', 'PO-RECV-TEST-L1-02']);
   assert.deepEqual(assets.map((a) => a.serialNumber).sort(), ['SN-001', 'SN-002']);
+  assert.ok(mainWarehouse);
+  const firstAsset = assets.find((asset) => asset.serialNumber === 'SN-001')!;
+  const secondAsset = assets.find((asset) => asset.serialNumber === 'SN-002')!;
+  assert.equal(firstAsset.warehouseId, altWarehouse.id, 'gắn đúng kho đã chọn khi nhận');
+  assert.equal(firstAsset.warehouseBinId, altBin.id, 'gắn đúng kệ/bin đã chọn');
+  assert.equal(secondAsset.warehouseId, mainWarehouse.id, 'khi không truyền kho thì dùng kho MAIN mặc định');
+  assert.ok(assets.every((asset) => asset.siteId === mainWarehouse.siteId), 'hồ sơ tài sản kế thừa cơ sở của kho');
+  assert.ok(assets.every((asset) => asset.legalEntityId != null), 'hồ sơ tài sản kế thừa pháp nhân của cơ sở');
   assert.deepEqual((await db.select().from(schema.assetIdentifiers).where(eq(schema.assetIdentifiers.type, 'SERIAL'))).map((x) => x.value).sort(), ['SN-001', 'SN-002']);
   const receipts = await db.select().from(schema.assetPurchaseReceipts);
   const lines = await db.select().from(schema.assetPurchaseReceiptLines);

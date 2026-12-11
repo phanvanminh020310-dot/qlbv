@@ -9,7 +9,7 @@ test('nhận hàng: cho phép nhận một phần, giữ lại số lượng cò
     [{ lineIndex: 0, acceptedQty: 2, rejectedQty: 1, rejectionNote: 'Móp vỏ' }],
   );
   assert.deepEqual(plan[0], {
-    lineIndex: 0, acceptedQty: 2, rejectedQty: 1, rejectionNote: 'Móp vỏ', serialNumbers: [],
+    lineIndex: 0, acceptedQty: 2, rejectedQty: 1, rejectionNote: 'Móp vỏ', serialNumbers: [], warehouseId: null, binId: null,
     orderedQty: 5, previouslyResolvedQty: 1, remainingQty: 4, unitCost: 12_000_000, name: 'Laptop',
   });
 });
@@ -42,6 +42,14 @@ test('nhận hàng: serial tuỳ chọn nhưng nếu nhập phải khớp từng
   assert.throws(() => planPurchaseReceipt([{ ...lines[0], quantity: 4 }, { ...lines[0], quantity: 4 }], new Map(), [
     { lineIndex: 0, acceptedQty: 1, serialNumbers: ['SN-DUP'] }, { lineIndex: 1, acceptedQty: 1, serialNumbers: ['sn-dup'] },
   ]), /bị lặp trong phiếu/);
+});
+
+test('nhận hàng: kho và bin tuỳ chọn nhưng nếu truyền phải là ID dương hợp lệ', () => {
+  const plan = planPurchaseReceipt([{ quantity: 1 }], new Map(), [{ lineIndex: 0, acceptedQty: 1, warehouseId: 3, binId: 7 }]);
+  assert.equal(plan[0].warehouseId, 3);
+  assert.equal(plan[0].binId, 7);
+  assert.throws(() => planPurchaseReceipt([{ quantity: 1 }], new Map(), [{ lineIndex: 0, acceptedQty: 1, warehouseId: 0 }]), /kho không hợp lệ/);
+  assert.throws(() => planPurchaseReceipt([{ quantity: 1 }], new Map(), [{ lineIndex: 0, acceptedQty: 1, binId: -1 }]), /vị trí kho không hợp lệ/);
 });
 
 test('nhận hàng: trạng thái theo số lượng đã xử lý; phân biệt chưa nhận, dở dang và hoàn tất', () => {

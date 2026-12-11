@@ -280,6 +280,13 @@ export const assets = pgTable(
     condition: text('condition').default('TOT').notNull(),
     departmentId: integer('department_id').references(() => departments.id, { onDelete: 'set null' }),
     locationId: integer('location_id').references(() => assetLocations.id, { onDelete: 'set null' }),
+    /** Pháp nhân/cơ sở/trung tâm chi phí theo schema enterprise (0055). */
+    legalEntityId: integer('legal_entity_id'),
+    siteId: integer('site_id'),
+    costCenterId: integer('cost_center_id'),
+    currency: text('currency').default('VND').notNull(),
+    warehouseId: integer('warehouse_id'),
+    warehouseBinId: integer('warehouse_bin_id'),
     custodianId: integer('custodian_id').references(() => users.id, { onDelete: 'set null' }),
     custodianName: text('custodian_name').default('').notNull(),
     /** Tài sản cha (linh kiện/phụ kiện đi kèm) */
@@ -334,6 +341,7 @@ export const assets = pgTable(
     index('assets_category_idx').on(t.categoryId),
     index('assets_dept_status_idx').on(t.departmentId, t.status),
     index('assets_location_idx').on(t.locationId),
+    index('assets_warehouse_bin_idx').on(t.warehouseId,t.warehouseBinId),
     index('assets_status_idx').on(t.status),
     index('assets_next_cal_idx').on(t.nextCalibrationDate),
     index('assets_next_mt_idx').on(t.nextMaintenanceDate),

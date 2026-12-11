@@ -15,6 +15,8 @@ export interface ReceiptLineInput {
   rejectedQty: number;
   rejectionNote: string;
   serialNumbers: string[];
+  warehouseId: number | null;
+  binId: number | null;
 }
 
 export interface PlannedReceiptLine extends ReceiptLineInput {
@@ -44,6 +46,8 @@ export function planPurchaseReceipt(
     rejectedQty: 0,
     rejectionNote: '',
     serialNumbers: [],
+    warehouseId: null,
+    binId: null,
   })).filter((line) => line.acceptedQty > 0);
   if (!Array.isArray(picks) || picks.length === 0) throw new BadRequestException('Phiếu nhận cần ít nhất một dòng');
   const seen = new Set<number>();
@@ -79,12 +83,19 @@ export function planPurchaseReceipt(
     }
     const unitCost = Number(line.unitCost ?? 0);
     if (!Number.isFinite(unitCost) || unitCost < 0) throw new BadRequestException(`Dòng PO ${lineIndex + 1}: đơn giá không hợp lệ`);
+    const warehouseId = raw.warehouseId == null ? null : Number(raw.warehouseId);
+    const binId = raw.binId == null ? null : Number(raw.binId);
+    if (warehouseId !== null && (!Number.isInteger(warehouseId) || warehouseId < 1)) throw new BadRequestException(`Dòng PO ${lineIndex + 1}: kho không hợp lệ`);
+    if (binId !== null && (!Number.isInteger(binId) || binId < 1)) throw new BadRequestException(`Dòng PO ${lineIndex + 1}: vị trí kho không hợp lệ`);
     result.push({
+
       lineIndex,
       acceptedQty,
       rejectedQty,
       rejectionNote: String(raw.rejectionNote ?? '').trim().slice(0, 1000),
       serialNumbers,
+      warehouseId,
+      binId,
       orderedQty,
       previouslyResolvedQty,
       remainingQty,
