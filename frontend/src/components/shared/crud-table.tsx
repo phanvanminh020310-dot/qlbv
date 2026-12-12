@@ -447,7 +447,7 @@ export function CrudTable({
         footer={confirmDiscard ? (
           <>
             <Button variant="outline" type="button" autoFocus onClick={() => setConfirmDiscard(false)}>Tiếp tục chỉnh sửa</Button>
-            <Button variant="danger" type="button" onClick={finishClose}>Bỏ thay đổi</Button>
+            <Button variant="danger" type="button" className="!bg-[#b4232f] !text-white hover:!bg-[#8f1d27]" onClick={finishClose}>Bỏ thay đổi</Button>
           </>
         ) : (
           <>
