@@ -109,7 +109,7 @@ export default function LoginPage() {
             </div>
           ) : null}
 
-          <Button type="submit" className="w-full !bg-[#1769aa] hover:!bg-[#12598f]" size="lg" loading={loading}>
+          <Button type="submit" className="w-full !bg-[#1769aa] !text-white hover:!bg-[#12598f]" size="lg" loading={loading}>
             <LogIn /> Đăng nhập
           </Button>
 
