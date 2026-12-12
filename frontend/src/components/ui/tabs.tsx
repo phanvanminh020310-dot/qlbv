@@ -25,12 +25,35 @@ export function Tabs({
   const active = items.find((i) => i.key === value) ?? items[0];
   return (
     <div className={cn('space-y-4', className)}>
-      <div className="thin-scroll flex gap-1 overflow-x-auto border-b">
+      <div className="thin-scroll flex gap-1 overflow-x-auto border-b" role="tablist">
         {items.map((item) => (
           <button
             key={item.key}
             type="button"
+            role="tab"
+            id={`tab-${item.key}`}
+            aria-selected={item.key === active?.key}
+            aria-controls={`tabpanel-${item.key}`}
+            tabIndex={item.key === active?.key ? 0 : -1}
             onClick={() => onChange(item.key)}
+            onKeyDown={(event) => {
+              const currentIndex = items.findIndex((candidate) => candidate.key === active?.key);
+              const nextIndex = event.key === 'ArrowRight'
+                ? (currentIndex + 1) % items.length
+                : event.key === 'ArrowLeft'
+                  ? (currentIndex - 1 + items.length) % items.length
+                  : event.key === 'Home'
+                    ? 0
+                    : event.key === 'End'
+                      ? items.length - 1
+                      : -1;
+              if (nextIndex >= 0) {
+                event.preventDefault();
+                const next = items[nextIndex];
+                onChange(next.key);
+                requestAnimationFrame(() => document.getElementById(`tab-${next.key}`)?.focus());
+              }
+            }}
             className={cn(
               'relative -mb-px flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors',
               item.key === active?.key
@@ -44,7 +67,7 @@ export function Tabs({
           </button>
         ))}
       </div>
-      <div>{active?.content}</div>
+      <div id={`tabpanel-${active?.key}`} role="tabpanel" aria-labelledby={`tab-${active?.key}`} tabIndex={0}>{active?.content}</div>
     </div>
   );
 }
