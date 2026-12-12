@@ -926,25 +926,28 @@ export default function KioskPage() {
 
       {/* Hộp thoại mở khoá IT khẩn cấp */}
       {isITModalOpen && (
-        <div className="app-viewport-fixed app-safe-overlay fixed inset-x-0 top-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md p-4">
+        <div role="dialog" aria-modal="true" aria-labelledby="kiosk-it-dialog-title" className="app-viewport-fixed app-safe-overlay fixed inset-x-0 top-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md p-4">
           <form
             onSubmit={handleITOverride}
             className="w-full max-w-sm rounded-3xl border border-slate-700 bg-slate-900 p-6 text-white shadow-2xl space-y-4"
           >
             <div className="flex items-center gap-2 border-b border-slate-800 pb-3">
               <Shield className="h-5 w-5 text-amber-400" />
-              <h3 className="text-sm font-bold">
+              <h3 id="kiosk-it-dialog-title" className="text-sm font-bold">
                 Mở khoá Khẩn cấp dành cho IT
               </h3>
             </div>
             <p className="text-xs text-slate-400">
               Nhập mã PIN Quản trị viên để mở khoá trực tiếp máy trạm.
             </p>
-            {itError && <p className="text-xs text-rose-400">{itError}</p>}
+            {itError && <p id="kiosk-it-error" role="alert" className="text-xs text-rose-400">{itError}</p>}
             <input
               type="password"
               required
               autoFocus
+              aria-label="Mã PIN quản trị viên"
+              aria-invalid={!!itError}
+              aria-describedby={itError ? "kiosk-it-error" : undefined}
               placeholder="Nhập mã PIN IT"
               value={itPinInput}
               onChange={(e) => setItPinInput(e.target.value)}
