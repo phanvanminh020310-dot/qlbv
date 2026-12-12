@@ -302,7 +302,7 @@ export function CrudTable({
           <div className="text-base font-semibold">{title}</div>
           {description ? <div className="mt-0.5 text-xs text-[var(--muted-foreground)]">{description}</div> : null}
         </div>
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
+        <div className="flex w-full max-w-full flex-wrap items-center gap-2 sm:w-auto">
           {toolbar}
           <form
             onSubmit={(e) => {
@@ -314,6 +314,7 @@ export function CrudTable({
           >
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--muted-foreground)]" />
             <Input
+              aria-label={searchPlaceholder}
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               placeholder={searchPlaceholder}

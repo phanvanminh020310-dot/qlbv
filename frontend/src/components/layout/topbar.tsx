@@ -234,6 +234,9 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: (trigger: HTMLButtonElement
           <button
             type="button"
             onClick={() => setShowUserMenu((v) => !v)}
+            aria-label={`Mở menu tài khoản${user?.fullName ? ` của ${user.fullName}` : ''}`}
+            aria-haspopup="menu"
+            aria-expanded={showUserMenu}
             className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-[var(--muted)]"
           >
             <div className="flex size-8 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-foreground)]">
