@@ -73,7 +73,7 @@
 |---|---|---|
 | 0 — Inventory/source audit | **Đã làm một phần bằng source**; route list và shared interaction risks đã thống kê | Cần browser screenshot/tương tác trên staging, light + dark, desktop + mobile để hoàn tất visual baseline. |
 | 1 — Foundations + pilot | **Hai pilot đầu đã kiểm tra; phase chưa hoàn tất** | Shared `Dialog`/`CrudTable` pilot đã commit; Playwright kiểm tra Dialog và CRUD với API mock pass. Login pilot đổi từ gradient/green sang surface trung tính + blue CTA, kiểm tra browser 1440/390/320, không overflow, focus username và nhập liệu pass. Cần theme screenshot đầy đủ và review pilot trên staging trước khi mở rộng foundations. |
-| 2 — Core workflows | **Đang làm theo route tiêu biểu** | HSBA tạo phiếu đã có interaction map và mocked browser regression; sửa được race xoá nháp sau successful submit. Attendance có 59 backend/source regression pass nhưng browser visual/auth flow chưa kiểm tra. Các route lịch trực/tài sản/công việc còn chờ audit theo từng workflow. |
+| 2 — Core workflows | **Đang làm theo route tiêu biểu** | HSBA tạo phiếu có mocked browser regression và fix race draft. Attendance có 59 backend/source regression pass; Chromium mock-data smoke ở 1440/390/320 kiểm tra shell không overflow, cột nhân viên và heading hiện, không JS error. Đã bỏ một gradient trang trí xám ở header bảng; không đổi dữ liệu/logic. Lịch trực/tài sản/công việc còn chờ audit từng workflow. |
 | 3 — Reports/admin | Chưa làm | Report/filter/export, admin/settings/permissions/audit. |
 | 4 — Responsive/accessibility | Chưa test browser | 1440/1024/768/390/320, theme sáng/tối, keyboard/touch/reduced motion. |
 | 5 — Remove legacy styling | Chưa làm | Tìm gradient/purple/legacy utility theo route map; chỉ xoá khi không mang ý nghĩa nghiệp vụ. |
