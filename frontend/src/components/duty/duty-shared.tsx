@@ -64,7 +64,7 @@ export function PhaseBanner({ period, canManage }: { period: DutyPeriod; canMana
   const cfg =
     period.phase === "NHAP"
       ? {
-          cls: "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-200",
+          cls: "border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] dark:border-[var(--border)] dark:bg-[var(--muted)]/40 dark:text-[var(--muted-foreground)]",
           icon: <PencilLine className="mt-0.5 h-4.5 w-4.5 shrink-0" />,
           title: "Bản nháp — chưa công bố",
           text: canManage
@@ -73,7 +73,7 @@ export function PhaseBanner({ period, canManage }: { period: DutyPeriod; canMana
         }
       : period.phase === "MO"
         ? {
-            cls: "border-teal-200 bg-teal-50 text-teal-900 dark:border-teal-900 dark:bg-teal-950/40 dark:text-teal-100",
+            cls: "border-[var(--border)] bg-[var(--primary)] text-[var(--primary)] dark:border-[var(--border)] dark:bg-[var(--primary)]/40 dark:text-[var(--primary)]",
             icon: <Send className="mt-0.5 h-4.5 w-4.5 shrink-0" />,
             title: "Đã công bố — còn có thể điều chỉnh",
             text: `Chốt lịch khám lúc ${fmtDateTime(period.lockAt)}. Sau mốc này, đổi lịch khám phải qua yêu cầu ngoại lệ gửi KHTH.`,
@@ -182,7 +182,7 @@ export function StaffSelect({
                   }}
                   className={`flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors ${active ? "bg-[var(--accent)]" : "hover:bg-[var(--muted)]/65"}`}
                 >
-                  <span className={`flex size-6 shrink-0 items-center justify-center rounded-full border ${active ? "border-[var(--primary)] bg-[var(--primary)] text-white" : "border-[var(--border)] text-transparent"}`}>
+                  <span className={`flex size-6 shrink-0 items-center justify-center rounded-full border ${active ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]" : "border-[var(--border)] text-transparent"}`}>
                     <Check className="size-3.5" />
                   </span>
                   <span className="min-w-0">
@@ -230,7 +230,7 @@ export function KpiTile({ label, value, hint, tone = "default" }: { label: strin
     success: "text-emerald-600 dark:text-emerald-400",
     warning: "text-amber-600 dark:text-amber-400",
     danger: "text-rose-600 dark:text-rose-400",
-    info: "text-teal-600 dark:text-teal-400",
+    info: "text-[var(--primary)] dark:text-[var(--primary)]",
   };
   return (
     <div className="rounded-xl border bg-[var(--card)] p-3.5 shadow-sm">

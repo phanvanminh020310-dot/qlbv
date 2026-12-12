@@ -131,7 +131,7 @@ export default function TaskDetailPage() {
       />
 
       {v.allowedActions.length ? (
-        <Card className="mb-4 flex flex-wrap items-center gap-2 border-teal-200 bg-teal-50/60 p-3 dark:border-teal-900 dark:bg-teal-950/30">
+        <Card className="mb-4 flex flex-wrap items-center gap-2 border-[var(--border)] bg-[var(--primary)]/60 p-3 dark:border-[var(--border)] dark:bg-[var(--primary)]/30">
           <span className="mr-1 text-sm font-medium">Thao tác:</span>
           {v.allowedActions.map((a) => (
             <Button key={a} size="sm" variant={ACTION_META[a].variant} loading={transition.isPending && transition.variables?.action === a} onClick={() => run(a)}>
@@ -293,7 +293,7 @@ function ProgressEditor({ task }: { task: TaskDetail }) {
           onChange={(e) => setVal(Number(e.target.value))}
           onPointerUp={() => val !== task.progress && save.mutate(val)}
           onKeyUp={() => val !== task.progress && save.mutate(val)}
-          className="w-full accent-teal-700"
+          className="w-full accent-[var(--primary)]"
         />
       ) : (
         <ProgressBar value={val} />
@@ -429,8 +429,8 @@ function CommentsTab({ task }: { task: TaskDetail }) {
         {comments.data?.map((c) => (
           <div key={c.id} className={cn('group flex gap-2', c.mine && 'flex-row-reverse')}>
             <Avatar name={c.fullName} size={28} />
-            <div className={cn('max-w-[80%] rounded-xl px-3 py-2 text-sm', c.mine ? 'bg-teal-700 text-white' : 'bg-[var(--muted)]')}>
-              <div className={cn('mb-0.5 flex items-center gap-2 text-[11px]', c.mine ? 'text-teal-100' : 'text-[var(--muted-foreground)]')}>
+            <div className={cn('max-w-[80%] rounded-xl px-3 py-2 text-sm', c.mine ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--muted)]')}>
+              <div className={cn('mb-0.5 flex items-center gap-2 text-[11px]', c.mine ? 'text-[var(--primary)]' : 'text-[var(--muted-foreground)]')}>
                 <b>{c.fullName}</b> {fmtShort(c.createdAt)}
                 {c.edited ? <span className="italic" title={`Sửa lúc ${fmtShort(c.updatedAt)}`}>(đã sửa)</span> : null}
                 {editing?.id !== c.id && (c.canEdit || c.canDelete) ? (
@@ -464,7 +464,7 @@ function CommentsTab({ task }: { task: TaskDetail }) {
                 </div>
               ) : c.content ? <div className="whitespace-pre-wrap break-words">{c.mine ? c.content : renderMentions(c.content)}</div> : null}
               {c.files.map((f) => (
-                <button key={f.id} type="button" onClick={() => openFileUrl(tasksApi.attachmentUrl(task.id, f.id))} className={cn('mt-1 flex items-center gap-1 text-xs underline', c.mine ? 'text-teal-50' : 'text-[var(--primary)]')}>
+                <button key={f.id} type="button" onClick={() => openFileUrl(tasksApi.attachmentUrl(task.id, f.id))} className={cn('mt-1 flex items-center gap-1 text-xs underline', c.mine ? 'text-[var(--primary)]' : 'text-[var(--primary)]')}>
                   <Paperclip className="size-3" /> {f.fileName} ({formatBytes(f.sizeBytes)})
                 </button>
               ))}
@@ -527,7 +527,7 @@ function ChecklistTab({ task }: { task: TaskDetail }) {
       <ul className="divide-y rounded-lg border">
         {task.checklist.map((c) => (
           <li key={c.id} className="group flex items-center gap-2 px-3 py-2 text-sm">
-            <input type="checkbox" className="size-4 accent-teal-700" checked={c.done} disabled={!can} onChange={(e) => toggle.mutate({ itemId: c.id, done: e.target.checked })} />
+            <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={c.done} disabled={!can} onChange={(e) => toggle.mutate({ itemId: c.id, done: e.target.checked })} />
             <span className={cn('flex-1', c.done && 'text-[var(--muted-foreground)] line-through')}>{c.content}</span>
             {c.doneAt ? <span className="text-[11px] text-[var(--muted-foreground)]">{fmtShort(c.doneAt)}</span> : null}
             {can ? <button type="button" className="opacity-0 group-hover:opacity-100" onClick={() => del.mutate(c.id)}><Trash2 className="size-3.5 text-red-600" /></button> : null}
@@ -632,7 +632,7 @@ function HistoryTab({ taskId }: { taskId: number }) {
     <ol className="relative ml-2 space-y-3 border-l pl-4">
       {logs.map((l) => (
         <li key={l.id} className="text-sm">
-          <span className="absolute -left-[5px] mt-1.5 size-2.5 rounded-full bg-teal-600" />
+          <span className="absolute -left-[5px] mt-1.5 size-2.5 rounded-full bg-[var(--primary)]" />
           <div className="flex flex-wrap items-center gap-1.5">
             <b>{l.fullName}</b>
             <span className="text-[var(--muted-foreground)]">{ACTION_LOG_LABEL[l.action] ?? l.action}</span>

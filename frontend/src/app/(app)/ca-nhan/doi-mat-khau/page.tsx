@@ -58,7 +58,7 @@ export default function ChangePasswordPage() {
       />
 
       <Card className="overflow-hidden">
-        <div className="border-b px-4 py-3 bg-slate-50/50 dark:bg-slate-900/40 text-sm font-semibold flex items-center gap-2">
+        <div className="border-b px-4 py-3 bg-[var(--card)]/50 dark:bg-[var(--muted)]/40 text-sm font-semibold flex items-center gap-2">
           <KeyRound className="size-4 text-[var(--primary)]" />
           <span>Thông tin mật khẩu mới</span>
         </div>

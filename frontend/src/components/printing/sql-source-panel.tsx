@@ -257,7 +257,7 @@ export function SqlSourceDialog({
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-center gap-1">
             {draft.queries.map((x, i) => (
-              <button key={i} type="button" onClick={() => setActive(i)} className={cn('rounded-md border px-2.5 py-1 font-mono text-xs', i === active ? 'border-teal-700 bg-teal-700 text-white' : 'hover:bg-[var(--muted)]')}>
+              <button key={i} type="button" onClick={() => setActive(i)} className={cn('rounded-md border px-2.5 py-1 font-mono text-xs', i === active ? 'border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)]' : 'hover:bg-[var(--muted)]')}>
                 {x.key || '(chưa đặt mã)'}
               </button>
             ))}
@@ -400,7 +400,7 @@ export function SqlSourceDialog({
             {catItems.map((t) => (
               <details key={t.name} className="rounded border px-1.5 py-1">
                 <summary className="cursor-pointer font-mono">
-                  <span className={cn('mr-1 rounded px-1 text-[9px] uppercase', t.kind === 'view' ? 'bg-teal-100 text-teal-800' : 'bg-slate-100 text-slate-700')}>{t.kind}</span>
+                  <span className={cn('mr-1 rounded px-1 text-[9px] uppercase', t.kind === 'view' ? 'bg-[var(--accent)] text-[var(--primary)]' : 'bg-slate-100 text-slate-700')}>{t.kind}</span>
                   {t.name}
                   {t.label && t.label !== t.name ? <div className="truncate pl-1 font-sans text-[10px] text-[var(--muted-foreground)]">{t.label}</div> : null}
                 </summary>

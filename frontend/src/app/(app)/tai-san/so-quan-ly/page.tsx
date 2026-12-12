@@ -96,7 +96,7 @@ export default function AssetBooksPage() {
         breadcrumb={<Link href="/tai-san">Quản lý tài sản</Link>}
         actions={
           manage ? (
-            <Button className="bg-teal-600 hover:bg-teal-700" onClick={() => (setTab('info'), setEdit({ active: true, fields: [], hiddenFields: [], txTypes: [], members: [], sortOrder: (list.data?.length ?? 0) + 1 }))}>
+            <Button className="bg-[var(--primary)] hover:bg-[var(--primary-hover)]" onClick={() => (setTab('info'), setEdit({ active: true, fields: [], hiddenFields: [], txTypes: [], members: [], sortOrder: (list.data?.length ?? 0) + 1 }))}>
               <Plus className="size-4" /> Thêm sổ
             </Button>
           ) : null
@@ -117,7 +117,7 @@ export default function AssetBooksPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold">{b.name}</span>
-                    <span className="rounded bg-slate-100 px-1.5 font-mono text-[11px] text-slate-600">{b.code}</span>
+                    <span className="rounded bg-[var(--muted)] px-1.5 font-mono text-[11px] text-[var(--muted-foreground)]">{b.code}</span>
                     {!b.active ? <Pill color="#64748b">Ngừng dùng</Pill> : null}
                   </div>
                   <div className="mt-0.5 text-xs text-[var(--muted-foreground)]">
@@ -128,8 +128,8 @@ export default function AssetBooksPage() {
               </div>
               {b.description ? <p className="line-clamp-3 text-sm text-[var(--muted-foreground)]">{b.description}</p> : null}
               <div className="grid grid-cols-3 gap-2 text-center">
-                <Link href={`/tai-san/danh-sach?bookId=${b.id}&status=`} onClick={() => saveBook(b.id)} className="rounded-lg bg-[var(--muted)] p-2 hover:bg-teal-50">
-                  <div className="text-lg font-bold tabular-nums text-teal-700">{(b.assetCount ?? 0).toLocaleString('vi-VN')}</div>
+                <Link href={`/tai-san/danh-sach?bookId=${b.id}&status=`} onClick={() => saveBook(b.id)} className="rounded-lg bg-[var(--muted)] p-2 hover:bg-[var(--accent)]">
+                  <div className="text-lg font-bold tabular-nums text-[var(--primary)]">{(b.assetCount ?? 0).toLocaleString('vi-VN')}</div>
                   <div className="text-[11px] text-[var(--muted-foreground)]">tài sản</div>
                 </Link>
                 <div className="rounded-lg bg-[var(--muted)] p-2">
@@ -188,7 +188,7 @@ export default function AssetBooksPage() {
             <Button variant="outline" onClick={() => setEdit(null)}>
               Huỷ
             </Button>
-            <Button className="bg-teal-600 hover:bg-teal-700" loading={save.isPending} onClick={() => edit && save.mutate(edit)}>
+            <Button className="bg-[var(--primary)] hover:bg-[var(--primary-hover)]" loading={save.isPending} onClick={() => edit && save.mutate(edit)}>
               Lưu
             </Button>
           </>
@@ -203,7 +203,7 @@ export default function AssetBooksPage() {
               ['members', `Phân công (${members.length})`],
             ] as const
           ).map(([k, l]) => (
-            <button key={k} type="button" onClick={() => setTab(k)} className={cn('flex-1 rounded-md px-2 py-1.5 text-xs font-medium', tab === k ? 'bg-[var(--card)] text-teal-700 shadow-sm' : 'text-[var(--muted-foreground)]')}>
+            <button key={k} type="button" onClick={() => setTab(k)} className={cn('flex-1 rounded-md px-2 py-1.5 text-xs font-medium', tab === k ? 'bg-[var(--card)] text-[var(--primary)] shadow-sm' : 'text-[var(--muted-foreground)]')}>
               {l}
             </button>
           ))}
@@ -318,7 +318,7 @@ export default function AssetBooksPage() {
                         <Input className="h-8 w-40 text-xs" value={(f.importAliases ?? []).join(', ')} onChange={(e) => setFieldAt(i, { importAliases: e.target.value.split(',').map((x) => x.trim()) })} placeholder="RAM, Bộ nhớ" />
                       </td>
                       <td className="p-1 text-center">
-                        <input type="checkbox" className="mt-2 accent-teal-600" checked={!!f.required} onChange={(e) => setFieldAt(i, { required: e.target.checked })} />
+                        <input type="checkbox" className="mt-2 accent-[var(--primary)]" checked={!!f.required} onChange={(e) => setFieldAt(i, { required: e.target.checked })} />
                       </td>
                       <td className="p-1">
                         <Button size="sm" variant="ghost" className="text-red-600" onClick={() => set('fields', fields.filter((_, j) => j !== i))}>
@@ -343,7 +343,7 @@ export default function AssetBooksPage() {
               <div className="space-y-1.5">
                 {Object.entries(meta.data?.hideable ?? {}).map(([k, l]) => (
                   <label key={k} className="flex items-center gap-2 text-sm">
-                    <input type="checkbox" className="accent-teal-600" checked={(edit?.hiddenFields ?? []).includes(k)} onChange={() => toggleIn('hiddenFields', k)} />
+                    <input type="checkbox" className="accent-[var(--primary)]" checked={(edit?.hiddenFields ?? []).includes(k)} onChange={() => toggleIn('hiddenFields', k)} />
                     {l}
                   </label>
                 ))}
@@ -355,7 +355,7 @@ export default function AssetBooksPage() {
               <div className="grid grid-cols-2 gap-1.5">
                 {Object.entries(meta.data?.txTypes ?? {}).map(([k, l]) => (
                   <label key={k} className="flex items-center gap-2 text-sm">
-                    <input type="checkbox" className="accent-teal-600" checked={(edit?.txTypes ?? []).includes(k)} onChange={() => toggleIn('txTypes', k)} />
+                    <input type="checkbox" className="accent-[var(--primary)]" checked={(edit?.txTypes ?? []).includes(k)} onChange={() => toggleIn('txTypes', k)} />
                     {l}
                   </label>
                 ))}

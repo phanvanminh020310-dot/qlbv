@@ -172,11 +172,11 @@ export function DashboardOverview() {
             <p className="mt-1.5 max-w-2xl text-sm leading-6 text-[var(--muted-foreground)]">Nắm bắt vận hành bệnh viện từ các chỉ số quan trọng, cập nhật theo thời gian thực trong đúng phạm vi được cấp quyền.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <div className="rounded-xl border bg-white/80 px-3 py-2 dark:bg-white/5">
+            <div className="rounded-xl border bg-[var(--card)]/80 px-3 py-2">
               <div className="text-[var(--muted-foreground)]">{scopeLabel(data?.scope)}</div>
               <div className="mt-0.5 font-medium text-[var(--foreground)]">{new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(now)}</div>
             </div>
-            <div className="rounded-xl border bg-white/80 px-3 py-2 dark:bg-white/5">
+            <div className="rounded-xl border bg-[var(--card)]/80 px-3 py-2">
               <RealtimeDot className="text-[var(--foreground)]" />
             </div>
           </div>

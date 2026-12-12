@@ -434,7 +434,7 @@ export default function MobileScanPage() {
 
   if (sessionError) {
     return (
-      <div className="app-viewport-min app-safe-page bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-6 text-center">
+      <div className="app-viewport-min app-safe-page bg-[var(--muted)] text-[var(--muted-foreground)] flex flex-col items-center justify-center p-6 text-center">
         <div className="h-16 w-16 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-400 flex items-center justify-center mb-4">
           <AlertTriangle className="h-8 w-8" />
         </div>
@@ -442,13 +442,13 @@ export default function MobileScanPage() {
           {scanMessageTitle(sessionError)}
         </h2>
         {needsNewQr(sessionError) && (
-          <p className="text-sm text-slate-300 max-w-sm">Vui lòng quét mã mới.</p>
+          <p className="text-sm text-[var(--muted-foreground)] max-w-sm">Vui lòng quét mã mới.</p>
         )}
         {!needsNewQr(sessionError) && (
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="mt-4 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold"
+            className="mt-4 px-5 py-2.5 rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] text-xs font-bold"
           >
             Thử lại
           </button>
@@ -459,8 +459,8 @@ export default function MobileScanPage() {
 
   if (loadingSession) {
     return (
-      <div className="app-viewport-min app-safe-page bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-6 text-center">
-        <RefreshCw className="h-10 w-10 text-teal-400 animate-spin mb-4" />
+      <div className="app-viewport-min app-safe-page bg-[var(--muted)] text-[var(--muted-foreground)] flex flex-col items-center justify-center p-6 text-center">
+        <RefreshCw className="h-10 w-10 text-[var(--primary)] animate-spin mb-4" />
         <p className="text-sm font-semibold">
           Đang nạp phiên điểm danh phòng khám...
         </p>
@@ -479,15 +479,15 @@ export default function MobileScanPage() {
       (needsRecovery && tapAttempts >= 1));
 
   return (
-    <div className="app-viewport-min app-safe-page bg-slate-950 text-slate-100 flex flex-col justify-between p-4 sm:p-6 select-none max-w-md mx-auto">
+    <div className="app-viewport-min app-safe-page bg-[var(--muted)] text-[var(--muted-foreground)] flex flex-col justify-between p-4 sm:p-6 select-none max-w-md mx-auto">
       {/* Header */}
-      <header className="flex items-center justify-between border-b border-slate-800 pb-3">
+      <header className="flex items-center justify-between border-b border-[var(--border)] pb-3">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-500/10 border border-teal-500/30 text-teal-400">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--primary)]/10 border border-[var(--border)]/30 text-[var(--primary)]">
             <Stethoscope className="h-5 w-5" />
           </div>
           <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-teal-400 bg-teal-950 px-1.5 py-0.5 rounded border border-teal-800">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--primary)] bg-[var(--primary)] px-1.5 py-0.5 rounded border border-[var(--border)]">
               {sessionData?.room?.code}
             </span>
             <h1 className="text-sm font-bold text-white leading-tight mt-0.5">
@@ -506,7 +506,7 @@ export default function MobileScanPage() {
               onClick={handleCameraTap}
               role={needsRecovery ? "button" : undefined}
               aria-label={needsRecovery ? "Chạm để bật camera trước" : undefined}
-              className={`relative aspect-square w-full rounded-3xl overflow-hidden bg-black border-2 border-teal-500/60 shadow-2xl ${
+              className={`relative aspect-square w-full rounded-3xl overflow-hidden bg-black border-2 border-[var(--border)]/60 shadow-2xl ${
                 needsRecovery ? "cursor-pointer" : ""
               }`}
             >
@@ -525,34 +525,34 @@ export default function MobileScanPage() {
               {cameraState === "live" && (
                 <>
                   <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                    <div className="w-56 h-72 rounded-[50%] border-2 border-teal-400/70 animate-pulse shadow-[0_0_40px_rgba(20,184,166,0.35)] flex items-center justify-center">
-                      <div className="w-48 h-64 rounded-[50%] border border-dashed border-teal-300/40"></div>
+                    <div className="w-56 h-72 rounded-[50%] border-2 border-[var(--border)]/70 animate-pulse shadow-[0_0_40px_rgba(20,184,166,0.35)] flex items-center justify-center">
+                      <div className="w-48 h-64 rounded-[50%] border border-dashed border-[var(--border)]/40"></div>
                     </div>
                   </div>
-                  <div className="absolute inset-x-8 top-12 h-0.5 rounded-full bg-teal-400 motion-safe:animate-bounce opacity-75 pointer-events-none"></div>
+                  <div className="absolute inset-x-8 top-12 h-0.5 rounded-full bg-[var(--accent)] motion-safe:animate-bounce opacity-75 pointer-events-none"></div>
                 </>
               )}
 
               {cameraState === "starting" && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-slate-950/70">
-                  <RefreshCw className="h-9 w-9 text-teal-400 animate-spin mb-3" />
-                  <p className="text-xs font-semibold text-teal-100">
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-[var(--muted)]/70">
+                  <RefreshCw className="h-9 w-9 text-[var(--primary)] animate-spin mb-3" />
+                  <p className="text-xs font-semibold text-[var(--primary)]">
                     Đang mở camera trước...
                   </p>
-                  <p className="text-[11px] text-slate-400 mt-1">
+                  <p className="text-[11px] text-[var(--muted-foreground)] mt-1">
                     Nếu điện thoại hỏi quyền, hãy chọn <strong>Cho phép</strong>.
                   </p>
                 </div>
               )}
 
               {needsRecovery && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-slate-950/75">
-                  <div className="w-56 h-72 rounded-[50%] border-2 border-teal-400/80 animate-pulse flex flex-col items-center justify-center bg-teal-950/30 px-4">
-                    <Camera className="h-12 w-12 text-teal-300 mb-2" />
-                    <span className="text-sm font-bold text-teal-100">
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-[var(--muted)]/75">
+                  <div className="w-56 h-72 rounded-[50%] border-2 border-[var(--border)]/80 animate-pulse flex flex-col items-center justify-center bg-[var(--primary)]/30 px-4">
+                    <Camera className="h-12 w-12 text-[var(--primary)] mb-2" />
+                    <span className="text-sm font-bold text-[var(--primary)]">
                       Chạm để bật camera trước
                     </span>
-                    <span className="text-[11px] text-teal-300/80 mt-1.5 font-medium">
+                    <span className="text-[11px] text-[var(--primary)]/80 mt-1.5 font-medium">
                       Xác thực chỉ bằng hình ảnh trực tiếp từ camera
                     </span>
                   </div>
@@ -560,12 +560,12 @@ export default function MobileScanPage() {
               )}
 
               {cameraState === "error" && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-slate-950">
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-[var(--muted)]">
                   <AlertTriangle className="h-10 w-10 text-amber-400 mb-3" />
                   <p className="text-sm font-bold text-amber-200">
                     Chưa mở được camera trước
                   </p>
-                  <p className="text-[11px] text-slate-300 mt-2 leading-relaxed">
+                  <p className="text-[11px] text-[var(--muted-foreground)] mt-2 leading-relaxed">
                     {cameraFailure === "insecure" || !env.https
                       ? cameraFailureMessage("insecure", env.inAppIos)
                       : cameraFailureMessage(cameraFailure ?? "unknown", env.inAppIos)}
@@ -576,7 +576,7 @@ export default function MobileScanPage() {
             </div>
 
             <div className="space-y-3 text-center">
-              <div className="flex items-center justify-center gap-2 text-xs font-bold text-teal-400 animate-pulse">
+              <div className="flex items-center justify-center gap-2 text-xs font-bold text-[var(--primary)] animate-pulse">
                 <Sparkles className="h-4 w-4" />
                 <span>{statusText}</span>
               </div>
@@ -587,7 +587,7 @@ export default function MobileScanPage() {
                     <button
                       type="button"
                       onClick={handleSwitchToHttps}
-                      className="w-full py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm"
+                      className="w-full py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-[var(--muted-foreground)] font-bold text-sm"
                     >
                       Chuyển sang HTTPS
                     </button>
@@ -595,7 +595,7 @@ export default function MobileScanPage() {
                     <button
                       type="button"
                       onClick={() => void startCamera()}
-                      className="w-full py-3 rounded-2xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-sm flex items-center justify-center gap-2"
+                      className="w-full py-3 rounded-2xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] font-bold text-sm flex items-center justify-center gap-2"
                     >
                       <RefreshCw className="h-4 w-4" />
                       Thử mở lại camera trước
@@ -609,7 +609,7 @@ export default function MobileScanPage() {
                   <p className="font-bold text-amber-300">
                     Camera chưa hiển thị trong trình duyệt của ứng dụng
                   </p>
-                  <p className="text-[11px] leading-relaxed text-slate-200">
+                  <p className="text-[11px] leading-relaxed text-[var(--muted-foreground)]">
                     Trên iPhone, trình duyệt bên trong Zalo có thể không hiển thị
                     camera. Hãy mở trang này bằng <strong>Safari</strong>: bấm nút
                     bên dưới, hoặc bấm <strong>⋯</strong> ở góc trên → <strong>Mở bằng trình duyệt</strong>.
@@ -618,7 +618,7 @@ export default function MobileScanPage() {
                     {safariHref && (
                       <a
                         href={safariHref}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-amber-500 text-slate-950 font-bold"
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-amber-500 text-[var(--muted-foreground)] font-bold"
                       >
                         <ExternalLink className="h-4 w-4" />
                         Mở bằng Safari
@@ -654,7 +654,7 @@ export default function MobileScanPage() {
               </p>
             )}
             {resultData?.doctor?.shiftName && (
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[var(--muted-foreground)]">
                 Ca trực: <strong className="text-white">{resultData.doctor.shiftName}</strong>
               </p>
             )}
@@ -671,7 +671,7 @@ export default function MobileScanPage() {
               {scanMessageTitle(errorMessage ?? SCAN_MESSAGES.VERIFY_FAILED)}
             </h2>
             {errorMessage && needsNewQr(errorMessage) ? (
-              <p className="text-sm text-slate-300">Vui lòng quét mã mới.</p>
+              <p className="text-sm text-[var(--muted-foreground)]">Vui lòng quét mã mới.</p>
             ) : (
               <button
                 type="button"
@@ -702,7 +702,7 @@ export default function MobileScanPage() {
                   setCurrentStep("scanning");
                   void startCamera();
                 }}
-                className="w-full py-3.5 rounded-2xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all"
+                className="w-full py-3.5 rounded-2xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all"
               >
                 <RefreshCw className="h-4 w-4" />
                 <span>Thử lại</span>
@@ -712,7 +712,7 @@ export default function MobileScanPage() {
         )}
       </main>
 
-      <footer className="text-center text-[10px] text-slate-500 border-t border-slate-900 pt-3">
+      <footer className="text-center text-[10px] text-[var(--muted-foreground)] border-t border-[var(--border)] pt-3">
         Bệnh viện Quân y 4 · Điểm danh khuôn mặt
       </footer>
     </div>

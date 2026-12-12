@@ -482,7 +482,7 @@ export function PrintButton({
                           <span
                             className={cn(
                               'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border',
-                              active ? 'border-[var(--primary)] bg-[var(--primary)] text-white' : 'border-[var(--border)]',
+                              active ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]' : 'border-[var(--border)]',
                             )}
                           >
                             {active ? <Check className="size-3" /> : null}
@@ -665,7 +665,7 @@ function SectionTitle({ children }: { children: ReactNode }) {
 
 function Tag({ children, tone }: { children: ReactNode; tone: 'teal' | 'violet' | 'slate' }) {
   const tones = {
-    teal: 'bg-teal-50 text-teal-700 ring-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:ring-teal-900',
+    teal: 'bg-[var(--primary)] text-[var(--primary)] ring-[var(--primary)] dark:bg-[var(--primary)]/40 dark:text-[var(--primary)] dark:ring-[var(--primary)]',
     violet: 'bg-violet-50 text-violet-700 ring-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:ring-violet-900',
     slate: 'bg-slate-100 text-slate-600 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700',
   } as const;

@@ -145,7 +145,7 @@ function CreateContent() {
 
       {/* Bước 1: loại chứng từ */}
       <Card className="p-4">
-        <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-teal-700">1. Loại nghiệp vụ</div>
+        <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--primary)]">1. Loại nghiệp vụ</div>
         {book ? <div className="mb-2 text-xs text-indigo-700">Sổ quản lý: <b>{book.name}</b>{book.txTypes.length ? ' — chỉ hiện loại chứng từ sổ này dùng' : ''}</div> : null}
         {lineBooks.length > 1 ? <div className="mb-2 rounded-lg bg-red-50 px-3 py-1.5 text-xs text-red-700">Danh sách đang gồm tài sản của nhiều sổ — một chứng từ chỉ thuộc một sổ.</div> : null}
         <div className="grid gap-3 lg:grid-cols-4">
@@ -165,7 +165,7 @@ function CreateContent() {
                       title={t.description}
                       className={cn(
                         'rounded-lg border px-3 py-1.5 text-sm transition-colors disabled:cursor-not-allowed',
-                        type === k ? 'border-teal-600 bg-teal-600 text-white shadow-sm' : 'bg-[var(--card)] hover:border-teal-400 disabled:opacity-50',
+                        type === k ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm' : 'bg-[var(--card)] hover:border-[var(--border)] disabled:opacity-50',
                       )}
                     >
                       {t.label}
@@ -177,15 +177,15 @@ function CreateContent() {
           ))}
         </div>
         {tm ? (
-          <div className="mt-3 rounded-lg bg-teal-50 px-3 py-2 text-xs text-teal-900">
-            {tm.description} <span className="text-teal-700">· Áp dụng cho tài sản đang: {tm.allowed.map((s) => ASSET_STATUS[s]?.label ?? s).join(', ')}</span>
+          <div className="mt-3 rounded-lg bg-[var(--accent)] px-3 py-2 text-xs text-[var(--primary)]">
+            {tm.description} <span className="text-[var(--primary)]">· Áp dụng cho tài sản đang: {tm.allowed.map((s) => ASSET_STATUS[s]?.label ?? s).join(', ')}</span>
           </div>
         ) : null}
       </Card>
 
       {/* Bước 2: thông tin chứng từ */}
       <Card className={cn('p-4', !type && 'pointer-events-none opacity-50')}>
-        <div className="mb-3 text-xs font-semibold uppercase tracking-wide text-teal-700">2. Thông tin chứng từ</div>
+        <div className="mb-3 text-xs font-semibold uppercase tracking-wide text-[var(--primary)]">2. Thông tin chứng từ</div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="space-y-1">
             <span className="text-xs font-medium text-[var(--muted-foreground)]">Ngày chứng từ</span>
@@ -267,14 +267,14 @@ function CreateContent() {
       {/* Bước 3: tài sản */}
       <Card className={cn('overflow-hidden', !type && 'pointer-events-none opacity-50')}>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
-          <div className="text-xs font-semibold uppercase tracking-wide text-teal-700">3. Tài sản ({lines.length})</div>
+          <div className="text-xs font-semibold uppercase tracking-wide text-[var(--primary)]">3. Tài sản ({lines.length})</div>
           <div className="flex gap-2">
             {invalid.length ? (
               <Button size="sm" variant="ghost" className="text-red-600" onClick={() => setLines((ls) => ls.filter((l) => tm?.allowed.includes(l.asset.status)))}>
                 Bỏ {invalid.length} tài sản không hợp lệ
               </Button>
             ) : null}
-            <Button size="sm" className="bg-teal-600 hover:bg-teal-700" onClick={() => setPicker(true)}>
+            <Button size="sm" className="bg-[var(--primary)] hover:bg-[var(--primary-hover)]" onClick={() => setPicker(true)}>
               <Plus className="size-4" /> <ScanLine className="size-4" /> Thêm / quét mã
             </Button>
           </div>
@@ -300,7 +300,7 @@ function CreateContent() {
                   <tr key={l.asset.id} className={cn('border-t align-top', bad && 'bg-red-50')}>
                     <td className="p-2 text-xs tabular-nums">{i + 1}</td>
                     <td className="min-w-[220px] p-2">
-                      <div className="font-mono text-xs font-semibold text-teal-700">{l.asset.code}</div>
+                      <div className="font-mono text-xs font-semibold text-[var(--primary)]">{l.asset.code}</div>
                       <div>{l.asset.name}</div>
                       {bad ? <div className="text-[11px] text-red-600">Không hợp lệ cho {tm?.label}</div> : null}
                     </td>
@@ -374,7 +374,7 @@ function CreateContent() {
           Gửi duyệt
         </Button>
         {can('asset.transaction.approve') ? (
-          <Button className="bg-teal-600 hover:bg-teal-700" loading={busy === 'approve'} disabled={!!busy} onClick={() => save('approve')}>
+          <Button className="bg-[var(--primary)] hover:bg-[var(--primary-hover)]" loading={busy === 'approve'} disabled={!!busy} onClick={() => save('approve')}>
             Lưu & duyệt ngay
           </Button>
         ) : null}

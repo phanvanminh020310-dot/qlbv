@@ -68,6 +68,12 @@
   --warning: #f59e0b;
   --danger: #ef4444;
   --ring: #6fd8a5;
+  /* Login brand surfaces retain their approved color values but are centralized for theme control. */
+  --login-background: #ffffff;
+  --login-panel: #f5f8fc;
+  --login-badge-background: #ffffff;
+  --login-badge-border: #c9d9eb;
+  --login-badge-foreground: #24547e;
   /* Replaced by MobileViewportStabilizer on iPhone Safari. */
   --qlbs-viewport-height: 100dvh;
 }
@@ -86,6 +92,11 @@
   --accent: #0f2e22;
   --accent-foreground: #a7eac8;
   --ring: #0e9454;
+  --login-background: #0b1220;
+  --login-panel: #111b2b;
+  --login-badge-background: #172438;
+  --login-badge-border: #34445a;
+  --login-badge-foreground: #bfdbfe;
 }
 
 * {

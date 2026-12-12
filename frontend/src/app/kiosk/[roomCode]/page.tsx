@@ -567,7 +567,7 @@ export default function KioskPage() {
   // Browser fallback cannot close a normal user tab automatically; native Kiosk hides all of its own windows.
   if (isUnlocked) {
     return (
-      <div className="app-viewport-fixed app-safe-overlay fixed inset-x-0 top-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-slate-950 text-white p-6 text-center select-none animate-in fade-in duration-300">
+      <div className="app-viewport-fixed app-safe-overlay fixed inset-x-0 top-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-[var(--muted)] text-white p-6 text-center select-none animate-in fade-in duration-300">
         <div className="max-w-md w-full space-y-6">
           <div className="size-20 mx-auto rounded-full bg-emerald-500/20 border-2 border-emerald-500/60 flex items-center justify-center text-emerald-400 shadow-xl shadow-emerald-500/10">
             <CheckCircle2 className="size-10" />
@@ -582,12 +582,12 @@ export default function KioskPage() {
               {activeSession?.title ? `${activeSession.title} ` : "BS "}
               {activeSession?.fullName || "Bác sĩ trực"}
             </h2>
-            <p className="text-sm text-slate-300">
+            <p className="text-sm text-[var(--muted-foreground)]">
               Phòng làm việc:{" "}
-              <strong className="text-teal-400">{roomInfo.name}</strong> (
+              <strong className="text-[var(--primary)]">{roomInfo.name}</strong> (
               {roomInfo.code})
             </p>
-            <p className="text-xs text-slate-400 pt-1 leading-relaxed">
+            <p className="text-xs text-[var(--muted-foreground)] pt-1 leading-relaxed">
               Kiosk Agent đang giải phóng màn hình. Bác sĩ có thể bấm nút bên
               dưới hoặc nhấn <strong>Alt + F4</strong> để vào Desktop làm việc
               ngay:
@@ -598,7 +598,7 @@ export default function KioskPage() {
             <button
               type="button"
               onClick={handleExitToDesktop}
-              className="w-full py-3.5 px-6 rounded-2xl bg-teal-600 hover:bg-teal-500 active:scale-95 text-white font-bold text-sm shadow-xl shadow-teal-600/30 transition-all cursor-pointer flex items-center justify-center gap-2"
+              className="w-full py-3.5 px-6 rounded-2xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] active:scale-95 text-[var(--primary-foreground)] font-bold text-sm shadow-xl shadow-[var(--primary)]/30 transition-all cursor-pointer flex items-center justify-center gap-2"
             >
               <span>Vào Desktop làm việc ngay (Đóng Kiosk)</span>
             </button>
@@ -606,7 +606,7 @@ export default function KioskPage() {
             <button
               type="button"
               onClick={handleLockRoom}
-              className="w-full py-2.5 px-4 rounded-xl border border-slate-700 bg-slate-900/80 hover:bg-slate-800 text-slate-400 hover:text-white text-xs font-medium transition-all cursor-pointer flex items-center justify-center gap-2"
+              className="w-full py-2.5 px-4 rounded-xl border border-[var(--border)] bg-[var(--muted)]/80 hover:bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-white text-xs font-medium transition-all cursor-pointer flex items-center justify-center gap-2"
             >
               <Lock className="size-3.5 text-rose-400" />
               <span>Khoá lại máy trạm</span>
@@ -622,8 +622,8 @@ export default function KioskPage() {
     <div
       className={`app-viewport-min app-safe-page relative w-full max-w-full flex flex-col justify-between overflow-hidden select-none transition-colors duration-300 ${
         isDarkMode
-          ? "bg-slate-950 text-slate-100"
-          : "bg-slate-50 text-slate-900"
+          ? "bg-[var(--muted)] text-[var(--muted-foreground)]"
+          : "bg-[var(--card)] text-[var(--muted-foreground)]"
       }`}
     >
       {/* Cảnh báo khi người dùng thoát toàn màn hình */}
@@ -632,7 +632,7 @@ export default function KioskPage() {
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="kiosk-fullscreen-warning-title"
-          className="app-viewport-fixed app-safe-overlay fixed inset-x-0 top-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-slate-950/95 backdrop-blur-xl p-6 text-center"
+          className="app-viewport-fixed app-safe-overlay fixed inset-x-0 top-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-[var(--muted)]/95 backdrop-blur-xl p-6 text-center"
         >
           <div className="h-20 w-20 rounded-3xl bg-amber-500/10 border-2 border-amber-500/40 text-amber-400 flex items-center justify-center mb-4">
             <Shield className="h-10 w-10 animate-pulse" />
@@ -640,7 +640,7 @@ export default function KioskPage() {
           <h2 id="kiosk-fullscreen-warning-title" className="text-xl font-black text-white">
             MÁY TRẠM YÊU CẦU TOÀN MÀN HÌNH
           </h2>
-          <p className="mt-2 text-xs text-slate-400 max-w-sm">
+          <p className="mt-2 text-xs text-[var(--muted-foreground)] max-w-sm">
             Nhấp chuột vào bất kỳ đâu để khôi phục chế độ toàn màn hình bảo vệ
             phòng khám.
           </p>
@@ -648,7 +648,7 @@ export default function KioskPage() {
             type="button"
             autoFocus
             onClick={() => KioskLockdown.enterFullscreen()}
-            className="mt-6 px-6 py-2.5 rounded-xl bg-teal-600 text-white font-bold text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            className="mt-6 px-6 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-bold text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
             Khôi phục toàn màn hình
           </button>
@@ -659,28 +659,28 @@ export default function KioskPage() {
       <header
         className={`px-6 sm:px-8 py-4 sm:py-5 flex items-center justify-between border-b backdrop-blur-md ${
           isDarkMode
-            ? "border-slate-800/80 bg-slate-950/60"
-            : "border-slate-200 bg-white/80 shadow-sm"
+            ? "border-[var(--border)]/80 bg-[var(--muted)]/60"
+            : "border-[var(--border)] bg-white/80 shadow-sm"
         }`}
       >
         <div className="flex items-center gap-3 sm:gap-4">
           <button
             type="button"
             onClick={handleLogoSecretClick}
-            className="flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-teal-500/10 border border-teal-500/30 text-teal-600 dark:text-teal-400 shadow-md cursor-pointer shrink-0"
+            className="flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-[var(--primary)]/10 border border-[var(--border)]/30 text-[var(--primary)] dark:text-[var(--primary)] shadow-md cursor-pointer shrink-0"
             title="Nhấp 5 lần để mở hỗ trợ IT"
           >
             <Shield className="h-7 w-7 sm:h-8 sm:w-8" />
           </button>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/80 px-2 py-0.5 rounded border border-teal-200 dark:border-teal-800">
+              <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-[var(--primary)] dark:text-[var(--primary)] bg-[var(--primary)] dark:bg-[var(--primary)]/80 px-2 py-0.5 rounded border border-[var(--border)] dark:border-[var(--border)]">
                 QLBV · HỆ THỐNG PHÒNG KHÁM
               </span>
             </div>
             <h1 className="text-lg sm:text-2xl font-black tracking-tight mt-0.5">
               {roomInfo.name}{" "}
-              <span className="text-teal-600 dark:text-teal-400 font-mono">
+              <span className="text-[var(--primary)] dark:text-[var(--primary)] font-mono">
                 [{roomInfo.code}]
               </span>
             </h1>
@@ -690,7 +690,7 @@ export default function KioskPage() {
         <div className="flex items-center gap-3 sm:gap-6">
           <div className="text-right hidden md:block">
             <div className="flex items-center gap-1.5 text-xs font-semibold opacity-70 justify-end">
-              <Clock className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
+              <Clock className="h-3.5 w-3.5 text-[var(--primary)] dark:text-[var(--primary)]" />
               <span>GIỜ HỆ THỐNG</span>
             </div>
             <div className="text-base sm:text-lg font-bold font-mono mt-0.5">
@@ -701,20 +701,20 @@ export default function KioskPage() {
           <button
             type="button"
             onClick={() => setIsDarkMode(!isDarkMode)}
-            className="p-2.5 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-900/60 text-slate-700 dark:text-slate-300 cursor-pointer"
+            className="p-2.5 rounded-xl border border-[var(--border)] dark:border-[var(--border)] bg-white dark:bg-[var(--muted)]/60 text-[var(--muted-foreground)] dark:text-[var(--muted-foreground)] cursor-pointer"
             title="Chuyển chế độ Sáng / Tối"
           >
             {isDarkMode ? (
               <Sun className="h-4 w-4 text-amber-400" />
             ) : (
-              <Moon className="h-4 w-4 text-teal-600" />
+              <Moon className="h-4 w-4 text-[var(--primary)]" />
             )}
           </button>
 
           <button
             type="button"
             onClick={() => setIsITModalOpen(true)}
-            className="flex items-center gap-1.5 text-xs font-medium border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-900/60 px-3 py-2 rounded-xl cursor-pointer"
+            className="flex items-center gap-1.5 text-xs font-medium border border-[var(--border)] dark:border-[var(--border)] bg-white dark:bg-[var(--muted)]/60 px-3 py-2 rounded-xl cursor-pointer"
             title="Hỗ trợ IT (Ctrl + Shift + Alt + F12)"
           >
             <Lock className="h-3.5 w-3.5" />
@@ -750,20 +750,20 @@ export default function KioskPage() {
             <div
               className={`rounded-2xl border p-4 sm:p-5 space-y-3 ${
                 isDarkMode
-                  ? "border-teal-500/20 bg-teal-950/20"
-                  : "border-teal-200 bg-teal-50/60 shadow-sm"
+                  ? "border-[var(--border)]/20 bg-[var(--primary)]/20"
+                  : "border-[var(--border)] bg-[var(--accent)]/60 shadow-sm"
               }`}
             >
-              <div className="flex items-center justify-between border-b border-teal-500/20 pb-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-teal-600 dark:text-teal-400 flex items-center gap-1.5">
+              <div className="flex items-center justify-between border-b border-[var(--border)]/20 pb-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-[var(--primary)] dark:text-[var(--primary)] flex items-center gap-1.5">
                   <Stethoscope className="h-4 w-4" />
                   PHÂN CÔNG CA TRỰC HIỆN TẠI
                 </span>
                 <span
                   className={`text-xs font-mono px-2.5 py-0.5 rounded-full font-bold ${
                     scheduledDuty
-                      ? "bg-teal-600 text-white"
-                      : "bg-slate-700 text-slate-300"
+                      ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+                      : "bg-[var(--muted)] text-[var(--muted-foreground)]"
                   }`}
                 >
                   {scheduledDuty?.shiftName || "Ngoài ca trực"}
@@ -776,14 +776,14 @@ export default function KioskPage() {
                   {scheduledStaff.length ? (
                     <ul className="mt-1.5 space-y-1" aria-label="Danh sách người trực ca hiện tại">
                       {scheduledStaff.map((staff) => (
-                        <li key={`${staff.username}-${staff.shiftName}`} className="font-bold text-sm sm:text-base text-teal-600 dark:text-teal-400">
+                        <li key={`${staff.username}-${staff.shiftName}`} className="font-bold text-sm sm:text-base text-[var(--primary)] dark:text-[var(--primary)]">
                           {staff.title ? `${staff.title} ` : ""}{staff.fullName}
                           <span className="ml-1.5 text-xs font-normal opacity-70">· {staff.roleName}</span>
                         </li>
                       ))}
                     </ul>
                   ) : (
-                    <span className="font-bold text-sm sm:text-base text-slate-400">Không có ca trực hoạt động</span>
+                    <span className="font-bold text-sm sm:text-base text-[var(--muted-foreground)]">Không có ca trực hoạt động</span>
                   )}
                 </div>
                 <div className="sm:text-right">
@@ -791,8 +791,8 @@ export default function KioskPage() {
                   <span
                     className={`font-semibold font-mono ${
                       scheduledDuty
-                        ? "text-teal-600 dark:text-teal-300"
-                        : "text-slate-400"
+                        ? "text-[var(--primary)] dark:text-[var(--primary)]"
+                        : "text-[var(--muted-foreground)]"
                     }`}
                   >
                     {scheduledDuty?.startTime && scheduledDuty?.endTime
@@ -806,8 +806,8 @@ export default function KioskPage() {
             {/* 3 Bước hướng dẫn với mũi tên điều hướng */}
             <div className="flex items-center justify-between gap-1.5 sm:gap-2.5 pt-1">
               {/* Bước 1 */}
-              <div className="flex-1 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 text-center bg-white/50 dark:bg-slate-900/30">
-                <div className="mx-auto flex h-7 w-7 items-center justify-center rounded-lg bg-teal-500/10 text-teal-600 dark:text-teal-400 font-bold text-xs mb-1">
+              <div className="flex-1 rounded-xl border border-[var(--border)] dark:border-[var(--border)] p-2.5 text-center bg-white/50 dark:bg-[var(--muted)]/30">
+                <div className="mx-auto flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--primary)]/10 text-[var(--primary)] dark:text-[var(--primary)] font-bold text-xs mb-1">
                   1
                 </div>
                 <p className="text-xs font-bold leading-tight">Quét mã QR</p>
@@ -817,13 +817,13 @@ export default function KioskPage() {
               </div>
 
               {/* Mũi tên 1 -> 2 */}
-              <div className="text-teal-500/70 dark:text-teal-400/70 shrink-0">
+              <div className="text-[var(--primary)]/70 dark:text-[var(--primary)]/70 shrink-0">
                 <ArrowRight className="h-4 w-4" />
               </div>
 
               {/* Bước 2 */}
-              <div className="flex-1 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 text-center bg-white/50 dark:bg-slate-900/30">
-                <div className="mx-auto flex h-7 w-7 items-center justify-center rounded-lg bg-teal-500/10 text-teal-600 dark:text-teal-400 font-bold text-xs mb-1">
+              <div className="flex-1 rounded-xl border border-[var(--border)] dark:border-[var(--border)] p-2.5 text-center bg-white/50 dark:bg-[var(--muted)]/30">
+                <div className="mx-auto flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--primary)]/10 text-[var(--primary)] dark:text-[var(--primary)] font-bold text-xs mb-1">
                   2
                 </div>
                 <p className="text-xs font-bold leading-tight">
@@ -835,13 +835,13 @@ export default function KioskPage() {
               </div>
 
               {/* Mũi tên 2 -> 3 */}
-              <div className="text-teal-500/70 dark:text-teal-400/70 shrink-0">
+              <div className="text-[var(--primary)]/70 dark:text-[var(--primary)]/70 shrink-0">
                 <ArrowRight className="h-4 w-4" />
               </div>
 
               {/* Bước 3 */}
-              <div className="flex-1 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 text-center bg-white/50 dark:bg-slate-900/30">
-                <div className="mx-auto flex h-7 w-7 items-center justify-center rounded-lg bg-teal-500/10 text-teal-600 dark:text-teal-400 font-bold text-xs mb-1">
+              <div className="flex-1 rounded-xl border border-[var(--border)] dark:border-[var(--border)] p-2.5 text-center bg-white/50 dark:bg-[var(--muted)]/30">
+                <div className="mx-auto flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--primary)]/10 text-[var(--primary)] dark:text-[var(--primary)] font-bold text-xs mb-1">
                   3
                 </div>
                 <p className="text-xs font-bold leading-tight">
@@ -856,14 +856,14 @@ export default function KioskPage() {
 
           {/* Cột phải: Mã QR động */}
           <div className="flex flex-col items-center justify-center">
-            <div className="relative p-4 sm:p-5 rounded-3xl bg-white shadow-2xl border-4 border-teal-500/30 flex items-center justify-center min-w-[260px] min-h-[260px] overflow-hidden">
+            <div className="relative p-4 sm:p-5 rounded-3xl bg-white shadow-2xl border-4 border-[var(--border)]/30 flex items-center justify-center min-w-[260px] min-h-[260px] overflow-hidden">
               <canvas
                 ref={qrCanvasRef}
                 className={!qrUrl || isDoctorScanning ? "hidden" : "block"}
               />
               {!qrUrl && (
-                <div className="flex flex-col items-center justify-center p-6 text-slate-400 text-center">
-                  <Loader2 className="h-8 w-8 animate-spin text-teal-600 mb-2" />
+                <div className="flex flex-col items-center justify-center p-6 text-[var(--muted-foreground)] text-center">
+                  <Loader2 className="h-8 w-8 animate-spin text-[var(--primary)] mb-2" />
                   <span className="text-xs font-medium">
                     Đang tạo mã QR bảo mật...
                   </span>
@@ -873,13 +873,13 @@ export default function KioskPage() {
               {/* Lớp phủ TRẮNG che kín mã QR trong thời gian xác thực */}
               {isDoctorScanning && (
                 <div className="absolute inset-0 bg-white rounded-3xl flex flex-col items-center justify-center p-4 text-center z-10">
-                  <div className="h-14 w-14 rounded-2xl bg-teal-500/10 border border-teal-500/30 flex items-center justify-center mb-2.5">
-                    <Loader2 className="h-7 w-7 text-teal-600 animate-spin" />
+                  <div className="h-14 w-14 rounded-2xl bg-[var(--primary)]/10 border border-[var(--border)]/30 flex items-center justify-center mb-2.5">
+                    <Loader2 className="h-7 w-7 text-[var(--primary)] animate-spin" />
                   </div>
-                  <span className="text-sm font-bold text-slate-800">
+                  <span className="text-sm font-bold text-[var(--muted-foreground)]">
                     Đang nhận diện khuôn mặt...
                   </span>
-                  <div className="mt-3 px-3 py-1 rounded-full bg-teal-50 text-teal-700 font-mono text-xs font-bold border border-teal-200">
+                  <div className="mt-3 px-3 py-1 rounded-full bg-[var(--accent)] text-[var(--primary)] font-mono text-xs font-bold border border-[var(--border)]">
                     Thời gian còn: {expiresInSeconds}s
                   </div>
                 </div>
@@ -891,7 +891,7 @@ export default function KioskPage() {
                 <>
                   <span>
                     Hết hạn sau:{" "}
-                    <strong className="font-mono text-teal-600 dark:text-teal-400">
+                    <strong className="font-mono text-[var(--primary)] dark:text-[var(--primary)]">
                       {expiresInSeconds}s
                     </strong>
                   </span>
@@ -899,7 +899,7 @@ export default function KioskPage() {
                     type="button"
                     onClick={refreshQrSession}
                     disabled={isRefreshing}
-                    className="flex items-center gap-1 text-teal-600 dark:text-teal-400 hover:underline cursor-pointer"
+                    className="flex items-center gap-1 text-[var(--primary)] dark:text-[var(--primary)] hover:underline cursor-pointer"
                   >
                     <RefreshCw
                       className={`h-3 w-3 ${isRefreshing ? "animate-spin" : ""}`}
@@ -917,8 +917,8 @@ export default function KioskPage() {
       <footer
         className={`px-6 sm:px-8 py-3.5 border-t text-xs flex items-center justify-center text-center font-bold tracking-wider uppercase opacity-85 ${
           isDarkMode
-            ? "border-slate-800/80 bg-slate-950/80 text-slate-300"
-            : "border-slate-200 bg-white/80 text-slate-700"
+            ? "border-[var(--border)]/80 bg-[var(--muted)]/80 text-[var(--muted-foreground)]"
+            : "border-[var(--border)] bg-white/80 text-[var(--muted-foreground)]"
         }`}
       >
         <span>Bệnh viện quân y 4</span>
@@ -929,15 +929,15 @@ export default function KioskPage() {
         <div role="dialog" aria-modal="true" aria-labelledby="kiosk-it-dialog-title" className="app-viewport-fixed app-safe-overlay fixed inset-x-0 top-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md p-4">
           <form
             onSubmit={handleITOverride}
-            className="w-full max-w-sm rounded-3xl border border-slate-700 bg-slate-900 p-6 text-white shadow-2xl space-y-4"
+            className="w-full max-w-sm rounded-3xl border border-[var(--border)] bg-[var(--muted)] p-6 text-white shadow-2xl space-y-4"
           >
-            <div className="flex items-center gap-2 border-b border-slate-800 pb-3">
+            <div className="flex items-center gap-2 border-b border-[var(--border)] pb-3">
               <Shield className="h-5 w-5 text-amber-400" />
               <h3 id="kiosk-it-dialog-title" className="text-sm font-bold">
                 Mở khoá Khẩn cấp dành cho IT
               </h3>
             </div>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-[var(--muted-foreground)]">
               Nhập mã PIN Quản trị viên để mở khoá trực tiếp máy trạm.
             </p>
             {itError && <p id="kiosk-it-error" role="alert" className="text-xs text-rose-400">{itError}</p>}
@@ -951,19 +951,19 @@ export default function KioskPage() {
               placeholder="Nhập mã PIN IT"
               value={itPinInput}
               onChange={(e) => setItPinInput(e.target.value)}
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-center text-lg tracking-widest font-mono text-white focus:outline-none focus:border-teal-500"
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--muted)] px-3 py-2 text-center text-lg tracking-widest font-mono text-white focus:outline-none focus:border-[var(--border)]"
             />
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={() => setIsITModalOpen(false)}
-                className="flex-1 py-2 rounded-xl border border-slate-700 text-xs text-slate-300 cursor-pointer"
+                className="flex-1 py-2 rounded-xl border border-[var(--border)] text-xs text-[var(--muted-foreground)] cursor-pointer"
               >
                 Đóng
               </button>
               <button
                 type="submit"
-                className="flex-1 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-xs font-bold text-white cursor-pointer"
+                className="flex-1 py-2 rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-xs font-bold text-[var(--primary-foreground)] cursor-pointer"
               >
                 Mở khoá
               </button>

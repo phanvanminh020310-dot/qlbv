@@ -242,7 +242,7 @@ export default function SqlConsolePage() {
               />
               <div className="rounded-lg border border-sky-200 bg-sky-50/60 p-2.5">
                 <div className="mb-2 flex items-center justify-between gap-3"><p className="text-xs font-semibold text-sky-950">Gợi ý theo schema đang mở</p><span className="text-[11px] text-sky-800">Tab để chèn gợi ý đầu tiên</span></div>
-                <div className="flex flex-wrap gap-1.5">{suggestionItems.length ? suggestionItems.map((item) => <button key={`${item.kind}:${item.value}`} type="button" onClick={() => insertSuggestion(item.value)} className="rounded-md border border-sky-200 bg-white px-2 py-1 font-mono text-xs text-slate-800 hover:border-sky-500 hover:bg-sky-100"><span className="mr-1 font-sans text-[10px] text-sky-700">{item.kind}</span>{item.value}</button>) : <span className="text-xs text-slate-500">Không có gợi ý khớp. Hãy làm mới schema nếu vừa thay đổi cấu trúc.</span>}</div>
+                <div className="flex flex-wrap gap-1.5">{suggestionItems.length ? suggestionItems.map((item) => <button key={`${item.kind}:${item.value}`} type="button" onClick={() => insertSuggestion(item.value)} className="rounded-md border border-sky-200 bg-white px-2 py-1 font-mono text-xs text-[var(--muted-foreground)] hover:border-sky-500 hover:bg-sky-100"><span className="mr-1 font-sans text-[10px] text-sky-700">{item.kind}</span>{item.value}</button>) : <span className="text-xs text-[var(--muted-foreground)]">Không có gợi ý khớp. Hãy làm mới schema nếu vừa thay đổi cấu trúc.</span>}</div>
               </div>
               <div className="flex flex-wrap gap-2">
                 {snippets.map((item) => (
@@ -370,7 +370,7 @@ export default function SqlConsolePage() {
           <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200">
             <b>{kind}</b> chỉ được thực hiện bởi ADMIN/SUPER_ADMIN. Toàn bộ câu lệnh, lý do, số dòng tác động và thời điểm được ghi vào Nhật ký kiểm toán.
           </div>
-          <pre className="thin-scroll max-h-40 overflow-auto rounded-lg bg-slate-950 p-3 text-xs text-slate-100">{statement}</pre>
+          <pre className="thin-scroll max-h-40 overflow-auto rounded-lg bg-[var(--muted)] p-3 text-xs text-[var(--muted-foreground)]">{statement}</pre>
           <div className="space-y-1.5"><Label htmlFor="sql-reason">Lý do thay đổi *</Label><Textarea id="sql-reason" rows={3} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Ví dụ: Sửa trạng thái dữ liệu nhập sai theo biên bản số…" /></div>
           <div className="space-y-1.5"><Label htmlFor="sql-confirm">Gõ <b>{WRITE_CONFIRM_TEXT}</b> để xác nhận *</Label><Input id="sql-confirm" value={confirm} onChange={(event) => setConfirm(event.target.value)} autoComplete="off" /></div>
         </div>

@@ -23,7 +23,7 @@ export function ConfirmDialog({ open, onClose, title, message, action, pending }
         <div className="flex justify-end gap-2 border-t pt-3">
           <Button variant="outline" onClick={onClose}>Quay lại</Button>
           <Button
-            className="bg-teal-600 hover:bg-teal-700"
+            className="bg-[var(--primary)] hover:bg-[var(--primary-hover)]"
             disabled={pending}
             onClick={async () => {
               try {
@@ -76,7 +76,7 @@ export function FinishDialog({ open, onClose, onSubmit, pending, conclusion, set
         )}
         <Field label="Kết luận ban đầu của hội đồng (in lên biên bản, sửa được sau)">
           <textarea
-            className="min-h-20 w-full rounded-lg border bg-transparent px-3 py-2 text-sm focus-visible:border-teal-500 focus-visible:outline-none"
+            className="min-h-20 w-full rounded-lg border bg-transparent px-3 py-2 text-sm focus-visible:border-[var(--primary)] focus-visible:outline-none"
             value={conclusion}
             onChange={(e) => setConclusion(e.target.value)}
             placeholder={`VD: Tài sản cơ bản khớp sổ sách. Đề nghị điều chuyển ${'}…'} tài sản về đúng nơi sử dụng, xử lý phần thiếu theo quy định.`}
@@ -169,7 +169,7 @@ export function ResolveDialog({ open, onClose, inventoryId, detail: d }: { open:
           })
         ) : (
           <div className="space-y-3">
-            <div className="rounded-lg bg-teal-50 p-3 text-sm text-teal-900 dark:bg-teal-950/40 dark:text-teal-200">
+            <div className="rounded-lg bg-[var(--primary)] p-3 text-sm text-[var(--primary)] dark:bg-[var(--primary)]/40 dark:text-[var(--primary)]">
               <CheckCircle2 className="mr-1.5 inline size-4" /> Đã xử lý <b>{created.resolved}</b> dòng chênh lệch.
             </div>
             {created.created.length > 0 && (

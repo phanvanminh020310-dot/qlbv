@@ -167,13 +167,13 @@ export function SearchSelect(props: SingleProps | MultiProps) {
         <span className={cn('min-w-0 flex-1 truncate', !summary && 'text-[var(--muted-foreground)]')} title={labels.join(', ')}>
           {summary || placeholder}
         </span>
-        {multiple && selected.size > 0 ? <span className="rounded bg-teal-50 px-1.5 text-[11px] font-semibold text-teal-700">{selected.size}</span> : null}
+        {multiple && selected.size > 0 ? <span className="rounded bg-[var(--accent)] px-1.5 text-[11px] font-semibold text-[var(--primary)]">{selected.size}</span> : null}
         {!required && selected.size > 0 && !disabled ? (
           <span
             role="button"
             tabIndex={-1}
             aria-label="Bỏ chọn"
-            className="rounded p-0.5 text-[var(--muted-foreground)] hover:bg-slate-100 hover:text-red-600"
+            className="rounded p-0.5 text-[var(--muted-foreground)] hover:bg-[var(--card)] hover:text-red-600"
             onClick={(e) => {
               e.stopPropagation();
               clear();
@@ -208,7 +208,7 @@ export function SearchSelect(props: SingleProps | MultiProps) {
               </div>
               {multiple ? (
                 <div className="flex gap-3 border-b px-3 py-1 text-[11px]">
-                  <button type="button" className="text-teal-700 hover:underline" onClick={() => (props.onChange as (v: string[]) => void)([...new Set([...selected, ...filtered.filter((o) => !o.disabled).map((o) => o.value)])])}>
+                  <button type="button" className="text-[var(--primary)] hover:underline" onClick={() => (props.onChange as (v: string[]) => void)([...new Set([...selected, ...filtered.filter((o) => !o.disabled).map((o) => o.value)])])}>
                     Chọn tất cả{q ? ' (đang lọc)' : ''}
                   </button>
                   <button type="button" className="text-[var(--muted-foreground)] hover:underline" onClick={clear}>Bỏ chọn hết</button>
@@ -230,15 +230,15 @@ export function SearchSelect(props: SingleProps | MultiProps) {
                       onClick={() => pick(o)}
                       className={cn(
                         'flex cursor-pointer items-start gap-2 px-3 py-1.5 text-sm',
-                        i === active && 'bg-teal-50',
-                        on && 'font-semibold text-teal-800',
+                        i === active && 'bg-[var(--accent)]',
+                        on && 'font-semibold text-[var(--primary)]',
                         o.disabled && 'cursor-not-allowed opacity-50',
                       )}
                     >
                       {multiple ? (
-                        <span className={cn('mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border', on && 'border-teal-600 bg-teal-600 text-white')}>{on ? <Check className="size-3" /> : null}</span>
+                        <span className={cn('mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border', on && 'border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)]')}>{on ? <Check className="size-3" /> : null}</span>
                       ) : (
-                        <Check className={cn('mt-0.5 size-4 shrink-0', on ? 'text-teal-600' : 'invisible')} />
+                        <Check className={cn('mt-0.5 size-4 shrink-0', on ? 'text-[var(--primary)]' : 'invisible')} />
                       )}
                       <span className="min-w-0 flex-1">
                         <span className="block truncate">{o.label}</span>

@@ -185,7 +185,7 @@ export function UserPicker({
               type="button"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => toggle(u.id)}
-              className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-[var(--muted)]', value.includes(u.id) && 'bg-teal-50 dark:bg-teal-950')}
+              className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-[var(--muted)]', value.includes(u.id) && 'bg-[var(--primary)] dark:bg-[var(--primary)]')}
             >
               <Avatar name={u.fullName} size={26} />
               <span className="min-w-0 flex-1">
@@ -201,7 +201,7 @@ export function UserPicker({
                 </span>
               ) : null}
               {u.hasTelegram ? <span className="text-[10px] text-sky-600" title="Đã liên kết Telegram — nhận thông báo ngay">TG</span> : null}
-              {value.includes(u.id) ? <Check className="size-4 text-teal-700" /> : null}
+              {value.includes(u.id) ? <Check className="size-4 text-[var(--primary)]" /> : null}
             </button>
           ))}
         </div>
@@ -230,7 +230,7 @@ export function FilePicker({ files, onChange, label = 'Đính kèm tệp', compa
       <button
         type="button"
         onClick={() => ref.current?.click()}
-        className={cn('inline-flex items-center gap-1.5 rounded-lg border border-dashed px-3 text-sm text-[var(--muted-foreground)] hover:border-teal-600 hover:text-teal-700', compact ? 'h-8' : 'h-9')}
+        className={cn('inline-flex items-center gap-1.5 rounded-lg border border-dashed px-3 text-sm text-[var(--muted-foreground)] hover:border-[var(--border)] hover:text-[var(--primary)]', compact ? 'h-8' : 'h-9')}
       >
         <Paperclip className="size-4" /> {label}
       </button>

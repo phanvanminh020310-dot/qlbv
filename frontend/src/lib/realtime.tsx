@@ -156,7 +156,7 @@ export function RealtimeDot({ className = '' }: { className?: string }) {
           <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-60" />
         )}
         <span
-          className={`relative inline-flex size-2 rounded-full ${connected ? 'bg-emerald-500' : 'bg-zinc-300'}`}
+          className={`relative inline-flex size-2 rounded-full ${connected ? 'bg-emerald-500' : 'bg-[var(--muted-foreground)]'}`}
         />
       </span>
       <span className={connected ? 'text-emerald-600' : 'text-[var(--muted-foreground)]'}>

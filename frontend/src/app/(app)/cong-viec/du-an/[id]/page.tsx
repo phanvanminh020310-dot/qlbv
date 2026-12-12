@@ -232,7 +232,7 @@ function TimelineTab({ project }: { project: ProjectDetail }) {
         <div className="relative">
           <div className="pointer-events-none absolute inset-y-0 left-[260px] right-0">
             <div className="absolute inset-y-0 w-px bg-red-500/70" style={{ left: pct(range.today) }} title="Hôm nay" />
-            {project.dueDate ? <div className="absolute inset-y-0 w-px border-l border-dashed border-slate-500" style={{ left: pct(ymd(project.dueDate) + DAY) }} title="Hạn dự án" /> : null}
+            {project.dueDate ? <div className="absolute inset-y-0 w-px border-l border-dashed border-[var(--border)]" style={{ left: pct(ymd(project.dueDate) + DAY) }} title="Hạn dự án" /> : null}
           </div>
           {rows.map((r) => {
             const start = r.start ? ymd(r.start) : (r.end ? ymd(r.end) : range.today);

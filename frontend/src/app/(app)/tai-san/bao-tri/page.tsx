@@ -147,7 +147,7 @@ export default function MaintenancePage() {
           ))}
         </SearchableSelect>
         <label className="flex items-center gap-1.5 text-xs">
-          <input type="checkbox" className="accent-teal-600" checked={f.hideProjected} onChange={(e) => setF((x) => ({ ...x, hideProjected: e.target.checked }))} />
+          <input type="checkbox" className="accent-[var(--primary)]" checked={f.hideProjected} onChange={(e) => setF((x) => ({ ...x, hideProjected: e.target.checked }))} />
           Ẩn lần lặp dự kiến
         </label>
       </div>
@@ -174,7 +174,7 @@ export default function MaintenancePage() {
               <div className="flex gap-2 text-[11px]">
                 <span className="rounded bg-blue-50 px-2 py-0.5 font-semibold text-blue-700 dark:bg-blue-950/50">KĐ: {d.counts.calibration}</span>
                 <span className="rounded bg-amber-50 px-2 py-0.5 font-semibold text-amber-700 dark:bg-amber-950/50">BD: {d.counts.maintenance}</span>
-                <span className="rounded bg-slate-100 px-2 py-0.5 font-semibold text-slate-600 dark:bg-slate-800">BH: {d.counts.warranty}</span>
+                <span className="rounded bg-[var(--muted)] px-2 py-0.5 font-semibold text-[var(--muted-foreground)]">BH: {d.counts.warranty}</span>
               </div>
             </div>
             <div className="grid grid-cols-7 border-b text-center text-[10px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
@@ -187,8 +187,8 @@ export default function MaintenancePage() {
                 const evs = byDay.get(c.iso) ?? [];
                 const isToday = c.iso === today;
                 return (
-                  <div key={c.iso} className={cn('min-h-24 border-b border-l p-1 first:border-l-0 sm:min-h-28', !c.inMonth && 'bg-[var(--muted)]/30', isToday && 'bg-teal-50/60 dark:bg-teal-950/20')}>
-                    <div className={cn('mb-1 flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold', isToday ? 'bg-teal-600 text-white' : c.inMonth ? '' : 'text-[var(--muted-foreground)] opacity-60')}>
+                  <div key={c.iso} className={cn('min-h-24 border-b border-l p-1 first:border-l-0 sm:min-h-28', !c.inMonth && 'bg-[var(--muted)]/30', isToday && 'bg-[var(--primary)]/60 dark:bg-[var(--primary)]/20')}>
+                    <div className={cn('mb-1 flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold', isToday ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : c.inMonth ? '' : 'text-[var(--muted-foreground)] opacity-60')}>
                       {c.date.getDate()}
                     </div>
                     <div className="space-y-0.5">

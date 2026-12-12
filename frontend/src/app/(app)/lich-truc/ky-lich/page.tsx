@@ -207,7 +207,7 @@ function PeriodDialog({ onClose, period }: { onClose: () => void; period: DutyPe
               onClick={() => setCreateMode("week")}
               className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition-all ${
                 createMode === "week"
-                  ? "bg-white shadow text-teal-700 dark:bg-slate-800 dark:text-teal-300"
+                  ? "bg-white shadow text-[var(--primary)] dark:bg-[var(--muted)] dark:text-[var(--primary)]"
                   : "text-[var(--muted-foreground)] hover:text-foreground"
               }`}
             >
@@ -218,7 +218,7 @@ function PeriodDialog({ onClose, period }: { onClose: () => void; period: DutyPe
               onClick={() => setCreateMode("custom")}
               className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition-all ${
                 createMode === "custom"
-                  ? "bg-white shadow text-teal-700 dark:bg-slate-800 dark:text-teal-300"
+                  ? "bg-white shadow text-[var(--primary)] dark:bg-[var(--muted)] dark:text-[var(--primary)]"
                   : "text-[var(--muted-foreground)] hover:text-foreground"
               }`}
             >
@@ -228,7 +228,7 @@ function PeriodDialog({ onClose, period }: { onClose: () => void; period: DutyPe
         ) : null}
 
         {!isEdit && createMode === "week" ? (
-          <div className="rounded-xl border border-teal-200 bg-teal-50/50 p-3.5 space-y-3 dark:border-teal-900 dark:bg-teal-950/20">
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--primary)]/50 p-3.5 space-y-3 dark:border-[var(--border)] dark:bg-[var(--primary)]/20">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="space-y-1">
                 <Label htmlFor="w-year" className="text-xs">Năm</Label>
@@ -247,7 +247,7 @@ function PeriodDialog({ onClose, period }: { onClose: () => void; period: DutyPe
                 </Select>
               </div>
             </div>
-            <p className="text-[11px] text-teal-800 dark:text-teal-300">
+            <p className="text-[11px] text-[var(--primary)] dark:text-[var(--primary)]">
               ✓ Đã tự động tính Thứ 2 ({fmtDate(startDate)}) đến Chủ Nhật ({fmtDate(endDate)}) và mốc chốt 17h Chủ nhật tuần trước.
             </p>
           </div>
@@ -307,7 +307,7 @@ function PeriodDialog({ onClose, period }: { onClose: () => void; period: DutyPe
               </div>
 
               {copyPeriodId ? (
-                <div className="pl-3 pt-1 border-l-2 border-teal-500">
+                <div className="pl-3 pt-1 border-l-2 border-[var(--border)]">
                   <ToggleRow
                     label="Sao chép cả danh sách bác sĩ đã xếp từ kỳ đó"
                     checked={copyAssigns}
@@ -860,7 +860,7 @@ export default function KyLichPage() {
               onClick={() => { setStatusFilter("ALL"); setPeriodPage(1); }}
               className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-all ${
                 statusFilter === "ALL"
-                  ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm"
+                  ? "bg-[var(--muted)] text-white dark:bg-white dark:text-[var(--muted-foreground)] shadow-sm"
                   : "hover:bg-[var(--accent)] text-[var(--muted-foreground)]"
               }`}
             >
@@ -882,7 +882,7 @@ export default function KyLichPage() {
               onClick={() => { setStatusFilter("CONG_BO"); setPeriodPage(1); }}
               className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-all ${
                 statusFilter === "CONG_BO"
-                  ? "bg-teal-600 text-white shadow-sm"
+                  ? "bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm"
                   : "hover:bg-[var(--accent)] text-[var(--muted-foreground)]"
               }`}
             >
@@ -939,7 +939,7 @@ export default function KyLichPage() {
                     </div>
                     <div className="mt-3">
                       <div className="mb-1 flex items-center justify-between text-xs"><span>Tiến độ xếp bác sĩ</span><span className={isFull ? "font-semibold text-emerald-600" : "font-semibold text-amber-600"}>{p.filledCount ?? 0}/{p.requiredCount ?? 0} · {percent}%</span></div>
-                      <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"><div className={isFull ? "h-full bg-emerald-500" : "h-full bg-amber-500"} style={{ width: `${percent}%` }} /></div>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-[var(--muted)] dark:bg-[var(--muted)]"><div className={isFull ? "h-full bg-emerald-500" : "h-full bg-amber-500"} style={{ width: `${percent}%` }} /></div>
                     </div>
                   </button>
                 );
@@ -1004,7 +1004,7 @@ export default function KyLichPage() {
                                 {percent}%
                               </span>
                             </div>
-                            <div className="h-1.5 w-full bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                            <div className="h-1.5 w-full bg-[var(--muted)] dark:bg-[var(--muted)] rounded-full overflow-hidden">
                               <div
                                 className={`h-full transition-all duration-300 ${isFull ? "bg-emerald-500" : "bg-amber-500"}`}
                                 style={{ width: `${percent}%` }}
@@ -1024,7 +1024,7 @@ export default function KyLichPage() {
                                 variant="ghost"
                                 onClick={() => setClonePeriod(p)}
                                 title="Nhân bản sang tuần mới"
-                                className="text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/40"
+                                className="text-[var(--primary)] hover:bg-[var(--primary-hover)] dark:hover:bg-[var(--primary-hover)]/40"
                               >
                                 <Copy className="h-4 w-4" />
                               </Button>

@@ -22,7 +22,7 @@ export default function AssetQrRedirect() {
         <div className="space-y-2">
           <SearchX className="mx-auto size-10 text-red-500" />
           <div className="font-medium">{err}</div>
-          <Link href="/tai-san/tra-cuu" className="text-sm text-teal-700 hover:underline">
+          <Link href="/tai-san/tra-cuu" className="text-sm text-[var(--primary)] hover:underline">
             Tra cứu mã khác
           </Link>
         </div>

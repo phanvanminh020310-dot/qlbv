@@ -68,7 +68,7 @@ function TxListContent() {
         description="Cấp phát, điều chuyển, thu hồi, sửa chữa, bảo dưỡng, kiểm định, đánh giá lại, thanh lý — quy trình lập → duyệt → tự cập nhật tài sản."
         actions={
           can('asset.transaction.create') ? (
-            <Button className="bg-teal-600 hover:bg-teal-700" onClick={() => router.push(`/tai-san/nghiep-vu/tao-moi${bookId ? `?bookId=${bookId}` : ''}`)}>
+            <Button className="bg-[var(--primary)] hover:bg-[var(--primary-hover)]" onClick={() => router.push(`/tai-san/nghiep-vu/tao-moi${bookId ? `?bookId=${bookId}` : ''}`)}>
               <Plus className="size-4" /> Lập chứng từ
             </Button>
           ) : null
@@ -86,7 +86,7 @@ function TxListContent() {
                 key={t.key || 'all'}
                 type="button"
                 onClick={() => setStatus(t.key)}
-                className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-xs', status === t.key ? 'border-teal-600 bg-teal-600 text-white' : 'bg-[var(--card)] hover:border-teal-400')}
+                className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-xs', status === t.key ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--card)] hover:border-[var(--border)]')}
               >
                 {TX_STATUS[t.key] ? <span className="size-2 rounded-full" style={{ background: TX_STATUS[t.key].color }} /> : null}
                 {t.label}
@@ -111,7 +111,7 @@ function TxListContent() {
           <Input type="date" className="w-40" value={from} onChange={(e) => setFrom(e.target.value)} title="Từ ngày" />
           <Input type="date" className="w-40" value={to} onChange={(e) => setTo(e.target.value)} title="Đến ngày" />
           <label className="flex items-center gap-1.5 text-sm">
-            <input type="checkbox" className="accent-teal-600" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Do tôi lập
+            <input type="checkbox" className="accent-[var(--primary)]" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Do tôi lập
           </label>
         </div>
       </Card>
@@ -142,8 +142,8 @@ function TxListContent() {
                     </tr>
                   ))
                 : (data?.items ?? []).map((t) => (
-                    <tr key={t.id} onClick={() => router.push(`/tai-san/nghiep-vu/${t.id}`)} className="cursor-pointer border-t hover:bg-teal-50/40">
-                      <td className="whitespace-nowrap p-2 font-mono text-xs font-semibold text-teal-700">{t.code}</td>
+                    <tr key={t.id} onClick={() => router.push(`/tai-san/nghiep-vu/${t.id}`)} className="cursor-pointer border-t hover:bg-[var(--accent)]/40">
+                      <td className="whitespace-nowrap p-2 font-mono text-xs font-semibold text-[var(--primary)]">{t.code}</td>
                       <td className="p-2 text-xs font-medium">
                         {t.typeLabel}
                         {t.bookName && !bookId ? <div className="text-[10px] font-normal text-indigo-700">{t.bookName}</div> : null}

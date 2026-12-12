@@ -117,7 +117,7 @@ export default function InventoryDetailPage() {
                   </Button>
                 )}
                 {d.can.start && (
-                  <Button size="sm" className="bg-teal-600 hover:bg-teal-700" disabled={act.isPending} onClick={() => act.mutate({ action: 'start' })}>
+                  <Button size="sm" className="bg-[var(--primary)] hover:bg-[var(--primary-hover)]" disabled={act.isPending} onClick={() => act.mutate({ action: 'start' })}>
                     <Play className="size-3.5" /> Bắt đầu (chốt sổ sách)
                   </Button>
                 )}
@@ -240,7 +240,7 @@ export default function InventoryDetailPage() {
                             <td className="px-3 py-2 text-right tabular-nums text-amber-600">{r.misplaced || ''}</td>
                             <td className="px-3 py-2 text-right tabular-nums text-purple-600">{r.extra || ''}</td>
                             <td className="px-4 py-2">
-                              <div className="h-1.5 rounded-full bg-[var(--muted)]"><div className="h-full rounded-full bg-teal-600" style={{ width: `${p}%` }} /></div>
+                              <div className="h-1.5 rounded-full bg-[var(--muted)]"><div className="h-full rounded-full bg-[var(--primary)]" style={{ width: `${p}%` }} /></div>
                               <div className="mt-0.5 text-right text-[10px] text-[var(--muted-foreground)]">{p}%</div>
                             </td>
                           </tr>
@@ -251,7 +251,7 @@ export default function InventoryDetailPage() {
                 </div>
               </Card>
               <Card className="p-4">
-                <div className="flex items-center gap-2 text-sm font-semibold"><Users className="size-4 text-teal-600" /> Ngườ tham gia</div>
+                <div className="flex items-center gap-2 text-sm font-semibold"><Users className="size-4 text-[var(--primary)]" /> Ngườ tham gia</div>
                 <div className="mt-2 space-y-1.5 text-sm">
                   <div className="flex justify-between text-xs text-[var(--muted-foreground)]"><span>Ngườ lập</span><span className="font-medium text-[var(--foreground)]">{d.createdByName}</span></div>
                   {d.members.length > 0 && (
@@ -297,7 +297,7 @@ export default function InventoryDetailPage() {
                 <button
                   key={t}
                   onClick={() => setTab(t)}
-                  className={cn('border-b-2 px-4 py-2 text-sm font-medium transition-colors', tab === t ? 'border-teal-600 text-teal-700 dark:text-teal-400' : 'border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]')}
+                  className={cn('border-b-2 px-4 py-2 text-sm font-medium transition-colors', tab === t ? 'border-[var(--primary)] text-[var(--primary)] dark:text-[var(--primary)]' : 'border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]')}
                 >
                   {t === 'scan' ? (
                     <span className="inline-flex items-center gap-1.5"><ScanLine className="size-4" />{lbl}</span>

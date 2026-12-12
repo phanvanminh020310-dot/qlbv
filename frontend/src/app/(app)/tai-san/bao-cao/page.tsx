@@ -116,14 +116,14 @@ function ReportShell() {
             <button
               key={r.key}
               onClick={() => (router.push(`/tai-san/bao-cao?k=${r.key}`), setParams({}))}
-              className={cn('group rounded-[var(--radius-card)] border bg-[var(--card)] p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md', active && 'ring-2 ring-teal-600/70')}
+              className={cn('group rounded-[var(--radius-card)] border bg-[var(--card)] p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md', active && 'ring-2 ring-[var(--primary)]/70')}
             >
               <div className="flex items-center gap-2">
                 <span className="grid size-9 place-items-center rounded-lg text-white shadow-sm" style={{ background: `linear-gradient(135deg, ${r.color}, ${r.color}bb)` }}>
                   <Icon className="size-4" />
                 </span>
                 <div className="min-w-0">
-                  <div className={cn('truncate text-sm font-semibold', active && 'text-teal-700 dark:text-teal-400')}>{r.title}</div>
+                  <div className={cn('truncate text-sm font-semibold', active && 'text-[var(--primary)] dark:text-[var(--primary)]')}>{r.title}</div>
                 </div>
               </div>
               <div className="mt-2 line-clamp-2 min-h-[30px] text-xs text-[var(--muted-foreground)]">{r.description}</div>
@@ -288,9 +288,9 @@ function ReportView({ r }: { r: ReportResult }) {
                 );
                 const cls = cn(
                   'border-b last:border-0',
-                  row._kind === 'group' && 'bg-slate-100 dark:bg-slate-800/50',
-                  row._kind === 'subtotal' && 'bg-slate-50 dark:bg-slate-800/30',
-                  row._kind === 'total' && 'sticky bottom-0 bg-slate-100 font-bold shadow-[0_-1px_0_var(--border)] dark:bg-slate-800',
+                  row._kind === 'group' && 'bg-[var(--muted)]',
+                  row._kind === 'subtotal' && 'bg-[var(--muted)]/50',
+                  row._kind === 'total' && 'sticky bottom-0 bg-[var(--muted)] font-bold shadow-[0_-1px_0_var(--border)]',
                   !row._kind && 'hover:bg-[var(--muted)]/40',
                 );
                 return row._link ? (

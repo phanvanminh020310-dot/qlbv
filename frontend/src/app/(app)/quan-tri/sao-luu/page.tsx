@@ -354,7 +354,7 @@ export default function BackupsPage() {
                     <Td className="whitespace-nowrap">{formatDateTime(item.createdAt)}</Td>
                     <Td>
                       <span className="font-mono text-xs break-all">{item.name}</span>
-                      <div className={`mt-0.5 text-[10px] ${item.storageIncluded ? 'text-teal-700 dark:text-teal-300' : 'text-[var(--muted-foreground)]'}`}>
+                      <div className={`mt-0.5 text-[10px] ${item.storageIncluded ? 'text-[var(--primary)] dark:text-[var(--primary)]' : 'text-[var(--muted-foreground)]'}`}>
                         {item.storageIncluded ? `Đầy đủ: CSDL + tệp lưu trữ (${formatSize(item.storageSize)})` : 'Chỉ có phần CSDL / định dạng cũ'}
                       </div>
                     </Td>
@@ -575,7 +575,7 @@ function DetailBody({
         </div>
       </div>
       {detail.storage.included ? (
-        <div className="rounded-lg border border-teal-300/70 bg-teal-50 p-2 text-xs text-teal-900 dark:bg-teal-950/40 dark:text-teal-200">
+        <div className="rounded-lg border border-[var(--border)]/70 bg-[var(--primary)] p-2 text-xs text-[var(--primary)] dark:bg-[var(--primary)]/40 dark:text-[var(--primary)]">
           Bộ đầy đủ: CSDL ({formatSize(detail.databaseSize)}) và tệp lưu trữ ({formatSize(detail.storage.size)}) gồm file HSBA, phông tải lên và ảnh khuôn mặt.
         </div>
       ) : (

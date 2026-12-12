@@ -239,7 +239,7 @@ export function BiometricEnrollDialog({ user, open, onClose, onSuccess }: Biomet
             disabled={!capturedImage || isSubmitting}
             loading={isSubmitting}
             onClick={handleSubmit}
-            className="w-full sm:w-auto bg-teal-600 hover:bg-teal-500 text-white font-medium shadow-sm"
+            className="w-full sm:w-auto bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] font-medium shadow-sm"
           >
             <ShieldCheck className="h-4 w-4 mr-1.5" />
             Lưu hồ sơ sinh trắc học
@@ -249,26 +249,26 @@ export function BiometricEnrollDialog({ user, open, onClose, onSuccess }: Biomet
     >
       <div className="space-y-4">
         {/* Thông tin nhân viên */}
-        <div className="flex items-center justify-between rounded-xl bg-slate-50 dark:bg-slate-900/50 p-3 border border-slate-200 dark:border-slate-800">
+        <div className="flex items-center justify-between rounded-xl bg-[var(--card)] dark:bg-[var(--muted)]/50 p-3 border border-[var(--border)] dark:border-[var(--border)]">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="h-11 w-11 sm:h-12 sm:w-12 rounded-full overflow-hidden bg-slate-200 dark:bg-slate-800 flex items-center justify-center border border-slate-300 dark:border-slate-700 shrink-0">
+            <div className="h-11 w-11 sm:h-12 sm:w-12 rounded-full overflow-hidden bg-[var(--muted)] dark:bg-[var(--muted)] flex items-center justify-center border border-[var(--border)] dark:border-[var(--border)] shrink-0">
               {bioStatus?.avatarUrl ? (
                 <img src={bioStatus.avatarUrl} alt="Avatar" className="h-full w-full object-cover" />
               ) : (
-                <User className="h-6 w-6 text-slate-400" />
+                <User className="h-6 w-6 text-[var(--muted-foreground)]" />
               )}
             </div>
             <div className="min-w-0">
-              <div className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+              <div className="text-sm font-bold text-[var(--muted-foreground)] dark:text-[var(--muted-foreground)] truncate">
                 {user.title ? `${user.title} ` : ''}{user.fullName}
               </div>
-              <div className="text-xs font-mono text-slate-500 truncate">@{user.username}</div>
+              <div className="text-xs font-mono text-[var(--muted-foreground)] truncate">@{user.username}</div>
             </div>
           </div>
 
           <div className="shrink-0 ml-2">
             {statusLoading ? (
-              <RefreshCw className="h-4 w-4 animate-spin text-slate-400" />
+              <RefreshCw className="h-4 w-4 animate-spin text-[var(--muted-foreground)]" />
             ) : bioStatus?.enrolled ? (
               <Badge tone="success" className="text-[11px] flex items-center gap-1">
                 <CheckCircle2 className="h-3 w-3" /> Đã đăng ký
@@ -282,7 +282,7 @@ export function BiometricEnrollDialog({ user, open, onClose, onSuccess }: Biomet
         </div>
 
         {/* Tab chọn hình thức: Webcam hoặc Tải file */}
-        <div className="flex rounded-lg bg-slate-100 dark:bg-slate-800/80 p-1">
+        <div className="flex rounded-lg bg-[var(--card)] dark:bg-[var(--muted)]/80 p-1">
           <button
             type="button"
             onClick={() => {
@@ -291,8 +291,8 @@ export function BiometricEnrollDialog({ user, open, onClose, onSuccess }: Biomet
             }}
             className={`flex-1 py-1.5 px-2 text-[11px] sm:text-xs font-semibold rounded-md transition-all flex items-center justify-center gap-1 sm:gap-1.5 ${
               mode === 'camera'
-                ? 'bg-white dark:bg-slate-900 text-teal-600 dark:text-teal-400 shadow-sm'
-                : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                ? 'bg-white dark:bg-[var(--muted)] text-[var(--primary)] dark:text-[var(--primary)] shadow-sm'
+                : 'text-[var(--muted-foreground)] hover:text-[var(--muted-foreground)] dark:hover:text-white'
             }`}
           >
             <Camera className="h-3.5 w-3.5 shrink-0" />
@@ -306,8 +306,8 @@ export function BiometricEnrollDialog({ user, open, onClose, onSuccess }: Biomet
             }}
             className={`flex-1 py-1.5 px-2 text-[11px] sm:text-xs font-semibold rounded-md transition-all flex items-center justify-center gap-1 sm:gap-1.5 ${
               mode === 'upload'
-                ? 'bg-white dark:bg-slate-900 text-teal-600 dark:text-teal-400 shadow-sm'
-                : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                ? 'bg-white dark:bg-[var(--muted)] text-[var(--primary)] dark:text-[var(--primary)] shadow-sm'
+                : 'text-[var(--muted-foreground)] hover:text-[var(--muted-foreground)] dark:hover:text-white'
             }`}
           >
             <Upload className="h-3.5 w-3.5 shrink-0" />
@@ -316,7 +316,7 @@ export function BiometricEnrollDialog({ user, open, onClose, onSuccess }: Biomet
         </div>
 
         {/* Khu vực hiển thị Video hoặc Ảnh xem trước */}
-        <div className="relative aspect-square w-full max-w-[280px] sm:max-w-[320px] mx-auto rounded-2xl overflow-hidden bg-black border-2 border-teal-500/40 flex items-center justify-center shadow-inner">
+        <div className="relative aspect-square w-full max-w-[280px] sm:max-w-[320px] mx-auto rounded-2xl overflow-hidden bg-black border-2 border-[var(--border)]/40 flex items-center justify-center shadow-inner">
           {capturedImage ? (
             <div className="relative w-full h-full">
               <img src={capturedImage} alt="Captured" className="w-full h-full object-cover" />
@@ -328,7 +328,7 @@ export function BiometricEnrollDialog({ user, open, onClose, onSuccess }: Biomet
                     setCapturedImage(null);
                     if (mode === 'camera') startWebcam();
                   }}
-                  className="bg-black/70 backdrop-blur-md text-white border-slate-600 text-xs hover:bg-black/90"
+                  className="bg-black/70 backdrop-blur-md text-white border-[var(--border)] text-xs hover:bg-black/90"
                 >
                   <RefreshCw className="h-3.5 w-3.5 mr-1" /> Chụp / Chọn lại
                 </Button>
@@ -346,19 +346,19 @@ export function BiometricEnrollDialog({ user, open, onClose, onSuccess }: Biomet
               {cameraActive ? (
                 <>
                   <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                    <div className="w-40 h-52 sm:w-44 sm:h-56 rounded-[50%] border-2 border-dashed border-teal-400/80 animate-pulse" />
+                    <div className="w-40 h-52 sm:w-44 sm:h-56 rounded-[50%] border-2 border-dashed border-[var(--border)]/80 animate-pulse" />
                   </div>
                   <button
                     type="button"
                     onClick={handleCapture}
-                    className="absolute bottom-3 py-2 px-5 rounded-full bg-teal-600 hover:bg-teal-500 active:scale-95 text-white font-bold text-xs shadow-lg flex items-center gap-1.5 transition-all cursor-pointer"
+                    className="absolute bottom-3 py-2 px-5 rounded-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] active:scale-95 text-[var(--primary-foreground)] font-bold text-xs shadow-lg flex items-center gap-1.5 transition-all cursor-pointer"
                   >
                     <Camera className="h-4 w-4" />
                     Chụp ảnh ngay
                   </button>
                 </>
               ) : (
-                <div className="p-5 text-center text-xs text-slate-200 space-y-3">
+                <div className="p-5 text-center text-xs text-[var(--muted-foreground)] space-y-3">
                   {cameraError ? (
                     <>
                       <AlertCircle className="h-8 w-8 mx-auto text-rose-400" />
@@ -366,10 +366,10 @@ export function BiometricEnrollDialog({ user, open, onClose, onSuccess }: Biomet
                     </>
                   ) : (
                     <>
-                      <Camera className="h-9 w-9 mx-auto text-teal-300" />
+                      <Camera className="h-9 w-9 mx-auto text-[var(--primary)]" />
                       <div className="space-y-1.5 leading-relaxed">
-                        <p className="font-semibold text-slate-100">Sẵn sàng chụp ảnh khuôn mặt</p>
-                        <p className="text-slate-400">Nhấn nút dưới đây để trình duyệt hiển thị bước cấp quyền Camera. Trên iPhone, hãy dùng Safari và kết nối HTTPS.</p>
+                        <p className="font-semibold text-[var(--muted-foreground)]">Sẵn sàng chụp ảnh khuôn mặt</p>
+                        <p className="text-[var(--muted-foreground)]">Nhấn nút dưới đây để trình duyệt hiển thị bước cấp quyền Camera. Trên iPhone, hãy dùng Safari và kết nối HTTPS.</p>
                       </div>
                     </>
                   )}
@@ -378,7 +378,7 @@ export function BiometricEnrollDialog({ user, open, onClose, onSuccess }: Biomet
                     size="sm"
                     onClick={() => void startWebcam()}
                     loading={cameraStarting}
-                    className="bg-teal-600 hover:bg-teal-500 text-white text-xs"
+                    className="bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] text-xs"
                   >
                     <Camera className="h-3.5 w-3.5 mr-1" />
                     {cameraError ? 'Thử bật Camera lại' : 'Bật Camera và cấp quyền'}
@@ -388,12 +388,12 @@ export function BiometricEnrollDialog({ user, open, onClose, onSuccess }: Biomet
             </>
           ) : (
             <div className="p-6 text-center space-y-3">
-              <div className="h-14 w-14 sm:h-16 sm:w-16 mx-auto rounded-2xl bg-teal-500/10 border border-teal-500/30 text-teal-400 flex items-center justify-center">
+              <div className="h-14 w-14 sm:h-16 sm:w-16 mx-auto rounded-2xl bg-[var(--primary)]/10 border border-[var(--border)]/30 text-[var(--primary)] flex items-center justify-center">
                 <Upload className="h-7 w-7 sm:h-8 sm:w-8" />
               </div>
               <div className="space-y-1">
-                <p className="text-xs font-semibold text-slate-300">Tải ảnh chân dung rõ mặt (.jpg, .png)</p>
-                <p className="text-[11px] text-slate-500">Ảnh thẳng góc, rõ nét, đủ ánh sáng</p>
+                <p className="text-xs font-semibold text-[var(--muted-foreground)]">Tải ảnh chân dung rõ mặt (.jpg, .png)</p>
+                <p className="text-[11px] text-[var(--muted-foreground)]">Ảnh thẳng góc, rõ nét, đủ ánh sáng</p>
               </div>
               <input
                 ref={fileInputRef}
@@ -405,7 +405,7 @@ export function BiometricEnrollDialog({ user, open, onClose, onSuccess }: Biomet
               <Button
                 size="sm"
                 onClick={() => fileInputRef.current?.click()}
-                className="bg-teal-600 hover:bg-teal-500 text-white text-xs"
+                className="bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] text-xs"
               >
                 Chọn ảnh từ thiết bị
               </Button>
@@ -413,7 +413,7 @@ export function BiometricEnrollDialog({ user, open, onClose, onSuccess }: Biomet
           )}
         </div>
 
-        <div className="text-[11px] text-slate-500 dark:text-slate-400 text-center leading-relaxed">
+        <div className="text-[11px] text-[var(--muted-foreground)] dark:text-[var(--muted-foreground)] text-center leading-relaxed">
           Dữ liệu khuôn mặt được AI trích xuất vector 512D, mã hoá <strong>AES-256</strong> lưu tại máy chủ bệnh viện và tuân thủ Nghị định 13/2023/NĐ-CP.
         </div>
       </div>

@@ -258,7 +258,7 @@ export function TaskFormDialog({ open, onClose, task, defaults, parentLabel, onS
         <div className="space-y-2 rounded-lg border p-3 md:col-span-2">
           <label className="flex items-center gap-2 text-sm font-medium">
             <input type="checkbox" checked={recurring} onChange={(e) => setRecurring(e.target.checked)} />
-            <Repeat className="size-4 text-teal-700" /> Lặp lại định kỳ
+            <Repeat className="size-4 text-[var(--primary)]" /> Lặp lại định kỳ
             <span className="text-xs font-normal text-[var(--muted-foreground)]">— duyệt hoàn thành sẽ tự sinh việc kỳ tiếp theo</span>
           </label>
           {recurring ? (

@@ -1419,7 +1419,7 @@ export function PrintDesigner({
                   {shownLists.map((g) => (
                     <div key={g.id} className="rounded-md border bg-[var(--muted)]/30 p-1.5">
                       <div className="mb-0.5 flex items-center gap-1">
-                        <Table2 className="size-3.5 shrink-0 text-teal-700" />
+                        <Table2 className="size-3.5 shrink-0 text-[var(--primary)]" />
                         <span className="min-w-0 flex-1 truncate text-[10px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]" title={g.dataSource}>
                           {g.label}
                         </span>
@@ -1441,7 +1441,7 @@ export function PrintDesigner({
                           className={cn('flex cursor-pointer items-center gap-1.5 rounded px-1.5 py-0.5 text-xs hover:bg-[var(--accent)]', selectedTableFor(g.dataSource) && 'text-[var(--primary)]')}
                           title={selectedTableFor(g.dataSource) ? 'Nhấp đúp để thêm cột vào bảng đang chọn' : 'Chọn bảng dùng nguồn này rồi nhấp đúp để thêm cột'}
                         >
-                          <Columns3 className="size-3 shrink-0 text-teal-700" />
+                          <Columns3 className="size-3 shrink-0 text-[var(--primary)]" />
                           <span className="min-w-0 flex-1 truncate">{f.label}</span>
                           <span className="max-w-[45%] truncate font-mono text-[9px] text-[var(--muted-foreground)]">{f.key}</span>
                         </div>

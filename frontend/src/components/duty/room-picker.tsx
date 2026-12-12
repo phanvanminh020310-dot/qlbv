@@ -103,7 +103,7 @@ export function RoomPicker({
             onClick={() => choose(null)}
             className={`flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs transition-colors ${!value ? "bg-[var(--accent)] text-[var(--primary)]" : "hover:bg-[var(--muted)]"}`}
           >
-            <span className={`flex size-4 shrink-0 items-center justify-center rounded-full border ${!value ? "border-[var(--primary)] bg-[var(--primary)] text-white" : "border-[var(--border)] text-transparent"}`}><Check className="size-3" /></span>
+            <span className={`flex size-4 shrink-0 items-center justify-center rounded-full border ${!value ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]" : "border-[var(--border)] text-transparent"}`}><Check className="size-3" /></span>
             Tất cả phòng khám <span className="ml-auto text-[10px] text-[var(--muted-foreground)]">{rooms.length}</span>
           </button>
           {matches.map((room) => {
@@ -118,7 +118,7 @@ export function RoomPicker({
                 onClick={() => choose(room)}
                 className={`flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs transition-colors ${active ? "bg-[var(--accent)] text-[var(--primary)]" : "hover:bg-[var(--muted)]"}`}
               >
-                <span className={`flex size-4 shrink-0 items-center justify-center rounded-full border ${active ? "border-[var(--primary)] bg-[var(--primary)] text-white" : "border-[var(--border)] text-transparent"}`}><Check className="size-3" /></span>
+                <span className={`flex size-4 shrink-0 items-center justify-center rounded-full border ${active ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]" : "border-[var(--border)] text-transparent"}`}><Check className="size-3" /></span>
                 <span className="min-w-0 flex-1 truncate"><b className="font-semibold">{room.code}</b> · {room.name}</span>
                 {room.location ? <span className="max-w-20 truncate text-[10px] text-[var(--muted-foreground)]">{room.location}</span> : null}
               </button>

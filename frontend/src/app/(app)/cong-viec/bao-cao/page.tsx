@@ -109,7 +109,7 @@ export default function TaskReportPage() {
               const on = q.from === f && q.to === t;
               return (
                 <button key={p.key} type="button" onClick={() => setQ({ ...q, from: f, to: t, granularity: p.key === 'year' ? 'month' : p.key === 'quarter' ? 'week' : 'day' })}
-                  className={cn('rounded-md border px-2.5 py-1.5 text-sm', on ? 'border-teal-700 bg-teal-700 text-white' : 'hover:bg-[var(--muted)]')}>
+                  className={cn('rounded-md border px-2.5 py-1.5 text-sm', on ? 'border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)]' : 'hover:bg-[var(--muted)]')}>
                   {p.label}
                 </button>
               );

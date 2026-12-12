@@ -41,8 +41,8 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="app-viewport-min app-safe-page grid bg-white dark:bg-[#0b1220] lg:grid-cols-2">
-      <div className="relative hidden flex-col justify-between border-r bg-[#f5f8fc] p-10 text-[var(--foreground)] lg:flex dark:bg-[#111b2b]">
+    <div className="app-viewport-min app-safe-page grid bg-[var(--login-background)] lg:grid-cols-2">
+      <div className="relative hidden flex-col justify-between border-r bg-[var(--login-panel)] p-10 text-[var(--foreground)] lg:flex">
         <div className="flex items-center gap-3">
           <div className="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#1769aa] text-white">
             <Hospital className="size-6" />
@@ -54,7 +54,7 @@ export default function LoginPage() {
           </div>
         </div>
         <div className="relative max-w-md">
-          <div className="mb-3 inline-flex rounded-md border border-[#c9d9eb] bg-white px-3 py-1 text-xs font-medium text-[#24547e] dark:border-[#34445a] dark:bg-[#172438] dark:text-[#bfdbfe]">Hệ thống quản lý bệnh viện</div>
+          <div className="mb-3 inline-flex rounded-md border border-[var(--login-badge-border)] bg-[var(--login-badge-background)] px-3 py-1 text-xs font-medium text-[var(--login-badge-foreground)]">Hệ thống quản lý bệnh viện</div>
           <div className="text-3xl font-bold leading-tight tracking-tight">{branding?.hospitalName ?? 'Bệnh viện'}</div>
           <div className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">Hồ sơ bệnh án · Báo cáo khoa · Lịch trực · Chấm công · Tài sản — tất cả trên một nền tảng.</div>
         </div>
@@ -109,7 +109,7 @@ export default function LoginPage() {
             </div>
           ) : null}
 
-          <Button type="submit" className="w-full !bg-[#1769aa] !text-white hover:!bg-[#12598f]" size="lg" loading={loading}>
+          <Button type="submit" className="w-full !bg-[var(--primary)] !text-[var(--primary-foreground)] hover:!bg-[var(--primary-hover)]" size="lg" loading={loading}>
             <LogIn /> Đăng nhập
           </Button>
 

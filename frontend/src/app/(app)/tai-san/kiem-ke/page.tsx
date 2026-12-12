@@ -25,10 +25,10 @@ function Progress({ row }: { row: InventoryRow }) {
     <div className="space-y-1">
       <div className="flex items-center justify-between gap-2 text-[11px]">
         <span className="text-[var(--muted-foreground)]">{s.expected ? `${s.checked}/${s.expected} đã kiểm` : 'Chưa chốt sổ'}</span>
-        <span className={cn('font-bold', done ? 'text-green-600' : 'text-teal-700 dark:text-teal-400')}>{s.expected ? pct(s.checked, s.expected) : 0}%</span>
+        <span className={cn('font-bold', done ? 'text-green-600' : 'text-[var(--primary)] dark:text-[var(--primary)]')}>{s.expected ? pct(s.checked, s.expected) : 0}%</span>
       </div>
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--muted)]">
-        <div className={cn('h-full rounded-full transition-all', done ? 'bg-green-600' : 'bg-teal-600')} style={{ width: `${p}%` }} />
+        <div className={cn('h-full rounded-full transition-all', done ? 'bg-green-600' : 'bg-[var(--primary)]')} style={{ width: `${p}%` }} />
       </div>
     </div>
   );
@@ -128,7 +128,7 @@ export default function InventoryListPage() {
             onClick={() => setStatus(k)}
             className={cn(
               'rounded-full px-3 py-1 text-xs font-medium transition-colors',
-              status === k ? 'bg-teal-600 text-white shadow-sm' : 'bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
+              status === k ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm' : 'bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
             )}
           >
             {label}
@@ -142,7 +142,7 @@ export default function InventoryListPage() {
             placeholder="Tìm theo tên / mã đợt…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            className="h-8 w-56 rounded-lg border bg-transparent pl-8 pr-7 text-sm focus-visible:border-teal-500 focus-visible:outline-none"
+            className="h-8 w-56 rounded-lg border bg-transparent pl-8 pr-7 text-sm focus-visible:border-[var(--primary)] focus-visible:outline-none"
           />
           {q && (
             <button className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)]" onClick={() => setQ('')} aria-label="Xoá tìm kiếm">
@@ -187,7 +187,7 @@ export default function InventoryListPage() {
                     {row.can.scan && (
                       <Link
                         href={`/tai-san/kiem-ke/${row.id}/quet`}
-                        className="inline-flex items-center gap-1 font-semibold text-teal-700 hover:underline dark:text-teal-400"
+                        className="inline-flex items-center gap-1 font-semibold text-[var(--primary)] hover:underline dark:text-[var(--primary)]"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <ScanLine className="size-3.5" /> Quét

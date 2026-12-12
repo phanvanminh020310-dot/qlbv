@@ -88,7 +88,7 @@ export function InventoryResults({ id, detail: d }: { id: number; detail: Invent
             placeholder="Mã, tên, serial…"
             value={f.q}
             onChange={(e) => { setF((x) => ({ ...x, q: e.target.value })); setPage(1); }}
-            className="h-8 w-48 rounded-lg border bg-transparent pl-8 pr-7 text-sm focus-visible:border-teal-500 focus-visible:outline-none"
+            className="h-8 w-48 rounded-lg border bg-transparent pl-8 pr-7 text-sm focus-visible:border-[var(--primary)] focus-visible:outline-none"
           />
           {f.q && (
             <button className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)]" onClick={() => setF((x) => ({ ...x, q: '' }))} aria-label="Xoá">
@@ -147,7 +147,7 @@ export function InventoryResults({ id, detail: d }: { id: number; detail: Invent
               <thead>
                 <tr className="border-b bg-[var(--muted)]/50 text-left text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">
                   <th className="w-8 px-2 py-2">
-                    <input type="checkbox" className="accent-teal-600" checked={allSelected} onChange={(e) => setSelected(e.target.checked ? new Set(items.filter((i) => i.expected).map((i) => i.id)) : new Set())} aria-label="Chọn tất cả" />
+                    <input type="checkbox" className="accent-[var(--primary)]" checked={allSelected} onChange={(e) => setSelected(e.target.checked ? new Set(items.filter((i) => i.expected).map((i) => i.id)) : new Set())} aria-label="Chọn tất cả" />
                   </th>
                   <th className="px-3 py-2 font-medium">Tài sản</th>
                   <th className="px-3 py-2 font-medium">Theo sổ sách</th>
@@ -178,7 +178,7 @@ export function InventoryResults({ id, detail: d }: { id: number; detail: Invent
                         {it.expected && (
                           <input
                             type="checkbox"
-                            className="accent-teal-600"
+                            className="accent-[var(--primary)]"
                             checked={selected.has(it.id)}
                             onChange={(e) => setSelected((s) => { const t = new Set(s); e.target.checked ? t.add(it.id) : t.delete(it.id); return t; })}
                             aria-label="Chọn"
@@ -232,7 +232,7 @@ export function InventoryResults({ id, detail: d }: { id: number; detail: Invent
                       <td className="px-3 py-2 text-xs">{it.checkedByName || '—'}</td>
                       <td className="px-3 py-2 text-xs">
                         {it.resolutionTxId ? (
-                          <Link href={`/tai-san/nghiep-vu/${it.resolutionTxId}`} className="font-medium text-teal-700 hover:underline dark:text-teal-400">
+                          <Link href={`/tai-san/nghiep-vu/${it.resolutionTxId}`} className="font-medium text-[var(--primary)] hover:underline dark:text-[var(--primary)]">
                             {INVENTORY_RESOLUTION[it.resolution]?.label ?? 'Đã lập chứng từ'} →
                           </Link>
                         ) : it.resolution === 'GHI_NHAN' ? (

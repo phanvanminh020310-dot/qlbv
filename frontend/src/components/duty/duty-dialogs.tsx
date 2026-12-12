@@ -700,7 +700,7 @@ export function OverrideSlotPicker({
                       onClick={() => onChange(item.id)}
                       className={`flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-50 ${selected ? "bg-[var(--accent)]" : "hover:bg-[var(--muted)]/60"}`}
                     >
-                      <span className={`flex size-6 shrink-0 items-center justify-center rounded-full border ${selected ? "border-[var(--primary)] bg-[var(--primary)] text-white" : "border-[var(--border)] text-transparent"}`} aria-hidden="true">
+                      <span className={`flex size-6 shrink-0 items-center justify-center rounded-full border ${selected ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]" : "border-[var(--border)] text-transparent"}`} aria-hidden="true">
                         <Check className="size-3.5" />
                       </span>
                       <ShiftChip code={item.shiftCode} color={item.shiftColor} className="shrink-0" />
@@ -969,22 +969,22 @@ export function QuickCreateNextPeriodDialog({
     >
       <div className="space-y-4">
         {/* Banner tóm tắt tuần mới */}
-        <div className="rounded-xl border border-teal-200 bg-teal-50/80 p-4 dark:border-teal-900 dark:bg-teal-950/40">
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--primary)]/80 p-4 dark:border-[var(--border)] dark:bg-[var(--primary)]/40">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-600 text-white font-bold text-sm shadow">
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold text-sm shadow">
                 {data.week}
               </span>
               <div>
-                <h4 className="font-bold text-teal-950 dark:text-teal-100">{data.name}</h4>
-                <p className="text-xs text-teal-800 dark:text-teal-300">
+                <h4 className="font-bold text-[var(--primary)] dark:text-[var(--primary)]">{data.name}</h4>
+                <p className="text-xs text-[var(--primary)] dark:text-[var(--primary)]">
                   {fmtDate(data.startDate)} (Thứ 2) → {fmtDate(data.endDate)} (Chủ nhật) · 7 ngày trọn vẹn
                 </p>
               </div>
             </div>
             <Badge tone="info">Tuần {data.week}/{data.year}</Badge>
           </div>
-          <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-teal-900 dark:text-teal-200 pt-2 border-t border-teal-200/60 dark:border-teal-800/60">
+          <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-[var(--primary)] dark:text-[var(--primary)] pt-2 border-t border-[var(--border)]/60 dark:border-[var(--border)]/60">
             <div>
               <span className="opacity-75">Mốc chốt tự động:</span>{" "}
               <strong className="font-semibold">{fmtDateTime(data.lockAt)}</strong>
@@ -1007,7 +1007,7 @@ export function QuickCreateNextPeriodDialog({
               onClick={() => setMode("copy")}
               className={`cursor-pointer rounded-xl border p-3.5 transition-all ${
                 mode === "copy"
-                  ? "border-teal-600 bg-teal-50/40 ring-1 ring-teal-500 dark:bg-teal-950/30"
+                  ? "border-[var(--border)] bg-[var(--primary)]/40 ring-1 ring-[var(--primary)] dark:bg-[var(--primary)]/30"
                   : "hover:bg-[var(--accent)]"
               }`}
             >
@@ -1045,7 +1045,7 @@ export function QuickCreateNextPeriodDialog({
             onClick={() => setMode("empty")}
             className={`cursor-pointer rounded-xl border p-3.5 transition-all ${
               mode === "empty"
-                ? "border-teal-600 bg-teal-50/40 ring-1 ring-teal-500 dark:bg-teal-950/30"
+                ? "border-[var(--border)] bg-[var(--primary)]/40 ring-1 ring-[var(--primary)] dark:bg-[var(--primary)]/30"
                 : "hover:bg-[var(--accent)]"
             }`}
           >

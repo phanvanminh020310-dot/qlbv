@@ -297,7 +297,7 @@ export function Sidebar({ onNavigate, searchRef }: { onNavigate?: () => void; se
   return (
     <aside className="flex h-full w-72 shrink-0 flex-col border-r bg-[var(--card)]">
       <div className="flex items-center gap-2 border-b px-4 py-3">
-        <div className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[var(--primary)] text-white">
+        <div className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)]">
           <Hospital className="size-5" />
           {branding?.logo ? (
             <img

@@ -128,10 +128,10 @@ export default function AssetScanPage() {
               className="flex gap-2"
             >
               <div className="relative flex-1">
-                <ScanLine className="absolute left-3 top-3 size-5 text-teal-600" />
+                <ScanLine className="absolute left-3 top-3 size-5 text-[var(--primary)]" />
                 <Input ref={input} autoFocus className="h-11 pl-10 font-mono text-lg" placeholder="Quét hoặc nhập mã rồi Enter…" value={code} onChange={(e) => setCode(e.target.value)} />
               </div>
-              <Button type="submit" className="h-11 bg-teal-600 hover:bg-teal-700">
+              <Button type="submit" className="h-11 bg-[var(--primary)] hover:bg-[var(--primary-hover)]">
                 Tra cứu
               </Button>
               <Button type="button" variant={camera ? 'danger' : 'outline'} className="h-11" onClick={() => (setCamErr(''), setCamera((v) => !v))}>
@@ -142,7 +142,7 @@ export default function AssetScanPage() {
             {camera ? (
               <div className="relative mx-auto mt-3 max-w-md overflow-hidden rounded-xl bg-black">
                 <video ref={video} className="aspect-video w-full object-cover" muted playsInline />
-                <div className="pointer-events-none absolute inset-8 rounded-xl border-2 border-teal-400/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+                <div className="pointer-events-none absolute inset-8 rounded-xl border-2 border-[var(--border)]/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
               </div>
             ) : null}
           </Card>
@@ -150,9 +150,9 @@ export default function AssetScanPage() {
           {current ? (
             current.ok && a ? (
               <Card className="overflow-hidden">
-                <div className="flex flex-wrap items-start justify-between gap-2 border-b bg-gradient-to-r from-teal-50 to-transparent px-4 py-3">
+                <div className="flex flex-wrap items-start justify-between gap-2 border-b bg-gradient-to-r from-[var(--accent)] to-transparent px-4 py-3">
                   <div>
-                    <div className="font-mono text-sm font-bold text-teal-700">{a.code}</div>
+                    <div className="font-mono text-sm font-bold text-[var(--primary)]">{a.code}</div>
                     <div className="text-lg font-semibold">{a.name}</div>
                   </div>
                   <AssetStatus status={a.status} />
@@ -170,7 +170,7 @@ export default function AssetScanPage() {
                 </div>
                 <div className="flex flex-wrap gap-2 border-t px-4 py-3">
                   <Link href={`/tai-san/${a.id}`}>
-                    <Button size="sm" className="bg-teal-600 hover:bg-teal-700">
+                    <Button size="sm" className="bg-[var(--primary)] hover:bg-[var(--primary-hover)]">
                       <ExternalLink className="size-4" /> Mở hồ sơ
                     </Button>
                   </Link>
@@ -204,7 +204,7 @@ export default function AssetScanPage() {
           </div>
           <div className="thin-scroll max-h-[60vh] overflow-auto">
             {hits.map((h, i) => (
-              <button key={i} type="button" onClick={() => setCurrent(h)} className={cn('flex w-full items-center gap-2 border-b px-4 py-2 text-left text-xs hover:bg-[var(--muted)]', current === h && 'bg-teal-50')}>
+              <button key={i} type="button" onClick={() => setCurrent(h)} className={cn('flex w-full items-center gap-2 border-b px-4 py-2 text-left text-xs hover:bg-[var(--muted)]', current === h && 'bg-[var(--accent)]')}>
                 <span className={cn('size-2 shrink-0 rounded-full', h.ok ? 'bg-emerald-500' : 'bg-red-500')} />
                 <span className="font-mono font-semibold">{h.code}</span>
                 <span className="flex-1 truncate text-[var(--muted-foreground)]">{h.asset?.name ?? h.error}</span>
@@ -215,7 +215,7 @@ export default function AssetScanPage() {
           </div>
           {hits.some((h) => h.ok) && can('asset.label.print') ? (
             <div className="border-t p-3">
-              <Link href={`/tai-san/in-tem?ids=${[...new Set(hits.filter((h) => h.ok).map((h) => h.asset!.id))].join(',')}`} className="text-xs text-teal-700 hover:underline">
+              <Link href={`/tai-san/in-tem?ids=${[...new Set(hits.filter((h) => h.ok).map((h) => h.asset!.id))].join(',')}`} className="text-xs text-[var(--primary)] hover:underline">
                 In lại tem cho các tài sản đã quét →
               </Link>
             </div>

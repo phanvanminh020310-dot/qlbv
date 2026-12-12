@@ -250,24 +250,24 @@ export function InventoryScanPane({ id, detail: d }: { id: number; detail: Inven
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex-1">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-teal-700 dark:text-teal-400">{progressTxt}</span>
+                <span className="font-semibold text-[var(--primary)] dark:text-[var(--primary)]">{progressTxt}</span>
                 <span className="text-[var(--muted-foreground)]">
                   {d.can.seeExpected ? `Toàn đợt: ${d.stats.checked}/${d.stats.expected} · ` : ''}{session.scans.length} lượt quét
                 </span>
               </div>
               {myStats.useOffline && !session.blind ? (
                 <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[var(--muted)]">
-                  <div className="h-full rounded-full bg-gradient-to-r from-teal-500 to-emerald-500 transition-all" style={{ width: `${Math.min(100, (myStats.found / Math.max(1, known)) * 100)}%` }} />
+                  <div className="h-full rounded-full bg-gradient-to-r from-[var(--primary)] to-[var(--primary-hover)] transition-all" style={{ width: `${Math.min(100, (myStats.found / Math.max(1, known)) * 100)}%` }} />
                 </div>
               ) : d.can.seeExpected && d.stats.expected ? (
                 <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[var(--muted)]">
-                  <div className="h-full rounded-full bg-gradient-to-r from-teal-500 to-emerald-500 transition-all" style={{ width: `${Math.min(100, (d.stats.checked / d.stats.expected) * 100)}%` }} />
+                  <div className="h-full rounded-full bg-gradient-to-r from-[var(--primary)] to-[var(--primary-hover)] transition-all" style={{ width: `${Math.min(100, (d.stats.checked / d.stats.expected) * 100)}%` }} />
                 </div>
               ) : null}
             </div>
             <div className="flex items-center gap-1.5 text-xs">
               {online ? (
-                <button onClick={() => void sync()} className="inline-flex items-center gap-1 rounded-lg bg-teal-50 px-2 py-1 font-medium text-teal-700 dark:bg-teal-950/50 dark:text-teal-300">
+                <button onClick={() => void sync()} className="inline-flex items-center gap-1 rounded-lg bg-[var(--primary)] px-2 py-1 font-medium text-[var(--primary)] dark:bg-[var(--primary)]/50 dark:text-[var(--primary)]">
                   <RefreshCw className={cn('size-3.5', syncing && 'animate-spin')} />
                   {syncing ? 'Đang đồng bộ…' : unsynced ? `${unsynced} chờ đồng bộ` : 'Đã đồng bộ'}
                 </button>
@@ -297,7 +297,7 @@ export function InventoryScanPane({ id, detail: d }: { id: number; detail: Inven
             className="flex gap-2"
           >
             <div className="relative flex-1">
-              <ScanLine className="absolute left-3 top-[13px] size-5 text-teal-600" />
+              <ScanLine className="absolute left-3 top-[13px] size-5 text-[var(--primary)]" />
               <Input ref={input} autoFocus className="h-12 pl-10 font-mono text-lg" placeholder="Quét mã vạch/QR hoặc gõ mã rồi Enter…" value={code} onChange={(e) => setCode(e.target.value)} />
             </div>
             <Button type="button" variant={camera ? 'danger' : 'outline'} className="h-12 w-12 px-0" title={camera ? 'Tắt camera' : 'Quét bằng camera'} onClick={() => { setCamErr(''); setCamera((v) => !v); void ensurePack(); }}>
@@ -307,7 +307,7 @@ export function InventoryScanPane({ id, detail: d }: { id: number; detail: Inven
           {camera && (
             <div className="relative mx-auto mt-3 max-w-md overflow-hidden rounded-xl bg-black">
               <video ref={video} className="aspect-video w-full object-cover" muted playsInline />
-              <div className="pointer-events-none absolute inset-8 rounded-xl border-2 border-teal-400/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+              <div className="pointer-events-none absolute inset-8 rounded-xl border-2 border-[var(--border)]/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
             </div>
           )}
           <p className="mt-2 text-[11px] text-[var(--muted-foreground)]">
@@ -387,7 +387,7 @@ export function InventoryScanPane({ id, detail: d }: { id: number; detail: Inven
         <div className="thin-scroll max-h-[72vh] overflow-y-auto">
           {session.scans.map((s) => (
             <div key={s.clientId} className={cn('flex items-center gap-2 border-b px-4 py-2 text-xs', !s.synced && 'bg-amber-50/60 dark:bg-amber-950/20')}>
-              {s.synced ? <CheckCircle2 className="size-3.5 shrink-0 text-teal-600" /> : <CloudOff className="size-3.5 shrink-0 text-amber-600" />}
+              {s.synced ? <CheckCircle2 className="size-3.5 shrink-0 text-[var(--primary)]" /> : <CloudOff className="size-3.5 shrink-0 text-amber-600" />}
               <div className="min-w-0 flex-1">
                 <div className="truncate font-mono font-semibold">{s.code}</div>
                 <div className="truncate text-[10px] text-[var(--muted-foreground)]">

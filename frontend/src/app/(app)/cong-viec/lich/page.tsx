@@ -154,7 +154,7 @@ export default function TaskCalendarPage() {
         title={`${t.code} · ${t.title}\n${t.statusLabel} · ${t.assigneeName ?? '—'}${t.dueAt ? ` · hạn ${timeOf(t.dueAt)}` : ''}${draggable ? '\nKéo sang ngày khác để dời hạn' : ''}`}
         className={cn(
           'flex items-center gap-1 truncate rounded border-l-[3px] px-1.5 py-0.5 text-[11px] leading-4 transition-colors',
-          t.overdue ? 'bg-red-50 text-red-800 hover:bg-red-100 dark:bg-red-950/50 dark:text-red-200' : 'bg-[var(--muted)] hover:bg-teal-50 dark:hover:bg-teal-950/40',
+          t.overdue ? 'bg-red-50 text-red-800 hover:bg-red-100 dark:bg-red-950/50 dark:text-red-200' : 'bg-[var(--muted)] hover:bg-[var(--primary-hover)] dark:hover:bg-[var(--primary-hover)]/40',
           done && 'opacity-60 line-through',
           draggable && 'cursor-grab active:cursor-grabbing',
           dragging?.id === t.id && 'opacity-40',
@@ -274,7 +274,7 @@ export default function TaskCalendarPage() {
                     'group relative cursor-pointer border-b border-r p-1 transition-colors [&:nth-child(7n)]:border-r-0',
                     mode === 'week' ? 'min-h-[24rem]' : 'min-h-[6.5rem]',
                     !inMonth && 'bg-[var(--muted)]/40',
-                    overDay === d && 'bg-teal-50 ring-2 ring-inset ring-teal-600 dark:bg-teal-950/40',
+                    overDay === d && 'bg-[var(--primary)] ring-2 ring-inset ring-[var(--primary)] dark:bg-[var(--primary)]/40',
                     'hover:bg-[var(--muted)]/50',
                   )}
                 >
@@ -282,7 +282,7 @@ export default function TaskCalendarPage() {
                     <span
                       className={cn(
                         'inline-flex size-6 items-center justify-center rounded-full text-xs',
-                        d === today ? 'bg-[var(--primary)] font-semibold text-white' : inMonth ? 'font-medium' : 'text-[var(--muted-foreground)]',
+                        d === today ? 'bg-[var(--primary)] font-semibold text-[var(--primary-foreground)]' : inMonth ? 'font-medium' : 'text-[var(--muted-foreground)]',
                       )}
                     >
                       {Number(d.slice(8, 10))}

@@ -224,7 +224,7 @@ function ListContent() {
               </Button>
             ) : null}
             {can('asset.create') ? (
-              <Button className="bg-teal-600 hover:bg-teal-700" onClick={() => setFormOpen(true)}>
+              <Button className="bg-[var(--primary)] hover:bg-[var(--primary-hover)]" onClick={() => setFormOpen(true)}>
                 <Plus className="size-4" /> Thêm tài sản
               </Button>
             ) : null}
@@ -351,7 +351,7 @@ function ListContent() {
               onClick={() => set('status', c.key)}
               className={cn(
                 'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-xs transition-colors',
-                (f.status ?? '') === c.key ? 'border-teal-600 bg-teal-600 text-white' : 'bg-[var(--card)] hover:border-teal-400',
+                (f.status ?? '') === c.key ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--card)] hover:border-[var(--border)]',
               )}
             >
               {ASSET_STATUS[c.key] ? <span className="size-2 rounded-full" style={{ background: ASSET_STATUS[c.key].color }} /> : null}
@@ -364,8 +364,8 @@ function ListContent() {
       {/* ---------------------------------------------------------- Tổng hợp */}
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         {[
-          { l: 'Số tài sản', v: (s?.total ?? 0).toLocaleString('vi-VN'), sub: 'theo bộ lọc hiện tại', c: 'text-teal-700' },
-          { l: 'Tổng nguyên giá', v: moneyShort(s?.cost), sub: `${money(s?.cost)} đ`, c: 'text-slate-800' },
+          { l: 'Số tài sản', v: (s?.total ?? 0).toLocaleString('vi-VN'), sub: 'theo bộ lọc hiện tại', c: 'text-[var(--primary)]' },
+          { l: 'Tổng nguyên giá', v: moneyShort(s?.cost), sub: `${money(s?.cost)} đ`, c: 'text-[var(--foreground)]' },
           { l: 'Hao mòn luỹ kế', v: moneyShort(s?.accumulated), sub: `${pct(s?.accumulated ?? 0, s?.cost ?? 0)}% nguyên giá`, c: 'text-amber-700' },
           { l: 'Giá trị còn lại', v: moneyShort(s?.bookValue), sub: `${money(s?.bookValue)} đ`, c: 'text-emerald-700' },
         ].map((k) => (
@@ -379,13 +379,13 @@ function ListContent() {
 
       {/* ---------------------------------------------------------- Thanh thao tác hàng loạt */}
       {selected.size ? (
-        <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-teal-300 bg-teal-50 px-3 py-2 shadow-sm">
-          <span className="text-sm font-semibold text-teal-800">Đã chọn {selected.size} tài sản</span>
-          <span className="text-xs text-teal-700">· nguyên giá {moneyShort(selRows.reduce((a, r) => a + Number(r.originalCost), 0))}</span>
+        <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--accent)] px-3 py-2 shadow-sm">
+          <span className="text-sm font-semibold text-[var(--primary)]">Đã chọn {selected.size} tài sản</span>
+          <span className="text-xs text-[var(--primary)]">· nguyên giá {moneyShort(selRows.reduce((a, r) => a + Number(r.originalCost), 0))}</span>
           <div className="ml-auto flex flex-wrap gap-2">
             {can('asset.transaction.create') ? (
               <div className="relative">
-                <Button size="sm" className="bg-teal-600 hover:bg-teal-700" onClick={() => setTxMenu((v) => !v)}>
+                <Button size="sm" className="bg-[var(--primary)] hover:bg-[var(--primary-hover)]" onClick={() => setTxMenu((v) => !v)}>
                   <Send className="size-4" /> Lập chứng từ
                 </Button>
                 {txMenu ? (
@@ -398,7 +398,7 @@ function ListContent() {
                           type="button"
                           disabled={!ok}
                           onClick={() => router.push(`/tai-san/nghiep-vu/tao-moi?type=${k}&ids=${selRows.filter((r) => t.allowed.includes(r.status)).map((r) => r.id).join(',')}`)}
-                          className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-sm hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-40"
+                          className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-sm hover:bg-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           <span>{t.label}</span>
                           <span className="text-[10px] text-[var(--muted-foreground)]">
@@ -437,11 +437,11 @@ function ListContent() {
               <div className="absolute right-0 top-full z-30 mt-1 w-56 rounded-xl border bg-[var(--card)] p-2 shadow-xl" onMouseLeave={() => setColMenu(false)}>
                 {COLUMNS.map((c) => (
                   <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-sm hover:bg-[var(--muted)]">
-                    <input type="checkbox" className="accent-teal-600" checked={show(c.key)} onChange={() => toggleCol(c.key)} />
+                    <input type="checkbox" className="accent-[var(--primary)]" checked={show(c.key)} onChange={() => toggleCol(c.key)} />
                     {c.label}
                   </label>
                 ))}
-                <button type="button" className="mt-1 w-full rounded px-2 py-1 text-left text-xs text-teal-700 hover:bg-teal-50" onClick={() => (setCols(DEFAULT_COLS), localStorage.removeItem(COL_STORE))}>
+                <button type="button" className="mt-1 w-full rounded px-2 py-1 text-left text-xs text-[var(--primary)] hover:bg-[var(--accent)]" onClick={() => (setCols(DEFAULT_COLS), localStorage.removeItem(COL_STORE))}>
                   Khôi phục mặc định
                 </button>
               </div>
@@ -453,7 +453,7 @@ function ListContent() {
             <thead className="bg-[var(--muted)] text-left text-xs text-[var(--muted-foreground)]">
               <tr>
                 <th className="w-8 p-2">
-                  <input type="checkbox" className="accent-teal-600" checked={allOnPage} onChange={togglePage} aria-label="Chọn cả trang" />
+                  <input type="checkbox" className="accent-[var(--primary)]" checked={allOnPage} onChange={togglePage} aria-label="Chọn cả trang" />
                 </th>
                 <SortTh label="Mã" col="code" f={f} onSort={onSort} />
                 <SortTh label="Tên tài sản" col="name" f={f} onSort={onSort} />
@@ -488,23 +488,23 @@ function ListContent() {
                 : items.map((r) => {
                     const wear = pct(Number(r.accumulatedDepreciation), Number(r.originalCost));
                     return (
-                      <tr key={r.id} className={cn('border-t transition-colors hover:bg-teal-50/40', selected.has(r.id) && 'bg-teal-50/70')}>
+                      <tr key={r.id} className={cn('border-t transition-colors hover:bg-[var(--accent)]/40', selected.has(r.id) && 'bg-[var(--accent)]/70')}>
                         <td className="p-2">
-                          <input type="checkbox" className="accent-teal-600" checked={selected.has(r.id)} onChange={() => toggle(r)} aria-label={`Chọn ${r.code}`} />
+                          <input type="checkbox" className="accent-[var(--primary)]" checked={selected.has(r.id)} onChange={() => toggle(r)} aria-label={`Chọn ${r.code}`} />
                         </td>
                         <td className="whitespace-nowrap p-2">
-                          <Link href={`/tai-san/${r.id}`} className="font-mono text-xs font-semibold text-teal-700 hover:underline">
+                          <Link href={`/tai-san/${r.id}`} className="font-mono text-xs font-semibold text-[var(--primary)] hover:underline">
                             {r.code}
                           </Link>
                         </td>
                         <td className="min-w-[200px] p-2">
-                          <Link href={`/tai-san/${r.id}`} className="font-medium hover:text-teal-700">
+                          <Link href={`/tai-san/${r.id}`} className="font-medium hover:text-[var(--primary)]">
                             {r.name}
                           </Link>
                           {r.tags?.length ? (
                             <div className="mt-0.5 flex flex-wrap gap-1">
                               {r.tags.slice(0, 3).map((t) => (
-                                <span key={t} className="rounded bg-slate-100 px-1.5 text-[10px] text-slate-600">
+                                <span key={t} className="rounded bg-[var(--muted)] px-1.5 text-[10px] text-[var(--muted-foreground)]">
                                   {t}
                                 </span>
                               ))}
@@ -523,7 +523,7 @@ function ListContent() {
                             {r.serialNumber ? <div className="font-mono text-[10.5px] text-[var(--muted-foreground)]">S/N {r.serialNumber}</div> : null}
                           </td>
                         ) : null}
-                        {show('department') ? <td className="p-2 text-xs">{r.departmentName ?? <span className="text-slate-500">Kho</span>}</td> : null}
+                        {show('department') ? <td className="p-2 text-xs">{r.departmentName ?? <span className="text-[var(--muted-foreground)]">Kho</span>}</td> : null}
                         {show('location') ? <td className="p-2 text-xs">{r.locationName ?? '—'}</td> : null}
                         {show('custodian') ? <td className="p-2 text-xs">{r.custodianName || '—'}</td> : null}
                         {show('acquisition') ? <td className="whitespace-nowrap p-2 text-xs">{r.acquisitionDate ? formatDate(r.acquisitionDate) : '—'}</td> : null}
@@ -533,7 +533,7 @@ function ListContent() {
                         {show('wear') ? (
                           <td className="p-2">
                             <div className="flex items-center gap-1.5">
-                              <div className="h-1.5 w-14 overflow-hidden rounded-full bg-slate-200">
+                              <div className="h-1.5 w-14 overflow-hidden rounded-full bg-[var(--border)]">
                                 <div className="h-full rounded-full" style={{ width: `${Math.min(100, wear)}%`, background: wear >= 100 ? '#64748b' : wear > 75 ? '#d97706' : '#0d9488' }} />
                               </div>
                               <span className="text-[11px] tabular-nums text-[var(--muted-foreground)]">{wear}%</span>
@@ -561,7 +561,7 @@ function ListContent() {
                 <tr>
                   <td colSpan={20} className="p-10 text-center text-sm text-[var(--muted-foreground)]">
                     Không có tài sản phù hợp bộ lọc.{' '}
-                    <button type="button" className="text-teal-700 underline" onClick={reset}>
+                    <button type="button" className="text-[var(--primary)] underline" onClick={reset}>
                       Xoá bộ lọc
                     </button>
                   </td>

@@ -764,7 +764,7 @@ export function ErdDiagram({ tables, loading }: { tables: SqlSchemaTable[]; load
                     const comment = (c as { comment?: string }).comment;
                     return (
                       <div key={c.name} className="flex items-start gap-2 px-2 py-1.5">
-                        <span className={cn('mt-px w-5 shrink-0 text-[10px] font-bold', c.primaryKey ? 'text-amber-600' : fk ? 'text-violet-600' : 'text-slate-300')}>{c.primaryKey ? 'PK' : fk ? 'FK' : '•'}</span>
+                        <span className={cn('mt-px w-5 shrink-0 text-[10px] font-bold', c.primaryKey ? 'text-amber-600' : fk ? 'text-violet-600' : 'text-[var(--muted-foreground)]')}>{c.primaryKey ? 'PK' : fk ? 'FK' : '•'}</span>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-baseline gap-1.5">
                             <span className="font-mono font-semibold">{c.name}</span>

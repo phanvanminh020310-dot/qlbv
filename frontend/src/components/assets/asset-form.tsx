@@ -170,7 +170,7 @@ export function AssetFormDialog({
           <Button variant="outline" onClick={onClose}>
             Huỷ
           </Button>
-          <Button loading={save.isPending} onClick={() => save.mutate()} className="bg-teal-600 hover:bg-teal-700">
+          <Button loading={save.isPending} onClick={() => save.mutate()} className="bg-[var(--primary)] hover:bg-[var(--primary-hover)]">
             {isEdit ? 'Lưu thay đổi' : Number(f.copies) > 1 ? `Thêm ${f.copies} tài sản` : 'Thêm tài sản'}
           </Button>
         </>
@@ -178,7 +178,7 @@ export function AssetFormDialog({
     >
       <div className="mb-4 flex gap-1 rounded-lg bg-[var(--muted)] p-1">
         {sections.map((s) => (
-          <button key={s.key} type="button" onClick={() => setSection(s.key)} className={cn('flex-1 rounded-md px-2 py-1.5 text-xs font-medium transition-colors', section === s.key ? 'bg-[var(--card)] text-teal-700 shadow-sm' : 'text-[var(--muted-foreground)]')}>
+          <button key={s.key} type="button" onClick={() => setSection(s.key)} className={cn('flex-1 rounded-md px-2 py-1.5 text-xs font-medium transition-colors', section === s.key ? 'bg-[var(--card)] text-[var(--primary)] shadow-sm' : 'text-[var(--muted-foreground)]')}>
             {s.label}
           </button>
         ))}
@@ -355,9 +355,9 @@ export function AssetFormDialog({
         <F label="Giá trị thu hồi ước tính (đ)" hint="Chỉ áp dụng khấu hao theo tháng">
           <Input type="number" min={0} value={v('residualValue')} onChange={(e) => set('residualValue', e.target.value)} />
         </F>
-        <div className="rounded-xl border border-teal-200 bg-teal-50/60 p-3 text-sm sm:col-span-3">
-          <div className="text-xs font-medium text-teal-800">Ước tính</div>
-          <div className="mt-1 text-teal-900">
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--accent)]/60 p-3 text-sm sm:col-span-3">
+          <div className="text-xs font-medium text-[var(--primary)]">Ước tính</div>
+          <div className="mt-1 text-[var(--primary)]">
             {f.depreciationMethod === 'NONE' ? 'Không tính khấu hao/hao mòn' : cost > 0 ? <>Khoảng <b>{money(perYear)} đ/năm</b> ({money(perYear / 12)} đ/tháng)</> : 'Nhập nguyên giá để xem ước tính'}
           </div>
         </div>

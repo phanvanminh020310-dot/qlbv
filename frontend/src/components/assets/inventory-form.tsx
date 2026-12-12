@@ -209,7 +209,7 @@ export function InventoryFormDialog({
 
   const scopeEditable = !editing || editing.status === 'NHAP';
   const inputCls =
-    'h-9 w-full min-w-0 rounded-lg border border-[var(--border)] bg-transparent px-3 text-sm shadow-sm transition-colors focus-visible:border-teal-500 focus-visible:ring-2 focus-visible:ring-teal-500/20 focus-visible:outline-none';
+    'h-9 w-full min-w-0 rounded-lg border border-[var(--border)] bg-transparent px-3 text-sm shadow-sm transition-colors focus-visible:border-[var(--primary)] focus-visible:ring-2 focus-visible:ring-[var(--primary)]/20 focus-visible:outline-none';
 
   return (
     <Dialog open={open} onClose={onClose} title={editing ? `Sửa đợt kiểm kê ${editing.code}` : 'Lập đợt kiểm kê mới'} size="xl">
@@ -375,7 +375,7 @@ export function InventoryFormDialog({
             <Input value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} placeholder="Ghi chú nội bộ" />
           </Field>
           <label className="flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm">
-            <input type="checkbox" className="mt-0.5 accent-teal-600" checked={form.blind} onChange={(e) => setForm((f) => ({ ...f, blind: e.target.checked }))} />
+            <input type="checkbox" className="mt-0.5 accent-[var(--primary)]" checked={form.blind} onChange={(e) => setForm((f) => ({ ...f, blind: e.target.checked }))} />
             <span>
               <span className="flex items-center gap-1.5 font-semibold"><EyeOff className="size-4 text-purple-600" /> Kiểm kê mù (blind count)</span>
               <span className="mt-0.5 block text-xs text-[var(--muted-foreground)]">Ngườ i quét không thấy danh sách theo sổ sách — lực lượng độc lập chỉ quét nhữ gì thực có, tránh ảnh hưởng. Quản lý kiểm kê vẫn thấy đầy đủ.</span>
@@ -386,7 +386,7 @@ export function InventoryFormDialog({
         <div className="space-y-3">
           <div className="rounded-xl border p-3">
             <div className="mb-2 flex items-center justify-between">
-              <span className="flex items-center gap-1.5 text-sm font-semibold"><ClipboardList className="size-4 text-teal-600" /> Phạm vi kiểm kê</span>
+              <span className="flex items-center gap-1.5 text-sm font-semibold"><ClipboardList className="size-4 text-[var(--primary)]" /> Phạm vi kiểm kê</span>
               {!scopeEditable && <span className="text-[10px] text-amber-600">Đã chốt</span>}
             </div>
             {books.length > 1 ? (
@@ -418,7 +418,7 @@ export function InventoryFormDialog({
               />
             </Field>
             <label className="mb-2 flex items-center gap-2 text-xs">
-              <input type="checkbox" className="accent-teal-600" disabled={!scopeEditable} checked={form.scope.includeStore} onChange={(e) => setForm((f) => ({ ...f, scope: { ...f.scope, includeStore: e.target.checked } }))} />
+              <input type="checkbox" className="accent-[var(--primary)]" disabled={!scopeEditable} checked={form.scope.includeStore} onChange={(e) => setForm((f) => ({ ...f, scope: { ...f.scope, includeStore: e.target.checked } }))} />
               Gồm cả tài sản trong kho (chưa cấp phát)
             </label>
             <Field label="Vị trí (gồm cây con)">
@@ -463,7 +463,7 @@ export function InventoryFormDialog({
               <RefreshCw className={cn('size-3.5', previewing && 'animate-spin')} /> Đếm tài sản trong phạm vi
             </Button>
             {preview && (
-              <div className="mt-2 rounded-lg bg-teal-50 p-2.5 text-xs leading-relaxed text-teal-900 dark:bg-teal-950/40 dark:text-teal-200">
+              <div className="mt-2 rounded-lg bg-[var(--primary)] p-2.5 text-xs leading-relaxed text-[var(--primary)] dark:bg-[var(--primary)]/40 dark:text-[var(--primary)]">
                 <b>{preview.count}</b> tài sản · nguyên giá <b>{money(preview.cost)}</b> đ<br />
                 thuộc {preview.departments} khoa/phòng {preview.store ? `(gồm ${preview.store} tài sản trong kho)` : ''}
                 {preview.count === 0 && <span className="mt-1 block font-semibold text-red-600">Không có tài sản nào — hãy nới phạm vi</span>}
@@ -478,7 +478,7 @@ export function InventoryFormDialog({
           <Button variant="outline" onClick={onClose}>Đóng</Button>
           <Button disabled={saving} onClick={() => void save(false)}>Lưu</Button>
           {(!editing || editing.status === 'NHAP') && (
-            <Button className="bg-teal-600 hover:bg-teal-700" disabled={saving} onClick={() => void save(true)}>
+            <Button className="bg-[var(--primary)] hover:bg-[var(--primary-hover)]" disabled={saving} onClick={() => void save(true)}>
               Lưu & bắt đầu kiểm kê
             </Button>
           )}

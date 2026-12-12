@@ -172,7 +172,7 @@ export function ConfirmDialog({
           <button
             className={cn(
               'min-h-9 rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-50',
-              tone === 'danger' ? 'bg-[var(--danger)] text-white hover:opacity-90' : 'bg-[var(--primary)] text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]',
+              tone === 'danger' ? 'bg-[var(--danger)] text-[var(--primary-foreground)] hover:opacity-90' : 'bg-[var(--primary)] text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]',
             )}
             data-confirm-ok
             onClick={onConfirm}

@@ -109,7 +109,7 @@ export default function TxDetailPage() {
         }
         title={
           <span className="flex flex-wrap items-center gap-2">
-            {t.typeLabel} <span className="font-mono text-base text-teal-700">{t.code}</span>
+            {t.typeLabel} <span className="font-mono text-base text-[var(--primary)]">{t.code}</span>
             <TxStatus status={t.status} />
           </span>
         }
@@ -143,7 +143,7 @@ export default function TxDetailPage() {
               </Button>
             ) : null}
             {t.can.approve ? (
-              <Button className="bg-teal-600 hover:bg-teal-700" onClick={() => setConfirm('approve')}>
+              <Button className="bg-[var(--primary)] hover:bg-[var(--primary-hover)]" onClick={() => setConfirm('approve')}>
                 <CheckCircle2 className="size-4" /> Duyệt & áp dụng
               </Button>
             ) : null}
@@ -171,14 +171,14 @@ export default function TxDetailPage() {
             return (
               <div key={s.k} className="flex flex-1 items-center last:flex-none">
                 <div className="flex flex-col items-center text-center">
-                  <div className={cn('grid size-8 place-items-center rounded-full text-xs font-bold', bad ? 'bg-red-600 text-white' : done ? 'bg-teal-600 text-white' : 'bg-slate-200 text-slate-500')}>{i + 1}</div>
+                  <div className={cn('grid size-8 place-items-center rounded-full text-xs font-bold', bad ? 'bg-red-600 text-[var(--primary-foreground)]' : done ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--muted)] text-[var(--muted-foreground)]')}>{i + 1}</div>
                   <div className="mt-1 text-xs font-medium">{s.l}</div>
                   <div className="text-[10px] text-[var(--muted-foreground)]">
                     {done && s.at ? formatDateTime(s.at) : ''}
                     {done && s.by ? ` · ${s.by}` : ''}
                   </div>
                 </div>
-                {i < steps.length - 1 ? <div className={cn('mx-2 h-0.5 flex-1', i < stepIdx ? 'bg-teal-600' : 'bg-slate-200')} /> : null}
+                {i < steps.length - 1 ? <div className={cn('mx-2 h-0.5 flex-1', i < stepIdx ? 'bg-[var(--primary)]' : 'bg-[var(--border)]')} /> : null}
               </div>
             );
           })}
@@ -218,7 +218,7 @@ export default function TxDetailPage() {
                 <tr key={i.id} className="border-t align-top">
                   <td className="p-2 text-xs">{n + 1}</td>
                   <td className="min-w-[220px] p-2">
-                    <Link href={`/tai-san/${i.assetId}`} className="font-mono text-xs font-semibold text-teal-700 hover:underline">
+                    <Link href={`/tai-san/${i.assetId}`} className="font-mono text-xs font-semibold text-[var(--primary)] hover:underline">
                       {i.code}
                     </Link>
                     <div>{i.name}</div>

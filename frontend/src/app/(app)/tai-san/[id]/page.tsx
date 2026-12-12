@@ -68,7 +68,7 @@ const EVENT_STYLE: Record<string, { color: string; icon: typeof History }> = {
 function Section({ title, icon: Icon, children, className }: { title: string; icon?: typeof History; children: ReactNode; className?: string }) {
   return (
     <div className={className}>
-      <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-teal-700">
+      <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--primary)]">
         {Icon ? <Icon className="size-3.5" /> : null}
         {title}
       </div>
@@ -162,13 +162,13 @@ export default function AssetDetailPage() {
           <div className="flex flex-wrap gap-2">
             {can('asset.transaction.create') && txTypes.length ? (
               <div className="relative">
-                <Button className="bg-teal-600 hover:bg-teal-700" onClick={() => setTxMenu((v) => !v)}>
+                <Button className="bg-[var(--primary)] hover:bg-[var(--primary-hover)]" onClick={() => setTxMenu((v) => !v)}>
                   <ArrowLeftRight className="size-4" /> Nghiệp vụ <ChevronDown className="size-3.5" />
                 </Button>
                 {txMenu ? (
                   <div className="absolute right-0 top-full z-30 mt-1 w-60 rounded-xl border bg-[var(--card)] p-1 shadow-xl" onMouseLeave={() => setTxMenu(false)}>
                     {txTypes.map(([k, t]) => (
-                      <Link key={k} href={`/tai-san/nghiep-vu/tao-moi?type=${k}&ids=${a.id}`} className="block rounded-lg px-3 py-1.5 text-sm hover:bg-teal-50" title={t.description}>
+                      <Link key={k} href={`/tai-san/nghiep-vu/tao-moi?type=${k}&ids=${a.id}`} className="block rounded-lg px-3 py-1.5 text-sm hover:bg-[var(--accent)]" title={t.description}>
                         {t.label}
                       </Link>
                     ))}
@@ -213,7 +213,7 @@ export default function AssetDetailPage() {
             <Card className="px-4 py-3">
               <div className="text-[11px] font-medium uppercase tracking-wide text-[var(--muted-foreground)]">Hao mòn luỹ kế</div>
               <div className="text-xl font-bold tabular-nums text-amber-700">{money(acc)} đ</div>
-              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-200">
+              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[var(--border)]">
                 <div className="h-full rounded-full bg-amber-500" style={{ width: `${Math.min(100, wear)}%` }} />
               </div>
               <div className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
@@ -277,7 +277,7 @@ export default function AssetDetailPage() {
                         <Field label="Người giữ">{a.custodianName}</Field>
                         <Field label="Ngày ghi tăng">{a.acquisitionDate ? formatDate(a.acquisitionDate) : null}</Field>
                         <Field label="Ngày đưa vào sử dụng">{a.inUseDate ? formatDate(a.inUseDate) : null}</Field>
-                        <Field label="Thuộc tài sản">{a.parent ? <Link className="text-teal-700 hover:underline" href={`/tai-san/${a.parent.id}`}>{a.parent.code} — {a.parent.name}</Link> : null}</Field>
+                        <Field label="Thuộc tài sản">{a.parent ? <Link className="text-[var(--primary)] hover:underline" href={`/tai-san/${a.parent.id}`}>{a.parent.code} — {a.parent.name}</Link> : null}</Field>
                       </Section>
                       <Section title="Nguồn gốc & giá trị" icon={CircleDollarSign}>
                         <Field label="Nhà cung cấp">{a.supplierName}</Field>
@@ -327,7 +327,7 @@ export default function AssetDetailPage() {
                   key: 'timeline',
                   label: `Dòng thời gian (${a.events.length})`,
                   content: (
-                    <ol className="relative ml-3 space-y-4 border-l-2 border-slate-200 pt-3">
+                    <ol className="relative ml-3 space-y-4 border-l-2 border-[var(--border)] pt-3">
                       {a.events.map((e) => {
                         const st = EVENT_STYLE[e.eventType] ?? { color: '#64748b', icon: History };
                         const changes = (e.detail?.changes ?? null) as Record<string, { from: unknown; to: unknown }> | null;
@@ -339,7 +339,7 @@ export default function AssetDetailPage() {
                             <div className="flex flex-wrap items-baseline gap-x-2">
                               <span className="text-sm font-medium">{e.title}</span>
                               {e.transactionId ? (
-                                <Link href={`/tai-san/nghiep-vu/${e.transactionId}`} className="text-xs text-teal-700 hover:underline">
+                                <Link href={`/tai-san/nghiep-vu/${e.transactionId}`} className="text-xs text-[var(--primary)] hover:underline">
                                   xem chứng từ
                                 </Link>
                               ) : null}
@@ -383,7 +383,7 @@ export default function AssetDetailPage() {
                           {a.transactions.map((t) => (
                             <tr key={t.id} className="border-t hover:bg-[var(--muted)]/40">
                               <td className="p-2">
-                                <Link href={`/tai-san/nghiep-vu/${t.id}`} className="font-mono text-xs font-semibold text-teal-700 hover:underline">
+                                <Link href={`/tai-san/nghiep-vu/${t.id}`} className="font-mono text-xs font-semibold text-[var(--primary)] hover:underline">
                                   {t.code}
                                 </Link>
                               </td>
@@ -432,7 +432,7 @@ export default function AssetDetailPage() {
                       )}
                       <div className="grid gap-4 lg:grid-cols-2">
                         <div>
-                          <div className="mb-1 text-xs font-semibold uppercase text-teal-700">Đã chốt</div>
+                          <div className="mb-1 text-xs font-semibold uppercase text-[var(--primary)]">Đã chốt</div>
                           <table className="w-full text-sm">
                             <thead className="bg-[var(--muted)] text-left text-xs">
                               <tr>
@@ -462,7 +462,7 @@ export default function AssetDetailPage() {
                           </table>
                         </div>
                         <div>
-                          <div className="mb-1 text-xs font-semibold uppercase text-slate-500">Dự kiến các năm tới</div>
+                          <div className="mb-1 text-xs font-semibold uppercase text-[var(--muted-foreground)]">Dự kiến các năm tới</div>
                           <table className="w-full text-sm">
                             <thead className="bg-[var(--muted)] text-left text-xs">
                               <tr>
@@ -513,7 +513,7 @@ export default function AssetDetailPage() {
                         {a.children.map((c) => (
                           <tr key={c.id} className="border-t">
                             <td className="p-2">
-                              <Link href={`/tai-san/${c.id}`} className="font-mono text-xs text-teal-700 hover:underline">
+                              <Link href={`/tai-san/${c.id}`} className="font-mono text-xs text-[var(--primary)] hover:underline">
                                 {c.code}
                               </Link>
                             </td>
@@ -544,7 +544,7 @@ export default function AssetDetailPage() {
             <div className="text-[11px] text-[var(--muted-foreground)]">Quét bằng điện thoại để mở hồ sơ này</div>
           </Card>
           <Card className="space-y-3 p-4">
-            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-teal-700">
+            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--primary)]">
               <CalendarClock className="size-3.5" /> Lịch cần theo dõi
             </div>
             {[
@@ -560,7 +560,7 @@ export default function AssetDetailPage() {
                 <div className="flex items-center gap-1">
                   <DueBadge date={x.d} empty="" />
                   {x.t && can('asset.transaction.create') && txTypes.some(([k]) => k === x.t) ? (
-                    <Link href={`/tai-san/nghiep-vu/tao-moi?type=${x.t}&ids=${a.id}`} className="rounded-md px-1.5 py-0.5 text-[11px] text-teal-700 hover:bg-teal-50">
+                    <Link href={`/tai-san/nghiep-vu/tao-moi?type=${x.t}&ids=${a.id}`} className="rounded-md px-1.5 py-0.5 text-[11px] text-[var(--primary)] hover:bg-[var(--accent)]">
                       Ghi nhận
                     </Link>
                   ) : null}

@@ -88,7 +88,7 @@ function LabelContent() {
         title="In tem tài sản"
         description={`Tem QR + mã vạch Code128 (${size.width} × ${size.height} mm). Máy in tem nhiệt: mỗi tem 1 trang · Giấy decal A4: lưới nhiều tem, bỏ qua ô đã dùng.`}
         actions={
-          <Link href="/quan-tri/mau-in" className="text-sm text-teal-700 hover:underline">
+          <Link href="/quan-tri/mau-in" className="text-sm text-[var(--primary)] hover:underline">
             Sửa mẫu tem trong Trình thiết kế →
           </Link>
         }
@@ -103,7 +103,7 @@ function LabelContent() {
                 ['pick', 'Chọn tài sản', ListChecks],
                 ['filter', 'Theo bộ lọc', Filter],
               ] as const).map(([k, l, I]) => (
-                <button key={k} type="button" onClick={() => setSource(k)} className={cn('flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium', source === k ? 'bg-[var(--card)] text-teal-700 shadow-sm' : 'text-[var(--muted-foreground)]')}>
+                <button key={k} type="button" onClick={() => setSource(k)} className={cn('flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium', source === k ? 'bg-[var(--card)] text-[var(--primary)] shadow-sm' : 'text-[var(--muted-foreground)]')}>
                   <I className="size-3.5" /> {l}
                 </button>
               ))}
@@ -126,7 +126,7 @@ function LabelContent() {
                 <div className="thin-scroll max-h-64 space-y-1 overflow-auto">
                   {picked.map((a) => (
                     <div key={a.id} className="flex items-center gap-2 rounded-lg border px-2 py-1 text-xs">
-                      <span className="font-mono font-semibold text-teal-700">{a.code}</span>
+                      <span className="font-mono font-semibold text-[var(--primary)]">{a.code}</span>
                       <span className="flex-1 truncate">{a.name}</span>
                       <button type="button" onClick={() => setPicked((p) => p.filter((x) => x.id !== a.id))} aria-label="Bỏ">
                         <Trash2 className="size-3.5 text-red-500" />
@@ -180,7 +180,7 @@ function LabelContent() {
                 ['THERMAL', 'Máy in tem nhiệt', 'Mỗi tem 1 trang'],
                 ['SHEET', 'Giấy decal A4', 'Nhiều tem / tờ'],
               ] as const).map(([k, l, d]) => (
-                <button key={k} type="button" onClick={() => setLayout(k)} className={cn('rounded-xl border p-3 text-left', layout === k ? 'border-teal-500 bg-teal-50 ring-2 ring-teal-500/20' : 'hover:border-teal-300')}>
+                <button key={k} type="button" onClick={() => setLayout(k)} className={cn('rounded-xl border p-3 text-left', layout === k ? 'border-[var(--primary)] bg-[var(--accent)] ring-2 ring-[var(--primary)]/20' : 'hover:border-[var(--border)]')}>
                   <div className="text-sm font-semibold">{l}</div>
                   <div className="text-[11px] text-[var(--muted-foreground)]">{d}</div>
                 </button>
@@ -221,7 +221,7 @@ function LabelContent() {
                 ))}
               </div>
             ) : null}
-            <Button className="w-full bg-teal-600 hover:bg-teal-700" loading={busy} disabled={!total} onClick={render}>
+            <Button className="w-full bg-[var(--primary)] hover:bg-[var(--primary-hover)]" loading={busy} disabled={!total} onClick={render}>
               {pdf ? <RefreshCw className="size-4" /> : <Printer className="size-4" />} {pdf ? 'Tạo lại bản xem trước' : 'Tạo tem'} ({total * copies} tem)
             </Button>
           </Card>
@@ -237,11 +237,11 @@ function LabelContent() {
             ) : null}
           </div>
           {pdf ? (
-            <iframe title="Xem trước tem" src={pdf} className="h-[70vh] w-full flex-1 bg-slate-100" />
+            <iframe title="Xem trước tem" src={pdf} className="h-[70vh] w-full flex-1 bg-[var(--muted)]" />
           ) : (
             <div className="grid flex-1 place-items-center p-8 text-center text-sm text-[var(--muted-foreground)]">
               <div>
-                <Printer className="mx-auto mb-2 size-10 text-teal-600/40" />
+                <Printer className="mx-auto mb-2 size-10 text-[var(--primary)]/40" />
                 Chọn tài sản và bấm <b>Tạo tem</b> để xem trước PDF.
                 <div className="mt-1 text-xs">Mỗi lần in được ghi vào dòng thời gian của tài sản.</div>
               </div>

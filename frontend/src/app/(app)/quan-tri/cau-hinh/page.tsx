@@ -348,7 +348,7 @@ export default function SettingsPage() {
           <span
             className={cn(
               "text-xs font-semibold",
-              checked ? "text-teal-600 dark:text-teal-400" : "text-slate-400",
+              checked ? "text-[var(--primary)] dark:text-[var(--primary)]" : "text-[var(--muted-foreground)]",
             )}
           >
             {checked ? "Bật (Đang kích hoạt)" : "Tắt"}

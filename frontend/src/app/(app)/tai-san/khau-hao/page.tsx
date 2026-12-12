@@ -111,10 +111,10 @@ export default function DepreciationPage() {
             key={x.m}
             type="button"
             onClick={() => switchMode(x.m)}
-            className={cn('rounded-2xl border p-4 text-left transition-all', mode === x.m ? 'border-teal-500 bg-gradient-to-br from-teal-50 to-white shadow-md ring-2 ring-teal-500/20' : 'bg-[var(--card)] hover:border-teal-300')}
+            className={cn('rounded-2xl border p-4 text-left transition-all', mode === x.m ? 'border-[var(--primary)] bg-gradient-to-br from-[var(--accent)] to-[var(--card)] shadow-md ring-2 ring-[var(--primary)]/20' : 'bg-[var(--card)] hover:border-[var(--border)]')}
           >
             <div className="flex items-center gap-2">
-              <div className={cn('grid size-9 place-items-center rounded-xl', mode === x.m ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-600')}>
+              <div className={cn('grid size-9 place-items-center rounded-xl', mode === x.m ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--muted)] text-[var(--muted-foreground)]')}>
                 <x.icon className="size-5" />
               </div>
               <div>
@@ -137,7 +137,7 @@ export default function DepreciationPage() {
               <Input className="w-44" type="month" value={period} onChange={(e) => setPeriod(e.target.value)} />
             )}
           </label>
-          <Button className="bg-teal-600 hover:bg-teal-700" disabled={!validPeriod} loading={preview.isFetching} onClick={() => (setPreviewKey(period), previewKey === period && preview.refetch())}>
+          <Button className="bg-[var(--primary)] hover:bg-[var(--primary-hover)]" disabled={!validPeriod} loading={preview.isFetching} onClick={() => (setPreviewKey(period), previewKey === period && preview.refetch())}>
             <Eye className="size-4" /> Xem trước
           </Button>
           {sug.data ? (
@@ -164,7 +164,7 @@ export default function DepreciationPage() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Card className="px-4 py-3">
               <div className="text-[11px] font-medium uppercase text-[var(--muted-foreground)]">Tổng {p.periodType === 'YEARLY' ? 'hao mòn' : 'khấu hao'} kỳ {p.period}</div>
-              <div className="text-2xl font-bold tabular-nums text-teal-700">{moneyShort(p.total)}</div>
+              <div className="text-2xl font-bold tabular-nums text-[var(--primary)]">{moneyShort(p.total)}</div>
               <div className="text-[11px] text-[var(--muted-foreground)]">{money(p.total)} đ</div>
             </Card>
             <Card className="px-4 py-3">
@@ -188,7 +188,7 @@ export default function DepreciationPage() {
               <div className="flex items-center justify-between border-b px-4 py-2">
                 <div className="text-sm font-semibold">Chi tiết từng tài sản</div>
                 <label className="flex items-center gap-1.5 text-xs">
-                  <input type="checkbox" className="accent-teal-600" checked={onlyWarn} onChange={(e) => setOnlyWarn(e.target.checked)} /> Chỉ tài sản cần lưu ý
+                  <input type="checkbox" className="accent-[var(--primary)]" checked={onlyWarn} onChange={(e) => setOnlyWarn(e.target.checked)} /> Chỉ tài sản cần lưu ý
                 </label>
               </div>
               <div className="thin-scroll max-h-[480px] overflow-auto">
@@ -207,7 +207,7 @@ export default function DepreciationPage() {
                     {lines.map((l) => (
                       <tr key={l.assetId} className={cn('border-t', l.warning && 'bg-amber-50/60')}>
                         <td className="p-2">
-                          <Link href={`/tai-san/${l.assetId}`} className="font-mono text-xs font-semibold text-teal-700 hover:underline">
+                          <Link href={`/tai-san/${l.assetId}`} className="font-mono text-xs font-semibold text-[var(--primary)] hover:underline">
                             {l.code}
                           </Link>
                           <div className="text-xs">{l.name}</div>
@@ -216,7 +216,7 @@ export default function DepreciationPage() {
                         <td className="p-2 text-[11px]">{p.methodLabels[l.method] ?? l.method}</td>
                         <td className="p-2 text-right tabular-nums">{money(l.costBasis)}</td>
                         <td className="p-2 text-right tabular-nums text-[var(--muted-foreground)]">{money(l.accumulatedBefore)}</td>
-                        <td className="p-2 text-right font-semibold tabular-nums text-teal-700">{money(l.amount)}</td>
+                        <td className="p-2 text-right font-semibold tabular-nums text-[var(--primary)]">{money(l.amount)}</td>
                         <td className="p-2 text-right tabular-nums">{money(l.bookValueAfter)}</td>
                       </tr>
                     ))}
@@ -251,7 +251,7 @@ export default function DepreciationPage() {
               {can('asset.depreciation.run') && !p.existingRun && p.lines.length ? (
                 <div className="mt-4 space-y-2 border-t pt-4">
                   <Input placeholder="Ghi chú kỳ (tuỳ chọn)" value={note} onChange={(e) => setNote(e.target.value)} />
-                  <Button className="w-full bg-teal-600 hover:bg-teal-700" onClick={() => setConfirmRun(true)}>
+                  <Button className="w-full bg-[var(--primary)] hover:bg-[var(--primary-hover)]" onClick={() => setConfirmRun(true)}>
                     <CheckCircle2 className="size-4" /> Chốt kỳ {p.period}
                   </Button>
                 </div>
@@ -351,7 +351,7 @@ export default function DepreciationPage() {
                 {detail.data.lines.map((l) => (
                   <tr key={l.assetId} className="border-t">
                     <td className="p-2">
-                      <span className="font-mono text-xs text-teal-700">{l.code}</span> <span className="text-xs">{l.name}</span>
+                      <span className="font-mono text-xs text-[var(--primary)]">{l.code}</span> <span className="text-xs">{l.name}</span>
                     </td>
                     <td className="p-2 text-xs">{l.departmentName ?? 'Kho'}</td>
                     <td className="p-2 text-right tabular-nums">{money(l.costBasis)}</td>

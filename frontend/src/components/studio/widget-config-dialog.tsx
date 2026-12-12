@@ -661,7 +661,7 @@ function FilterValueInput({
                 onChange({ value: [...next] });
               }}
               className={`rounded-full border px-2 py-0.5 text-xs ${
-                active ? 'border-[var(--primary)] bg-[var(--primary)] text-white' : 'hover:bg-[var(--accent)]'
+                active ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]' : 'hover:bg-[var(--primary-hover)]'
               }`}
             >
               {o.label}

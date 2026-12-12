@@ -63,7 +63,7 @@ function RoomCard({ room }: { room: LiveMonitorRoom }) {
       <div className="flex items-start justify-between gap-3 border-b bg-[var(--muted)] px-4 py-3.5">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary)] text-sm font-bold text-white shadow-sm">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary)] text-sm font-bold text-[var(--primary-foreground)] shadow-sm">
               {room.code}
             </span>
             <div className="min-w-0">

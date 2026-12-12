@@ -167,7 +167,7 @@ export function ConsultationScheduleBoard({
                 <article key={room.id} className={`overflow-hidden rounded-xl border bg-[var(--card)] shadow-sm transition-colors hover:border-[var(--primary)]/45 ${missing ? "border-amber-200 dark:border-amber-900" : ""}`}>
                   <div className="flex items-center justify-between gap-2 border-b bg-[var(--muted)]/35 px-3 py-2">
                     <div className="flex min-w-0 items-center gap-2">
-                      <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-[var(--primary)] text-[10px] font-bold text-white">{room.code}</span>
+                      <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-[var(--primary)] text-[10px] font-bold text-[var(--primary-foreground)]">{room.code}</span>
                       <span className="truncate text-sm font-semibold">{room.name}</span>
                       {room.location ? <span className="hidden truncate text-[10px] text-[var(--muted-foreground)] sm:inline">· {room.location}</span> : null}
                     </div>

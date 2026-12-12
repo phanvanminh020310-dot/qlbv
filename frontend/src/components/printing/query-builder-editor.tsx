@@ -177,7 +177,7 @@ export function QueryBuilderEditor({
               className="rounded-md border px-2 py-1.5 text-left text-xs hover:border-[var(--primary)] hover:bg-[var(--accent)] disabled:opacity-60"
             >
               <div className="flex items-center gap-1 font-medium">
-                <span className={cn('rounded px-1 text-[9px] uppercase', t.kind === 'view' ? 'bg-teal-100 text-teal-800' : 'bg-slate-100 text-slate-700')}>{t.kind === 'view' ? 'view' : 'bảng'}</span>
+                <span className={cn('rounded px-1 text-[9px] uppercase', t.kind === 'view' ? 'bg-[var(--accent)] text-[var(--primary)]' : 'bg-slate-100 text-slate-700')}>{t.kind === 'view' ? 'view' : 'bảng'}</span>
                 <span className="truncate">{t.label || t.name}</span>
               </div>
               <div className="truncate font-mono text-[10px] text-[var(--muted-foreground)]">

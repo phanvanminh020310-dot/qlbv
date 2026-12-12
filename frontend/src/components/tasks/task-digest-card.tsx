@@ -32,9 +32,9 @@ export function TaskDigestCard() {
 
   return (
     <Card className="overflow-hidden">
-      <div className="flex items-center justify-between border-b bg-slate-50/50 px-4 py-3 dark:bg-slate-900/40">
+      <div className="flex items-center justify-between border-b bg-[var(--card)]/50 px-4 py-3 dark:bg-[var(--muted)]/40">
         <div className="flex items-center gap-2 text-sm font-semibold">
-          <CalendarClock className="size-4 text-teal-600" />
+          <CalendarClock className="size-4 text-[var(--primary)]" />
           <span>Tổng hợp công việc hàng tuần</span>
         </div>
         {status.isLoading ? <Skeleton className="h-5 w-10" /> : st ? (

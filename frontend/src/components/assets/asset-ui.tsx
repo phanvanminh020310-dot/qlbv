@@ -103,6 +103,7 @@ const SUBNAV = [
   { href: '/tai-san/tra-cuu', label: 'Quét mã', icon: ScanLine, perm: ['asset.view'] },
   { href: '/tai-san/danh-muc', label: 'Danh mục', icon: Settings2, perm: ['asset.catalog.view'] },
   { href: '/tai-san/so-quan-ly', label: 'Sổ quản lý', icon: BookCopy, perm: ['asset.catalog.view'] },
+  { href: '/tai-san/doanh-nghiep', label: 'Doanh nghiệp', icon: Building2, perm: ['asset.view'] },
 ];
 
 /* ------------------------------------------------------------ Chọn sổ quản lý */
@@ -152,7 +153,7 @@ export function AssetSubnav() {
           className={cn(
             'inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm transition-colors',
             active(i.href)
-              ? 'bg-teal-600 font-semibold text-white shadow-sm'
+              ? 'bg-[var(--primary)] font-semibold text-[var(--primary-foreground)] shadow-sm'
               : 'text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]',
           )}
         >
@@ -260,7 +261,7 @@ export function AssetPicker({
             <Input autoFocus className="pl-8" placeholder="Tìm mã, tên, serial…" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
           <div className="relative">
-            <ScanLine className="absolute left-2.5 top-2.5 size-4 text-teal-600" />
+            <ScanLine className="absolute left-2.5 top-2.5 size-4 text-[var(--primary)]" />
             <Input
               className="pl-8"
               placeholder="Quét mã vạch / QR rồi Enter…"
@@ -274,7 +275,7 @@ export function AssetPicker({
         {picked.size ? (
           <div className="flex flex-wrap gap-1.5">
             {[...picked.values()].map((r) => (
-              <span key={r.id} className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-xs text-teal-800 ring-1 ring-teal-200">
+              <span key={r.id} className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-2 py-0.5 text-xs text-[var(--primary)] ring-1 ring-[var(--primary)]">
                 <span className="font-mono">{r.code}</span>
                 <button type="button" onClick={() => toggle(r)} aria-label="Bỏ chọn">
                   <X className="size-3" />
@@ -297,9 +298,9 @@ export function AssetPicker({
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.id} onClick={() => toggle(r)} className={cn('cursor-pointer border-t hover:bg-[var(--muted)]', picked.has(r.id) && 'bg-teal-50/70')}>
+                <tr key={r.id} onClick={() => toggle(r)} className={cn('cursor-pointer border-t hover:bg-[var(--muted)]', picked.has(r.id) && 'bg-[var(--accent)]/70')}>
                   <td className="p-2">
-                    <input type="checkbox" readOnly checked={picked.has(r.id)} className="accent-teal-600" />
+                    <input type="checkbox" readOnly checked={picked.has(r.id)} className="accent-[var(--primary)]" />
                   </td>
                   <td className="p-2 font-mono text-xs">{r.code}</td>
                   <td className="p-2">

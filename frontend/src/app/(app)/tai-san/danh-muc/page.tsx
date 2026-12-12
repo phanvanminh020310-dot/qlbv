@@ -124,8 +124,8 @@ export default function AssetCatalogPage() {
 
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
         {TABS.map((t) => (
-          <button key={t.key} type="button" onClick={() => (setKind(t.key), setQ(''))} className={cn('flex items-center gap-3 rounded-xl border p-3 text-left transition-all', kind === t.key ? 'border-teal-500 bg-teal-50 ring-2 ring-teal-500/20' : 'bg-[var(--card)] hover:border-teal-300')}>
-            <div className={cn('grid size-9 place-items-center rounded-lg', kind === t.key ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-600')}>
+          <button key={t.key} type="button" onClick={() => (setKind(t.key), setQ(''))} className={cn('flex items-center gap-3 rounded-xl border p-3 text-left transition-all', kind === t.key ? 'border-[var(--primary)] bg-[var(--accent)] ring-2 ring-[var(--primary)]/20' : 'bg-[var(--card)] hover:border-[var(--border)]')}>
+            <div className={cn('grid size-9 place-items-center rounded-lg', kind === t.key ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--muted)] text-[var(--muted-foreground)]')}>
               <t.icon className="size-5" />
             </div>
             <div className="text-sm font-semibold">{t.label}</div>
@@ -142,7 +142,7 @@ export default function AssetCatalogPage() {
               <Input className="w-56 pl-8" placeholder="Tìm mã, tên…" value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
             {manage ? (
-              <Button className="bg-teal-600 hover:bg-teal-700" onClick={() => setEdit({ active: true, ...(kind === 'suppliers' ? { roles: ['NCC'] } : {}) })}>
+              <Button className="bg-[var(--primary)] hover:bg-[var(--primary-hover)]" onClick={() => setEdit({ active: true, ...(kind === 'suppliers' ? { roles: ['NCC'] } : {}) })}>
                 <Plus className="size-4" /> Thêm
               </Button>
             ) : null}
@@ -227,7 +227,7 @@ export default function AssetCatalogPage() {
                         <td className="p-2 text-xs">{[r.contactName, r.phone].filter(Boolean).join(' · ') as string}</td>
                       </>
                     ) : null}
-                    <td className="p-2 text-right tabular-nums">{r.usage ? <Link className="text-teal-700 hover:underline" href={`/tai-san/danh-sach?status=&${{ categories: 'categoryId', models: 'modelId', locations: 'locationId', suppliers: 'supplierId', funding: 'fundingSourceId' }[kind]}=${r.id}`}>{r.usage}</Link> : <span className="text-[var(--muted-foreground)]">0</span>}</td>
+                    <td className="p-2 text-right tabular-nums">{r.usage ? <Link className="text-[var(--primary)] hover:underline" href={`/tai-san/danh-sach?status=&${{ categories: 'categoryId', models: 'modelId', locations: 'locationId', suppliers: 'supplierId', funding: 'fundingSourceId' }[kind]}=${r.id}`}>{r.usage}</Link> : <span className="text-[var(--muted-foreground)]">0</span>}</td>
                     <td className="p-2">
                       <Switch checked={r.active} onCheckedChange={() => manage && toggle(r)} />
                     </td>
@@ -261,7 +261,7 @@ export default function AssetCatalogPage() {
             <Button variant="outline" onClick={() => setEdit(null)}>
               Huỷ
             </Button>
-            <Button className="bg-teal-600 hover:bg-teal-700" loading={save.isPending} onClick={() => edit && save.mutate(edit)}>
+            <Button className="bg-[var(--primary)] hover:bg-[var(--primary-hover)]" loading={save.isPending} onClick={() => edit && save.mutate(edit)}>
               Lưu
             </Button>
           </>
@@ -346,7 +346,7 @@ export default function AssetCatalogPage() {
                     const cur = (edit?.roles as string[]) ?? [];
                     return (
                       <label key={k} className="flex items-center gap-1.5 text-sm">
-                        <input type="checkbox" className="accent-teal-600" checked={cur.includes(k)} onChange={() => set('roles', cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k])} />
+                        <input type="checkbox" className="accent-[var(--primary)]" checked={cur.includes(k)} onChange={() => set('roles', cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k])} />
                         {l}
                       </label>
                     );

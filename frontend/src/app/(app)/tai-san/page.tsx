@@ -100,7 +100,7 @@ export default function AssetDashboardPage() {
               </Link>
             ) : null}
             {can('asset.create') ? (
-              <Link href="/tai-san/danh-sach?new=1" className="inline-flex h-9.5 items-center gap-2 rounded-lg bg-teal-600 px-4 text-sm font-medium text-white shadow-sm hover:bg-teal-700">
+              <Link href="/tai-san/danh-sach?new=1" className="inline-flex h-9.5 items-center gap-2 rounded-lg bg-[var(--primary)] px-4 text-sm font-medium text-[var(--primary-foreground)] shadow-sm hover:bg-[var(--primary-hover)]">
                 <Plus className="size-4" /> Thêm tài sản
               </Link>
             ) : null}
@@ -254,7 +254,7 @@ export default function AssetDashboardPage() {
               const k = DUE_LABEL[u.kind];
               return (
                 <Link key={`${u.id}-${u.kind}-${i}`} href={`/tai-san/${u.id}`} className="flex items-center gap-3 py-2 text-sm hover:bg-[var(--muted)]/50">
-                  <div className={cn('grid w-14 shrink-0 place-items-center rounded-lg py-1 text-center leading-tight', d < 0 ? 'bg-red-50 text-red-700' : d <= 14 ? 'bg-amber-50 text-amber-700' : 'bg-slate-50 text-slate-600')}>
+                  <div className={cn('grid w-14 shrink-0 place-items-center rounded-lg py-1 text-center leading-tight', d < 0 ? 'bg-red-50 text-red-700' : d <= 14 ? 'bg-amber-50 text-amber-700' : 'bg-[var(--muted)] text-[var(--muted-foreground)]')}>
                     <span className="text-base font-bold tabular-nums">{Math.abs(d)}</span>
                     <span className="text-[9px] font-medium">{d < 0 ? 'ngày trễ' : 'ngày'}</span>
                   </div>
@@ -276,7 +276,7 @@ export default function AssetDashboardPage() {
             <ol className="relative ml-2 border-l pl-4">
               {data.recent.map((e) => (
                 <li key={e.id} className="mb-3">
-                  <span className="absolute -left-[5px] mt-1.5 size-2.5 rounded-full border-2 border-[var(--card)] bg-teal-500" />
+                  <span className="absolute -left-[5px] mt-1.5 size-2.5 rounded-full border-2 border-[var(--card)] bg-[var(--primary)]" />
                   <Link href={`/tai-san/${e.assetId}`} className="text-sm hover:underline">
                     <span className="font-medium">{e.title}</span>
                   </Link>

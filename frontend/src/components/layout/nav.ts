@@ -136,6 +136,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/tai-san/tra-cuu', label: 'Quét mã', icon: ScanLine, permission: 'asset.view' },
       { href: '/tai-san/danh-muc', label: 'Danh mục tài sản', icon: FolderTree, permission: 'asset.catalog.view' },
       { href: '/tai-san/so-quan-ly', label: 'Sổ quản lý tài sản', icon: FolderTree, permission: 'asset.catalog.view' },
+      { href: '/tai-san/doanh-nghiep', label: 'Quản trị tài sản doanh nghiệp', icon: Building2, permission: 'asset.view' },
     ],
   },
   {

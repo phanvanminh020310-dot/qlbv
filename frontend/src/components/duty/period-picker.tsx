@@ -165,7 +165,7 @@ export function PeriodPicker({
                   }}
                   className={`flex w-full items-center gap-3 px-3 py-3 text-left transition-colors ${active ? "bg-[var(--accent)]" : "hover:bg-[var(--muted)]/65"}`}
                 >
-                  <span className={`flex size-6 shrink-0 items-center justify-center rounded-full border ${active ? "border-[var(--primary)] bg-[var(--primary)] text-white" : "border-[var(--border)] text-transparent"}`}>
+                  <span className={`flex size-6 shrink-0 items-center justify-center rounded-full border ${active ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]" : "border-[var(--border)] text-transparent"}`}>
                     <Check className="size-3.5" />
                   </span>
                   <span className="min-w-0 flex-1">

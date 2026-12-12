@@ -26,7 +26,7 @@ export default function InventoryScanPage() {
       <div className="mx-auto max-w-md p-8 text-center">
         <AlertTriangle className="mx-auto size-8 text-amber-600" />
         <p className="mt-3 text-sm text-[var(--muted-foreground)]">Không mở được đợt kiểm kê (không tồn tại hoặc bạn không tham gia).</p>
-        <Link href="/tai-san/kiem-ke" className="mt-4 inline-block text-sm font-semibold text-teal-700 hover:underline">← Quay lại danh sách đợt</Link>
+        <Link href="/tai-san/kiem-ke" className="mt-4 inline-block text-sm font-semibold text-[var(--primary)] hover:underline">← Quay lại danh sách đợt</Link>
       </div>
     );
   }
@@ -34,7 +34,7 @@ export default function InventoryScanPage() {
     return (
       <div className="mx-auto max-w-md p-8 text-center">
         <p className="text-sm text-[var(--muted-foreground)]">Đợt kiểm kê đang ở trạng thái “{d.statusLabel}” — không còn nhận quét bằng trang này.</p>
-        <Link href={`/tai-san/kiem-ke/${id}`} className="mt-4 inline-block text-sm font-semibold text-teal-700 hover:underline">→ Xem kết quả kiểm kê</Link>
+        <Link href={`/tai-san/kiem-ke/${id}`} className="mt-4 inline-block text-sm font-semibold text-[var(--primary)] hover:underline">→ Xem kết quả kiểm kê</Link>
       </div>
     );
   }

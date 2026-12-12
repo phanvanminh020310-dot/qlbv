@@ -104,7 +104,7 @@ export function AssetImportDialog({ open, onClose, bookId: initialBook }: { open
             Đóng
           </Button>
           {preview && !done ? (
-            <Button className="bg-teal-600 hover:bg-teal-700" disabled={!file || !!s?.error || !s?.total} loading={busy} onClick={() => file && send(file, false)}>
+            <Button className="bg-[var(--primary)] hover:bg-[var(--primary-hover)]" disabled={!file || !!s?.error || !s?.total} loading={busy} onClick={() => file && send(file, false)}>
               Ghi {(s?.create ?? 0) + (s?.update ?? 0)} dòng
             </Button>
           ) : null}
@@ -131,11 +131,11 @@ export function AssetImportDialog({ open, onClose, bookId: initialBook }: { open
           role="button" tabIndex={0} aria-label="Chọn tệp Excel hoặc CSV"
           onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); input.current?.click(); } }}
           onClick={() => !busy && input.current?.click()}
-          className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-teal-300 bg-teal-50/40 px-4 py-6 text-center hover:bg-teal-50"
+          className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-[var(--border)] bg-[var(--accent)]/40 px-4 py-6 text-center hover:bg-[var(--accent)]"
         >
-          {file ? <FileSpreadsheet className="size-8 text-teal-600" /> : <Upload className="size-8 text-teal-600" />}
+          {file ? <FileSpreadsheet className="size-8 text-[var(--primary)]" /> : <Upload className="size-8 text-[var(--primary)]" />}
           <div className="text-sm font-medium">{file ? file.name : 'Kéo thả hoặc bấm để chọn tệp .xlsm, .xlsx hoặc .csv'}</div>
-          {busy && <span role="status" className="text-sm font-medium text-teal-700">Đang xử lý tệp…</span>}
+          {busy && <span role="status" className="text-sm font-medium text-[var(--primary)]">Đang xử lý tệp…</span>}
           <div className="text-xs text-[var(--muted-foreground)]">Đọc sheet “Thiết bị” (hoặc sheet đầu), kèm sheet “Danh mục loại”, “Mẫu máy” nếu có. Tiêu đề cột nhận cả có dấu / không dấu, thứ tự tuỳ ý.</div>
           <input ref={input} type="file" disabled={busy} accept=".xlsm,.xlsx,.csv,.txt,.tsv" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
         </div>
@@ -167,7 +167,7 @@ export function AssetImportDialog({ open, onClose, bookId: initialBook }: { open
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {[
                 ['Tổng dòng', s?.total, 'text-[var(--foreground)]'],
-                ['Tài sản sẽ tạo', s?.assets ?? s?.create, 'text-teal-700'],
+                ['Tài sản sẽ tạo', s?.assets ?? s?.create, 'text-[var(--primary)]'],
                 ['Cập nhật', s?.update, 'text-blue-700'],
                 ['Lỗi', s?.error, s?.error ? 'text-red-600' : 'text-emerald-600'],
               ].map(([l, n, c]) => (
@@ -188,7 +188,7 @@ export function AssetImportDialog({ open, onClose, bookId: initialBook }: { open
               <details className="text-xs text-[var(--muted-foreground)]"><summary className="cursor-pointer">Xem các cột nhận diện</summary>{s?.columns?.join(' · ')}</details>
               {s?.error ? (
                 <label className="flex items-center gap-1.5 text-xs">
-                  <input type="checkbox" checked={onlyErrors} onChange={(e) => { setOnlyErrors(e.target.checked); setPage(0); }} className="accent-teal-600" /> Chỉ dòng lỗi
+                  <input type="checkbox" checked={onlyErrors} onChange={(e) => { setOnlyErrors(e.target.checked); setPage(0); }} className="accent-[var(--primary)]" /> Chỉ dòng lỗi
                 </label>
               ) : null}
             </div>
@@ -217,7 +217,7 @@ export function AssetImportDialog({ open, onClose, bookId: initialBook }: { open
                         ) : r.action === 'update' ? (
                           <span className="text-blue-700">Cập nhật</span>
                         ) : (
-                          <span className="text-teal-700">Thêm mới{r.copies && r.copies > 1 ? ` ${r.copies} chiếc (mỗi chiếc một mã)` : ''}</span>
+                          <span className="text-[var(--primary)]">Thêm mới{r.copies && r.copies > 1 ? ` ${r.copies} chiếc (mỗi chiếc một mã)` : ''}</span>
                         )}
                         {r.warnings?.map(w => <div key={w} className="mt-1 text-amber-700">{w}</div>)}
                       </td>

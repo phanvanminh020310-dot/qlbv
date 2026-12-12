@@ -4,6 +4,7 @@ Dynamic route params are replaced with stable fake values (id=1, code=SMOKE).
 Run against a production Next server on :3100.
 """
 import json
+import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -21,6 +22,10 @@ def route_for(path):
 
 PUBLIC_ROUTES = ["/", "/login", "/kiosk/SMOKE", "/scan/SMOKE"]
 ROUTES = sorted({route_for(path) for path in APP_ROOT.rglob("page.tsx")} | set(PUBLIC_ROUTES))
+if os.environ.get("SMOKE_ROUTE"):
+    ROUTES = [route for route in ROUTES if route == os.environ["SMOKE_ROUTE"]]
+    if not ROUTES:
+        raise SystemExit(f"Unknown SMOKE_ROUTE: {os.environ['SMOKE_ROUTE']}")
 
 def mock(route):
     path = route.request.url.split("/api", 1)[-1].split("?", 1)[0]
@@ -48,8 +53,19 @@ with sync_playwright() as p:
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(BASE + route, wait_until="networkidle")
             state = page.evaluate("() => ({overflow:document.documentElement.scrollWidth > innerWidth, title:document.title})")
-            okay = not state["overflow"] and not errors
-            print(f"{'PASS' if okay else 'FAIL'} {route} {label}: overflow={state['overflow']} pageErrors={len(errors)}")
+            enterprise_nav = True
+            enterprise_subnav_primary = True
+            if route == "/tai-san/doanh-nghiep":
+                enterprise_links = page.locator('a[href="/tai-san/doanh-nghiep"]')
+                enterprise_nav = enterprise_links.count() >= 2 and enterprise_links.evaluate_all("els => els.some(el => el.getClientRects().length > 0)")
+                enterprise_subnav_primary = page.evaluate("""() => {
+                  const link = [...document.querySelectorAll('.thin-scroll.-mx-1 a[href="/tai-san/doanh-nghiep"]')].find(el => el.getClientRects().length);
+                  const probe = document.createElement('span'); probe.style.backgroundColor = 'var(--primary)'; document.body.append(probe);
+                  const primary = getComputedStyle(probe).backgroundColor; probe.remove();
+                  return !!link && getComputedStyle(link).backgroundColor === primary;
+                }""")
+            okay = not state["overflow"] and enterprise_nav and enterprise_subnav_primary and not errors
+            print(f"{'PASS' if okay else 'FAIL'} {route} {label}: overflow={state['overflow']} enterpriseNav={enterprise_nav} subnavUsesPrimary={enterprise_subnav_primary} pageErrors={len(errors)}")
             if not okay:
                 failures.append((route, width, state, errors[:2]))
             context.close()

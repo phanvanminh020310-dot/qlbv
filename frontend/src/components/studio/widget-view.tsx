@@ -107,7 +107,7 @@ const KPI_TONES: Record<string, string> = {
   success: 'text-emerald-600',
   warning: 'text-amber-600',
   danger: 'text-rose-600',
-  muted: 'text-zinc-500',
+  muted: 'text-[var(--muted-foreground)]',
 };
 
 function KpiView({ widget, onDrill }: { widget: StudioWidget; onDrill?: (point: DrillPoint) => void }) {
@@ -404,7 +404,7 @@ function BuiltinJobs() {
             <span
               className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-medium ${
                 !job.active
-                  ? 'bg-zinc-100 text-zinc-500'
+                  ? 'bg-[var(--card)] text-[var(--muted-foreground)]'
                   : job.lastStatus === 'SUCCESS'
                     ? 'bg-emerald-50 text-emerald-700'
                     : job.lastStatus === 'FAILED'

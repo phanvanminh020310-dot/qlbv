@@ -113,7 +113,7 @@ function TelegramCard() {
   const st = status.data;
   return (
     <Card className="overflow-hidden">
-      <div className="flex items-center justify-between border-b px-4 py-3 bg-slate-50/50 dark:bg-slate-900/40">
+      <div className="flex items-center justify-between border-b px-4 py-3 bg-[var(--muted)]/50">
         <div className="flex items-center gap-2 text-sm font-semibold">
           <Send className="size-4 text-sky-500" />
           <span>Thông báo Telegram</span>
@@ -166,7 +166,7 @@ function TelegramCard() {
                 <div className="text-xs text-sky-800 dark:text-sky-300">
                   Gửi tin nhắn sau cho bot Telegram trong vòng 10 phút:
                 </div>
-                <div className="rounded bg-white dark:bg-slate-900 px-2.5 py-1.5 font-mono text-xs font-semibold text-sky-600 dark:text-sky-400 border border-sky-100 dark:border-sky-800 break-all select-all">
+                <div className="rounded bg-[var(--card)] px-2.5 py-1.5 font-mono text-xs font-semibold text-sky-600 dark:text-sky-400 border border-sky-100 dark:border-sky-800 break-all select-all">
                   /start {createCode.data.code}
                 </div>
                 {createCode.data.deepLink ? (
@@ -316,7 +316,7 @@ export default function ProfilePage() {
             <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-6 text-center sm:text-left">
               {/* Avatar với nút chụp ảnh khuôn mặt nhanh */}
               <div className="relative group shrink-0">
-                <div className="size-20 sm:size-24 rounded-full overflow-hidden border-3 border-white dark:border-slate-800 shadow-md bg-[var(--primary)] flex items-center justify-center text-white font-bold text-xl sm:text-2xl">
+                <div className="size-20 sm:size-24 rounded-full overflow-hidden border-3 border-[var(--card)] shadow-md bg-[var(--primary)] flex items-center justify-center text-[var(--primary-foreground)] font-bold text-xl sm:text-2xl">
                   {bioStatus?.avatarUrl ? (
                     <img
                       src={bioStatus.avatarUrl}
@@ -332,14 +332,14 @@ export default function ProfilePage() {
                     <button
                       type="button"
                       onClick={() => setEnrollOpen(true)}
-                      className="absolute bottom-0 right-0 rounded-full bg-teal-600 hover:bg-teal-500 text-white p-2 shadow-lg border-2 border-white dark:border-slate-900 transition-transform active:scale-90"
+                      className="absolute bottom-0 right-0 rounded-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] p-2 shadow-lg border-2 border-[var(--card)] transition-transform active:scale-90"
                       title="Chụp đổi lại khuôn mặt"
                     >
                       <Camera className="size-3.5" />
                     </button>
                   ) : (
                     <div
-                      className="absolute bottom-0 right-0 rounded-full bg-emerald-600 text-white p-1.5 shadow-md border-2 border-white dark:border-slate-900"
+                      className="absolute bottom-0 right-0 rounded-full bg-emerald-600 text-white p-1.5 shadow-md border-2 border-[var(--card)]"
                       title="Khuôn mặt đã khoá an ninh điểm danh"
                     >
                       <Lock className="size-3" />
@@ -349,7 +349,7 @@ export default function ProfilePage() {
                   <button
                     type="button"
                     onClick={() => setEnrollOpen(true)}
-                    className="absolute bottom-0 right-0 rounded-full bg-amber-600 hover:bg-amber-500 text-white p-2 shadow-lg border-2 border-white dark:border-slate-900 transition-transform active:scale-90 animate-bounce"
+                    className="absolute bottom-0 right-0 rounded-full bg-amber-600 hover:bg-amber-500 text-white p-2 shadow-lg border-2 border-[var(--card)] transition-transform active:scale-90 animate-bounce"
                     title="Chụp đăng ký khuôn mặt"
                   >
                     <Camera className="size-3.5" />
@@ -361,8 +361,8 @@ export default function ProfilePage() {
               <div className="flex-1 min-w-0 space-y-1.5 w-full">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
-                    <h2 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                      {profile.title ? <span className="text-teal-700 dark:text-teal-400 mr-1.5">{profile.title}</span> : null}
+                    <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[var(--foreground)]">
+                      {profile.title ? <span className="text-[var(--primary)] dark:text-[var(--primary)] mr-1.5">{profile.title}</span> : null}
                       {profile.fullName}
                     </h2>
                     <div className="text-xs font-mono text-[var(--muted-foreground)] mt-0.5">
@@ -377,7 +377,7 @@ export default function ProfilePage() {
                         <Button
                           size="sm"
                           onClick={() => setEnrollOpen(true)}
-                          className="w-full sm:w-auto font-medium text-xs shadow-sm bg-teal-600 hover:bg-teal-500 text-white"
+                          className="w-full sm:w-auto font-medium text-xs shadow-sm bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)]"
                         >
                           <Camera className="size-3.5 mr-1.5" />
                           Cập nhật khuôn mặt
@@ -408,8 +408,8 @@ export default function ProfilePage() {
 
                 <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1 text-xs">
                   {profile.departmentName ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white/80 dark:bg-slate-800/80 border text-slate-700 dark:text-slate-300 font-medium">
-                      <Building className="size-3 text-teal-600 dark:text-teal-400" />
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[var(--card)]/80 border text-[var(--muted-foreground)] font-medium">
+                      <Building className="size-3 text-[var(--primary)] dark:text-[var(--primary)]" />
                       {profile.departmentName}
                     </span>
                   ) : null}
@@ -458,7 +458,7 @@ export default function ProfilePage() {
             <div className="space-y-4 lg:col-span-2">
               {/* Thẻ sửa thông tin cá nhân */}
               <Card className="overflow-hidden">
-                <div className="flex items-center justify-between border-b px-4 py-3 bg-slate-50/50 dark:bg-slate-900/40">
+                <div className="flex items-center justify-between border-b px-4 py-3 bg-[var(--muted)]/50">
                   <div className="flex items-center gap-2 text-sm font-semibold">
                     <User className="size-4 text-[var(--primary)]" />
                     <span>Hồ sơ cá nhân</span>
@@ -470,12 +470,12 @@ export default function ProfilePage() {
                   <div className="grid gap-4 grid-cols-1 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label className="text-xs text-[var(--muted-foreground)] font-medium">Tên đăng nhập</Label>
-                      <Input value={profile.username} disabled className="bg-slate-50 dark:bg-slate-900/50 h-10" />
+                      <Input value={profile.username} disabled className="bg-[var(--muted)] h-10" />
                     </div>
 
                     <div className="space-y-1.5">
                       <Label className="text-xs text-[var(--muted-foreground)] font-medium">Khoa / Phòng ban</Label>
-                      <Input value={profile.departmentName ?? 'Chưa phân bổ khoa'} disabled className="bg-slate-50 dark:bg-slate-900/50 h-10" />
+                      <Input value={profile.departmentName ?? 'Chưa phân bổ khoa'} disabled className="bg-[var(--muted)] h-10" />
                     </div>
 
                     <div className="space-y-1.5">
@@ -539,7 +539,7 @@ export default function ProfilePage() {
 
               {/* Thẻ danh sách phiên đăng nhập thiết bị */}
               <Card className="overflow-hidden">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b px-4 py-3 bg-slate-50/50 dark:bg-slate-900/40">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b px-4 py-3 bg-[var(--muted)]/50">
                   <div className="flex items-center gap-2 text-sm font-semibold">
                     <Monitor className="size-4 text-[var(--primary)]" />
                     <span>Phiên đăng nhập & thiết bị</span>
@@ -567,11 +567,11 @@ export default function ProfilePage() {
                         className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 sm:px-4 sm:py-3 hover:bg-[var(--muted)]/40 transition-colors"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="size-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0 text-slate-600 dark:text-slate-300">
+                          <div className="size-9 rounded-xl bg-[var(--muted)] flex items-center justify-center shrink-0 text-[var(--muted-foreground)]">
                             <DevIcon className="size-4" />
                           </div>
                           <div className="min-w-0">
-                            <div className="text-xs sm:text-sm font-medium truncate text-slate-900 dark:text-slate-100">
+                            <div className="text-xs sm:text-sm font-medium truncate text-[var(--foreground)]">
                               {dev.name}
                             </div>
                             <div className="text-[11px] text-[var(--muted-foreground)] flex items-center gap-2 mt-0.5">
@@ -609,10 +609,10 @@ export default function ProfilePage() {
             {/* CỘT PHẢI (1 CỘT): KIOSK SINH TRẮC HỌC, TELEGRAM, VAI TRÒ & BẢO MẬT */}
             <div className="space-y-4">
               {/* Thẻ Sinh trắc học khuôn mặt Kiosk */}
-              <Card className="overflow-hidden border-teal-200/70 dark:border-teal-900/50">
-                <div className="flex items-center justify-between border-b px-4 py-3 bg-teal-50/40 dark:bg-teal-950/20">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-teal-800 dark:text-teal-300">
-                    <Camera className="size-4 text-teal-600 dark:text-teal-400" />
+              <Card className="overflow-hidden border-[var(--border)]/70 dark:border-[var(--border)]/50">
+                <div className="flex items-center justify-between border-b px-4 py-3 bg-[var(--primary)]/40 dark:bg-[var(--primary)]/20">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[var(--primary)] dark:text-[var(--primary)]">
+                    <Camera className="size-4 text-[var(--primary)] dark:text-[var(--primary)]" />
                     <span>Sinh trắc học Kiosk</span>
                   </div>
                   {bioStatus?.enrolled ? (
@@ -626,11 +626,11 @@ export default function ProfilePage() {
 
                 <div className="p-4 space-y-3.5">
                   <div className="flex items-center gap-3">
-                    <div className="size-14 rounded-full overflow-hidden bg-slate-100 dark:bg-slate-800 border-2 border-teal-500/30 flex items-center justify-center shrink-0 shadow-sm">
+                    <div className="size-14 rounded-full overflow-hidden bg-[var(--muted)] border-2 border-[var(--border)]/30 flex items-center justify-center shrink-0 shadow-sm">
                       {bioStatus?.avatarUrl ? (
                         <img src={bioStatus.avatarUrl} alt="Face Avatar" className="size-full object-cover" />
                       ) : (
-                        <User className="size-7 text-slate-400" />
+                        <User className="size-7 text-[var(--muted-foreground)]" />
                       )}
                     </div>
                     <div className="text-xs text-[var(--muted-foreground)] leading-relaxed">
@@ -643,13 +643,13 @@ export default function ProfilePage() {
                       <Button
                         size="sm"
                         onClick={() => setEnrollOpen(true)}
-                        className="w-full text-xs font-medium bg-teal-600 hover:bg-teal-500 text-white shadow-sm h-9"
+                        className="w-full text-xs font-medium bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] shadow-sm h-9"
                       >
                         <Camera className="size-3.5 mr-1.5" />
                         Chụp cập nhật lại khuôn mặt
                       </Button>
                     ) : (
-                      <div className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-xs text-[var(--muted-foreground)]">
+                      <div className="flex items-start gap-2.5 p-3 rounded-xl bg-[var(--muted)]/70 border border-[var(--border)] text-xs text-[var(--muted-foreground)]">
                         <Lock className="size-4 shrink-0 text-emerald-600 mt-0.5" />
                         <span>Hồ sơ đã khoá an ninh ca trực. Chỉ Quản trị viên hoặc Phòng TCCB mới có quyền cấp đổi lại khuôn mặt cho nhân sự.</span>
                       </div>
@@ -680,7 +680,7 @@ export default function ProfilePage() {
 
               {/* Thẻ vai trò & phân quyền */}
               <Card className="overflow-hidden">
-                <div className="flex items-center gap-2 border-b px-4 py-3 text-sm font-semibold bg-slate-50/50 dark:bg-slate-900/40">
+                <div className="flex items-center gap-2 border-b px-4 py-3 text-sm font-semibold bg-[var(--muted)]/50">
                   <ShieldCheck className="size-4 text-[var(--primary)]" />
                   <span>Vai trò & Quyền hạn</span>
                 </div>
@@ -704,7 +704,7 @@ export default function ProfilePage() {
 
                   <div className="text-xs text-[var(--muted-foreground)] pt-1">
                     Phạm vi dữ liệu:{' '}
-                    <strong className="text-slate-800 dark:text-slate-200">
+                    <strong className="text-[var(--foreground)]">
                       {user?.dataScope === 'ALL'
                         ? 'Toàn viện'
                         : user?.dataScope === 'DEPT'
@@ -725,7 +725,7 @@ export default function ProfilePage() {
                   </div>
 
                   <div className="text-[11px] text-[var(--muted-foreground)] pt-1 flex items-center gap-1.5">
-                    <Clock className="size-3 text-slate-400" />
+                    <Clock className="size-3 text-[var(--muted-foreground)]" />
                     <span>Đăng nhập gần nhất: {profile.lastLoginAt ? formatDateTime(profile.lastLoginAt) : '—'}</span>
                   </div>
                 </div>
@@ -733,7 +733,7 @@ export default function ProfilePage() {
 
               {/* Thẻ Bảo mật & Mật khẩu */}
               <Card className="overflow-hidden">
-                <div className="flex items-center gap-2 border-b px-4 py-3 text-sm font-semibold bg-slate-50/50 dark:bg-slate-900/40">
+                <div className="flex items-center gap-2 border-b px-4 py-3 text-sm font-semibold bg-[var(--muted)]/50">
                   <KeyRound className="size-4 text-[var(--primary)]" />
                   <span>Bảo mật đăng nhập</span>
                 </div>
@@ -743,7 +743,7 @@ export default function ProfilePage() {
                     className="flex items-center justify-between p-3 rounded-xl border hover:border-[var(--primary)] hover:bg-[var(--accent)] transition-all group"
                   >
                     <div className="space-y-0.5">
-                      <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 group-hover:text-[var(--primary)]">
+                      <div className="text-xs font-semibold text-[var(--foreground)] group-hover:text-[var(--primary)]">
                         Đổi mật khẩu tài khoản
                       </div>
                       <div className="text-[11px] text-[var(--muted-foreground)]">
