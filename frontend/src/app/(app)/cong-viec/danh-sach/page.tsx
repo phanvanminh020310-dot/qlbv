@@ -82,8 +82,9 @@ function ListInner() {
           <button
             key={v.key}
             type="button"
+            aria-pressed={(filters.view ?? '') === v.key}
             onClick={() => set({ view: v.key })}
-            className={cn('rounded-full border px-3 py-1 text-sm', (filters.view ?? '') === v.key ? 'border-teal-700 bg-teal-700 text-white' : 'bg-[var(--card)] hover:bg-[var(--muted)]')}
+            className={cn('rounded-full border px-3 py-1 text-sm', (filters.view ?? '') === v.key ? 'border-sky-700 bg-sky-700 text-white' : 'bg-[var(--card)] hover:bg-[var(--muted)]')}
           >
             {v.label}
           </button>
