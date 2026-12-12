@@ -128,7 +128,7 @@ export default function BackupsPage() {
   const canCreate = can('backup.create');
   const canRestore = can('backup.restore');
 
-  const { data, isLoading, refetch, isFetching } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['backups'],
     queryFn: () => apiFetch<BackupList>('/backups'),
   });
@@ -320,6 +320,16 @@ export default function BackupsPage() {
             <Skeleton className="h-8" />
             <Skeleton className="h-8" />
             <Skeleton className="h-8" />
+          </div>
+        ) : isError ? (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <div>
+              <div className="font-semibold">Không tải được danh sách bản sao lưu</div>
+              <div className="text-sm text-[var(--muted-foreground)]">Không thể xác định trạng thái lưu trữ hiện tại. Thử tải lại trước khi thao tác.</div>
+            </div>
+            <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+              {isFetching ? 'Đang tải…' : 'Thử lại'}
+            </Button>
           </div>
         ) : items.length === 0 ? (
           <EmptyState
