@@ -136,7 +136,7 @@ export default function ReportViewPage() {
     return p.toString();
   }, [activeTemplateId, period, date, dateTo]);
 
-  const { data, isLoading, isFetching, refetch } = useQuery({
+  const { data, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ['report-view', query],
     enabled: !!activeTemplateId,
     queryFn: () => apiFetch<ReportBuild>(`/reports/view?${query}`),
@@ -197,7 +197,7 @@ export default function ReportViewPage() {
         description="Số liệu tổng hợp theo kỳ, kèm tỷ lệ hoàn thành nhập liệu và kết xuất chuyên nghiệp"
         actions={
           <>
-            <Button variant="outline" size="sm" onClick={() => refetch()}>
+            <Button variant="outline" size="sm" aria-label="Làm mới báo cáo" title="Làm mới báo cáo" loading={isFetching} onClick={() => refetch()}>
               <RefreshCw className={cn(isFetching && 'animate-spin')} />
             </Button>
             {can('report.export.excel') ? (
@@ -246,8 +246,8 @@ export default function ReportViewPage() {
       <Card className="no-print">
         <div className="flex flex-wrap items-end gap-3 p-4">
           <div className="min-w-64 space-y-1.5">
-            <label className="text-xs font-medium text-[var(--muted-foreground)]">Mẫu báo cáo</label>
-            <Select value={String(activeTemplateId ?? '')} onChange={(e) => setTemplateId(Number(e.target.value))}>
+            <label htmlFor="report-template" className="text-xs font-medium text-[var(--muted-foreground)]">Mẫu báo cáo</label>
+            <Select id="report-template" value={String(activeTemplateId ?? '')} onChange={(e) => setTemplateId(Number(e.target.value))}>
               {(templates?.items ?? []).map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name} — {t.departmentName}
@@ -256,8 +256,8 @@ export default function ReportViewPage() {
             </Select>
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-[var(--muted-foreground)]">Kỳ</label>
-            <Select value={period} onChange={(e) => setPeriod(e.target.value)}>
+            <label htmlFor="report-period" className="text-xs font-medium text-[var(--muted-foreground)]">Kỳ</label>
+            <Select id="report-period" value={period} onChange={(e) => setPeriod(e.target.value)}>
               {PERIODS.map((p) => (
                 <option key={p.value} value={p.value}>
                   {p.label}
@@ -266,13 +266,13 @@ export default function ReportViewPage() {
             </Select>
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-[var(--muted-foreground)]">Ngày tham chiếu</label>
-            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-40" />
+            <label htmlFor="report-date" className="text-xs font-medium text-[var(--muted-foreground)]">Ngày tham chiếu</label>
+            <Input id="report-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-40" />
           </div>
           {period === 'range' ? (
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-[var(--muted-foreground)]">Đến ngày</label>
-              <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="w-40" />
+              <label htmlFor="report-date-to" className="text-xs font-medium text-[var(--muted-foreground)]">Đến ngày</label>
+              <Input id="report-date-to" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="w-40" />
             </div>
           ) : null}
           {data ? (
@@ -386,7 +386,17 @@ export default function ReportViewPage() {
         onClose={() => setConfirmLock(null)}
       />
 
-      {isLoading || !data ? (
+      {isLoading ? (
+        <Skeleton className="h-96" />
+      ) : isError ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-300 p-4 dark:border-rose-900">
+          <div>
+            <div className="font-semibold">Không tải được báo cáo</div>
+            <div className="text-sm text-[var(--muted-foreground)]">Kiểm tra kết nối rồi thử tải lại. Không có dữ liệu mới được hiển thị.</div>
+          </div>
+          <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>{isFetching ? 'Đang tải…' : 'Thử lại'}</Button>
+        </div>
+      ) : !data ? (
         <Skeleton className="h-96" />
       ) : (
         <>
