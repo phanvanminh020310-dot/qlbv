@@ -41,10 +41,10 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="app-viewport-min app-safe-page grid lg:grid-cols-2">
-      <div className="relative hidden flex-col justify-between overflow-hidden border-r bg-gradient-to-br from-[#e3f6ec] via-[#f4fbf7] to-[#e6f0ff] p-10 text-[var(--foreground)] lg:flex dark:from-[#0f2e22] dark:via-[var(--card)] dark:to-[#10203a]">
+    <div className="app-viewport-min app-safe-page grid bg-white dark:bg-[#0b1220] lg:grid-cols-2">
+      <div className="relative hidden flex-col justify-between border-r bg-[#f5f8fc] p-10 text-[var(--foreground)] lg:flex dark:bg-[#111b2b]">
         <div className="flex items-center gap-3">
-          <div className="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[var(--primary)] text-white shadow-sm">
+          <div className="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#1769aa] text-white">
             <Hospital className="size-6" />
             {branding?.logo ? <img src={branding.logo} alt="" className="absolute inset-0 size-full bg-white object-contain" onError={(event) => { event.currentTarget.style.display = 'none'; }} /> : null}
           </div>
@@ -54,11 +54,10 @@ export default function LoginPage() {
           </div>
         </div>
         <div className="relative max-w-md">
-          <div className="mb-3 inline-flex rounded-full border border-emerald-200 bg-white/80 px-3 py-1 text-xs font-medium text-emerald-700 dark:border-emerald-800 dark:bg-transparent dark:text-emerald-300">Hệ thống quản lý bệnh viện</div>
+          <div className="mb-3 inline-flex rounded-md border border-[#c9d9eb] bg-white px-3 py-1 text-xs font-medium text-[#24547e] dark:border-[#34445a] dark:bg-[#172438] dark:text-[#bfdbfe]">Hệ thống quản lý bệnh viện</div>
           <div className="text-3xl font-bold leading-tight tracking-tight">{branding?.hospitalName ?? 'Bệnh viện'}</div>
           <div className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">Hồ sơ bệnh án · Báo cáo khoa · Lịch trực · Chấm công · Tài sản — tất cả trên một nền tảng.</div>
         </div>
-        <div className="pointer-events-none absolute -bottom-24 -right-16 size-72 rounded-full bg-emerald-200/40 blur-3xl dark:bg-emerald-500/10" />
         <div className="relative text-xs text-[var(--muted-foreground)]">Hệ thống dùng nội bộ — {branding?.hospitalName ?? 'Bệnh viện'}</div>
       </div>
 
@@ -87,6 +86,7 @@ export default function LoginPage() {
               autoComplete="username"
               required
               autoFocus
+              className="focus-visible:!ring-[#1769aa]"
             />
           </div>
 
@@ -109,7 +109,7 @@ export default function LoginPage() {
             </div>
           ) : null}
 
-          <Button type="submit" className="w-full" size="lg" loading={loading}>
+          <Button type="submit" className="w-full !bg-[#1769aa] hover:!bg-[#12598f]" size="lg" loading={loading}>
             <LogIn /> Đăng nhập
           </Button>
 

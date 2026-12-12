@@ -72,7 +72,7 @@
 | Phase | Trạng thái | Đầu ra kế tiếp |
 |---|---|---|
 | 0 — Inventory/source audit | **Đã làm một phần bằng source**; route list và shared interaction risks đã thống kê | Cần browser screenshot/tương tác trên staging, light + dark, desktop + mobile để hoàn tất visual baseline. |
-| 1 — Foundations + pilot | **Đang pilot; chưa chấp nhận hoàn tất** | Shared `Dialog`/`CrudTable` có draft guard, accessible sort, focus lifecycle; unit/typecheck/build pass. Playwright đã kiểm tra tạm thời Dialog: initial focus, aria label, Tab trap hai chiều, guard Escape/nút X, restore focus; pass không lỗi JS. CRUD workflows thật vẫn chưa browser-tested vì không có backend/staging/credentials; dev route thử nghiệm đã xóa. |
+| 1 — Foundations + pilot | **Hai pilot đầu đã kiểm tra; phase chưa hoàn tất** | Shared `Dialog`/`CrudTable` pilot đã commit; Playwright kiểm tra Dialog và CRUD với API mock pass. Login pilot đổi từ gradient/green sang surface trung tính + blue CTA, kiểm tra browser 1440/390/320, không overflow, focus username và nhập liệu pass. Cần theme screenshot đầy đủ và review pilot trên staging trước khi mở rộng foundations. |
 | 2 — Core workflows | Chưa làm | Chấm công/lịch trực, HSBA, tài sản, công việc; flow theo role và data safety. |
 | 3 — Reports/admin | Chưa làm | Report/filter/export, admin/settings/permissions/audit. |
 | 4 — Responsive/accessibility | Chưa test browser | 1440/1024/768/390/320, theme sáng/tối, keyboard/touch/reduced motion. |
@@ -85,6 +85,9 @@
 - `backend`: 3/3 unit test mới cho snapshot/dirty-state pass.
 - Playwright Chromium: Dialog harness tạm thời pass kiểm tra initial focus, accessible name link, Tab wrap hai chiều, Escape bị chặn khi guarded, nút X close và restore focus. Harness đã xóa sau test.
 - Playwright Chromium với route harness + API mock (không dùng dữ liệu thật) pass: dirty create cảnh báo khi huỷ; tiếp tục chỉnh sửa giữ draft; xác nhận bỏ draft đóng form; create thành công gửi POST; Escape khi edit không bỏ draft; sort header có `aria-sort`; save pending chặn X/Escape; lỗi save giữ nguyên draft và retry thành công. Harness đã xóa.
+- Login page pilot: Playwright pass ở 1440×900, 390×844 và 320×740; không page overflow, autoFocus vào username, form field nhập được, không JS page error. Đã bỏ gradient/glow trang trí, chuyển surface và CTA sang blue. Không submit credential; public branding request không có backend nên hiện log proxy ECONNREFUSED (known env blocker).
+- `npm run build` pass sau login pilot. `npm run typecheck` pass khi chạy riêng sau build (một lần chạy song song với build thất bại do `.next/types` bị tái tạo đồng thời; rerun tuần tự pass).
+- Full `backend npm test` vượt timeout 600s sau khi chạy ít nhất 199 subtests; command bị dừng, không coi là pass. Unit suite pilot chạy riêng pass 3/3.
 - Không có backend thực/staging credentials để kiểm tra tích hợp CRUD với API thật hoặc permission; API test route được mock có chủ đích.
 - `npm run lint` chưa chạy được non-interactive: script gọi `next lint` bật wizard cấu hình ESLint (repo chưa có config phù hợp); không tự tạo config/migrate lint trong scope pilot.
 - Chưa commit/push/deploy. Chưa có xác minh visual/CRUD trên staging.
