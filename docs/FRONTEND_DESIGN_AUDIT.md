@@ -1,7 +1,7 @@
 # QLBV — Phase 0: kiểm kê và audit giao diện
 
 **Ngày audit:** 2026-12-10  
-**Branch / commit:** `main` / `d44723f`  
+**Branch / baseline commit:** `main` / `d44723f` (Phase 0 report later pushed as `3094c4f`; pilot changes below remain uncommitted)
 **Loại audit:** đọc source + cấu trúc, chưa có browser login/test data; không phải xác nhận visual toàn bộ route.  
 **DB/deploy:** không truy cập, không sửa, không chạy migration hay `update.sh`.
 
@@ -56,9 +56,9 @@
 
 ### Rủi ro tương tác cần ưu tiên xác minh (P0)
 
-1. **Shared `Dialog` chưa quản lý trọn focus lifecycle:** source có `role="dialog"` và `aria-modal`, nhưng chưa thấy `aria-labelledby`/`aria-describedby` liên kết ID, initial focus, focus trap hay trả focus về trigger. Escape luôn gọi `onClose`; không có guard chung cho pending/dirty form.
-2. **CRUD modal có thể bỏ draft âm thầm:** `CrudTable` truyền `onClose` để đóng create/edit dialog và xoá state; Dialog nghe Escape và gọi callback này. Nếu người dùng đang nhập mà bấm Escape/đóng, source hiện tại không hỏi xác nhận unsaved changes. Cần thiết kế, test và sửa cẩn thận vì shared component dùng nhiều danh mục.
-3. **Sort header trong CRUD chưa có semantics button:** `Th` nhận `onClick` trực tiếp; tiêu đề cột sortable không thể hiện rõ keyboard operation/`aria-sort` theo source đã xem. Cần kiểm tra screen reader và keyboard, sau đó pilot riêng.
+1. **Shared `Dialog` focus lifecycle (pilot source):** đã thêm `aria-labelledby`/`aria-describedby`, initial focus ưu tiên autofocus, Tab trap, trả focus khi đóng và `closeDisabled` cho Escape/nút X. Chưa xác nhận bằng browser/a11y test; focus lifecycle ở nested dialog vẫn cần chú ý.
+2. **CRUD draft protection (pilot source):** đã thêm snapshot-based dirty check, xác nhận bỏ draft, ngăn đóng khi save pending; cần xác minh trên browser cả create/edit, save lỗi và dialog lồng nhau.
+3. **Sort semantics (pilot source):** tiêu đề sortable là button keyboard-accessible; `aria-sort` chỉ nằm trên cột đang sort. Table primitive render `<th>` thực tế; vẫn cần kiểm tra screen reader/browser.
 4. **Row click có thể xung đột action:** shared `Tr` có `onClick` toàn dòng, action buttons stopPropagation ở cột action; cần kiểm tra mọi trang truyền `onRowClick`, vùng bấm input/checkbox/link trong row và keyboard focus để tránh mở detail ngoài ý muốn.
 5. **Nhiều thao tác destructive dùng `window.confirm`:** xuất hiện ở inventory scan, group management, HSBA attachments/comments, print designer, custom reports, studio, tasks, attendance catalog. Không thay đồng loạt trước khi kiểm kê mức rủi ro/dirty state; native confirm có hành vi browser và không cho biết đối tượng/phạm vi nhất quán.
 6. **Mobile drawer:** Escape và click backdrop đóng; cần kiểm tra lock body scroll, focus trap/restore, aria semantics, kích thước target và không đóng khi click vào nội dung.
@@ -72,11 +72,22 @@
 | Phase | Trạng thái | Đầu ra kế tiếp |
 |---|---|---|
 | 0 — Inventory/source audit | **Đã làm một phần bằng source**; route list và shared interaction risks đã thống kê | Cần browser screenshot/tương tác trên staging, light + dark, desktop + mobile để hoàn tất visual baseline. |
-| 1 — Foundations + pilot | **Chưa bắt đầu sửa giao diện trong lượt này** | Pilot đề xuất: CRUD catalog dùng `CrudTable` + `Dialog` (focus/dirty-state) và một list/table dày dữ liệu; bảng chấm công giữ làm regression benchmark. Chốt token sau ảnh baseline. |
+| 1 — Foundations + pilot | **Đang pilot; chưa chấp nhận hoàn tất** | Shared `Dialog`/`CrudTable` có draft guard, accessible sort, focus lifecycle; unit/typecheck/build pass. Playwright đã kiểm tra tạm thời Dialog: initial focus, aria label, Tab trap hai chiều, guard Escape/nút X, restore focus; pass không lỗi JS. CRUD workflows thật vẫn chưa browser-tested vì không có backend/staging/credentials; dev route thử nghiệm đã xóa. |
 | 2 — Core workflows | Chưa làm | Chấm công/lịch trực, HSBA, tài sản, công việc; flow theo role và data safety. |
 | 3 — Reports/admin | Chưa làm | Report/filter/export, admin/settings/permissions/audit. |
 | 4 — Responsive/accessibility | Chưa test browser | 1440/1024/768/390/320, theme sáng/tối, keyboard/touch/reduced motion. |
 | 5 — Remove legacy styling | Chưa làm | Tìm gradient/purple/legacy utility theo route map; chỉ xoá khi không mang ý nghĩa nghiệp vụ. |
+
+### Kết quả kiểm tra pilot (2026-12-10)
+
+- `frontend`: `npm run typecheck` pass sau khi xóa generated `.next/types` stale do route harness đã bị gỡ.
+- `frontend`: `npm run build` pass (Next.js build, 62 static pages); build bỏ qua type validation/lint theo cấu hình Next hiện tại, vì vậy typecheck được chạy riêng.
+- `backend`: 3/3 unit test mới cho snapshot/dirty-state pass.
+- Playwright Chromium: Dialog harness tạm thời pass kiểm tra initial focus, accessible name link, Tab wrap hai chiều, Escape bị chặn khi guarded, nút X close và restore focus. Harness đã xóa sau test.
+- Playwright Chromium với route harness + API mock (không dùng dữ liệu thật) pass: dirty create cảnh báo khi huỷ; tiếp tục chỉnh sửa giữ draft; xác nhận bỏ draft đóng form; create thành công gửi POST; Escape khi edit không bỏ draft; sort header có `aria-sort`; save pending chặn X/Escape; lỗi save giữ nguyên draft và retry thành công. Harness đã xóa.
+- Không có backend thực/staging credentials để kiểm tra tích hợp CRUD với API thật hoặc permission; API test route được mock có chủ đích.
+- `npm run lint` chưa chạy được non-interactive: script gọi `next lint` bật wizard cấu hình ESLint (repo chưa có config phù hợp); không tự tạo config/migrate lint trong scope pilot.
+- Chưa commit/push/deploy. Chưa có xác minh visual/CRUD trên staging.
 
 ### Pilot ưu tiên
 

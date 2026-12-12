@@ -3,7 +3,7 @@
 import { SearchSelect, SearchableSelect } from '@/components/ui/search-select';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Badge, Card, EmptyState, Skeleton } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,7 @@ import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
 import { Input, Label, Switch, Textarea } from '@/components/ui/input';
 import { TableWrap, Td, Th, Tr } from '@/components/ui/table';
 import { apiFetch } from '@/lib/api';
+import { hasUnsavedCrudChanges, snapshotCrudForm } from '@/lib/crud-form-state';
 import { AdvancedFilter } from '@/components/shared/advanced-filter';
 import { ColorPicker } from '@/components/shared/color-picker';
 import { cn } from '@/lib/utils';
@@ -114,6 +115,8 @@ export function CrudTable({
   const [editing, setEditing] = useState<Record<string, unknown> | null>(null);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState<Record<string, unknown>>({});
+  const initialFormSnapshot = useRef('');
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [deleting, setDeleting] = useState<Record<string, unknown> | null>(null);
   /** Bộ lọc sâu dựng từ /meta/filters (chuỗi field:op:value) */
   const [deepFilters, setDeepFilters] = useState('');
@@ -187,6 +190,8 @@ export function CrudTable({
       setEditing(null);
       setCreating(false);
       setForm({});
+      initialFormSnapshot.current = snapshotCrudForm({});
+      setConfirmDiscard(false);
       await invalidate();
     },
     onError: (err) => toast.error((err as Error).message),
@@ -206,6 +211,8 @@ export function CrudTable({
     const initial: Record<string, unknown> = {};
     for (const f of fields) initial[f.name] = f.defaultValue ?? (f.type === 'switch' ? true : f.type === 'multi-select' ? [] : '');
     setForm(initial);
+    initialFormSnapshot.current = snapshotCrudForm(initial);
+    setConfirmDiscard(false);
     setCreating(true);
     setEditing(null);
   };
@@ -214,11 +221,25 @@ export function CrudTable({
     const initial: Record<string, unknown> = {};
     for (const f of fields) initial[f.name] = row[f.name] ?? (f.type === 'switch' ? false : '');
     setForm(initial);
+    initialFormSnapshot.current = snapshotCrudForm(initial);
+    setConfirmDiscard(false);
     setEditing(row);
     setCreating(false);
   };
 
   const dialogOpen = creating || !!editing;
+  const formDirty = dialogOpen && hasUnsavedCrudChanges(form, initialFormSnapshot.current);
+  const finishClose = (): void => {
+    setCreating(false);
+    setEditing(null);
+    setConfirmDiscard(false);
+    setForm({});
+  };
+  const requestClose = (): void => {
+    if (saveMutation.isPending) return;
+    if (formDirty) setConfirmDiscard(true);
+    else finishClose();
+  };
 
   const submit = (e: React.FormEvent): void => {
     e.preventDefault();
@@ -347,22 +368,21 @@ export function CrudTable({
                   return (
                     <Th
                       key={c.key}
-                      className={cn(c.className, sortable && 'cursor-pointer select-none hover:text-[var(--foreground)]')}
-                      onClick={sortable ? () => toggleSort(c.key) : undefined}
-                      title={sortable ? 'Bấm để sắp xếp (tăng / giảm / bỏ)' : undefined}
+                      className={c.className}
+                      aria-sort={activeSort?.by === c.key ? (activeSort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
                     >
-                      <span className="inline-flex items-center gap-1">
-                        {c.label}
-                        {sortable ? (
-                          activeSort?.dir === 'asc' ? (
-                            <ArrowUp className="size-3" />
-                          ) : activeSort?.dir === 'desc' ? (
-                            <ArrowDown className="size-3" />
-                          ) : (
-                            <ArrowUpDown className="size-3 opacity-40" />
-                          )
-                        ) : null}
-                      </span>
+                      {sortable ? (
+                        <button
+                          type="button"
+                          onClick={() => toggleSort(c.key)}
+                          title="Sắp xếp tăng dần, giảm dần hoặc bỏ sắp xếp"
+                          aria-label={`${c.label}${activeSort ? `, đang sắp xếp ${activeSort.dir === 'asc' ? 'tăng dần' : 'giảm dần'}` : ', chưa sắp xếp'}. Bấm để đổi thứ tự.`}
+                          className="inline-flex items-center gap-1 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                        >
+                          {c.label}
+                          {activeSort?.dir === 'asc' ? <ArrowUp className="size-3" aria-hidden="true" /> : activeSort?.dir === 'desc' ? <ArrowDown className="size-3" aria-hidden="true" /> : <ArrowUpDown className="size-3 opacity-60" aria-hidden="true" />}
+                        </button>
+                      ) : c.label}
                     </Th>
                   );
                 })}
@@ -420,31 +440,27 @@ export function CrudTable({
 
       <Dialog
         open={dialogOpen}
-        onClose={() => {
-          setCreating(false);
-          setEditing(null);
-        }}
-        title={editing ? `Sửa: ${String(editing[labelKey] ?? '')}` : createLabel}
-        description={editing ? 'Cập nhật thông tin rồi bấm Lưu' : 'Điền thông tin để tạo bản ghi mới'}
-        footer={
+        onClose={confirmDiscard ? () => setConfirmDiscard(false) : requestClose}
+        closeDisabled={saveMutation.isPending}
+        title={confirmDiscard ? 'Bỏ thay đổi chưa lưu?' : editing ? `Sửa: ${String(editing[labelKey] ?? '')}` : createLabel}
+        description={confirmDiscard ? 'Nội dung bạn vừa nhập chưa được lưu. Bạn muốn tiếp tục chỉnh sửa hay bỏ nội dung này?' : editing ? 'Cập nhật thông tin rồi bấm Lưu' : 'Điền thông tin để tạo bản ghi mới'}
+        footer={confirmDiscard ? (
           <>
-            <Button
-              variant="outline"
-              type="button"
-              onClick={() => {
-                setCreating(false);
-                setEditing(null);
-              }}
-            >
-              Huỷ
-            </Button>
-            <Button type="submit" form="crud-form" loading={saveMutation.isPending}>
-              Lưu
-            </Button>
+            <Button variant="outline" type="button" autoFocus onClick={() => setConfirmDiscard(false)}>Tiếp tục chỉnh sửa</Button>
+            <Button variant="danger" type="button" onClick={finishClose}>Bỏ thay đổi</Button>
           </>
-        }
+        ) : (
+          <>
+            <Button variant="outline" type="button" disabled={saveMutation.isPending} onClick={requestClose}>Huỷ</Button>
+            <Button type="submit" form="crud-form" loading={saveMutation.isPending}>Lưu</Button>
+          </>
+        )}
       >
-        <form id="crud-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+        {confirmDiscard ? (
+          <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+            Thay đổi chưa lưu sẽ bị bỏ nếu bạn chọn “Bỏ thay đổi”.
+          </div>
+        ) : <form id="crud-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
           {fields.map((f) => {
             if (editing && f.createOnly) return null;
             const span = f.span === 2 || f.type === 'textarea' || f.type === 'tags' || f.type === 'multi-select' ? 'sm:col-span-2' : '';
@@ -545,7 +561,7 @@ export function CrudTable({
               </div>
             );
           })}
-        </form>
+        </form>}
       </Dialog>
 
       <ConfirmDialog
