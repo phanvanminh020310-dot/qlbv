@@ -93,6 +93,13 @@
 - `npm run lint` chưa chạy được non-interactive: script gọi `next lint` bật wizard cấu hình ESLint (repo chưa có config phù hợp); không tự tạo config/migrate lint trong scope pilot.
 - Chưa commit/push/deploy. Chưa có xác minh visual/CRUD trên staging.
 
+### Phase 2 — source audit tiếp theo (HSBA tạo phiếu + attendance benchmark)
+
+- `/(app)/ho-so-benh-an/tao-moi`: flow quan sát từ source: vào từ danh sách → nạp user/khoa/người dùng/quy trình → nhập hồ sơ và lý do/nội dung → cảnh báo phiếu trùng theo mã KCB/BHYT → lưu nháp hoặc tạo + ký → khi 409 xác nhận force create → điều hướng sang detail. Có lỗi inline cho requester/patient/reason/content, giữ form khi mutation lỗi, và hiển thị workflow ký trước khi gửi.
+- Rủi ro cần xác minh bằng test role/synthetic data: semantics của “Lưu nháp” vs `signNow:false`; danh tính người tạo; nhắc duplicate server-side; điều hướng sau submit; lưu nháp localStorage hiện là key chung `hsba-draft` và có thể khôi phục giữa người dùng trên cùng browser profile. Không thay đổi key/behavior khi chưa xác nhận kỳ vọng nghiệp vụ/privacy.
+- Form hiện có local draft auto-write (đã tồn tại trước pilot); không được diễn giải đây là tính năng được thêm trong redesign, và không sửa trong đợt này.
+- Không có test account/staging để kiểm tra interaction HSBA end-to-end; chưa thay UI của route. Tiếp tục với fixture/mocks hoặc test account giả trước khi migrate tiếp.
+
 ### Pilot ưu tiên
 
 1. **Shared CRUD + Dialog:** tác động nhiều màn, có rủi ro mất draft; chỉ thay sau khi có regression test create/edit/cancel/Escape/pending/invalid/save error.
