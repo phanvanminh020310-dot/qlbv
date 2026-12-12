@@ -66,14 +66,14 @@ export default function KanbanPage() {
       />
       <TaskSubnav />
       <div className="mb-3 flex flex-wrap gap-2">
-        <Select className="w-44" value={view} onChange={(e) => setView(e.target.value)}>
+        <Select className="w-44" aria-label="Lọc bảng theo góc nhìn" value={view} onChange={(e) => setView(e.target.value)}>
           <option value="mine">Việc của tôi</option>
           <option value="assigned">Tôi giao</option>
           <option value="review">Tôi duyệt</option>
           <option value="watching">Tôi theo dõi</option>
           <option value="">Tất cả trong phạm vi</option>
         </Select>
-        <Select className="w-64" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+        <Select className="w-64" aria-label="Lọc theo dự án" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
           <option value="">Mọi dự án</option>
           {meta.data?.projects.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}
         </Select>

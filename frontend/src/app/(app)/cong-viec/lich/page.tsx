@@ -185,9 +185,9 @@ export default function TaskCalendarPage() {
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-1">
-          <Button size="sm" variant="outline" onClick={() => go(-1)} aria-label="Trước"><ChevronLeft /></Button>
+          <Button size="sm" variant="outline" onClick={() => go(-1)} aria-label="Khoảng thời gian trước"><ChevronLeft /></Button>
           <Button size="sm" variant="outline" onClick={() => setAnchor(todayYmd())}>Hôm nay</Button>
-          <Button size="sm" variant="outline" onClick={() => go(1)} aria-label="Sau"><ChevronRight /></Button>
+          <Button size="sm" variant="outline" onClick={() => go(1)} aria-label="Khoảng thời gian sau"><ChevronRight /></Button>
         </div>
         <h2 className="min-w-[10rem] text-base font-semibold">{title}</h2>
         <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -196,8 +196,9 @@ export default function TaskCalendarPage() {
               <button
                 key={k}
                 type="button"
+                aria-pressed={mode === k}
                 onClick={() => setMode(k)}
-                className={cn('flex items-center gap-1 rounded-md px-2.5 py-1', mode === k ? 'bg-[var(--primary)] text-white' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]')}
+                className={cn('flex items-center gap-1 rounded-md px-2.5 py-1', mode === k ? 'bg-sky-700 text-white' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]')}
               >
                 <Icon className="size-3.5" /> {label}
               </button>
