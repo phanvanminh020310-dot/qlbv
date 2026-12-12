@@ -80,7 +80,8 @@
 
 ### Kết quả kiểm tra pilot (2026-12-10)
 
-- `frontend`: `npm run typecheck` pass sau khi xóa generated `.next/types` stale do route harness đã bị gỡ.
+- `frontend`: `npm run typecheck` pass sau khi xóa generated `.next/types` stale do route harness đã bị gỡ; `npm run build` pass sau khi dừng dev server đang chiếm tài nguyên.
+- Shared Tabs (`c139594`): mocked browser smoke ở 1440×900 và 390×844 xác nhận tablist/tab/tabpanel semantics, mũi tên phải, Home/End đổi tab và focus theo selection; panel cập nhật đúng, không có JS page error. Temporary harness đã xóa. Typecheck và production build pass.
 - `frontend`: `npm run build` pass (Next.js build, 62 static pages); build bỏ qua type validation/lint theo cấu hình Next hiện tại, vì vậy typecheck được chạy riêng.
 - `backend`: 3/3 unit test mới cho snapshot/dirty-state pass.
 - Playwright Chromium: Dialog harness tạm thời pass kiểm tra initial focus, accessible name link, Tab wrap hai chiều, Escape bị chặn khi guarded, nút X close và restore focus. Harness đã xóa sau test.
