@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { CrudTable, type CrudField } from '@/components/shared/crud-table';
 import { PageHeader } from '@/components/shared/page-header';
 import { Badge } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 
@@ -20,10 +21,11 @@ interface DeptOption {
  */
 export default function UtilitiesPage() {
   const can = useAuth((s) => s.can);
-  const { data: departments } = useQuery({
+  const departmentsQuery = useQuery({
     queryKey: ['departments-options'],
     queryFn: () => apiFetch<DeptOption[]>('/departments/options'),
   });
+  const departments = departmentsQuery.data;
 
   const fields: CrudField[] = [
     { name: 'code', label: 'Mã tiện ích', required: true, createOnly: true, placeholder: 'TRA_CUU_ICD' },
@@ -77,6 +79,12 @@ export default function UtilitiesPage() {
         title="Tiện ích mở rộng"
         description="Khai báo chức năng mới dạng cấu hình — menu tự cập nhật theo quyền của người dùng"
       />
+      {departmentsQuery.isError ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+          <span>Không tải được danh sách khoa; thao tác tạo/sửa bị khóa để tránh vô tình chuyển tiện ích sang phạm vi toàn viện.</span>
+          <Button size="sm" variant="outline" disabled={departmentsQuery.isFetching} onClick={() => void departmentsQuery.refetch()}>{departmentsQuery.isFetching ? 'Đang tải…' : 'Thử lại'}</Button>
+        </div>
+      ) : null}
       <CrudTable
         title="Danh mục tiện ích"
         endpoint="/utilities"
@@ -84,8 +92,8 @@ export default function UtilitiesPage() {
         fields={fields}
         createLabel="Thêm tiện ích"
         searchPlaceholder="Tìm theo mã, tên tiện ích…"
-        canCreate={can('utility.create')}
-        canEdit={can('utility.update')}
+        canCreate={can('utility.create') && !departmentsQuery.isLoading && !departmentsQuery.isError}
+        canEdit={can('utility.update') && !departmentsQuery.isLoading && !departmentsQuery.isError}
         canDelete={can('utility.delete')}
         columns={[
           {

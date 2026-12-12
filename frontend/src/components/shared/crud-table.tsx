@@ -140,7 +140,7 @@ export function CrudTable({
   }, [page, pageSize, search, fixedParams, deepFilters, sort]);
 
   const queryKey = [endpoint, params];
-  const { data, isLoading, isFetching, refetch } = useQuery({
+  const { data, isLoading, isFetching, isError, refetch } = useQuery({
     queryKey,
     queryFn: () => apiFetch<Paginated<Record<string, unknown>>>(`${endpoint}?${params}`),
   });
@@ -320,7 +320,7 @@ export function CrudTable({
               className="h-9 w-full pl-8 text-sm sm:h-8.5"
             />
           </form>
-          <Button variant="outline" size="sm" className="shrink-0" onClick={() => refetch()} title="Tải lại" aria-label="Tải lại danh sách">
+          <Button variant="outline" size="sm" className="shrink-0" onClick={() => void refetch()} title="Tải lại" aria-label="Tải lại danh sách" disabled={isFetching} aria-busy={isFetching}>
             <RefreshCw className={cn(isFetching && 'animate-spin')} />
           </Button>
           {canCreate ? (
@@ -349,6 +349,11 @@ export function CrudTable({
           {Array.from({ length: 5 }).map((_, i) => (
             <Skeleton key={i} className="h-9 w-full" />
           ))}
+        </div>
+      ) : isError ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+          <span>Không tải được danh sách {title.toLocaleLowerCase('vi-VN')}. Không thể xác nhận danh sách đang trống hoặc hiển thị dữ liệu cũ như mới.</span>
+          <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>{isFetching ? 'Đang tải…' : 'Thử lại'}</Button>
         </div>
       ) : rows.length === 0 ? (
         <EmptyState title="Chưa có dữ liệu" description="Bấm “Thêm mới” để tạo bản ghi đầu tiên." />
@@ -411,7 +416,7 @@ export function CrudTable({
         </>
       )}
 
-      {data && data.total > 0 ? (
+      {!isError && data && data.total > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2 text-xs text-[var(--muted-foreground)]">
           <div>
             Tổng <span className="font-semibold text-[var(--foreground)]">{data.total}</span> bản ghi · Trang{' '}

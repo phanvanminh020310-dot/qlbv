@@ -120,10 +120,11 @@ export default function ReportViewPage() {
   const [date, setDate] = useState(todayISO());
   const [dateTo, setDateTo] = useState(todayISO());
 
-  const { data: templates } = useQuery({
+  const templatesQuery = useQuery({
     queryKey: ['report-templates'],
     queryFn: () => apiFetch<Paginated<TemplateRow>>('/reports/templates?pageSize=100&activeOnly=true'),
   });
+  const templates = templatesQuery.data;
 
   const activeTemplateId = templateId ?? templates?.items[0]?.id ?? null;
 
@@ -173,6 +174,7 @@ export default function ReportViewPage() {
     onSuccess: async () => {
       toast.success('Đã cập nhật trạng thái bản chốt');
       setConfirmLock(null);
+      setConfirmUnlock(null);
       await queryClient.invalidateQueries({ queryKey: ['report-snapshots'] });
     },
     onError: (err) => toast.error((err as Error).message),
@@ -233,21 +235,30 @@ export default function ReportViewPage() {
               disabled={!data}
               params={data ? { tu_ngay: data.period.from, den_ngay: data.period.to, mau_bao_cao: activeTemplateId } : {}}
               systemOptions={[
-                ...(can('report.export.excel') ? [{ key: 'pdf', label: 'PDF theo bố cục báo cáo', description: 'Dùng mẫu in đã gắn cho mẫu báo cáo (nếu có), không thì tự dàn trang', pdfPath: () => `/reports/export/pdf?${query}` }] : []),
+                ...(can('report.export.pdf') ? [{ key: 'pdf', label: 'PDF theo bố cục báo cáo', description: 'Dùng mẫu in đã gắn cho mẫu báo cáo (nếu có), không thì tự dàn trang', pdfPath: () => `/reports/export/pdf?${query}` }] : []),
                 screenPrintOption('In nhanh bảng đang xem'),
               ]}
-              templatePath={can('report.export.excel') ? (templateId) => `/reports/export/pdf?${query}${templateId ? `&printTemplate=${templateId}` : '&printTemplate=auto'}` : undefined}
+              templatePath={can('report.export.pdf') ? (templateId) => `/reports/export/pdf?${query}${templateId ? `&printTemplate=${templateId}` : '&printTemplate=auto'}` : undefined}
               fileName={data ? `${data.template.name} - ${data.period.label}`.replace(/[\\/:*?"<>|]/g, '-') : 'bao-cao'}
             />
           </>
         }
       />
 
+      {templatesQuery.isError ? (
+        <div role="alert" className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-300 p-3 text-sm dark:border-rose-900">
+          <span>Không tải được danh sách mẫu báo cáo; chưa thể xác định đúng mẫu để xem hoặc xuất.</span>
+          <Button variant="outline" size="sm" disabled={templatesQuery.isFetching} onClick={() => void templatesQuery.refetch()}>{templatesQuery.isFetching ? 'Đang tải…' : 'Thử lại'}</Button>
+        </div>
+      ) : templatesQuery.isSuccess && !(templates?.items.length) ? (
+        <div role="status" className="no-print rounded-xl border p-3 text-sm text-[var(--muted-foreground)]">Chưa có mẫu báo cáo đang hoạt động trong phạm vi của bạn.</div>
+      ) : null}
+
       <Card className="no-print">
         <div className="flex flex-wrap items-end gap-3 p-4">
           <div className="min-w-64 space-y-1.5">
             <label htmlFor="report-template" className="text-xs font-medium text-[var(--muted-foreground)]">Mẫu báo cáo</label>
-            <Select id="report-template" value={String(activeTemplateId ?? '')} onChange={(e) => setTemplateId(Number(e.target.value))}>
+            <Select id="report-template" value={String(activeTemplateId ?? '')} disabled={templatesQuery.isLoading || templatesQuery.isError || !(templates?.items.length)} onChange={(e) => setTemplateId(Number(e.target.value))}>
               {(templates?.items ?? []).map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name} — {t.departmentName}
@@ -400,7 +411,13 @@ export default function ReportViewPage() {
         onClose={() => setConfirmLock(null)}
       />
 
-      {isLoading ? (
+      {templatesQuery.isLoading ? (
+        <Skeleton className="h-96" />
+      ) : templatesQuery.isError ? (
+        <div role="status" className="rounded-xl border p-6 text-center text-sm text-[var(--muted-foreground)]">Báo cáo chưa thể tải vì danh sách mẫu đang gặp lỗi ở phía trên.</div>
+      ) : !activeTemplateId ? (
+        <div role="status" className="rounded-xl border p-6 text-center text-sm text-[var(--muted-foreground)]">Tạo hoặc kích hoạt một mẫu báo cáo trước khi xem số liệu.</div>
+      ) : isLoading ? (
         <Skeleton className="h-96" />
       ) : isError ? (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-300 p-4 dark:border-rose-900">

@@ -186,12 +186,18 @@ export default function KioskEmergencyPage() {
       <Card>
         <CardHeader
           title="Phiên mở khẩn cấp đang hiệu lực"
-          description={status.data ? `Đối soát lúc ${localDate(status.data.serverTime)} · tự làm mới mỗi 12 giây.` : 'Đang tải trạng thái từ máy chủ…'}
-          actions={<Badge tone={sortedActive.length ? 'danger' : 'success'}>{sortedActive.length ? `${sortedActive.length} phòng đang mở` : 'Không có phiên mở'}</Badge>}
+          description={status.data ? `Đối soát lúc ${localDate(status.data.serverTime)} · tự làm mới mỗi 12 giây.` : status.isError ? 'Chưa thể xác minh trạng thái hiện tại từ máy chủ.' : 'Đang tải trạng thái từ máy chủ…'}
+          actions={<Badge tone={status.isError || sortedActive.length ? 'danger' : 'success'}>{status.isError ? 'Trạng thái chưa xác minh' : sortedActive.length ? `${sortedActive.length} phòng đang mở` : 'Không có phiên mở'}</Badge>}
         />
         <CardBody className="space-y-3">
           {status.isLoading ? <Skeleton className="h-36 w-full" /> : null}
-          {!status.isLoading && sortedActive.length === 0 ? (
+          {status.isError ? (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-300 p-4 text-sm dark:border-red-900">
+              <span>Không tải được trạng thái phiên Kiosk. Không thể kết luận hiện không có phiên khẩn cấp đang hiệu lực.</span>
+              <Button variant="outline" disabled={status.isFetching} onClick={() => void status.refetch()}>{status.isFetching ? 'Đang đối soát…' : 'Đối soát lại'}</Button>
+            </div>
+          ) : null}
+          {!status.isLoading && !status.isError && sortedActive.length === 0 ? (
             <div className="rounded-lg border border-dashed p-8 text-center text-sm text-[var(--muted-foreground)]"><ShieldCheck className="mx-auto mb-2 size-6 text-emerald-600" />Không có Kiosk nào đang được mở bằng chế độ khẩn cấp toàn cục.</div>
           ) : null}
           {sortedActive.map((release) => (

@@ -322,6 +322,15 @@ export default function SqlConsolePage() {
               <CardHeader title="Schema CSDL" description={`${tableCount.toLocaleString('vi-VN')} bảng trong public`} />
               <CardBody className="thin-scroll max-h-[540px] space-y-2 overflow-y-auto">
                 {schema.isLoading ? <Skeleton className="h-48 w-full" /> : null}
+                {schema.isError ? (
+                  <div role="alert" className="flex flex-col gap-2 rounded-lg border p-3 text-sm">
+                    <span>Không tải được cấu trúc CSDL. Gợi ý bảng/cột đang ẩn; câu lệnh cần được kiểm tra kỹ trước khi chạy.</span>
+                    <Button size="sm" variant="outline" disabled={schema.isFetching} onClick={() => void schema.refetch()}>{schema.isFetching ? 'Đang tải…' : 'Thử lại cấu trúc'}</Button>
+                  </div>
+                ) : null}
+                {!schema.isLoading && !schema.isError && schemaTables.length === 0 ? (
+                  <p role="status" className="rounded-lg border p-3 text-sm text-[var(--muted-foreground)]">Không tìm thấy bảng trong schema public.</p>
+                ) : null}
                 {schemaTables.map((table) => (
                   <details key={table.name} className="rounded-lg border p-2" open={table.name === 'users'}>
                     <summary className="cursor-pointer font-mono text-sm font-semibold">{table.name} <span className="text-xs font-normal text-[var(--muted-foreground)]">({table.columns.length})</span></summary>

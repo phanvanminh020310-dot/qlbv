@@ -37,16 +37,18 @@ export default function JobsPage() {
   const queryClient = useQueryClient();
   const [historyJob, setHistoryJob] = useState<Record<string, unknown> | null>(null);
 
-  const { data: handlers } = useQuery({
+  const handlersQuery = useQuery({
     queryKey: ['job-handlers'],
     queryFn: () => apiFetch<HandlerInfo[]>('/jobs/handlers'),
   });
+  const handlers = handlersQuery.data;
 
-  const { data: history } = useQuery({
+  const historyQuery = useQuery({
     queryKey: ['job-runs', historyJob?.id],
     enabled: !!historyJob,
     queryFn: () => apiFetch<{ runs: JobRun[] }>(`/jobs/${historyJob?.id}`),
   });
+  const history = historyQuery.data;
 
   const runNow = useMutation({
     mutationFn: (id: number) =>
@@ -114,13 +116,19 @@ export default function JobsPage() {
           </Button>
         }
       />
+      {handlersQuery.isError ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+          <span>Không tải được danh mục hàm xử lý; tạo tác vụ bị khóa để tránh chọn sai handler.</span>
+          <Button size="sm" variant="outline" disabled={handlersQuery.isFetching} onClick={() => void handlersQuery.refetch()}>{handlersQuery.isFetching ? 'Đang tải…' : 'Thử lại'}</Button>
+        </div>
+      ) : null}
       <CrudTable
         title="Danh sách tác vụ"
         endpoint="/jobs"
         fields={fields}
         createLabel="Thêm tác vụ"
         searchPlaceholder="Tìm theo mã, tên, hàm xử lý…"
-        canCreate={can('job.create')}
+        canCreate={can('job.create') && !handlersQuery.isLoading && !handlersQuery.isError}
         canEdit={can('job.update')}
         canDelete={can('job.delete')}
         pageSize={20}
@@ -217,7 +225,14 @@ export default function JobsPage() {
         size="lg"
       >
         <div className="space-y-2">
-          {history?.runs?.length ? (
+          {historyQuery.isLoading ? (
+            <p role="status" className="py-6 text-center text-sm text-[var(--muted-foreground)]">Đang tải lịch sử chạy…</p>
+          ) : historyQuery.isError ? (
+            <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+              <span>Không tải được lịch sử; không thể kết luận tác vụ chưa từng chạy.</span>
+              <Button size="sm" variant="outline" disabled={historyQuery.isFetching} onClick={() => void historyQuery.refetch()}>{historyQuery.isFetching ? 'Đang tải…' : 'Thử lại'}</Button>
+            </div>
+          ) : history?.runs?.length ? (
             history.runs.map((run) => (
               <div key={run.id} className="rounded-lg border px-3 py-2 text-sm">
                 <div className="flex items-center justify-between gap-2">

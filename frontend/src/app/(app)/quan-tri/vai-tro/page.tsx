@@ -141,10 +141,11 @@ export default function RolesPage() {
   const [newCode, setNewCode] = useState('');
   const [showMembers, setShowMembers] = useState(false);
 
-  const { data: matrix, isLoading } = useQuery({
+  const matrixQuery = useQuery({
     queryKey: ['roles-matrix'],
     queryFn: () => apiFetch<Matrix>('/roles/matrix'),
   });
+  const { data: matrix, isLoading, isError, isFetching, refetch } = matrixQuery;
 
   const roles = matrix?.roles ?? [];
   const selected = roles.find((r) => r.id === selectedId) ?? null;
@@ -281,6 +282,11 @@ export default function RolesPage() {
           <Skeleton className="h-96" />
           <Skeleton className="h-96" />
         </div>
+      ) : isError ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 text-sm">
+          <span>Không tải được ma trận vai trò và quyền. Các thao tác quản trị đang bị ẩn cho đến khi dữ liệu tải thành công.</span>
+          <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>{isFetching ? 'Đang tải…' : 'Thử lại'}</Button>
+        </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
           <Card className="max-h-[75vh] overflow-y-auto">
@@ -360,7 +366,7 @@ export default function RolesPage() {
                       Sửa vai trò
                     </Button>
                   ) : null}
-                  {can('role.delete') && !(roleDetail.data?.isSystem ?? false) ? (
+                  {can('role.delete') && !roleDetail.isLoading && !roleDetail.isError && !(roleDetail.data?.isSystem ?? false) ? (
                     <Button
                       variant="ghost"
                       size="sm"
@@ -398,7 +404,14 @@ export default function RolesPage() {
                 </button>
                 {showMembers ? (
                   <div id="role-members-list" className="mt-2 flex flex-wrap gap-1.5">
-                    {(roleDetail.data?.members ?? []).length === 0 ? (
+                    {roleDetail.isError ? (
+                      <div role="alert" className="flex w-full items-center justify-between gap-3 rounded-lg border p-3 text-xs">
+                        <span>Không tải được thành viên và trạng thái hệ thống của vai trò. Xoá vai trò bị khoá an toàn.</span>
+                        <Button size="sm" variant="outline" disabled={roleDetail.isFetching} onClick={() => void roleDetail.refetch()}>{roleDetail.isFetching ? 'Đang tải…' : 'Thử lại'}</Button>
+                      </div>
+                    ) : roleDetail.isLoading ? (
+                      <span role="status" className="text-xs text-[var(--muted-foreground)]">Đang tải thành viên…</span>
+                    ) : (roleDetail.data?.members ?? []).length === 0 ? (
                       <span className="text-xs text-[var(--muted-foreground)]">Chưa có ai — có thể xoá nếu không dùng.</span>
                     ) : (
                       (roleDetail.data?.members ?? []).map((m) => (

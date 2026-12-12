@@ -168,15 +168,18 @@ export default function UsersPage() {
   const [tempPassword, setTempPassword] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
 
-  const { data: roles } = useQuery({
+  const rolesQuery = useQuery({
     queryKey: ['roles-all'],
     queryFn: () => apiFetch<RoleOption[]>('/roles/all'),
   });
 
-  const { data: departments } = useQuery({
+  const roles = rolesQuery.data;
+  const departmentsQuery = useQuery({
     queryKey: ['departments-options'],
     queryFn: () => apiFetch<DeptOption[]>('/departments/options'),
   });
+
+  const departments = departmentsQuery.data;
 
   const effective = useQuery({
     queryKey: ['user-effective-perms', permsTarget?.id],
@@ -197,26 +200,31 @@ export default function UsersPage() {
     }
   }, [userDetail.data, scopeTarget]);
 
-  const { data: jobTitles } = useQuery({
+  const jobTitlesQuery = useQuery({
     queryKey: ['job-titles-options'],
     queryFn: () => apiFetch<{ id: number; code: string; name: string }[]>('/job-titles/options'),
     staleTime: 0,
     refetchOnMount: 'always',
   });
+  const jobTitles = jobTitlesQuery.data;
 
-  const { data: managementPositions } = useQuery({
+  const managementPositionsQuery = useQuery({
     queryKey: ['management-positions-options'],
     queryFn: () => apiFetch<{ id: number; code: string; name: string; sortOrder: number }[]>('/management-positions/options'),
     staleTime: 0,
     refetchOnMount: 'always',
   });
+  const managementPositions = managementPositionsQuery.data;
 
-  const { data: employeeTypes } = useQuery({
+  const employeeTypesQuery = useQuery({
     queryKey: ['employee-types-options'],
     queryFn: () => apiFetch<{ id: number; code: string; name: string; sortOrder: number }[]>('/employee-types/options'),
     staleTime: 0,
     refetchOnMount: 'always',
   });
+  const employeeTypes = employeeTypesQuery.data;
+  const userOptionsLoading = jobTitlesQuery.isLoading || managementPositionsQuery.isLoading || employeeTypesQuery.isLoading || departmentsQuery.isLoading;
+  const userOptionsError = jobTitlesQuery.isError || managementPositionsQuery.isError || employeeTypesQuery.isError || departmentsQuery.isError;
 
   const fields: CrudField[] = [
     { name: 'manv', label: 'MANV', required: true, placeholder: 'bsng', help: 'Mã nhân viên liên thông. Dữ liệu cũ được lấy từ 4 ký tự đầu tên đăng nhập.' },
@@ -339,6 +347,18 @@ export default function UsersPage() {
         description="Quản lý tài khoản nhân sự, vai trò và phạm vi dữ liệu được phép truy cập"
       />
 
+      {userOptionsLoading ? (
+        <div role="status" className="rounded-lg border p-3 text-sm text-[var(--muted-foreground)]">Đang tải danh mục chức danh, chức vụ, loại nhân viên và khoa; thao tác tạo/sửa sẽ mở khi sẵn sàng.</div>
+      ) : null}
+      {userOptionsError ? (
+        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
+          <span className="mr-auto">Một số danh mục nhân sự/khoa chưa tải được; tạo, sửa và nhập hồ sơ bị khóa để tránh lưu thiếu hoặc sai phạm vi.</span>
+          {jobTitlesQuery.isError ? <Button size="sm" variant="outline" disabled={jobTitlesQuery.isFetching} onClick={() => void jobTitlesQuery.refetch()}>{jobTitlesQuery.isFetching ? 'Đang tải chức danh…' : 'Thử lại chức danh'}</Button> : null}
+          {managementPositionsQuery.isError ? <Button size="sm" variant="outline" disabled={managementPositionsQuery.isFetching} onClick={() => void managementPositionsQuery.refetch()}>{managementPositionsQuery.isFetching ? 'Đang tải chức vụ…' : 'Thử lại chức vụ'}</Button> : null}
+          {employeeTypesQuery.isError ? <Button size="sm" variant="outline" disabled={employeeTypesQuery.isFetching} onClick={() => void employeeTypesQuery.refetch()}>{employeeTypesQuery.isFetching ? 'Đang tải loại…' : 'Thử lại loại nhân viên'}</Button> : null}
+          {departmentsQuery.isError ? <Button size="sm" variant="outline" disabled={departmentsQuery.isFetching} onClick={() => void departmentsQuery.refetch()}>{departmentsQuery.isFetching ? 'Đang tải khoa…' : 'Thử lại danh sách khoa'}</Button> : null}
+        </div>
+      ) : null}
       <CrudTable
         title="Danh sách nhân sự"
         description="Tra cứu nhanh, quản lý vai trò và bảo mật tài khoản trong một nơi."
@@ -347,14 +367,14 @@ export default function UsersPage() {
         fields={fields}
         createLabel="Thêm người dùng"
         searchPlaceholder="Tìm theo tên, MANV, tài khoản, chức danh…"
-        canCreate={can('user.create')}
-        canEdit={can('user.update')}
+        canCreate={can('user.create') && !userOptionsLoading && !userOptionsError}
+        canEdit={can('user.update') && !userOptionsLoading && !userOptionsError}
         canDelete={can('user.delete')}
         labelKey="fullName"
         pageSize={20}
         toolbar={
           <>
-            {can('user.import') ? (
+            {can('user.import') && !userOptionsLoading && !userOptionsError ? (
               <Button variant="outline" onClick={() => setImportOpen(true)}>
                 <FileUp /> Nhập từ Excel/CSV
               </Button>
@@ -506,6 +526,7 @@ export default function UsersPage() {
             </Button>
             <Button
               loading={setRoles.isPending}
+              disabled={rolesQuery.isLoading || rolesQuery.isError || setRoles.isPending}
               onClick={() => roleTarget && setRoles.mutate({ id: Number(roleTarget.id), roleCodes: [...new Set(roleCodes.filter(Boolean))] })}
             >
               Lưu vai trò
@@ -514,6 +535,12 @@ export default function UsersPage() {
         }
       >
         <div className="space-y-2">
+          {rolesQuery.isError ? (
+            <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+              <span>Không tải được danh sách vai trò; thao tác lưu bị khoá để tránh xoá nhầm quyền.</span>
+              <Button size="sm" variant="outline" disabled={rolesQuery.isFetching} onClick={() => void rolesQuery.refetch()}>{rolesQuery.isFetching ? 'Đang tải…' : 'Thử lại'}</Button>
+            </div>
+          ) : null}
           {highPrivilegePicked.length > 0 ? (
             <div className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
               <ShieldAlert className="mt-0.5 size-4 shrink-0" />
@@ -577,7 +604,7 @@ export default function UsersPage() {
             </Button>
             <Button
               loading={setScopes.isPending}
-              disabled={userDetail.isLoading || userDetail.isError}
+              disabled={userDetail.isLoading || userDetail.isError || departmentsQuery.isLoading || departmentsQuery.isError}
               onClick={() => scopeTarget && setScopes.mutate({ id: Number(scopeTarget.id), departmentIds: scopeDeptIds })}
             >
               Lưu phạm vi
@@ -590,6 +617,11 @@ export default function UsersPage() {
             <div role="alert" className="flex items-center justify-between gap-3 p-3 text-sm">
               <span>Không tải được phạm vi khoa hiện tại; lưu bị khoá để tránh xoá nhầm phạm vi.</span>
               <Button size="sm" variant="outline" onClick={() => void userDetail.refetch()}>Thử lại</Button>
+            </div>
+          ) : departmentsQuery.isError ? (
+            <div role="alert" className="flex items-center justify-between gap-3 p-3 text-sm">
+              <span>Không tải được danh sách khoa; lưu bị khoá để tránh thay đổi phạm vi không chủ ý.</span>
+              <Button size="sm" variant="outline" disabled={departmentsQuery.isFetching} onClick={() => void departmentsQuery.refetch()}>{departmentsQuery.isFetching ? 'Đang tải…' : 'Thử lại'}</Button>
             </div>
           ) : (departments ?? []).map((d) => {
             const checked = scopeDeptIds.includes(d.id);

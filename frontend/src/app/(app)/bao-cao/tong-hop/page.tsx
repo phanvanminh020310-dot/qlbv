@@ -81,7 +81,7 @@ export default function SummaryPage() {
               params={data ? { tu_ngay: data.period.from, den_ngay: data.period.to } : {}}
               systemOptions={[
                 screenPrintOption('In nhanh bảng tổng hợp đang xem'),
-                ...(can('report.export.excel') ? [{ key: 'pdf', label: 'PDF bảng tổng hợp', description: 'Kết xuất PDF tự dàn trang', pdfPath: () => `/reports/export/pdf?${query}&summary=1` }] : []),
+                ...(can('report.export.pdf') ? [{ key: 'pdf', label: 'PDF bảng tổng hợp', description: 'Kết xuất PDF tự dàn trang', pdfPath: () => `/reports/export/pdf?${query}&summary=1` }] : []),
               ]}
               fileName="Tong-hop-toan-vien"
             />

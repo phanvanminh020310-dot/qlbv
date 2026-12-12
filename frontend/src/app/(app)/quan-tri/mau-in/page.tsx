@@ -115,13 +115,14 @@ function PrintTemplatesInner() {
   /** Bộ lọc nâng cao dựng từ /meta/filters/print-templates */
   const [deepFilters, setDeepFilters] = useState('');
 
-  const { data, isLoading } = useQuery({
+  const templatesQuery = useQuery({
     queryKey: ['print-templates', deepFilters],
     queryFn: () =>
       apiFetch<Paginated<PrintTemplateRow>>(
         `/print/templates?pageSize=100${deepFilters ? `&filters=${encodeURIComponent(deepFilters)}` : ''}`,
       ),
   });
+  const { data, isLoading, isError, isFetching, refetch } = templatesQuery;
 
   const versions = useQuery({
     queryKey: ['print-template-versions', versionsOf?.id],
@@ -318,6 +319,18 @@ function PrintTemplatesInner() {
   if (editing !== null) {
     const infoPanel = (
       <div className="grid gap-3 sm:grid-cols-2">
+        {departments.isError ? (
+          <div role="alert" className="col-span-full flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+            <span>Không tải được danh sách khoa. Lưu mẫu bị khóa để tránh lưu nhầm phạm vi toàn viện.</span>
+            <Button size="sm" variant="outline" disabled={departments.isFetching} onClick={() => void departments.refetch()}>{departments.isFetching ? 'Đang tải…' : 'Thử lại'}</Button>
+          </div>
+        ) : null}
+        {modules.isError ? (
+          <div role="alert" className="col-span-full flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+            <span>Không tải được gợi ý phân hệ và loại chứng từ; hãy xác minh giá trị nhập trước khi lưu.</span>
+            <Button size="sm" variant="outline" disabled={modules.isFetching} onClick={() => void modules.refetch()}>{modules.isFetching ? 'Đang tải…' : 'Thử lại'}</Button>
+          </div>
+        ) : null}
         <div className="space-y-1.5">
           <Label htmlFor="t-code">Mã mẫu *</Label>
           <Input
@@ -414,7 +427,13 @@ function PrintTemplatesInner() {
         subtitle={`${form.code || 'Chưa có mã'} · ${form.module} · ${form.docType}`}
         saving={save.isPending}
         readOnly={!can(editing === 'new' ? 'print.template.create' : 'print.template.update')}
-        onSave={(next) => save.mutateAsync(next)}
+        onSave={async (next) => {
+          if (departments.isLoading || departments.isError) {
+            toast.error('Chưa thể lưu mẫu in khi danh sách khoa chưa được xác minh. Hãy thử tải lại trước.');
+            throw new Error('Danh sách khoa chưa tải thành công');
+          }
+          return save.mutateAsync(next);
+        }}
         extraDirty={JSON.stringify(form) !== JSON.stringify(savedForm)}
         infoPanel={infoPanel}
         infoOpen={infoOpen}
@@ -481,6 +500,11 @@ function PrintTemplatesInner() {
         {isLoading ? (
           <div className="p-4">
             <Skeleton className="h-64" />
+          </div>
+        ) : isError ? (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+            <span>Không tải được danh sách mẫu in. Không thể coi lỗi này là danh sách trống.</span>
+            <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>{isFetching ? 'Đang tải…' : 'Thử lại'}</Button>
           </div>
         ) : !data || data.items.length === 0 ? (
           <EmptyState
@@ -587,6 +611,11 @@ function PrintTemplatesInner() {
       >
         {versions.isLoading ? (
           <Skeleton className="h-40" />
+        ) : versions.isError ? (
+          <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+            <span>Không tải được lịch sử phiên bản; chưa thể xác nhận phiên bản nào có thể khôi phục.</span>
+            <Button size="sm" variant="outline" disabled={versions.isFetching} onClick={() => void versions.refetch()}>{versions.isFetching ? 'Đang tải…' : 'Thử lại'}</Button>
+          </div>
         ) : (versions.data ?? []).length === 0 ? (
           <EmptyState title="Chưa có phiên bản nào" />
         ) : (

@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { PageHeader } from '@/components/shared/page-header';
 import { Skeleton } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import { studioApi } from '@/lib/studio';
 import { StudioPageFrame, useStudioMeta } from '@/components/studio/studio-page';
 
@@ -19,7 +20,7 @@ export default function CustomReportByIdPage() {
   const page = useQuery({
     queryKey: ['studio', 'page', id],
     queryFn: () => studioApi.getPage(id),
-    enabled: Number.isFinite(id),
+    enabled: Number.isInteger(id) && id > 0,
     retry: false,
   });
   const pages = useQuery({
@@ -37,11 +38,15 @@ export default function CustomReportByIdPage() {
       {page.isLoading || meta.isLoading ? (
         <Skeleton className="h-72" />
       ) : page.isError || !page.data ? (
-        <div className="rounded-[var(--radius-card)] border bg-[var(--card)] p-8 text-center text-sm text-[var(--muted-foreground)]">
-          Không tìm thấy báo cáo hoặc bạn không có quyền xem.
+        <div role="alert" className="flex flex-wrap items-center justify-center gap-3 rounded-[var(--radius-card)] border bg-[var(--card)] p-8 text-sm text-[var(--muted-foreground)]">
+          <span>Không tải được báo cáo. Có thể báo cáo không tồn tại hoặc bạn không có quyền xem.</span>
+          {Number.isInteger(id) && id > 0 ? <Button variant="outline" disabled={page.isFetching} onClick={() => void page.refetch()}>{page.isFetching ? 'Đang tải…' : 'Thử lại'}</Button> : null}
         </div>
       ) : (
-        <StudioPageFrame
+        <>
+          {meta.isError ? <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">Không tải được danh sách nguồn dữ liệu.<Button size="sm" variant="outline" disabled={meta.isFetching} onClick={() => void meta.refetch()}>{meta.isFetching ? 'Đang tải…' : 'Thử lại'}</Button></div> : null}
+          {pages.isError ? <div role="status" className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">Không tải được danh sách báo cáo để chuyển nhanh.<Button size="sm" variant="outline" disabled={pages.isFetching} onClick={() => void pages.refetch()}>{pages.isFetching ? 'Đang tải…' : 'Thử lại'}</Button></div> : null}
+          <StudioPageFrame
           page={page.data}
           pages={pages.data ?? [page.data]}
           autoOpenSubscriptions={openSubs}
@@ -50,7 +55,8 @@ export default function CustomReportByIdPage() {
           onNavigate={(pid) => {
             if (pid !== id) router.push(`/bao-cao/tuy-bien/${pid}`);
           }}
-        />
+          />
+        </>
       )}
     </div>
   );

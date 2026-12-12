@@ -143,7 +143,7 @@ export default function ReportTemplatesPage() {
     queryFn: () => apiFetch<Paginated<Template>>('/reports/templates?pageSize=100'),
   });
 
-  const { data: departments } = useQuery({
+  const { data: departments, isLoading: departmentsLoading, isError: departmentsError, refetch: refetchDepartments, isFetching: departmentsFetching } = useQuery({
     queryKey: ['departments-options'],
     queryFn: () => apiFetch<DeptOption[]>('/departments/options?onlyReportable=true'),
   });
@@ -262,7 +262,7 @@ export default function ReportTemplatesPage() {
         description="Mỗi khoa có thể có mẫu riêng: cột nhập liệu, cột công thức tự tính, nhóm chỉ tiêu và dòng tổng"
         actions={
           can('report.template.create') ? (
-            <Button onClick={openNew}>
+            <Button onClick={openNew} disabled={departmentsLoading || departmentsError || !departments?.length}>
               <Plus /> Thêm mẫu báo cáo
             </Button>
           ) : null
@@ -356,13 +356,14 @@ export default function ReportTemplatesPage() {
             <Button variant="outline" onClick={checkFormula}>
               <Sigma /> Kiểm tra công thức
             </Button>
-            <Button loading={saveMeta.isPending} onClick={() => saveMeta.mutate()}>
+            <Button loading={saveMeta.isPending} disabled={saveMeta.isPending || (creating && (!departments?.length || departmentsError))} onClick={() => saveMeta.mutate()}>
               <Save /> Lưu mẫu báo cáo
             </Button>
           </>
         }
       >
         {formulaCheck ? <div className="mb-3 rounded-lg border bg-[var(--muted)]/50 px-3 py-2 text-xs">{formulaCheck}</div> : null}
+        {departmentsError ? <div role="alert" className="mb-3 flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">Không tải được danh sách khoa; không thể chọn phạm vi cho mẫu.<Button size="sm" variant="outline" disabled={departmentsFetching} onClick={() => void refetchDepartments()}>{departmentsFetching ? 'Đang tải…' : 'Thử lại'}</Button></div> : null}
 
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="space-y-1.5">
@@ -375,7 +376,7 @@ export default function ReportTemplatesPage() {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="report-template-department">Khoa *</Label>
-            <SearchableSelect id="report-template-department" value={String(meta.departmentId ?? '')} onChange={(e) => setMeta((s) => ({ ...s, departmentId: Number(e.target.value) }))}>
+            <SearchableSelect id="report-template-department" disabled={!departments?.length} value={String(meta.departmentId ?? '')} onChange={(e) => setMeta((s) => ({ ...s, departmentId: Number(e.target.value) }))}>
               <option value="">— Chọn khoa —</option>
               {(departments ?? []).map((d) => (
                 <option key={d.id} value={d.id}>
@@ -443,22 +444,23 @@ export default function ReportTemplatesPage() {
               {columns.map((col, index) => (
                 <Tr key={index}>
                   <Td className="p-1">
-                    <Input className="h-8 w-20" value={col.colKey} onChange={(e) => setColumns((s) => s.map((c, i) => (i === index ? { ...c, colKey: e.target.value } : c)))} />
+                    <Input aria-label={`Mã cột ${index + 1}`} className="h-8 w-20" value={col.colKey} onChange={(e) => setColumns((s) => s.map((c, i) => (i === index ? { ...c, colKey: e.target.value } : c)))} />
                   </Td>
                   <Td className="p-1">
-                    <Input className="h-8 w-24" value={col.label} onChange={(e) => setColumns((s) => s.map((c, i) => (i === index ? { ...c, label: e.target.value } : c)))} />
+                    <Input aria-label={`Nhãn cột ${index + 1}`} className="h-8 w-24" value={col.label} onChange={(e) => setColumns((s) => s.map((c, i) => (i === index ? { ...c, label: e.target.value } : c)))} />
                   </Td>
                   <Td className="p-1">
-                    <Input className="h-8 w-28" value={col.groupLabel ?? ''} onChange={(e) => setColumns((s) => s.map((c, i) => (i === index ? { ...c, groupLabel: e.target.value } : c)))} />
+                    <Input aria-label={`Nhóm cột ${index + 1}`} className="h-8 w-28" value={col.groupLabel ?? ''} onChange={(e) => setColumns((s) => s.map((c, i) => (i === index ? { ...c, groupLabel: e.target.value } : c)))} />
                   </Td>
                   <Td className="p-1">
-                    <Select className="h-8 w-24" value={col.kind} onChange={(e) => setColumns((s) => s.map((c, i) => (i === index ? { ...c, kind: e.target.value as Column['kind'] } : c)))}>
+                    <Select aria-label={`Kiểu dữ liệu cột ${index + 1}`} className="h-8 w-24" value={col.kind} onChange={(e) => setColumns((s) => s.map((c, i) => (i === index ? { ...c, kind: e.target.value as Column['kind'] } : c)))}>
                       <option value="INPUT">Nhập</option>
                       <option value="CALC">Tính</option>
                     </Select>
                   </Td>
                   <Td className="p-1">
                     <Input
+                      aria-label={`Công thức cột ${index + 1}`}
                       className="h-8 w-28 font-mono text-xs"
                       disabled={col.kind !== 'CALC'}
                       value={col.formula ?? ''}
@@ -467,7 +469,7 @@ export default function ReportTemplatesPage() {
                     />
                   </Td>
                   <Td className="p-1">
-                    <Select className="h-8 w-24" value={col.summaryKey ?? ''} onChange={(e) => setColumns((s) => s.map((c, i) => (i === index ? { ...c, summaryKey: e.target.value } : c)))}>
+                    <Select aria-label={`Chỉ tiêu tổng hợp cột ${index + 1}`} className="h-8 w-24" value={col.summaryKey ?? ''} onChange={(e) => setColumns((s) => s.map((c, i) => (i === index ? { ...c, summaryKey: e.target.value } : c)))}>
                       <option value="">—</option>
                       <option value="kham">Khám bệnh</option>
                       <option value="vao">Vào viện</option>
@@ -477,10 +479,10 @@ export default function ReportTemplatesPage() {
                     </Select>
                   </Td>
                   <Td className="p-1">
-                    <Input className="h-8 w-16" value={col.unit ?? ''} onChange={(e) => setColumns((s) => s.map((c, i) => (i === index ? { ...c, unit: e.target.value } : c)))} />
+                    <Input aria-label={`Đơn vị tính cột ${index + 1}`} className="h-8 w-16" value={col.unit ?? ''} onChange={(e) => setColumns((s) => s.map((c, i) => (i === index ? { ...c, unit: e.target.value } : c)))} />
                   </Td>
                   <Td className="p-1">
-                    <Input type="number" className="h-8 w-16" value={col.width ?? 90} onChange={(e) => setColumns((s) => s.map((c, i) => (i === index ? { ...c, width: Number(e.target.value) } : c)))} />
+                    <Input aria-label={`Độ rộng cột ${index + 1}`} type="number" className="h-8 w-16" value={col.width ?? 90} onChange={(e) => setColumns((s) => s.map((c, i) => (i === index ? { ...c, width: Number(e.target.value) } : c)))} />
                   </Td>
                   <Td className="text-right">
                     <Button variant="ghost" size="icon" disabled={index === 0} onClick={() => setColumns((s) => { const n = [...s]; [n[index - 1], n[index]] = [n[index], n[index - 1]]; return n; })}>
@@ -511,8 +513,8 @@ export default function ReportTemplatesPage() {
           {sections.map((section, si) => (
             <div key={si} className="space-y-2 rounded-xl border p-3">
               <div className="flex flex-wrap items-center gap-2">
-                <Input className="h-8 max-w-xs" value={section.title} placeholder="A. Công tác khám chữa bệnh" onChange={(e) => setSections((s) => s.map((x, i) => (i === si ? { ...x, title: e.target.value } : x)))} />
-                <Input className="h-8 max-w-xs" value={section.note ?? ''} placeholder="Ghi chú" onChange={(e) => setSections((s) => s.map((x, i) => (i === si ? { ...x, note: e.target.value } : x)))} />
+                <Input aria-label={`Tên phần ${si + 1}`} className="h-8 max-w-xs" value={section.title} placeholder="A. Công tác khám chữa bệnh" onChange={(e) => setSections((s) => s.map((x, i) => (i === si ? { ...x, title: e.target.value } : x)))} />
+                <Input aria-label={`Ghi chú phần ${si + 1}`} className="h-8 max-w-xs" value={section.note ?? ''} placeholder="Ghi chú" onChange={(e) => setSections((s) => s.map((x, i) => (i === si ? { ...x, note: e.target.value } : x)))} />
                 <Button variant="outline" size="sm" onClick={() => setSections((s) => s.map((x, i) => (i === si ? { ...x, blocks: [...x.blocks, emptyBlock(x.blocks.length)] } : x)))}>
                   <Plus /> Nhóm dòng
                 </Button>
@@ -525,6 +527,7 @@ export default function ReportTemplatesPage() {
                 <div key={bi} className="rounded-lg bg-[var(--muted)]/40 p-2">
                   <div className="mb-2 flex flex-wrap items-center gap-2">
                     <Input
+                      aria-label={`Tên nhóm dòng, phần ${si + 1}, nhóm ${bi + 1}`}
                       className="h-8 max-w-xs"
                       value={block.label}
                       placeholder="Nhóm dòng (có thể để trống)"
@@ -569,10 +572,10 @@ export default function ReportTemplatesPage() {
                       {block.rows.map((row, ri) => (
                         <Tr key={ri} className={cn(row.isBold && 'font-semibold')}>
                           <Td className="p-1">
-                            <Input className="h-8" value={row.rowLabel} onChange={(e) => setSections((s) => s.map((x, i) => (i === si ? { ...x, blocks: x.blocks.map((b, j) => (j === bi ? { ...b, rows: b.rows.map((r, k) => (k === ri ? { ...r, rowLabel: e.target.value } : r)) } : b)) } : x)))} />
+                            <Input aria-label={`Tên chỉ tiêu, phần ${si + 1}, nhóm ${bi + 1}, dòng ${ri + 1}`} className="h-8" value={row.rowLabel} onChange={(e) => setSections((s) => s.map((x, i) => (i === si ? { ...x, blocks: x.blocks.map((b, j) => (j === bi ? { ...b, rows: b.rows.map((r, k) => (k === ri ? { ...r, rowLabel: e.target.value } : r)) } : b)) } : x)))} />
                           </Td>
                           <Td className="p-1">
-                            <Select className="h-8 w-24" value={row.agg} onChange={(e) => setSections((s) => s.map((x, i) => (i === si ? { ...x, blocks: x.blocks.map((b, j) => (j === bi ? { ...b, rows: b.rows.map((r, k) => (k === ri ? { ...r, agg: e.target.value } : r)) } : b)) } : x)))}>
+                            <Select aria-label={`Cách gộp chỉ tiêu ${row.rowLabel}`} className="h-8 w-24" value={row.agg} onChange={(e) => setSections((s) => s.map((x, i) => (i === si ? { ...x, blocks: x.blocks.map((b, j) => (j === bi ? { ...b, rows: b.rows.map((r, k) => (k === ri ? { ...r, agg: e.target.value } : r)) } : b)) } : x)))}>
                               {['SUM', 'FIRST', 'LAST', 'AVG', 'MIN', 'MAX'].map((a) => (
                                 <option key={a} value={a}>
                                   {a}
@@ -581,16 +584,16 @@ export default function ReportTemplatesPage() {
                             </Select>
                           </Td>
                           <Td className="p-1">
-                            <Input className="h-8 w-20" value={row.unit} onChange={(e) => setSections((s) => s.map((x, i) => (i === si ? { ...x, blocks: x.blocks.map((b, j) => (j === bi ? { ...b, rows: b.rows.map((r, k) => (k === ri ? { ...r, unit: e.target.value } : r)) } : b)) } : x)))} />
+                            <Input aria-label={`Đơn vị tính chỉ tiêu ${row.rowLabel}`} className="h-8 w-20" value={row.unit} onChange={(e) => setSections((s) => s.map((x, i) => (i === si ? { ...x, blocks: x.blocks.map((b, j) => (j === bi ? { ...b, rows: b.rows.map((r, k) => (k === ri ? { ...r, unit: e.target.value } : r)) } : b)) } : x)))} />
                           </Td>
                           <Td className="p-1 text-center">
-                            <input type="checkbox" checked={row.isBold} onChange={(e) => setSections((s) => s.map((x, i) => (i === si ? { ...x, blocks: x.blocks.map((b, j) => (j === bi ? { ...b, rows: b.rows.map((r, k) => (k === ri ? { ...r, isBold: e.target.checked } : r)) } : b)) } : x)))} />
+                            <input type="checkbox" aria-label={`In đậm chỉ tiêu ${row.rowLabel}`} checked={row.isBold} onChange={(e) => setSections((s) => s.map((x, i) => (i === si ? { ...x, blocks: x.blocks.map((b, j) => (j === bi ? { ...b, rows: b.rows.map((r, k) => (k === ri ? { ...r, isBold: e.target.checked } : r)) } : b)) } : x)))} />
                           </Td>
                           <Td className="p-1 text-center">
-                            <input type="checkbox" checked={row.isTotal} onChange={(e) => setSections((s) => s.map((x, i) => (i === si ? { ...x, blocks: x.blocks.map((b, j) => (j === bi ? { ...b, rows: b.rows.map((r, k) => (k === ri ? { ...r, isTotal: e.target.checked } : r)) } : b)) } : x)))} />
+                            <input type="checkbox" aria-label={`Đánh dấu dòng tổng cho ${row.rowLabel}`} checked={row.isTotal} onChange={(e) => setSections((s) => s.map((x, i) => (i === si ? { ...x, blocks: x.blocks.map((b, j) => (j === bi ? { ...b, rows: b.rows.map((r, k) => (k === ri ? { ...r, isTotal: e.target.checked } : r)) } : b)) } : x)))} />
                           </Td>
                           <Td className="p-1">
-                            <Input className="h-8" value={row.note} onChange={(e) => setSections((s) => s.map((x, i) => (i === si ? { ...x, blocks: x.blocks.map((b, j) => (j === bi ? { ...b, rows: b.rows.map((r, k) => (k === ri ? { ...r, note: e.target.value } : r)) } : b)) } : x)))} />
+                            <Input aria-label={`Ghi chú chỉ tiêu ${row.rowLabel}`} className="h-8" value={row.note} onChange={(e) => setSections((s) => s.map((x, i) => (i === si ? { ...x, blocks: x.blocks.map((b, j) => (j === bi ? { ...b, rows: b.rows.map((r, k) => (k === ri ? { ...r, note: e.target.value } : r)) } : b)) } : x)))} />
                           </Td>
                           <Td className="text-right">
                             <Button

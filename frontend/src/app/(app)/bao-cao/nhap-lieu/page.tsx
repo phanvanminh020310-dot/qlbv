@@ -105,7 +105,7 @@ export default function ReportEntryPage() {
   const [draft, setDraft] = useState<Record<string, number>>({});
   const [pendingContextChange, setPendingContextChange] = useState<(() => void) | null>(null);
 
-  const { data: templates } = useQuery({
+  const { data: templates, isLoading: templatesLoading, isError: templatesError, refetch: refetchTemplates, isFetching: templatesFetching } = useQuery({
     queryKey: ['report-templates'],
     queryFn: () => apiFetch<Paginated<TemplateRow>>('/reports/templates?pageSize=100&activeOnly=true'),
   });
@@ -121,7 +121,7 @@ export default function ReportEntryPage() {
     return p.toString();
   }, [activeTemplateId, period, date, dateTo]);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['report-entry-grid', query],
     enabled: !!activeTemplateId,
     queryFn: () => apiFetch<EntryGrid>(`/reports/entries/grid?${query}`),
@@ -305,7 +305,23 @@ export default function ReportEntryPage() {
         </div>
       </Card>
 
-      {isLoading || !data ? (
+      {templatesError ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
+          <span>Không tải được danh sách mẫu báo cáo; chưa thể nhập số liệu.</span>
+          <Button variant="outline" disabled={templatesFetching} onClick={() => void refetchTemplates()}>{templatesFetching ? 'Đang tải…' : 'Thử lại'}</Button>
+        </div>
+      ) : templatesLoading ? (
+        <Skeleton className="h-96" />
+      ) : !templates?.items.length ? (
+        <EmptyState title="Chưa có mẫu báo cáo đang sử dụng" description="Liên hệ quản trị viên để tạo hoặc kích hoạt mẫu trước khi nhập liệu." />
+      ) : isLoading ? (
+        <Skeleton className="h-96" />
+      ) : isError ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
+          <span>Không tải được lưới số liệu của mẫu và kỳ đang chọn.</span>
+          <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>{isFetching ? 'Đang tải…' : 'Thử lại'}</Button>
+        </div>
+      ) : !data ? (
         <Skeleton className="h-96" />
       ) : (
         <>
@@ -336,6 +352,7 @@ export default function ReportEntryPage() {
                 </div>
               </div>
               <TableWrap>
+                <caption className="sr-only">Lưới nhập liệu {data.template.title || data.template.name}, kỳ {data.period.label}, theo ngày {entryDate}</caption>
                 <thead>
                   <tr>
                     <Th className="sticky left-0 z-10 bg-[var(--card)]">Chỉ tiêu</Th>
@@ -386,6 +403,7 @@ export default function ReportEntryPage() {
                                   <Td key={col.colKey} className="p-1">
                                     <Input
                                       type="text"
+                                      aria-label={`${row.rowLabel}, ${col.label}, ngày ${entryDate}`}
                                       inputMode="decimal"
                                       className="h-8 w-20 text-right tabular-nums"
                                       value={String(valueOf(row.id, col.colKey) || '')}

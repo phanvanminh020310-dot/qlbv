@@ -134,7 +134,7 @@ export default function BackupsPage() {
   });
 
   const activeDetail = detailName ?? restoreName;
-  const { data: detail, isLoading: detailLoading, error: detailError } = useQuery({
+  const { data: detail, isLoading: detailLoading, error: detailError, refetch: refetchDetail, isFetching: detailFetching } = useQuery({
     queryKey: ['backup-detail', activeDetail],
     enabled: !!activeDetail,
     queryFn: () => apiFetch<BackupDetail>(`/backups/${encodeURIComponent(activeDetail!)}`),
@@ -439,7 +439,7 @@ export default function BackupsPage() {
           ) : null
         }
       >
-        <DetailBody detail={detail} loading={detailLoading} error={detailError as Error | null} />
+        <DetailBody detail={detail} loading={detailLoading} error={detailError as Error | null} onRetry={() => void refetchDetail()} retrying={detailFetching} />
       </Dialog>
 
       {/* Phục hồi */}
@@ -486,7 +486,7 @@ export default function BackupsPage() {
               </ul>
             </div>
           </div>
-          <DetailBody detail={detail} loading={detailLoading} error={detailError as Error | null} compact />
+          <DetailBody detail={detail} loading={detailLoading} error={detailError as Error | null} onRetry={() => void refetchDetail()} retrying={detailFetching} compact />
           <div className="space-y-1">
             <label className="text-xs text-[var(--muted-foreground)]" htmlFor="restore-confirm">
               Gõ <b className="font-mono text-[var(--foreground)]">{CONFIRM_TEXT}</b> để xác nhận
@@ -534,15 +534,24 @@ function DetailBody({
   detail,
   loading,
   error,
+  onRetry,
+  retrying,
   compact,
 }: {
   detail?: BackupDetail;
   loading: boolean;
   error: Error | null;
+  onRetry: () => void;
+  retrying: boolean;
   compact?: boolean;
 }) {
   if (loading) return <Skeleton className="h-24" />;
-  if (error) return <div className="text-sm text-[var(--danger)]">{error.message}</div>;
+  if (error) return (
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+      <span className="text-[var(--danger)]">Không xác minh được thông tin bản sao lưu: {error.message}. Nút phục hồi vẫn bị khóa.</span>
+      <Button size="sm" variant="outline" disabled={retrying} onClick={onRetry}>{retrying ? 'Đang tải…' : 'Thử lại'}</Button>
+    </div>
+  );
   if (!detail) return null;
   const rows = Object.entries(detail.counts).sort((a, b) => b[1] - a[1]);
   return (

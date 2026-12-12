@@ -94,12 +94,12 @@ export default function AuditPage() {
     return p.toString();
   }, [page, search, module, action, dateFrom, dateTo, deepFilters]);
 
-  const { data, isLoading, isFetching } = useQuery({
+  const { data, isLoading, isFetching, isError, refetch } = useQuery({
     queryKey: ['audit', params],
     queryFn: () => apiFetch<Paginated<AuditRow>>(`/audit?${params}`),
   });
 
-  const { data: stats } = useQuery({
+  const { data: stats, isError: statsError, refetch: refetchStats, isFetching: statsFetching } = useQuery({
     queryKey: ['audit-stats'],
     queryFn: () => apiFetch<AuditStats>('/audit/stats?days=7'),
   });
@@ -110,9 +110,15 @@ export default function AuditPage() {
         title="Nhật ký kiểm toán"
         description="Ghi nhận đầy đủ ai làm gì, khi nào, từ địa chỉ nào — không thể sửa hay xoá từ giao diện"
       />
+      {statsError ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+          <span>Không tải được thống kê nhật ký kiểm toán.</span>
+          <Button size="sm" variant="outline" disabled={statsFetching} onClick={() => void refetchStats()}>{statsFetching ? 'Đang tải…' : 'Thử lại thống kê'}</Button>
+        </div>
+      ) : null}
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Tổng số bản ghi" value={stats?.total ?? 0} icon={<History className="size-4" />} tone="primary" />
+        <StatCard label="Tổng số bản ghi" value={stats?.total ?? (statsError ? 'Lỗi tải' : '—')} icon={<History className="size-4" />} tone="primary" />
         <StatCard label="Trong 7 ngày" value={stats?.byModule.reduce((s, m) => s + m.total, 0) ?? 0} hint="Mọi phân hệ" />
         <StatCard
           label="Phân hệ nhiều nhất"
@@ -209,6 +215,7 @@ export default function AuditPage() {
             <Button
               variant="outline"
               size="sm"
+              aria-label="Xuất nhật ký kiểm toán"
               onClick={() => {
                 const p = new URLSearchParams(params);
                 p.set('pageSize', '2000');
@@ -238,6 +245,11 @@ export default function AuditPage() {
             {Array.from({ length: 8 }).map((_, i) => (
               <Skeleton key={i} className="h-9" />
             ))}
+          </div>
+        ) : isError ? (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+            <span>Không tải được nhật ký với bộ lọc hiện tại. Dữ liệu cũ không được trình bày như kết quả mới.</span>
+            <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>{isFetching ? 'Đang tải…' : 'Thử lại'}</Button>
           </div>
         ) : (data?.items.length ?? 0) === 0 ? (
           <EmptyState title="Không có bản ghi phù hợp" description="Thử mở rộng khoảng ngày hoặc bỏ bớt điều kiện lọc." />
