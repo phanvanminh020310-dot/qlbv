@@ -10,6 +10,7 @@ import { Badge, Card, EmptyState, Skeleton } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { TableWrap, Td, Th, Tr } from '@/components/ui/table';
+import { ConfirmDialog } from '@/components/ui/dialog';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cn, formatNumber, todayISO } from '@/lib/utils';
@@ -102,6 +103,7 @@ export default function ReportEntryPage() {
   const [date, setDate] = useState(todayISO());
   const [dateTo, setDateTo] = useState(todayISO());
   const [draft, setDraft] = useState<Record<string, number>>({});
+  const [pendingContextChange, setPendingContextChange] = useState<(() => void) | null>(null);
 
   const { data: templates } = useQuery({
     queryKey: ['report-templates'],
@@ -138,6 +140,10 @@ export default function ReportEntryPage() {
     evalFormula(col.formula, (key) => valueOf(rowId, key));
 
   const dirtyCount = Object.keys(draft).length;
+  const requestContextChange = (change: () => void) => {
+    if (dirtyCount > 0) setPendingContextChange(() => change);
+    else change();
+  };
   const isTotalRow = (row: GridRow): boolean => row.isTotal;
 
   const totals = useMemo(() => {
@@ -233,12 +239,13 @@ export default function ReportEntryPage() {
       <Card>
         <div className="flex flex-wrap items-end gap-3 p-4">
           <div className="min-w-64 space-y-1.5">
-            <label className="text-xs font-medium text-[var(--muted-foreground)]">Mẫu báo cáo</label>
+            <label htmlFor="entry-template" className="text-xs font-medium text-[var(--muted-foreground)]">Mẫu báo cáo</label>
             <Select
+              id="entry-template"
               value={String(activeTemplateId ?? '')}
               onChange={(e) => {
-                setTemplateId(Number(e.target.value));
-                setDraft({});
+                const nextId = Number(e.target.value);
+                if (nextId !== activeTemplateId) requestContextChange(() => setTemplateId(nextId));
               }}
             >
               {(templates?.items ?? []).map((t) => (
@@ -249,12 +256,13 @@ export default function ReportEntryPage() {
             </Select>
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-[var(--muted-foreground)]">Kỳ báo cáo</label>
+            <label htmlFor="entry-period" className="text-xs font-medium text-[var(--muted-foreground)]">Kỳ báo cáo</label>
             <Select
+              id="entry-period"
               value={period}
               onChange={(e) => {
-                setPeriod(e.target.value);
-                setDraft({});
+                const nextPeriod = e.target.value;
+                if (nextPeriod !== period) requestContextChange(() => setPeriod(nextPeriod));
               }}
             >
               {PERIODS.map((p) => (
@@ -265,21 +273,25 @@ export default function ReportEntryPage() {
             </Select>
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-[var(--muted-foreground)]">Ngày</label>
+            <label htmlFor="entry-date" className="text-xs font-medium text-[var(--muted-foreground)]">Ngày</label>
             <Input
+              id="entry-date"
               type="date"
               value={date}
               onChange={(e) => {
-                setDate(e.target.value);
-                setDraft({});
+                const nextDate = e.target.value;
+                if (nextDate !== date) requestContextChange(() => setDate(nextDate));
               }}
               className="w-40"
             />
           </div>
           {period === 'range' ? (
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-[var(--muted-foreground)]">Đến ngày</label>
-              <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="w-40" />
+              <label htmlFor="entry-date-to" className="text-xs font-medium text-[var(--muted-foreground)]">Đến ngày</label>
+              <Input id="entry-date-to" type="date" value={dateTo} onChange={(e) => {
+                const nextDateTo = e.target.value;
+                if (nextDateTo !== dateTo) requestContextChange(() => setDateTo(nextDateTo));
+              }} className="w-40" />
             </div>
           ) : null}
           <div className="ml-auto flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
@@ -433,6 +445,19 @@ export default function ReportEntryPage() {
           )}
         </>
       )}
+      <ConfirmDialog
+        open={!!pendingContextChange}
+        title="Bỏ số liệu chưa lưu?"
+        message={`Bạn có ${dirtyCount} ô số liệu chưa lưu. Nếu đổi mẫu hoặc kỳ báo cáo, các giá trị nháp này sẽ bị bỏ.`}
+        confirmText="Bỏ nháp và tiếp tục"
+        onClose={() => setPendingContextChange(null)}
+        onConfirm={() => {
+          const change = pendingContextChange;
+          setPendingContextChange(null);
+          setDraft({});
+          change?.();
+        }}
+      />
     </div>
   );
 }
