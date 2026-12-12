@@ -11,10 +11,13 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const desktopSearch = useRef<HTMLInputElement>(null);
   const mobileSearch = useRef<HTMLInputElement>(null);
+  const mobileDrawer = useRef<HTMLDivElement>(null);
+  const menuTrigger = useRef<HTMLButtonElement | null>(null);
   const focusWhenOpen = useRef(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
+      const activeModal = document.querySelector<HTMLElement>('[aria-modal="true"]');
+      if (e.defaultPrevented || (activeModal && activeModal !== mobileDrawer.current)) return;
       if (e.key === 'Escape') setMobileOpen(false);
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'k') return;
       e.preventDefault();
@@ -26,8 +29,41 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   useEffect(() => {
-    if (mobileOpen && focusWhenOpen.current) mobileSearch.current?.focus();
+    if (!mobileOpen) {
+      menuTrigger.current?.focus();
+      return;
+    }
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    (mobileSearch.current ?? mobileDrawer.current)?.focus();
     focusWhenOpen.current = false;
+
+    const trapTab = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab' || !mobileDrawer.current) return;
+      const focusable = Array.from(mobileDrawer.current.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      )).filter((element) => element.getClientRects().length > 0);
+      if (!focusable.length) {
+        event.preventDefault();
+        mobileDrawer.current.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !mobileDrawer.current.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !mobileDrawer.current.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', trapTab);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', trapTab);
+    };
   }, [mobileOpen]);
 
   return (
@@ -43,15 +79,15 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {mobileOpen ? (
         <div className="app-viewport-fixed fixed inset-x-0 top-0 z-40 overflow-hidden lg:hidden">
-          <div className="absolute inset-0 bg-black/45" onClick={() => setMobileOpen(false)} />
-          <div className="absolute bottom-0 left-0 top-0">
+          <button type="button" className="absolute inset-0 cursor-default bg-black/45" aria-label="Đóng menu" onClick={() => setMobileOpen(false)} />
+          <div ref={mobileDrawer} role="dialog" aria-modal="true" aria-label="Menu điều hướng" tabIndex={-1} className="absolute bottom-0 left-0 top-0">
             <Sidebar searchRef={mobileSearch} onNavigate={() => setMobileOpen(false)} />
           </div>
         </div>
       ) : null}
 
       <div className="app-shell-content flex min-w-0 flex-1 flex-col">
-        <Topbar onOpenMenu={() => setMobileOpen(true)} />
+        <Topbar onOpenMenu={(trigger) => { menuTrigger.current = trigger; setMobileOpen(true); }} />
         <main id="app-main" tabIndex={-1} className="app-shell-main min-w-0 flex-1 p-3 lg:p-5">{children}</main>
         <footer className="app-shell-footer shrink-0 border-t px-4 py-3 text-center text-[11px] text-[var(--muted-foreground)]">
           Bệnh viện quân y 4

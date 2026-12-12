@@ -13,7 +13,7 @@ import { cn, formatDateTime } from '@/lib/utils';
 import type { Notification } from '@/types/api';
 
 /** Thanh trên cùng: tìm kiếm nhanh, thông báo, đổi giao diện sáng/tối, menu người dùng. */
-export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
+export function Topbar({ onOpenMenu }: { onOpenMenu: (trigger: HTMLButtonElement) => void }) {
   const router = useRouter();
   const pathname = usePathname();
   const user = useAuth((s) => s.user);
@@ -114,7 +114,7 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
 
   return (
     <header className="app-shell-topbar sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-[var(--card)] px-3 lg:px-4">
-      <button type="button" onClick={onOpenMenu} className="rounded-lg p-2 lg:hidden" aria-label="Mở menu">
+      <button type="button" onClick={(event) => onOpenMenu(event.currentTarget)} className="rounded-lg p-2 lg:hidden" aria-label="Mở menu">
         <Menu className="size-5" />
       </button>
 
