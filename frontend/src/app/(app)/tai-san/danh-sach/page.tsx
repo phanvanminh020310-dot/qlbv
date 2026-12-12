@@ -61,13 +61,18 @@ const STATUS_CHIPS = [
 ];
 
 function SortTh({ label, col, f, onSort, className }: { label: string; col?: string; f: Filters; onSort: (c: string) => void; className?: string }) {
-  const active = col && f.sortBy === col;
+  const active = !!col && f.sortBy === col;
   return (
-    <th className={cn('whitespace-nowrap p-2 font-medium', className)}>
+    <th aria-sort={active ? (f.sortDir === 'asc' ? 'ascending' : 'descending') : undefined} className={cn('whitespace-nowrap p-2 font-medium', className)}>
       {col ? (
-        <button type="button" onClick={() => onSort(col)} className={cn('inline-flex items-center gap-0.5 hover:text-teal-700', active && 'text-teal-700')}>
+        <button
+          type="button"
+          onClick={() => onSort(col)}
+          aria-label={`${label}${active ? `, đang sắp xếp ${f.sortDir === 'asc' ? 'tăng dần' : 'giảm dần'}` : ', chưa sắp xếp'}. Bấm để đổi thứ tự.`}
+          className={cn('inline-flex items-center gap-0.5 hover:text-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600', active && 'text-sky-700')}
+        >
           {label}
-          {active ? f.sortDir === 'asc' ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" /> : null}
+          {active ? f.sortDir === 'asc' ? <ArrowUp className="size-3" aria-hidden="true" /> : <ArrowDown className="size-3" aria-hidden="true" /> : null}
         </button>
       ) : (
         label
