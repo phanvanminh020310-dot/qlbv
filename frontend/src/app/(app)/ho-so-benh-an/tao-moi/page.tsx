@@ -147,6 +147,10 @@ export default function CreateHsbaPage() {
     mutationFn: (payload: Record<string, unknown>) =>
       apiFetch<{ id: number; code: string }>('/hsba/requests', { method: 'POST', body: payload }),
     onSuccess: (result) => {
+      // Huỷ debounce còn chờ trước khi xoá: nếu submit ngay sau khi gõ,
+      // timer cũ không được phép ghi draft trở lại sau khi server đã tạo phiếu.
+      if (draftTimer.current) clearTimeout(draftTimer.current);
+      draftTimer.current = null;
       localStorage.removeItem(DRAFT_KEY);
       setDraftRestored(false);
       toast.success(`Đã tạo phiếu ${result.code}`);
