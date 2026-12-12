@@ -48,7 +48,7 @@ export default function SummaryPage() {
 
   const query = `period=${period}&date=${date}`;
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['report-summary', query],
     queryFn: () => apiFetch<SummaryResult>(`/reports/summary?${query}`),
   });
@@ -92,8 +92,8 @@ export default function SummaryPage() {
       <Card className="no-print">
         <div className="flex flex-wrap items-end gap-3 p-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-[var(--muted-foreground)]">Kỳ tổng hợp</label>
-            <Select value={period} onChange={(e) => setPeriod(e.target.value)}>
+            <label htmlFor="summary-period" className="text-xs font-medium text-[var(--muted-foreground)]">Kỳ tổng hợp</label>
+            <Select id="summary-period" value={period} onChange={(e) => setPeriod(e.target.value)}>
               {PERIODS.map((p) => (
                 <option key={p.value} value={p.value}>
                   {p.label}
@@ -102,8 +102,8 @@ export default function SummaryPage() {
             </Select>
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-[var(--muted-foreground)]">Ngày tham chiếu</label>
-            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-40" />
+            <label htmlFor="summary-date" className="text-xs font-medium text-[var(--muted-foreground)]">Ngày tham chiếu</label>
+            <Input id="summary-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-40" />
           </div>
           {data ? (
             <div className="ml-auto flex items-center gap-2">
@@ -116,7 +116,21 @@ export default function SummaryPage() {
         </div>
       </Card>
 
-      {isLoading || !data ? (
+      {isLoading ? (
+        <Skeleton className="h-96" />
+      ) : isError ? (
+        <div role="alert">
+          <Card className="flex flex-wrap items-center justify-between gap-3 border-rose-300 p-4 dark:border-rose-900">
+            <div>
+              <div className="font-semibold">Không tải được báo cáo tổng hợp</div>
+              <div className="text-sm text-[var(--muted-foreground)]">Kiểm tra kết nối rồi thử tải lại. Dữ liệu chưa được xuất.</div>
+            </div>
+            <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+              {isFetching ? 'Đang thử lại…' : 'Thử lại'}
+            </Button>
+          </Card>
+        </div>
+      ) : !data ? (
         <Skeleton className="h-96" />
       ) : (
         <>
@@ -163,6 +177,7 @@ export default function SummaryPage() {
               <EmptyState title="Chưa có khoa nào bật nhập báo cáo" />
             ) : (
               <TableWrap>
+                <caption className="sr-only">Bảng số liệu công tác theo khoa trong kỳ {data.period.label}</caption>
                 <thead>
                   <tr>
                     <Th className="sticky left-0 z-10 bg-[var(--card)]">Khoa</Th>
