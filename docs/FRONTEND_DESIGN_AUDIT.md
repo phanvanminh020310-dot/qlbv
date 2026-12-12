@@ -1,9 +1,9 @@
 # QLBV — Phase 0: kiểm kê và audit giao diện
 
 **Ngày audit:** 2026-12-10  
-**Branch / baseline commit:** `main` / `d44723f` (Phase 0 report later pushed as `3094c4f`; pilot changes below remain uncommitted)
-**Loại audit:** đọc source + cấu trúc, chưa có browser login/test data; không phải xác nhận visual toàn bộ route.  
-**DB/deploy:** không truy cập, không sửa, không chạy migration hay `update.sh`.
+**Branch / baseline:** `main`; các thay đổi audit/pilot hiện được commit và push theo từng task.
+**Loại audit:** source audit + pilot browser checks với dữ liệu/API mock; không phải xác nhận visual toàn bộ route hoặc tích hợp backend thật.
+**DB/deploy:** không truy cập, không sửa, không chạy migration hay `update.sh`; không deploy production.
 
 ---
 
@@ -74,8 +74,8 @@
 | 0 — Inventory/source audit | **Inventory 71 route + source audit đã hoàn tất ở mức source; visual audit repo vẫn chưa hoàn tất** | Chưa có browser screenshot thực tế cho mọi route/theme; tiếp tục ghi rõ theo phase và không tuyên bố đã audit toàn app. |
 | 1 — Foundations + pilot | **Pilot slice hoàn tất** (Dialog/CrudTable + login + sort semantics) | Shared Dialog/CRUD behavior pass với mock; Dialog/CRUD discard modal đã visual-smoke light/dark desktop và light mobile; login pass 10 tổ hợp viewport/theme. `Dialog/CrudTable` và login pilot đã commit; chưa áp dụng token migration toàn repo, giữ cho các phase sau để tránh big-bang. |
 | 2 — Core workflows | **Đang làm theo route tiêu biểu** | HSBA tạo phiếu có mocked browser regression và fix race draft. Attendance có 59 backend/source regression pass; Chromium mock-data smoke 1440/390/320 kiểm tra grid shell/cột nhân viên, không overflow/JS error; header đổi gradient trang trí sang nền phẳng. Task list mock browser 1440/390/320: filter view cập nhật query + `aria-pressed`, link title keyboardable, không overflow/error; selected view blue. Task calendar mock browser 1440/390/320: responsive default mode, chọn mode semantic, điều hướng kỳ và task link pass; mode active blue, nav buttons có accessible names rõ hơn. Kanban mock browser: filter select có labels, action menu dùng viewer allowed-actions, task link keyboardable, không JS error. Asset list cũng có mock browser smoke 1440/390/320: không overflow/error; sort button chuyển `aria-sort=ascending`; chọn checkbox hiển thị số lượng cho export mà không tạo POST/PUT/PATCH/DELETE. Sort header được bổ sung `aria-sort`, accessible label và focus ring xanh. Lịch trực/chi tiết tài sản/báo cáo và tích hợp thật còn chờ audit. |
-| 3 — Reports/admin | Chưa làm | Report/filter/export, admin/settings/permissions/audit. |
-| 4 — Responsive/accessibility | Chưa test browser | 1440/1024/768/390/320, theme sáng/tối, keyboard/touch/reduced motion. |
+| 3 — Reports/admin | Chưa làm | Report/filter/export, admin/settings/permissions/audit. Ưu tiên thao tác rủi ro cao, xác minh bằng fixture/mock và không thay API/data. |
+| 4 — Responsive/accessibility | Đã làm một số pilot, coverage toàn app còn thiếu | Bổ sung 1440/1024/768/390/320, sáng/tối, keyboard/touch/reduced motion theo archetype và ghi chính xác phạm vi test. Shared Tabs đã có semantics/keyboard navigation; cần browser-smoke để xác nhận. |
 | 5 — Remove legacy styling | Chưa làm | Tìm gradient/purple/legacy utility theo route map; chỉ xoá khi không mang ý nghĩa nghiệp vụ. |
 
 ### Kết quả kiểm tra pilot (2026-12-10)
