@@ -87,7 +87,7 @@ const MODULE_LABEL: Record<string, string> = {
   'print.render': 'In ấn — in/sử dụng mẫu',
   'studio.report': 'Studio — báo cáo động',
   'studio.dashboard': 'Studio — dashboard động',
-  user: 'Ngườii dùng',
+  user: 'Người dùng',
   role: 'Vai trò & phân quyền',
   'audit.log': 'Nhật ký hệ thống',
   setting: 'Cấu hình hệ thống',
@@ -131,6 +131,7 @@ export default function RolesPage() {
   const can = useAuth((s) => s.can);
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [pendingRoleId, setPendingRoleId] = useState<number | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [keyword, setKeyword] = useState('');
   const [editing, setEditing] = useState<Role | 'new' | null>(null);
@@ -175,6 +176,16 @@ export default function RolesPage() {
   }, [matrix, keyword]);
 
   /** Quyền nhạy cảm mới được tick so với dữ liệu đã lưu — cảnh báo trước khi lưu. */
+  const savedPermissions = selected ? matrix?.granted[selected.code] ?? [] : [];
+  const permissionDirty = !!selected && (
+    checked.size !== savedPermissions.length || savedPermissions.some((code) => !checked.has(code))
+  );
+  const selectRole = (roleId: number) => {
+    if (roleId === selectedId) return;
+    if (permissionDirty) setPendingRoleId(roleId);
+    else setSelectedId(roleId);
+  };
+
   const newlyGrantedSensitive = useMemo(() => {
     if (!selected) return [];
     const saved = new Set(matrix?.granted[selected.code] ?? []);
@@ -284,7 +295,8 @@ export default function RolesPage() {
                   <button
                     key={role.id}
                     type="button"
-                    onClick={() => setSelectedId(role.id)}
+                    aria-pressed={selectedId === role.id}
+                    onClick={() => selectRole(role.id)}
                     className={cn(
                       'flex w-full items-start gap-3 px-3 py-2.5 text-left transition-colors',
                       selectedId === role.id ? 'bg-[var(--accent)]' : 'hover:bg-[var(--muted)]',
@@ -331,6 +343,7 @@ export default function RolesPage() {
                   <div className="relative">
                     <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--muted-foreground)]" />
                     <Input
+                      aria-label="Tìm kiếm quyền theo tên hoặc mã"
                       value={keyword}
                       onChange={(e) => setKeyword(e.target.value)}
                       placeholder="Tìm quyền…"
@@ -361,6 +374,7 @@ export default function RolesPage() {
                     <Button
                       size="sm"
                       loading={savePermissions.isPending}
+                      disabled={!permissionDirty || savePermissions.isPending}
                       onClick={() => savePermissions.mutate({ id: selected.id, codes: [...checked] })}
                     >
                       <Save /> Lưu phân quyền
@@ -637,6 +651,18 @@ export default function RolesPage() {
           </p>
         </div>
       </Dialog>
+
+      <ConfirmDialog
+        open={pendingRoleId !== null}
+        title="Bỏ thay đổi phân quyền?"
+        message="Các quyền vừa chọn hoặc bỏ chọn chưa được lưu. Nếu chuyển sang vai trò khác, thay đổi này sẽ bị mất."
+        confirmText="Bỏ thay đổi và chuyển"
+        onClose={() => setPendingRoleId(null)}
+        onConfirm={() => {
+          if (pendingRoleId !== null) setSelectedId(pendingRoleId);
+          setPendingRoleId(null);
+        }}
+      />
 
       <ConfirmDialog
         open={!!deleting}
