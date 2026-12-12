@@ -1,7 +1,6 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { RevoGrid, Template, type ColumnDataSchemaModel, type ColumnTemplateProp } from '@revolist/react-datagrid';
 import { CalendarDays, ChevronLeft, ChevronRight, Download, Eye, EyeOff, FileSpreadsheet, Loader2, LockKeyhole, Maximize2, MessageSquare, Minimize2, RefreshCw, Settings2, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -14,8 +13,8 @@ import { Textarea } from '@/components/ui/input';
 import { useAuth } from '@/lib/auth';
 import { downloadFile } from '@/lib/api';
 import { PrintButton, screenPrintOption } from '@/components/printing/print-button';
-import { attendanceGroupPath, attendanceKeys, dutyAttendanceApi, type AttendanceCode, type AttendanceColumn, type AttendanceDate, type AttendanceMonth, type AttendanceSection, type AttendanceStaff } from '@/lib/duty-attendance';
-import { restEntryState } from '@/lib/duty-attendance-rest';
+import { attendanceForeground, attendanceGroupPath, attendanceKeys, buildAttendanceHeader, dutyAttendanceApi, type AttendanceCode, type AttendanceColumn, type AttendanceDate, type AttendanceMonth, type AttendanceSection, type AttendanceStaff } from '@/lib/duty-attendance';
+import { ATTENDANCE_BOARD_CLASS, attendanceHoverColumn, attendanceHoverCss, restEntryState, setAttendanceHoverColumn } from '@/lib/duty-attendance-rest';
 import { PageLoading } from '@/components/ui/page-loading';
 
 const bangkokMonth = (date = new Date()) => {
@@ -94,6 +93,8 @@ function CodeMultiSelect({ data, person, date, value, disabled, saving, onSave }
 }
 
 type TableColumn = { key: string; name: string; kind: 'ADMIN' | 'DAY' | 'SYMBOL' | 'FORMULA' | 'MANUAL'; section: AttendanceSection; day?: AttendanceDate; column?: AttendanceColumn };
+/** Chiều cao cố định từng tầng tiêu đề để các hàng dính (sticky) luôn thẳng hàng. */
+const HEADER_H = { section: 40, group: 34, leaf: 48, info: 28 } as const;
 type ColumnGroup = { section: AttendanceSection; columns: TableColumn[] };
 const NUMBER_WHILE_TYPING = /^\d*(?:[.,]\d*)?$/;
 
@@ -131,52 +132,55 @@ function ManualInput({ person, column, data, value, disabled, violation = [], on
   return <input aria-label={`${column.name} của ${person.fullName}`} title={title} type="text" inputMode="decimal" placeholder={column.placeholder || '0'} value={value} disabled={unavailable} onChange={(event) => { const next = event.target.value; const isDeletingLegacyNegative = value.startsWith('-') && /^-?\d*(?:[.,]\d*)?$/.test(next); if (!NUMBER_WHILE_TYPING.test(next) && !isDeletingLegacyNegative) return; onChange(next); }} className={`${fieldClass} w-full text-center`} />;
 }
 
-type GridCellPayload = { column: TableColumn; person: AttendanceStaff; data: AttendanceMonth; canUpdate: boolean; saving: boolean; value: unknown; violation: string[]; onCodeSave: (entry: { userId: number; departmentId: number; staffKey: string; workDate: string; codes?: string[]; note?: string }) => void; onNoteEdit: (entry: { userId: number; departmentId: number; staffKey: string; workDate: string; code?: string; note: string; fullName: string; day: number }) => void; onManualChange: (key: string, value: string) => void; onManualRowCommit: (staffKey: string) => void };
-function AttendanceGridCell(props: ColumnDataSchemaModel | ColumnTemplateProp) {
-  const value = ('value' in props ? props.value : undefined) as GridCellPayload | undefined;
-  if (!value) return null;
-  const { column, person, data } = value;
-  if (column.kind === 'ADMIN') return <div className={`h-full flex items-center px-3 ${column.key === 'FULL_NAME' ? 'font-semibold' : 'justify-center'} ${column.key === 'USERNAME' ? 'font-mono text-xs text-slate-500' : ''}`}>{adminValue(person, column.key)}</div>;
-  if (column.kind === 'DAY') {
-    const day = column.day!; const entry = data.entries[cellKey(person.key, day.date)];
-    const tone = day.holidayName ? 'bg-amber-50 text-amber-900' : day.isWorkingOverride ? 'bg-emerald-50 text-emerald-900' : day.isWeekend ? 'bg-rose-50 text-rose-800' : 'bg-white';
-    return <div className={`flex h-full min-h-12 items-center justify-center gap-0.5 ${tone}`}><CodeMultiSelect data={data} person={person} date={day} value={entryCodes(entry)} disabled={!value.canUpdate || value.saving || day.isLocked} saving={value.saving} onSave={(codes) => value.onCodeSave({ userId: person.id, departmentId: person.departmentId, staffKey: person.key, workDate: day.date, codes })}/><button type="button" aria-label={`Ghi chú ngày ${person.fullName}, ngày ${day.day}`} title={entry?.note ? 'Sửa ghi chú ngày' : 'Thêm ghi chú ngày'} disabled={!value.canUpdate || value.saving || day.isLocked} onClick={() => value.onNoteEdit({ userId: person.id, departmentId: person.departmentId, staffKey: person.key, workDate: day.date, code: entry?.code || undefined, note: entry?.note ?? '', fullName: person.fullName, day: day.day })} className={`relative rounded-md p-1 text-slate-500 hover:bg-sky-100 disabled:opacity-35 ${entry?.note ? 'text-sky-700' : ''}`}><MessageSquare className="h-3.5 w-3.5"/>{entry?.note ? <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-sky-600"/> : null}</button></div>;
-  }
-  if (column.kind === 'MANUAL') { const key = manualCellKey(person.key, column.column!.id); return <div className="flex h-full items-center justify-center px-1" onBlur={(event) => { if (leavesContainer(event.currentTarget, event.relatedTarget)) { value.onManualChange(key, (event.currentTarget.querySelector('input,textarea') as HTMLInputElement | HTMLTextAreaElement | null)?.value ?? ''); value.onManualRowCommit(person.key); } }}><ManualInput person={person} column={column.column!} data={data} value={String(value.value ?? '')} violation={value.violation} disabled={!value.canUpdate} onChange={(next) => value.onManualChange(key, next)}/></div>; }
-  return <div className={`flex h-full min-h-12 items-center justify-center px-2 font-medium ${column.kind === 'FORMULA' ? 'bg-indigo-50/50 text-indigo-900' : 'bg-emerald-50/50 text-emerald-900'}`}>{value.value === 0 || value.value === undefined ? '' : numberLabel(value.value as string | number)}</div>;
+function pinnedAdminClass(column: TableColumn, withEmployeeType = false) {
+  if (column.kind !== 'ADMIN') return '';
+  if (column.key === 'STT') return 'sticky left-0 z-50 w-[56px] min-w-[56px]';
+  if (column.key === 'USERNAME') return 'sticky left-[56px] z-50 w-[130px] min-w-[130px]';
+  if (column.key === 'FULL_NAME') return 'sticky left-[186px] z-50 w-[240px] min-w-[240px]';
+  if (column.key === 'TITLE') return 'sticky left-[426px] z-50 w-[176px] min-w-[176px]';
+  if (column.key === 'EMPLOYEE_TYPE') return 'sticky left-[602px] z-50 w-[150px] min-w-[150px]';
+  // Cột Khoa/Phòng (xem nhiều khoa) đứng sau cột Loại nhân viên nếu cột này đang hiện.
+  return withEmployeeType ? 'sticky left-[752px] z-50 w-[184px] min-w-[184px]' : 'sticky left-[602px] z-50 w-[184px] min-w-[184px]';
 }
 
 function DesktopAttendanceGrid({ data, canUpdate, saving, manualDrafts, manualViolations, hiddenSections, fullScreen, onCodeSave, onNoteEdit, onManualChange, onManualRowCommit }: { data: AttendanceMonth; canUpdate: boolean; saving: boolean; manualDrafts: Record<string, string>; manualViolations: Record<string, string[]>; hiddenSections: Set<string>; fullScreen: boolean; onCodeSave: (entry: { userId: number; departmentId: number; staffKey: string; workDate: string; codes?: string[]; note?: string }) => void; onNoteEdit: (entry: { userId: number; departmentId: number; staffKey: string; workDate: string; code?: string; note: string; fullName: string; day: number }) => void; onManualChange: (key: string, value: string) => void; onManualRowCommit: (staffKey: string) => void }) {
-  const groups = useMemo(() => tableGroups(data, hiddenSections), [data, hiddenSections]);
-  const gridRows = useMemo(() => data.staff.map((person) => {
-    const row: Record<string, unknown> = { __person: person };
-    groups.forEach((group) => group.columns.forEach((column, index) => {
-      const prop = `g${group.section.id}_c${index}`;
-      let value: unknown = '';
-      if (column.kind === 'ADMIN') value = adminValue(person, column.key);
-      else if (column.kind === 'DAY') value = entryCodes(data.entries[cellKey(person.key, column.day!.date)]).join('+');
-      else if (column.kind === 'MANUAL') { const key = manualCellKey(person.key, column.column!.id); value = manualDrafts[key] ?? data.manualValues[key] ?? ''; }
-      else value = data.rowValues[person.key]?.[column.key];
-      row[prop] = { column, person, data, canUpdate, saving, value, violation: column.kind === 'MANUAL' ? manualViolations[manualCellKey(person.key, column.column!.id)] ?? [] : [], onCodeSave, onNoteEdit, onManualChange, onManualRowCommit } satisfies GridCellPayload;
-    }));
-    return row;
-  }), [data, groups, canUpdate, saving, manualDrafts, manualViolations, onCodeSave, onNoteEdit, onManualChange, onManualRowCommit]);
-  const columns = useMemo(() => groups.map((group) => ({ name: group.section.name, children: group.columns.map((column, index) => ({ prop: `g${group.section.id}_c${index}`, name: column.kind === 'DAY' ? `${column.day!.day} · ${column.day!.weekday}` : column.name, size: column.kind === 'DAY' ? 88 : column.kind === 'ADMIN' ? (column.key === 'FULL_NAME' ? 220 : column.key === 'TITLE' ? 170 : 130) : 120, ...(column.kind === 'ADMIN' ? { pin: 'colPinStart' as const } : {}), cellTemplate: Template(AttendanceGridCell) })) })), [groups]);
-  return <Card className={`overflow-hidden border-[var(--border)] bg-white shadow-sm print:overflow-visible ${fullScreen ? 'flex min-h-0 flex-1 flex-col' : 'hidden md:block print:block'}`}>
-    <div className="border-b bg-[var(--card)] px-4 py-3 text-xs text-[var(--muted-foreground)] print:hidden">Bảng dạng lưới · dùng phím mũi tên để di chuyển giữa các ô. Chọn ô để mở thao tác hiện có; nhập liệu và lưu vẫn theo quy tắc hiện tại.</div>
-    <div className={`min-h-[24rem] overflow-hidden print:hidden ${fullScreen ? 'min-h-0 flex-1' : 'h-[calc(100vh-21rem)] max-h-[72vh]'}`}>
-      <RevoGrid className="attendance-revogrid h-full w-full" columns={columns} source={gridRows} readonly range={false} rowSize={52} frameSize={10} canMoveColumns={false} canFocus accessible theme="compact"/>
-    </div>
-    <div className="hidden overflow-visible print:block">
-      <table className="w-full border-collapse text-[9px]"><thead><tr>{groups.flatMap((group) => group.columns.map((column) => <th key={`${group.section.id}:${column.key}`} className="border border-slate-500 bg-slate-100 p-1 text-center">{group.section.name}<br/>{column.kind === 'DAY' ? `${column.day!.day} ${column.day!.weekday}` : column.name}</th>))}</tr></thead>
-        <tbody>{data.staff.map((person) => <tr key={person.key}>{groups.flatMap((group) => group.columns.map((column) => {
-          let text: unknown = '';
-          if (column.kind === 'ADMIN') text = adminValue(person, column.key);
-          else if (column.kind === 'DAY') { const entry = data.entries[cellKey(person.key, column.day!.date)]; text = `${entryCodes(entry).join('+')}${entry?.note ? ` · ${entry.note}` : ''}`; }
-          else if (column.kind === 'MANUAL') { const key = manualCellKey(person.key, column.column!.id); text = manualDrafts[key] ?? data.manualValues[key] ?? ''; }
-          else text = data.rowValues[person.key]?.[column.key];
-          return <td key={`${group.section.id}:${column.key}`} className="border border-slate-400 p-1 text-center">{typeof text === 'number' ? numberLabel(text) : text == null ? '' : String(text)}</td>;
-        }))}</tr>)}</tbody></table>
+  const groups = useMemo(() => tableGroups(data, hiddenSections), [data, hiddenSections]); const columns = useMemo(() => groups.flatMap((group) => group.columns), [groups]);
+  // Tiêu đề nhiều tầng theo cấu hình nhóm: phần → nhóm (lồng nhau) → cột → hàng thứ/loại cột.
+  const header = useMemo(() => {
+    const groupsById = new Map((data.columnGroups ?? []).map((group) => [group.id, group]));
+    const built = buildAttendanceHeader(columns.map((column) => ({ sectionId: column.section.id, name: column.name, path: column.column ? attendanceGroupPath(column.column.groupId, groupsById) : [] })), (sectionId) => { const section = data.sections.find((item) => item.id === sectionId); return { name: section?.name ?? '', color: section?.color ?? '#64748b' }; });
+    const rowHeights = Array.from({ length: built.rows }, (_, row) => row === 0 ? HEADER_H.section : row <= built.depth ? HEADER_H.group : HEADER_H.leaf);
+    const rowTops = rowHeights.map((_, row) => rowHeights.slice(0, row).reduce((sum, height) => sum + height, 0));
+    return { ...built, rowHeights, rowTops, infoTop: rowHeights.reduce((sum, height) => sum + height, 0) };
+  }, [columns, data.columnGroups, data.sections]);
+  // Làm nổi bật giao điểm nhân viên × ngày khi rê chuột/thao tác (xem duty-attendance-rest.ts).
+  const tableRef = useRef<HTMLTableElement>(null);
+  const hoverCss = useMemo(() => attendanceHoverCss(columns.filter((column) => column.kind === 'DAY').map((column) => column.day!.date)), [columns]);
+  const trackColumn = (event: { target: EventTarget | null }) => { if (tableRef.current) setAttendanceHoverColumn(tableRef.current, attendanceHoverColumn(event.target, tableRef.current)); };
+  const dayTone = (day: AttendanceDate) => day.holidayName ? 'border-amber-400 bg-amber-50 text-amber-900' : day.isWorkingOverride ? 'border-emerald-400 bg-emerald-50 text-emerald-900' : day.isWeekend ? 'border-rose-400 bg-rose-50 text-rose-800' : 'border-[var(--border)] bg-white text-[var(--muted-foreground)]';
+  return <Card className={`overflow-hidden border-[var(--border)] bg-white shadow-sm print:block ${fullScreen ? 'flex min-h-0 flex-1 flex-col' : 'hidden md:block'}`}>
+    <div className="border-b border-[var(--border)] bg-[var(--card)] px-4 py-3 print:hidden"><div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-xs"><div className="flex flex-wrap items-center gap-3 text-[var(--muted-foreground)]"><span className="inline-flex items-center gap-1.5 font-semibold text-[var(--muted-foreground)]"><CalendarDays className="h-4 w-4 text-sky-700" /> Các phần bảng được khai báo riêng</span><span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-rose-500" /> Thứ Bảy, Chủ nhật</span><span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-amber-400" /> Lễ / ngày nghỉ</span><span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> Ngày làm bù / hoán đổi</span><span className="inline-flex items-center gap-1"><LockKeyhole className="h-3.5 w-3.5" /> Ô đã khóa theo cấu hình</span></div><span className="text-[var(--muted-foreground)]">Thông tin hành chính luôn được cố định bên trái; kéo ngang để xem các phần khác.</span></div></div>
+    <div className={`min-h-[24rem] overflow-auto bg-[var(--card)]/40 [-webkit-overflow-scrolling:touch] print:max-h-none print:overflow-visible ${fullScreen ? 'min-h-0 flex-1 max-h-none' : 'max-h-[calc(100vh-18rem)]'}`}>
+      <style>{hoverCss}</style>
+      <table ref={tableRef} onMouseOver={trackColumn} onFocus={trackColumn} onMouseLeave={() => setAttendanceHoverColumn(tableRef.current, null)} className={`${ATTENDANCE_BOARD_CLASS} min-w-max table-auto border-2 border-[var(--border)] border-separate border-spacing-0 text-[13px]`}>
+        <colgroup>{columns.map((column) => <col key={column.key + column.section.id} style={{ width: column.key === 'FULL_NAME' ? 240 : column.key === 'TITLE' ? 176 : column.key === 'EMPLOYEE_TYPE' ? 150 : column.key === 'DEPARTMENT' ? 184 : column.key === 'USERNAME' ? 130 : column.kind === 'ADMIN' ? 56 : column.kind === 'DAY' ? 56 : column.kind === 'MANUAL' && column.column?.dataType === 'TEXT' ? undefined : 104 }} />)}</colgroup>
+        <thead>
+          {header.rowHeights.map((height, row) => <tr key={row} style={{ height }} className={row === 0 ? 'text-xs uppercase tracking-wide' : 'text-xs'}>{header.cells.filter((cell) => cell.row === row).map((cell) => {
+            const top = header.rowTops[cell.row];
+            if (cell.kind === 'SECTION') { const section = columns[cell.col]!.section; return <th key={`s${cell.col}`} colSpan={cell.colSpan} className={`sticky z-20 border-b border-r border-white/40 px-3 text-center font-bold ${section.kind === 'ADMIN' ? `left-0 z-[60] ${data.multiDepartment ? 'min-w-[786px]' : 'min-w-[602px]'}` : ''}`} style={{ top, backgroundColor: section.color, color: foreground(section.color) }}>{cell.text}</th>; }
+            if (cell.kind === 'GROUP') return <th key={`g${cell.row}:${cell.col}`} colSpan={cell.colSpan} title={cell.text} className={`sticky z-20 border-b border-r px-2 text-center font-bold ${cell.color ? 'border-white/40' : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)]'}`} style={{ top, ...(cell.color ? { backgroundColor: cell.color, color: attendanceForeground(cell.color) } : {}) }}><span className="line-clamp-2 leading-tight">{cell.text}</span></th>;
+            const column = columns[cell.col]!;
+            return <th key={`l${cell.col}`} rowSpan={cell.rowSpan} data-col={column.kind === 'DAY' ? column.day!.date : undefined} data-col-top={column.kind === 'DAY' ? '' : undefined} className={`sticky z-20 border-b border-r px-2 text-center font-bold ${pinnedAdminClass(column, data.showEmployeeType !== false)} ${column.kind === 'DAY' ? dayTone(column.day!) : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)]'}`} style={{ top }} title={column.kind === 'FORMULA' ? column.column?.formula : column.kind === 'MANUAL' ? column.column?.placeholder : column.kind === 'SYMBOL' ? column.name : undefined}>{column.kind === 'SYMBOL' ? <span className="block truncate">{column.key}</span> : <span className="line-clamp-3 leading-tight">{column.name}</span>}</th>;
+          })}</tr>)}
+          <tr style={{ height: HEADER_H.info }} className="text-[11px]">{columns.map((column) => <th key={column.key + column.section.id} data-col={column.kind === 'DAY' ? column.day!.date : undefined} className={`sticky z-20 border-b border-r px-1 text-center ${pinnedAdminClass(column, data.showEmployeeType !== false)} ${column.kind === 'DAY' ? dayTone(column.day!) : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)]'}`} style={{ top: header.infoTop }}>{column.kind === 'DAY' ? column.day!.weekday : column.kind === 'SYMBOL' ? data.codes.find((code) => code.code.toUpperCase() === column.key)?.name : column.kind === 'FORMULA' ? 'Công thức' : column.kind === 'MANUAL' ? 'Tự nhập' : ''}</th>)}</tr>
+        </thead>
+        <tbody>{data.staff.map((person, index) => <tr key={person.key} onBlur={(event) => { if (leavesContainer(event.currentTarget, event.relatedTarget)) onManualRowCommit(person.key); }} className={index % 2 ? 'bg-[var(--card)]' : 'bg-white'}>{columns.map((column) => {
+          if (column.kind === 'ADMIN') return <td key={column.key + column.section.id} className={`border-b border-r border-[var(--border)] px-3 py-2 ${pinnedAdminClass(column, data.showEmployeeType !== false)} ${index % 2 ? 'bg-[var(--card)]' : 'bg-white'} ${column.key === 'FULL_NAME' ? 'font-semibold' : 'text-center'} ${column.key === 'USERNAME' ? 'font-mono text-xs text-[var(--muted-foreground)]' : ''}`}>{adminValue(person, column.key)}</td>;
+          if (column.kind === 'DAY') { const day = column.day!; const entry = data.entries[cellKey(person.key, day.date)]; return <td key={column.key} data-col={day.date} className={`border-b border-r px-1 py-1 text-center ${dayTone(day)}`}><div className="flex items-center justify-center gap-0.5"><CodeMultiSelect data={data} person={person} date={day} value={entryCodes(entry)} disabled={!canUpdate || saving || day.isLocked} saving={saving} onSave={(codes) => onCodeSave({ userId: person.id, departmentId: person.departmentId, staffKey: person.key, workDate: day.date, codes })} /><button type="button" aria-label={`Ghi chú ngày ${person.fullName}, ngày ${day.day}`} title={entry?.note ? 'Sửa ghi chú ngày' : 'Thêm ghi chú ngày'} disabled={!canUpdate || saving || day.isLocked} onClick={() => onNoteEdit({ userId: person.id, departmentId: person.departmentId, staffKey: person.key, workDate: day.date, code: entry?.code || undefined, note: entry?.note ?? '', fullName: person.fullName, day: day.day })} className={`relative rounded-md p-1 text-[var(--muted-foreground)] transition hover:bg-sky-100 hover:text-sky-800 disabled:cursor-not-allowed disabled:opacity-35 ${entry?.note ? 'text-sky-700' : ''}`}><MessageSquare className="h-3.5 w-3.5" />{entry?.note ? <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-sky-600" /> : null}</button></div></td>; }
+          if (column.kind === 'MANUAL') { const key = manualCellKey(person.key, column.column!.id); const value = manualDrafts[key] ?? data.manualValues[key] ?? ''; const violation = manualViolations[key] ?? []; return <td key={column.key} className={`border-b border-r px-1.5 py-1 text-center ${violation.length ? 'border-rose-400 bg-rose-50' : 'border-[var(--border)] bg-violet-50/20'}`}><ManualInput person={person} column={column.column!} data={data} value={value} violation={violation} disabled={!canUpdate} onChange={(value) => onManualChange(key, value)} /></td>; }
+          const value = data.rowValues[person.key]?.[column.key]; return <td key={column.key} className={`border-b border-r px-2 py-2 text-center font-medium ${column.kind === 'FORMULA' ? 'border-[var(--border)] bg-indigo-50/30 text-indigo-900' : 'border-[var(--border)] bg-emerald-50/35 text-emerald-900'}`}>{typeof value === 'number' && value === 0 ? '' : value === undefined ? '' : numberLabel(value)}</td>;
+        })}</tr>)}</tbody>
+      </table>
     </div>
   </Card>;
 }
