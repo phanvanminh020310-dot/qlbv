@@ -387,6 +387,8 @@ export default function RolesPage() {
               <div className="border-b px-4 py-2">
                 <button
                   type="button"
+                  aria-expanded={showMembers}
+                  aria-controls="role-members-list"
                   className="flex w-full items-center gap-2 text-left text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                   onClick={() => setShowMembers((s) => !s)}
                 >
@@ -395,7 +397,7 @@ export default function RolesPage() {
                   <span className="ml-auto">{showMembers ? '▲ thu gọn' : '▼ xem danh sách'}</span>
                 </button>
                 {showMembers ? (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
+                  <div id="role-members-list" className="mt-2 flex flex-wrap gap-1.5">
                     {(roleDetail.data?.members ?? []).length === 0 ? (
                       <span className="text-xs text-[var(--muted-foreground)]">Chưa có ai — có thể xoá nếu không dùng.</span>
                     ) : (

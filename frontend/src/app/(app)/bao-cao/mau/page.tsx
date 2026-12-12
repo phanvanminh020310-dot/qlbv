@@ -138,7 +138,7 @@ export default function ReportTemplatesPage() {
   const [creating, setCreating] = useState(false);
   const [formulaCheck, setFormulaCheck] = useState<string | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['report-templates'],
     queryFn: () => apiFetch<Paginated<Template>>('/reports/templates?pageSize=100'),
   });
@@ -276,6 +276,14 @@ export default function ReportTemplatesPage() {
               <Skeleton key={i} className="h-10" />
             ))}
           </div>
+        ) : isError ? (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
+            <div>
+              <div className="font-semibold">Không tải được danh sách mẫu báo cáo</div>
+              <div className="text-sm text-[var(--muted-foreground)]">Thử tải lại trước khi chỉnh sửa hoặc tạo mẫu.</div>
+            </div>
+            <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>{isFetching ? 'Đang tải…' : 'Thử lại'}</Button>
+          </div>
         ) : (data?.items.length ?? 0) === 0 ? (
           <EmptyState title="Chưa có mẫu báo cáo nào" description="Tạo mẫu đầu tiên, sau đó gán cho khoa tương ứng." />
         ) : (
@@ -358,16 +366,16 @@ export default function ReportTemplatesPage() {
 
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="space-y-1.5">
-            <Label>Mã mẫu *</Label>
-            <Input value={String(meta.code ?? '')} disabled={!creating} onChange={(e) => setMeta((s) => ({ ...s, code: e.target.value.toUpperCase() }))} />
+            <Label htmlFor="report-template-code">Mã mẫu *</Label>
+            <Input id="report-template-code" value={String(meta.code ?? '')} disabled={!creating} onChange={(e) => setMeta((s) => ({ ...s, code: e.target.value.toUpperCase() }))} />
           </div>
           <div className="space-y-1.5">
-            <Label>Tên mẫu *</Label>
-            <Input value={String(meta.name ?? '')} onChange={(e) => setMeta((s) => ({ ...s, name: e.target.value }))} />
+            <Label htmlFor="report-template-name">Tên mẫu *</Label>
+            <Input id="report-template-name" value={String(meta.name ?? '')} onChange={(e) => setMeta((s) => ({ ...s, name: e.target.value }))} />
           </div>
           <div className="space-y-1.5">
-            <Label>Khoa *</Label>
-            <SearchableSelect value={String(meta.departmentId ?? '')} onChange={(e) => setMeta((s) => ({ ...s, departmentId: Number(e.target.value) }))}>
+            <Label htmlFor="report-template-department">Khoa *</Label>
+            <SearchableSelect id="report-template-department" value={String(meta.departmentId ?? '')} onChange={(e) => setMeta((s) => ({ ...s, departmentId: Number(e.target.value) }))}>
               <option value="">— Chọn khoa —</option>
               {(departments ?? []).map((d) => (
                 <option key={d.id} value={d.id}>
@@ -378,16 +386,16 @@ export default function ReportTemplatesPage() {
             </SearchableSelect>
           </div>
           <div className="space-y-1.5">
-            <Label>Tiêu đề in trên báo cáo</Label>
-            <Input value={String(meta.title ?? '')} onChange={(e) => setMeta((s) => ({ ...s, title: e.target.value }))} />
+            <Label htmlFor="report-template-title">Tiêu đề in trên báo cáo</Label>
+            <Input id="report-template-title" value={String(meta.title ?? '')} onChange={(e) => setMeta((s) => ({ ...s, title: e.target.value }))} />
           </div>
           <div className="space-y-1.5">
-            <Label>Phụ đề</Label>
-            <Input value={String(meta.subtitle ?? '')} onChange={(e) => setMeta((s) => ({ ...s, subtitle: e.target.value }))} />
+            <Label htmlFor="report-template-subtitle">Phụ đề</Label>
+            <Input id="report-template-subtitle" value={String(meta.subtitle ?? '')} onChange={(e) => setMeta((s) => ({ ...s, subtitle: e.target.value }))} />
           </div>
           <div className="space-y-1.5">
-            <Label>Kỳ mặc định</Label>
-            <Select value={String(meta.defaultPeriod ?? 'week')} onChange={(e) => setMeta((s) => ({ ...s, defaultPeriod: e.target.value }))}>
+            <Label htmlFor="report-template-period">Kỳ mặc định</Label>
+            <Select id="report-template-period" value={String(meta.defaultPeriod ?? 'week')} onChange={(e) => setMeta((s) => ({ ...s, defaultPeriod: e.target.value }))}>
               {['day', 'week', 'month', 'quarter', 'year'].map((p) => (
                 <option key={p} value={p}>
                   {p}
@@ -396,8 +404,8 @@ export default function ReportTemplatesPage() {
             </Select>
           </div>
           <div className="space-y-1.5 sm:col-span-3">
-            <Label>Ghi chú chân báo cáo</Label>
-            <Textarea rows={2} value={String(meta.footerNote ?? '')} onChange={(e) => setMeta((s) => ({ ...s, footerNote: e.target.value }))} />
+            <Label htmlFor="report-template-footer">Ghi chú chân báo cáo</Label>
+            <Textarea id="report-template-footer" rows={2} value={String(meta.footerNote ?? '')} onChange={(e) => setMeta((s) => ({ ...s, footerNote: e.target.value }))} />
           </div>
           <label className="flex items-center gap-2 text-sm">
             <Switch checked={Boolean(meta.active)} onCheckedChange={(v) => setMeta((s) => ({ ...s, active: v }))} />

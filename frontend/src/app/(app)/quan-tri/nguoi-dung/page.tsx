@@ -157,6 +157,7 @@ export default function UsersPage() {
 
   const [roleTarget, setRoleTarget] = useState<Record<string, unknown> | null>(null);
   const [roleCodes, setRoleCodes] = useState<string[]>([]);
+  const [confirmRoleDiscard, setConfirmRoleDiscard] = useState(false);
   const [scopeTarget, setScopeTarget] = useState<Record<string, unknown> | null>(null);
   const [scopeDeptIds, setScopeDeptIds] = useState<number[]>([]);
   const [permsTarget, setPermsTarget] = useState<Record<string, unknown> | null>(null);
@@ -297,6 +298,15 @@ export default function UsersPage() {
     },
     onError: (err) => toast.error((err as Error).message),
   });
+
+  const originalRoleCodes = roleTarget ? parseUserRoles(roleTarget.roles).map((role) => role.code).sort() : [];
+  const currentRoleCodes = [...new Set(roleCodes.filter(Boolean))].sort();
+  const roleAssignmentDirty = !!roleTarget && (originalRoleCodes.length !== currentRoleCodes.length || originalRoleCodes.some((code, index) => code !== currentRoleCodes[index]));
+  const closeRoleDialog = () => {
+    if (setRoles.isPending) return;
+    if (roleAssignmentDirty) setConfirmRoleDiscard(true);
+    else setRoleTarget(null);
+  };
 
   /** Những vai trò cấp cao đang được chọn — hiển thị cảnh báo trong dialog gán vai trò. */
   const highPrivilegePicked = useMemo(
@@ -486,12 +496,12 @@ export default function UsersPage() {
       {/* Gán vai trò */}
       <Dialog
         open={!!roleTarget}
-        onClose={() => setRoleTarget(null)}
+        onClose={closeRoleDialog}
         title={`Gán vai trò: ${String(roleTarget?.fullName ?? '')}`}
         description="Vai trò quyết định tập quyền và phạm vi số liệu được xem. Người dùng nhận HỢP NHẤT quyền của mọi vai trò được gán và phạm vi RỘNG NHẤT."
         footer={
           <>
-            <Button variant="outline" onClick={() => setRoleTarget(null)}>
+            <Button variant="outline" onClick={closeRoleDialog} disabled={setRoles.isPending}>
               Huỷ
             </Button>
             <Button
@@ -567,7 +577,7 @@ export default function UsersPage() {
             </Button>
             <Button
               loading={setScopes.isPending}
-              disabled={userDetail.isLoading}
+              disabled={userDetail.isLoading || userDetail.isError}
               onClick={() => scopeTarget && setScopes.mutate({ id: Number(scopeTarget.id), departmentIds: scopeDeptIds })}
             >
               Lưu phạm vi
@@ -576,7 +586,12 @@ export default function UsersPage() {
         }
       >
         <div className="max-h-[50vh] space-y-1 overflow-y-auto">
-          {(departments ?? []).map((d) => {
+          {userDetail.isError ? (
+            <div role="alert" className="flex items-center justify-between gap-3 p-3 text-sm">
+              <span>Không tải được phạm vi khoa hiện tại; lưu bị khoá để tránh xoá nhầm phạm vi.</span>
+              <Button size="sm" variant="outline" onClick={() => void userDetail.refetch()}>Thử lại</Button>
+            </div>
+          ) : (departments ?? []).map((d) => {
             const checked = scopeDeptIds.includes(d.id);
             return (
               <label key={d.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-[var(--muted)]">
@@ -658,6 +673,7 @@ export default function UsersPage() {
             ) : (
               <>
                 <input
+                  aria-label="Tìm quyền hiệu lực theo tên hoặc mã"
                   className="w-full rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
                   placeholder="Tìm nhanh quyền…"
                   value={permKeyword}
@@ -693,10 +709,26 @@ export default function UsersPage() {
               </>
             )}
           </div>
+        ) : effective.isError ? (
+          <div role="alert" className="flex items-center justify-between gap-3 p-4 text-sm">
+            <span>Không tải được quyền hiệu lực của tài khoản.</span>
+            <Button size="sm" variant="outline" disabled={effective.isFetching} onClick={() => void effective.refetch()}>
+              {effective.isFetching ? 'Đang tải…' : 'Thử lại'}
+            </Button>
+          </div>
         ) : (
-          <div className="p-4 text-sm text-[var(--muted-foreground)]">Không tải được dữ liệu.</div>
+          <div className="p-4 text-sm text-[var(--muted-foreground)]">Chưa có dữ liệu quyền để hiển thị.</div>
         )}
       </Dialog>
+
+      <ConfirmDialog
+        open={confirmRoleDiscard}
+        title="Bỏ thay đổi vai trò?"
+        message={<>Thay đổi vai trò của <b>{String(roleTarget?.fullName ?? '')}</b> chưa được lưu và sẽ bị mất nếu đóng hộp thoại.</>}
+        confirmText="Bỏ thay đổi"
+        onClose={() => setConfirmRoleDiscard(false)}
+        onConfirm={() => { setConfirmRoleDiscard(false); setRoleTarget(null); }}
+      />
 
       <ConfirmDialog
         open={!!resetTarget}

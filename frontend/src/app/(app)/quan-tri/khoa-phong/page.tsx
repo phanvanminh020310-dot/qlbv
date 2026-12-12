@@ -62,7 +62,7 @@ export default function DepartmentsPage() {
   const [form, setForm] = useState<Record<string, unknown>>(emptyForm(null, 1));
   const [deleting, setDeleting] = useState<Department | null>(null);
 
-  const { data: tree, isLoading } = useQuery({
+  const { data: tree, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['departments-tree'],
     queryFn: () => apiFetch<Department[]>('/departments/tree?includeInactive=true'),
   });
@@ -159,7 +159,11 @@ export default function DepartmentsPage() {
         >
           <button
             type="button"
-            className="flex size-5 items-center justify-center rounded text-[var(--muted-foreground)]"
+            disabled={!hasChildren}
+            aria-label={`${isOpen ? 'Thu gọn' : 'Mở rộng'} ${node.name}`}
+            aria-expanded={hasChildren ? isOpen : undefined}
+            aria-controls={hasChildren ? `department-children-${node.id}` : undefined}
+            className="flex size-5 items-center justify-center rounded text-[var(--muted-foreground)] disabled:cursor-default"
             onClick={() =>
               setExpanded((prev) => {
                 const next = new Set(prev);
@@ -168,7 +172,6 @@ export default function DepartmentsPage() {
                 return next;
               })
             }
-            aria-label={isOpen ? 'Thu gọn' : 'Mở rộng'}
           >
             {hasChildren ? isOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" /> : <span className="size-3.5" />}
           </button>
@@ -190,7 +193,9 @@ export default function DepartmentsPage() {
             </button>
           ) : null}
         </div>
-        {hasChildren && isOpen ? node.children?.map((child) => renderNode(child, depth + 1)) : null}
+        <div id={`department-children-${node.id}`} hidden={!hasChildren || !isOpen}>
+          {hasChildren && isOpen ? node.children?.map((child) => renderNode(child, depth + 1)) : null}
+        </div>
       </div>
     );
   };
@@ -225,6 +230,11 @@ export default function DepartmentsPage() {
               {Array.from({ length: 8 }).map((_, i) => (
                 <Skeleton key={i} className="h-8" />
               ))}
+            </div>
+          ) : isError ? (
+            <div role="alert" className="space-y-3 p-3">
+              <div className="font-medium">Không tải được danh mục khoa/phòng.</div>
+              <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>{isFetching ? 'Đang tải…' : 'Thử lại'}</Button>
             </div>
           ) : flat.length === 0 ? (
             <EmptyState title="Chưa có đơn vị nào" description="Bấm “Thêm đơn vị gốc” để bắt đầu." />

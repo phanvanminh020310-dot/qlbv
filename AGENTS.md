@@ -46,7 +46,9 @@
   KHÔNG stage: `ARENA_HANDOFF.md`, `Huong_dan_khoa_nhap_bang_cham_cong.docx`, tệp tạm/ảnh debug, thay đổi chỉ đổi mode.
   Chạy `chmod +x deploy/*.sh` trước khi commit để không lẫn thay đổi mode.
 - Thông điệp commit tiếng Việt, dòng đầu nói kết quả cho người dùng; thân nêu nguyên nhân + cách sửa + test.
-- Cập nhật `.ai/STATE.md` (§0 tóm tắt mới nhất, §4 thêm một dòng lịch sử, §6 việc mở) **trong cùng commit** với code.
+- **Quy tắc batching mới theo yêu cầu người dùng:** khi người dùng yêu cầu tiếp tục nhiều việc, làm khoảng **10 task nhỏ, độc lập và đã kiểm chứng** trong cùng một lượt/batch rồi mới tạo **một commit và một lần push**; không commit/push sau từng task nhỏ, không dừng ngang khi chưa đủ batch nếu vẫn còn việc phù hợp. Giữ checklist/task count ngắn trong `.ai/STATE.md`; nếu môi trường chặn hoặc rủi ro thật sự cần dừng thì giữ thay đổi an toàn và báo chính xác số task đã xong/chưa xong.
+- Chạy kiểm tra liên quan sau từng nhóm sửa; trước commit chạy typecheck/build và kiểm thử phù hợp cho cả batch. Chỉ stage các file thuộc batch.
+- Cập nhật `.ai/STATE.md` (§0 tóm tắt mới nhất, §4 một dòng batch có liệt kê các task, §6 việc mở) **trong cùng commit** với code.
   Sửa STATE.md bằng chỉnh sửa có chọn lọc (python `str.replace` + assert) — **không** `sed` toàn tệp.
 
 ## 3. Cơ sở dữ liệu & migration

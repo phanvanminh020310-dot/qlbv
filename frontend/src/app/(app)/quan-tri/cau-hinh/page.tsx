@@ -115,7 +115,7 @@ export default function SettingsPage() {
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["settings"],
     queryFn: () => apiFetch<SettingsResponse>("/settings"),
   });
@@ -438,6 +438,11 @@ export default function SettingsPage() {
 
       {isLoading ? (
         <Skeleton className="h-96" />
+      ) : isError ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
+          <div><div className="font-semibold">Không tải được cấu hình hệ thống</div><div className="text-sm text-[var(--muted-foreground)]">Chưa thể đọc hoặc sửa cấu hình. Thử tải lại.</div></div>
+          <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>{isFetching ? 'Đang tải…' : 'Thử lại'}</Button>
+        </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
           <Card className="h-fit p-2">
@@ -445,6 +450,7 @@ export default function SettingsPage() {
               <button
                 key={g.group}
                 type="button"
+                aria-pressed={activeGroup === g.group}
                 onClick={() => setActiveGroup(g.group)}
                 className={cn(
                   "flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors",
