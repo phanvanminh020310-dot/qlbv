@@ -107,7 +107,7 @@ export default function ReportViewPage() {
   const [confirmUnlock, setConfirmUnlock] = useState<SnapshotRow | null>(null);
   const [viewSnapshot, setViewSnapshot] = useState<SnapshotRow | null>(null);
 
-  const { data: snapshotDetail, isLoading: loadingSnapshot } = useQuery({
+  const { data: snapshotDetail, isLoading: loadingSnapshot, isError: snapshotDetailError, refetch: refetchSnapshotDetail, isFetching: fetchingSnapshotDetail } = useQuery({
     queryKey: ['report-snapshot', viewSnapshot?.id],
     enabled: !!viewSnapshot,
     queryFn: () =>
@@ -142,7 +142,7 @@ export default function ReportViewPage() {
     queryFn: () => apiFetch<ReportBuild>(`/reports/view?${query}`),
   });
 
-  const { data: snapshots } = useQuery({
+  const { data: snapshots, isLoading: loadingSnapshots, isError: snapshotListError, refetch: refetchSnapshots, isFetching: fetchingSnapshots } = useQuery({
     queryKey: ['report-snapshots', activeTemplateId],
     enabled: showSnapshots && !!activeTemplateId,
     queryFn: () => apiFetch<Paginated<SnapshotRow>>(`/reports/snapshots?templateId=${activeTemplateId}&pageSize=50`),
@@ -293,7 +293,14 @@ export default function ReportViewPage() {
         title="Bản chốt số liệu báo cáo"
         description="Số liệu được lưu lại nguyên trạng theo kỳ — không bị ảnh hưởng khi sửa số liệu về sau"
       >
-        {!snapshots || snapshots.items.length === 0 ? (
+        {loadingSnapshots ? (
+          <Skeleton className="h-24" />
+        ) : snapshotListError ? (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-300 p-3 dark:border-rose-900">
+            <span>Không tải được danh sách bản chốt. Thử lại trước khi tạo hoặc đổi trạng thái bản chốt.</span>
+            <Button variant="outline" disabled={fetchingSnapshots} onClick={() => void refetchSnapshots()}>{fetchingSnapshots ? 'Đang tải…' : 'Thử lại'}</Button>
+          </div>
+        ) : !snapshots || snapshots.items.length === 0 ? (
           <EmptyState
             title="Chưa có bản chốt nào"
             description="Bấm “Chốt số liệu kỳ này” để lưu lại số liệu hiện tại kèm dấu thời gian và người chốt."
@@ -342,7 +349,14 @@ export default function ReportViewPage() {
         title={viewSnapshot ? `Số liệu đã chốt: ${viewSnapshot.title}` : 'Số liệu đã chốt'}
         description="Nguyên trạng số liệu tại thời điểm chốt — không đổi dù số liệu nhập về sau có sửa"
       >
-        {loadingSnapshot || !snapshotDetail ? (
+        {loadingSnapshot ? (
+          <Skeleton className="h-72" />
+        ) : snapshotDetailError ? (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-300 p-3 dark:border-rose-900">
+            <span>Không tải được dữ liệu của bản chốt.</span>
+            <Button variant="outline" disabled={fetchingSnapshotDetail} onClick={() => void refetchSnapshotDetail()}>{fetchingSnapshotDetail ? 'Đang tải…' : 'Thử lại'}</Button>
+          </div>
+        ) : !snapshotDetail ? (
           <Skeleton className="h-72" />
         ) : (
           <div className="space-y-3">
