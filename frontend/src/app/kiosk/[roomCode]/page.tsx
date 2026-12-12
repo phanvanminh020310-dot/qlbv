@@ -629,13 +629,15 @@ export default function KioskPage() {
       {/* Cảnh báo khi người dùng thoát toàn màn hình */}
       {showExitWarning && (
         <div
-          onClick={() => KioskLockdown.enterFullscreen()}
-          className="app-viewport-fixed app-safe-overlay fixed inset-x-0 top-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-slate-950/95 backdrop-blur-xl p-6 text-center cursor-pointer"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="kiosk-fullscreen-warning-title"
+          className="app-viewport-fixed app-safe-overlay fixed inset-x-0 top-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-slate-950/95 backdrop-blur-xl p-6 text-center"
         >
           <div className="h-20 w-20 rounded-3xl bg-amber-500/10 border-2 border-amber-500/40 text-amber-400 flex items-center justify-center mb-4">
             <Shield className="h-10 w-10 animate-pulse" />
           </div>
-          <h2 className="text-xl font-black text-white">
+          <h2 id="kiosk-fullscreen-warning-title" className="text-xl font-black text-white">
             MÁY TRẠM YÊU CẦU TOÀN MÀN HÌNH
           </h2>
           <p className="mt-2 text-xs text-slate-400 max-w-sm">
@@ -644,7 +646,9 @@ export default function KioskPage() {
           </p>
           <button
             type="button"
-            className="mt-6 px-6 py-2.5 rounded-xl bg-teal-600 text-white font-bold text-xs"
+            autoFocus
+            onClick={() => KioskLockdown.enterFullscreen()}
+            className="mt-6 px-6 py-2.5 rounded-xl bg-teal-600 text-white font-bold text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
             Khôi phục toàn màn hình
           </button>
