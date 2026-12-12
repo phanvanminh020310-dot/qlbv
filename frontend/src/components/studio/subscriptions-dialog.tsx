@@ -23,6 +23,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input, Label, Select } from '@/components/ui/input';
+import { confirmAction } from '@/components/ui/confirm-host';
 
 function fmtSize(bytes: number): string {
   if (bytes >= 1_048_576) return `${(bytes / 1_048_576).toFixed(1)} MB`;
@@ -190,8 +191,8 @@ export function SubscriptionsDialog({
                     variant="danger"
                     title="Xoá đăng ký"
                     disabled={remove.isPending}
-                    onClick={() => {
-                      if (window.confirm('Xoá đăng ký ấn bản này?')) remove.mutate(s.id);
+                    onClick={async () => {
+                      if (await confirmAction({ title: 'Xoá đăng ký ấn bản', message: 'Xoá đăng ký ấn bản này? Người nhận sẽ không còn nhận báo cáo định kỳ.' })) remove.mutate(s.id);
                     }}
                   >
                     <Trash2 className="size-3.5" />

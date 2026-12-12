@@ -11,6 +11,7 @@
  * Phím tắt: Ctrl+Z/Y, Ctrl+C/X/V/D, Ctrl+A, Del, mũi tên (Shift ×10, Alt ×0.1), Ctrl+S, Ctrl+P,
  * Ctrl+±/0, Ctrl+L (khoá), Ctrl+]/[ (lớp), F1 (trợ giúp). Nhấp đúp để sửa chữ trực tiếp.
  */
+import { confirmAction } from '@/components/ui/confirm-host';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   AlignCenter,
@@ -639,12 +640,13 @@ export function PrintDesigner({
     next.splice(pIdx + 1, 0, copy);
     setPages(next, pIdx + 1);
   };
-  const removePage = () => {
+  const removePage = async () => {
     if (pages.length === 1) {
       toast.error('Bản in phải có ít nhất một trang');
       return;
     }
-    if (!window.confirm(`Xoá "${page.name ?? `Trang ${pIdx + 1}`}" và toàn bộ ${page.elements.length} đối tượng trên trang?`)) return;
+    const ok = await confirmAction({ title: 'Xoá trang in', message: `Xoá “${page.name ?? `Trang ${pIdx + 1}`}” và toàn bộ ${page.elements.length} đối tượng trên trang? Có thể hoàn tác bằng Ctrl+Z trước khi lưu.` });
+    if (!ok) return;
     setPages(pages.filter((_, i) => i !== pIdx), Math.max(0, pIdx - 1));
   };
   const movePage = (dir: -1 | 1) => {
@@ -697,8 +699,8 @@ export function PrintDesigner({
       .catch(() => undefined);
   };
 
-  const close = () => {
-    if ((dirty || extraDirty) && !window.confirm('Thiết kế có thay đổi chưa lưu. Thoát mà không lưu?')) return;
+  const close = async () => {
+    if ((dirty || extraDirty) && !(await confirmAction({ title: 'Thoát trình thiết kế', message: 'Thiết kế có thay đổi chưa lưu. Thoát sẽ bỏ các thay đổi này.', confirmText: 'Thoát không lưu', cancelText: 'Ở lại' }))) return;
     if (window.document.fullscreenElement) void window.document.exitFullscreen().catch(() => undefined);
     onClose?.();
   };
@@ -732,6 +734,8 @@ export function PrintDesigner({
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => undefined);
   keyHandler.current = (e: KeyboardEvent) => {
     if (previewOpen || fontsOpen || infoOpen || helpOpen) return;
+    // Hộp xác nhận đang mở → phím Enter/Delete/Esc thuộc về hộp thoại, không tác động canvas.
+    if (document.querySelector('[data-confirm-host]')) return;
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
     if (mod && k === 's') {
@@ -1625,8 +1629,8 @@ export function PrintDesigner({
                       size="sm"
                       variant="ghost"
                       className="text-[var(--danger)]"
-                      onClick={() => {
-                        if (window.confirm('Thay toàn bộ thiết kế bằng mẫu trống?')) {
+                      onClick={async () => {
+                        if (await confirmAction({ title: 'Dùng mẫu trống', message: 'Thay toàn bộ thiết kế hiện tại bằng mẫu trống? Có thể hoàn tác bằng Ctrl+Z trước khi lưu.', confirmText: 'Thay bằng mẫu trống' })) {
                           apply(emptyDocument());
                           setSelectedIds([]);
                         }

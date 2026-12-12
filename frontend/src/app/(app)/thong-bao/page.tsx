@@ -39,6 +39,7 @@ import {
 import { apiFetch } from '@/lib/api';
 import { useRealtimeInvalidate } from '@/lib/realtime';
 import { cn, formatDateTime } from '@/lib/utils';
+import { confirmAction } from '@/components/ui/confirm-host';
 
 interface NotificationItem {
   id: number;
@@ -164,8 +165,8 @@ export default function NotificationsPage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => {
-                if (window.confirm('Xoá toàn bộ thông báo ĐÃ ĐỌC?')) removeRead.mutate();
+              onClick={async () => {
+                if (await confirmAction({ title: 'Xoá thông báo đã đọc', message: 'Xoá toàn bộ thông báo ĐÃ ĐỌC của bạn? Thông báo chưa đọc được giữ lại.', confirmText: 'Xoá đã đọc' })) removeRead.mutate();
               }}
               disabled={removeRead.isPending}
             >

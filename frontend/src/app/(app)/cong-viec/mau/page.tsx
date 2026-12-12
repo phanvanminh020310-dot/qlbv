@@ -13,6 +13,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input, Select, Switch, Textarea } from '@/components/ui/input';
 import { PRIORITY_LABEL, taskKeys, tasksApi, type TaskPriority, type TaskTemplate } from '@/lib/tasks';
 import { SearchableSelect } from '@/components/ui/search-select';
+import { confirmAction } from '@/components/ui/confirm-host';
 
 type Draft = { id: number | null; name: string; title: string; description: string; priority: TaskPriority; estimateHours: string; dueDays: string; checklist: string; labels: string; departmentId: string; active: boolean };
 const empty: Draft = { id: null, name: '', title: '', description: '', priority: 'NORMAL', estimateHours: '', dueDays: '', checklist: '', labels: '', departmentId: '', active: true };
@@ -87,7 +88,7 @@ export default function TaskTemplatesPage() {
                 {meta.data?.permissions.canAssign ? (
                   <>
                     <Button size="sm" variant="ghost" onClick={() => edit(t)}><Pencil /></Button>
-                    <Button size="sm" variant="ghost" className="text-red-600" onClick={() => confirm(`Xoá mẫu “${t.name}”?`) && remove.mutate(t.id)}><Trash2 /></Button>
+                    <Button size="sm" variant="ghost" className="text-red-600" aria-label={`Xoá mẫu ${t.name}`} onClick={async () => { if (await confirmAction({ title: 'Xoá mẫu công việc', message: `Xoá mẫu “${t.name}”? Các công việc đã tạo từ mẫu này không bị ảnh hưởng.` })) remove.mutate(t.id); }}><Trash2 /></Button>
                   </>
                 ) : null}
               </div>

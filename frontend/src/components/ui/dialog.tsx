@@ -42,7 +42,7 @@ export function Dialog({
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const focusableSelector = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
     const focusFirst = () => {
-      const preferred = dialog.querySelector<HTMLElement>('[autofocus]')
+      const preferred = dialog.querySelector<HTMLElement>('[autofocus],[data-autofocus]')
         ?? dialog.querySelector<HTMLElement>('input:not([disabled])')
         ?? dialog.querySelector<HTMLElement>('select:not([disabled])')
         ?? dialog.querySelector<HTMLElement>('textarea:not([disabled])')
@@ -143,6 +143,7 @@ export function ConfirmDialog({
   confirmText = 'Xác nhận',
   cancelText = 'Huỷ',
   loading,
+  tone = 'danger',
   onConfirm,
   onClose,
 }: {
@@ -152,6 +153,8 @@ export function ConfirmDialog({
   confirmText?: string;
   cancelText?: string;
   loading?: boolean;
+  /** danger = thao tác phá huỷ (xoá/ghi đè); primary = xác nhận thường. */
+  tone?: 'danger' | 'primary';
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -163,11 +166,15 @@ export function ConfirmDialog({
       size="sm"
       footer={
         <>
-          <button className="rounded-lg border px-3 py-1.5 text-sm" onClick={onClose} type="button">
+          <button className="min-h-9 rounded-lg border px-3 py-1.5 text-sm hover:bg-[var(--muted)]" onClick={onClose} type="button" data-confirm-cancel>
             {cancelText}
           </button>
           <button
-            className="rounded-lg bg-[var(--danger)] px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+            className={cn(
+              'min-h-9 rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-50',
+              tone === 'danger' ? 'bg-[var(--danger)] text-white hover:opacity-90' : 'bg-[var(--primary)] text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]',
+            )}
+            data-confirm-ok
             onClick={onConfirm}
             disabled={loading}
             type="button"
@@ -177,7 +184,7 @@ export function ConfirmDialog({
         </>
       }
     >
-      <div className="text-sm">{message}</div>
+      <div className="whitespace-pre-line text-sm leading-relaxed">{message}</div>
     </Dialog>
   );
 }

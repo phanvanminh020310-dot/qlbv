@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/input';
 import { apiFetch, openFileUrl } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cn, formatDateTime } from '@/lib/utils';
+import { confirmAction } from '@/components/ui/confirm-host';
 
 /* ---------------------------------------------------------------- Trao đổi */
 
@@ -85,8 +86,8 @@ export function CommentsPanel({ requestId }: { requestId: number }) {
                   {c.canDelete ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        if (window.confirm('Xoá trao đổi này?')) remove.mutate(c.id);
+                      onClick={async () => {
+                        if (await confirmAction({ title: 'Xoá trao đổi', message: 'Xoá trao đổi này khỏi hồ sơ bệnh án?' })) remove.mutate(c.id);
                       }}
                       className="ml-auto text-[var(--muted-foreground)] opacity-0 transition-opacity hover:text-[var(--destructive,#b91c1c)] group-hover:opacity-100"
                       title="Xoá trao đổi"
@@ -261,8 +262,8 @@ export function AttachmentsPanel({ requestId, finished }: { requestId: number; f
                 {a.canDelete ? (
                   <button
                     type="button"
-                    onClick={() => {
-                      if (window.confirm(`Xoá tệp "${a.fileName}"?`)) remove.mutate(a.id);
+                    onClick={async () => {
+                      if (await confirmAction({ title: 'Xoá tệp đính kèm', message: `Xoá tệp “${a.fileName}” khỏi hồ sơ bệnh án?` })) remove.mutate(a.id);
                     }}
                     className="rounded p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--destructive,#b91c1c)]"
                     title="Xoá tệp"

@@ -529,7 +529,7 @@ export default function MobileScanPage() {
                       <div className="w-48 h-64 rounded-[50%] border border-dashed border-teal-300/40"></div>
                     </div>
                   </div>
-                  <div className="absolute inset-x-8 top-12 h-1 bg-gradient-to-r from-transparent via-teal-400 to-transparent animate-bounce opacity-75 pointer-events-none"></div>
+                  <div className="absolute inset-x-8 top-12 h-0.5 rounded-full bg-teal-400 motion-safe:animate-bounce opacity-75 pointer-events-none"></div>
                 </>
               )}
 
@@ -560,7 +560,7 @@ export default function MobileScanPage() {
               )}
 
               {cameraState === "error" && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-gradient-to-b from-slate-900 to-black">
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-slate-950">
                   <AlertTriangle className="h-10 w-10 text-amber-400 mb-3" />
                   <p className="text-sm font-bold text-amber-200">
                     Chưa mở được camera trước

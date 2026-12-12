@@ -622,8 +622,8 @@ export default function KioskPage() {
     <div
       className={`app-viewport-min app-safe-page relative w-full max-w-full flex flex-col justify-between overflow-hidden select-none transition-colors duration-300 ${
         isDarkMode
-          ? "bg-gradient-to-b from-slate-950 via-slate-900 to-teal-950/40 text-slate-100"
-          : "bg-gradient-to-b from-slate-100 via-white to-teal-50 text-slate-900"
+          ? "bg-slate-950 text-slate-100"
+          : "bg-slate-50 text-slate-900"
       }`}
     >
       {/* Cảnh báo khi người dùng thoát toàn màn hình */}

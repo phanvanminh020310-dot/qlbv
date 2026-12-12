@@ -51,8 +51,8 @@ function WeekNavigator({ value, onChange }: { value: string; onChange: (week: st
 }
 
 function SummaryTile({ label, value, hint, tone = 'teal' }: { label: string; value: number; hint: string; tone?: 'teal' | 'blue' | 'amber' }) {
-  const style = tone === 'blue' ? 'border-blue-100 from-blue-50 to-white text-blue-800' : tone === 'amber' ? 'border-amber-100 from-amber-50 to-white text-amber-800' : 'border-teal-100 from-teal-50 to-white text-teal-800';
-  return <div className={`rounded-xl border bg-gradient-to-br p-4 shadow-sm ${style}`}><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p><p className="mt-1 text-3xl font-bold tabular-nums">{value}</p><p className="mt-1 text-xs text-slate-500">{hint}</p></div>;
+  const style = tone === 'blue' ? 'border-l-4 border-l-blue-500 text-blue-800' : tone === 'amber' ? 'border-l-4 border-l-amber-500 text-amber-800' : 'border-l-4 border-l-teal-500 text-teal-800';
+  return <div className={`rounded-xl border bg-[var(--card)] p-4 shadow-sm ${style}`}><p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">{label}</p><p className="mt-1 text-3xl font-bold tabular-nums">{value}</p><p className="mt-1 text-xs text-[var(--muted-foreground)]">{hint}</p></div>;
 }
 
 function RegisterDayButton({ day, registered, note, disabled, onClick }: { day: StaffLearningDay; registered: boolean; note?: string; disabled: boolean; onClick: () => void }) {

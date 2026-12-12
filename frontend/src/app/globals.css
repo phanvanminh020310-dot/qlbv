@@ -60,6 +60,7 @@
   --muted-foreground: #6b7280;
   --border: #e6e9ee;
   --primary: #0e9454;
+  --primary-hover: #0c7745;
   --primary-foreground: #ffffff;
   --accent: #e9f8f0;
   --accent-foreground: #0c7745;
@@ -80,6 +81,7 @@
   --muted-foreground: #94a3b8;
   --border: #1e293b;
   --primary: #34c07d;
+  --primary-hover: #6fd8a5;
   --primary-foreground: #06281a;
   --accent: #0f2e22;
   --accent-foreground: #a7eac8;
@@ -507,4 +509,21 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
 .dark .att-board tbody td button[aria-haspopup='dialog'].bg-emerald-50 {
   color: #d1fae5;
   background-color: #064e3b;
+}
+
+/* Focus bàn phím thống nhất (design brief §7): control tương tác có vòng focus rõ ở cả sáng/tối.
+   :where() giữ specificity 0 để component tự đặt focus ring riêng vẫn thắng. */
+:where(a, button, [role='button'], [role='tab'], [role='menuitem'], summary, [tabindex]:not([tabindex='-1'])):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Giảm chuyển động khi người dùng bật "reduce motion" trong hệ điều hành */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

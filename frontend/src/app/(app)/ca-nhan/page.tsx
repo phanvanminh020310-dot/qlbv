@@ -312,11 +312,11 @@ export default function ProfilePage() {
       ) : (
         <>
           {/* BANNER THÔNG TIN BÁC SĨ & TRẠNG THÁI KHUÔN MẶT KIOSK (TỐI ƯU CHO DI ĐỘNG) */}
-          <div className="relative overflow-hidden rounded-2xl border border-teal-200/70 dark:border-teal-900/50 bg-gradient-to-br from-teal-50/70 via-sky-50/50 to-indigo-50/40 dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 p-4 sm:p-6 shadow-sm">
+          <div className="relative overflow-hidden rounded-2xl border border-l-4 border-l-[var(--primary)] bg-[var(--card)] p-4 sm:p-6 shadow-sm">
             <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-6 text-center sm:text-left">
               {/* Avatar với nút chụp ảnh khuôn mặt nhanh */}
               <div className="relative group shrink-0">
-                <div className="size-20 sm:size-24 rounded-full overflow-hidden border-3 border-white dark:border-slate-800 shadow-md bg-gradient-to-br from-teal-500 to-emerald-600 flex items-center justify-center text-white font-bold text-xl sm:text-2xl">
+                <div className="size-20 sm:size-24 rounded-full overflow-hidden border-3 border-white dark:border-slate-800 shadow-md bg-[var(--primary)] flex items-center justify-center text-white font-bold text-xl sm:text-2xl">
                   {bioStatus?.avatarUrl ? (
                     <img
                       src={bioStatus.avatarUrl}

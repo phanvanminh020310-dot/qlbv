@@ -369,7 +369,7 @@ export default function UsersPage() {
           return (
             <article key={String(row.id)} className="space-y-3 px-4 py-4">
               <div className="flex min-w-0 items-start gap-3">
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 to-cyan-600 text-sm font-bold text-white shadow-sm">
+                <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--primary)] text-sm font-bold text-[var(--primary-foreground)] shadow-sm">
                   {userInitials(row.fullName)}
                 </span>
                 <div className="min-w-0 flex-1">

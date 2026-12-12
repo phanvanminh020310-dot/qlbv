@@ -667,7 +667,7 @@ export function ErdDiagram({ tables, loading }: { tables: SqlSchemaTable[]; load
         <div
           ref={wrapRef}
           className="absolute inset-0 touch-none select-none overflow-hidden"
-          style={{ backgroundColor: '#f8fafc', backgroundImage: 'radial-gradient(#cbd5e1 1px, transparent 1px)', backgroundSize: `${22 * view.k}px ${22 * view.k}px`, backgroundPosition: `${view.x}px ${view.y}px`, cursor: drag.current?.kind === 'pan' ? 'grabbing' : 'grab' }}
+          style={{ backgroundColor: 'var(--muted)', backgroundImage: 'radial-gradient(var(--border) 1px, transparent 1px)', backgroundSize: `${22 * view.k}px ${22 * view.k}px`, backgroundPosition: `${view.x}px ${view.y}px`, cursor: drag.current?.kind === 'pan' ? 'grabbing' : 'grab' }}
           onPointerDown={onDown}
           onPointerMove={onMove}
           onPointerUp={onUp}

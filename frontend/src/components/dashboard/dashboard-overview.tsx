@@ -162,12 +162,10 @@ export function DashboardOverview() {
 
   return (
     <section className="space-y-4" aria-label="Tổng quan vận hành">
-      <div className="relative overflow-hidden rounded-2xl border bg-gradient-to-r from-[#e6f7ee] via-white to-[#e8f2ff] px-5 py-5 text-[var(--foreground)] shadow-sm sm:px-7 sm:py-6 dark:from-[#0f2e22] dark:via-[var(--card)] dark:to-[#10203a]">
-        <div className="pointer-events-none absolute -right-14 -top-20 size-64 rounded-full bg-emerald-200/40 blur-2xl dark:bg-emerald-500/10" />
-        <div className="pointer-events-none absolute -bottom-24 left-1/3 size-64 rounded-full bg-sky-200/40 blur-3xl dark:bg-sky-500/10" />
+      <div className="relative overflow-hidden rounded-2xl border border-l-4 border-l-[var(--primary)] bg-[var(--card)] px-5 py-5 text-[var(--foreground)] shadow-sm sm:px-7 sm:py-6">
         <div className="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0">
-            <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-white/80 px-3 py-1 text-xs font-medium text-emerald-700 dark:border-emerald-800 dark:bg-transparent dark:text-emerald-300">
+            <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--accent)] px-3 py-1 text-xs font-medium text-[var(--accent-foreground)]">
               <LayoutDashboard className="size-3.5" /> Trung tâm điều hành
             </div>
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{greeting}{firstName ? `, ${firstName}` : ''}</h1>
@@ -262,7 +260,7 @@ export function DashboardOverview() {
               <div className="divide-y">
                 {data.recentAudit.slice(0, 5).map((item) => (
                   <div key={item.id} className="flex min-w-0 items-start gap-3 px-4 py-3">
-                    <span className="mt-1.5 size-2 shrink-0 rounded-full bg-gradient-to-br from-blue-500 to-cyan-400 shadow-sm shadow-blue-400/40" />
+                    <span className="mt-1.5 size-2 shrink-0 rounded-full bg-[var(--primary)]" />
                     <div className="min-w-0 flex-1"><div className="truncate text-sm"><span className="font-semibold">{item.fullName || item.username}</span> <span className="text-[var(--muted-foreground)]">{item.description || item.module}</span></div><div className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">{item.module} · {formatDateTime(item.createdAt)}</div></div>
                   </div>
                 ))}

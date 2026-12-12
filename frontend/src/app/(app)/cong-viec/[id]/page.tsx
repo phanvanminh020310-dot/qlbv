@@ -54,6 +54,7 @@ import {
   type TaskDetail,
 } from '@/lib/tasks';
 import { PageLoading } from '@/components/ui/page-loading';
+import { confirmAction } from '@/components/ui/confirm-host';
 
 const RECUR_LABEL = { DAILY: 'ngày', WEEKLY: 'tuần', MONTHLY: 'tháng' } as const;
 
@@ -327,7 +328,7 @@ function AttachmentList({ taskId, files, grouped, className }: { taskId: number;
                 </div>
                 <button type="button" className="rounded p-1 hover:bg-[var(--muted)]" title="Xem" onClick={() => openFileUrl(tasksApi.attachmentUrl(taskId, f.id))}><Eye className="size-4" /></button>
                 <button type="button" className="rounded p-1 hover:bg-[var(--muted)]" title="Tải về" onClick={() => downloadFile(`/tasks/${taskId}/attachments/${f.id}`, f.fileName).catch((e: Error) => toast.error(e.message))}><Download className="size-4" /></button>
-                {f.canDelete ? <button type="button" className="rounded p-1 text-red-600 hover:bg-red-50" title="Xoá" onClick={() => confirm(`Xoá tệp “${f.fileName}”?`) && del.mutate(f.id)}><Trash2 className="size-4" /></button> : null}
+                {f.canDelete ? <button type="button" className="rounded p-1 text-red-600 hover:bg-red-50" title="Xoá" onClick={async () => { if (await confirmAction({ title: 'Xoá tệp đính kèm', message: `Xoá tệp “${f.fileName}” khỏi công việc này? Tệp sẽ không còn tải về được.` })) del.mutate(f.id); }}><Trash2 className="size-4" /></button> : null}
               </li>
             ))}
           </ul>

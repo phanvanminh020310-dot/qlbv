@@ -11,6 +11,7 @@ import {
   attendanceForeground, attendanceGroupPath, buildAttendanceHeader, dutyAttendanceApi,
   type AttendanceColumn, type AttendanceColumnGroup, type AttendanceLayout, type AttendanceSection, type ColumnGroupPayload,
 } from '@/lib/duty-attendance';
+import { confirmAction } from '@/components/ui/confirm-host';
 
 /** Giới hạn trùng với máy chủ (MAX_COLUMN_GROUP_DEPTH). */
 const MAX_DEPTH = 5;
@@ -140,7 +141,7 @@ export function AttendanceColumnGroupsPanel({ layout, sections, onChanged }: { l
                 {node.depth + 1 < MAX_DEPTH ? <Button size="icon" variant="ghost" title="Thêm nhóm con" onClick={() => reset(node.group.id)}><Plus className="h-4 w-4" /></Button> : null}
                 <Button size="icon" variant="ghost" title="Sửa" onClick={() => edit(node.group)}><Pencil className="h-4 w-4" /></Button>
                 <Button size="icon" variant="ghost" title="Nhân bản cùng nhóm con và cột" onClick={() => openCopy(node.group)}><Copy className="h-4 w-4" /></Button>
-                <Button size="icon" variant="ghost" className="text-rose-700" title="Xóa nhóm (giữ cột)" onClick={() => { if (confirm(`Xóa nhóm “${node.group.name}”? Các cột và nhóm con sẽ được chuyển lên nhóm cha, không mất dữ liệu.`)) remove.mutate(node.group.id); }}><Trash2 className="h-4 w-4" /></Button>
+                <Button size="icon" variant="ghost" className="text-rose-700" title="Xóa nhóm (giữ cột)" onClick={async () => { if (await confirmAction({ title: 'Xóa nhóm cột', confirmText: 'Xóa nhóm', message: `Xóa nhóm “${node.group.name}”? Các cột và nhóm con sẽ được chuyển lên nhóm cha, không mất dữ liệu.` })) remove.mutate(node.group.id); }}><Trash2 className="h-4 w-4" /></Button>
               </div>
             </div>
           : <div key={`c${node.column.id}`} className="flex items-center gap-2 px-2 py-1 text-sm" style={{ marginLeft: node.depth * 20 }}><CornerDownRight className="h-3.5 w-3.5 shrink-0 text-slate-400" /><span className={`rounded px-1 py-0.5 text-[10px] font-bold ${node.column.columnType === 'FORMULA' ? 'bg-indigo-100 text-indigo-800' : 'bg-violet-100 text-violet-800'}`}>{node.column.columnType === 'FORMULA' ? 'CT' : 'TN'}</span><span className={`truncate ${node.column.active ? '' : 'text-slate-400 line-through'}`}>{node.column.name}</span><span className="font-mono text-xs text-slate-500">[{node.column.key}]</span><span className="ml-auto text-xs text-slate-400">{node.column.sortOrder}</span></div>)}</div>

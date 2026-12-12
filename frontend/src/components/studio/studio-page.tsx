@@ -44,6 +44,7 @@ import { SOURCE_REALTIME_TOPIC } from '@/lib/studio';
 import { StudioCanvas } from './studio-canvas';
 import { SubscriptionsDialog } from './subscriptions-dialog';
 import { WidgetConfigDialog } from './widget-config-dialog';
+import { confirmAction } from '@/components/ui/confirm-host';
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -284,7 +285,7 @@ export function StudioPageFrame({ page, pages, sources, vocabulary, onNavigate, 
                 <Button
                   variant="danger"
                   onClick={async () => {
-                    if (!window.confirm(`Xoá trang "${page.name}"?`)) return;
+                    if (!(await confirmAction({ title: 'Xoá trang', message: `Xoá trang “${page.name}” cùng toàn bộ thành phần trên trang?` }))) return;
                     try {
                       await studioApi.removePage(page.id);
                       await queryClient.invalidateQueries({ queryKey: ['studio'] });
