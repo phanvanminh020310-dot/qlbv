@@ -139,6 +139,25 @@ test("only an online exact active shift requests kiosk/QR, and scan survives sta
   const again = await service.getKioskStatus("PK01", "terminal_a", "https://hospital.test"); assert.equal(again.qrSession?.sessionId, first.qrSession?.sessionId); assert.equal(again.qrSession?.status, "SCANNED");
 });
 
+test("configured Saturday/Sunday period skips kiosk QR; weekday assignments keep verification", async (t) => {
+  let now = Date.parse("2026-10-17T09:00:00+07:00");
+  t.mock.method(Date, "now", () => now);
+  const { service, integration } = serviceFor(t);
+  const saturday = { ...active({ ...current(), dutyDate: "2026-10-17" }), kioskFaceAuthExemptWeekdays: [0, 6] };
+  integration.result = { onDuty: [saturday] };
+  const weekend = await service.getKioskStatus("PK01", "terminal_weekend", "https://hospital.test");
+  assert.equal(weekend.kioskRequired, false);
+  assert.equal(weekend.isUnlocked, true);
+  assert.equal(weekend.qrSession, null);
+
+  now = Date.parse("2026-10-14T09:00:00+07:00");
+  integration.result = { onDuty: [{ ...active({ ...current(), dutyDate: "2026-10-14" }), kioskFaceAuthExemptWeekdays: [0, 6] }] };
+  const weekday = await service.getKioskStatus("PK01", "terminal_weekday", "https://hospital.test");
+  assert.equal(weekday.kioskRequired, true);
+  assert.equal(weekday.isUnlocked, false);
+  assert.ok(weekday.qrSession);
+});
+
 test("Kiosk lists every person assigned to the active shift and keeps all of them eligible", async (t) => {
   const { service, integration } = serviceFor(t);
   integration.result = { onDuty: [active(current(7)), active(current(8))] };

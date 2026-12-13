@@ -123,6 +123,9 @@ test('chuẩn hoá cấu hình: kỳ mới mặc định mọi giới hạn số
   assert.equal(defaults.minRestHours, 0);
   assert.equal(defaults.maxShiftsPerPeriod, 0);
   assert.equal(defaults.maxNightShiftsPerPeriod, 0);
+  assert.deepEqual(defaults.kioskFaceAuthExemptWeekdays, []);
+  assert.deepEqual(normalizeRules({ maxShiftsPerDay: 2 }).kioskFaceAuthExemptWeekdays, [], 'rules cũ không có thuộc tính mới vẫn giữ mặc định an toàn');
+  assert.deepEqual(normalizeRules({ kioskFaceAuthExemptWeekdays: [6, 0, 6, 9, -1, '1'] }).kioskFaceAuthExemptWeekdays, [0, 6]);
 
   const r = normalizeRules({ maxHoursPerWeek: 999, minRestHours: -5, crossDeptPolicy: 'XYZ', allowSelfRegister: false });
   assert.equal(r.maxHoursPerWeek, 168);

@@ -28,6 +28,7 @@ export const DEFAULT_DUTY_RULES: DutyRules = {
   allowSelfRegister: true,
   swapNeedsApproval: true,
   requireFullBeforePublish: true,
+  kioskFaceAuthExemptWeekdays: [],
 };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -58,6 +59,9 @@ export function normalizeRules(input: unknown): DutyRules {
     allowSelfRegister: bool('allowSelfRegister'),
     swapNeedsApproval: bool('swapNeedsApproval'),
     requireFullBeforePublish: bool('requireFullBeforePublish'),
+    kioskFaceAuthExemptWeekdays: Array.isArray(s.kioskFaceAuthExemptWeekdays)
+      ? [...new Set(s.kioskFaceAuthExemptWeekdays.filter((day): day is number => Number.isInteger(day) && (day as number) >= 0 && (day as number) <= 6))].sort((a, b) => a - b)
+      : [...D.kioskFaceAuthExemptWeekdays!],
   };
 }
 

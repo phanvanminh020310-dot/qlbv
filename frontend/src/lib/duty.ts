@@ -23,6 +23,8 @@ export interface DutyRules {
   allowSelfRegister: boolean;
   swapNeedsApproval: boolean;
   requireFullBeforePublish: boolean;
+  /** Ngày trong tuần (0=Chủ nhật…6=Thứ bảy) bỏ qua xác thực khuôn mặt kiosk. */
+  kioskFaceAuthExemptWeekdays?: number[];
 }
 
 export interface DutyPeriod {

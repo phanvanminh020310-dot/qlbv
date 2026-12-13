@@ -70,6 +70,7 @@ const DEFAULT_RULES: DutyRules = {
   allowSelfRegister: true,
   swapNeedsApproval: true,
   requireFullBeforePublish: true,
+  kioskFaceAuthExemptWeekdays: [],
 };
 
 /* ================================================================== Tạo / sửa kỳ lịch */
@@ -349,6 +350,21 @@ function PeriodDialog({ onClose, period }: { onClose: () => void; period: DutyPe
               <ToggleRow label="Đổi/nhường ca cần Trưởng khoa duyệt" checked={rules.swapNeedsApproval} onChange={(v) => set("swapNeedsApproval", v)} />
               <ToggleRow label="Chặn công bố khi còn vị trí thiếu bác sĩ" checked={rules.requireFullBeforePublish} onChange={(v) => set("requireFullBeforePublish", v)} />
             </div>
+          </div>
+          <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50/70 p-3 dark:border-amber-900 dark:bg-amber-950/20">
+            <p className="text-sm font-semibold">Bỏ qua kiosk xác thực khuôn mặt</p>
+            <p className="mt-1 text-xs text-[var(--muted-foreground)]">Khi có ca đang diễn ra vào ngày đã chọn, kiosk phòng khám sẽ không bật QR/khóa màn hình. Mặc định không chọn ngày nào nên giữ nguyên quy trình hiện tại.</p>
+            <div className="mt-3 flex flex-wrap gap-2">{[
+              { day: 1, label: 'Thứ 2' }, { day: 2, label: 'Thứ 3' }, { day: 3, label: 'Thứ 4' },
+              { day: 4, label: 'Thứ 5' }, { day: 5, label: 'Thứ 6' }, { day: 6, label: 'Thứ 7' }, { day: 0, label: 'Chủ nhật' },
+            ].map(({ day, label }) => {
+              const selectedDays = rules.kioskFaceAuthExemptWeekdays ?? [];
+              const checked = selectedDays.includes(day);
+              return <label key={day} className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${checked ? 'border-amber-400 bg-amber-100 font-semibold text-amber-950 dark:bg-amber-900/40 dark:text-amber-100' : 'bg-white dark:bg-[var(--card)]'}`}>
+                <input type="checkbox" checked={checked} disabled={locked} onChange={() => set('kioskFaceAuthExemptWeekdays', checked ? selectedDays.filter((item) => item !== day) : [...selectedDays, day].sort((a, b) => a - b))} className="size-4 accent-amber-600" />
+                {label}
+              </label>;
+            })}</div>
           </div>
         </div>
 
@@ -1029,8 +1045,8 @@ export default function KyLichPage() {
                                 <Copy className="h-4 w-4" />
                               </Button>
                             ) : null}
-                            {canManage && p.status === "NHAP" ? (
-                              <Button size="sm" variant="ghost" onClick={() => setEditing(p)} title="Sửa cấu hình">
+                            {canManage && (p.status === "NHAP" || (p.status === "CONG_BO" && !p.locked)) ? (
+                              <Button size="sm" variant="ghost" onClick={() => setEditing(p)} title="Sửa cấu hình kỳ đã tạo/công bố">
                                 <Pencil className="h-4 w-4" />
                               </Button>
                             ) : null}
@@ -1090,9 +1106,14 @@ export default function KyLichPage() {
                     </>
                   ) : null}
                   {canManage && selected.status === "CONG_BO" && !selected.locked ? (
+                    <>
+                    <Button size="sm" variant="outline" onClick={() => setEditing(selected)}>
+                      <Pencil className="h-4 w-4" /> Cấu hình
+                    </Button>
                     <Button size="sm" variant="outline" onClick={() => setConfirmLock(true)}>
                       <Lock className="h-4 w-4" /> Chốt sớm
                     </Button>
+                    </>
                   ) : null}
                   {canManage && selected.locked ? (
                     <Button size="sm" variant="outline" onClick={() => setUnlockOpen(true)}>

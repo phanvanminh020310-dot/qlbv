@@ -51,6 +51,8 @@ export interface DutyRules {
   swapNeedsApproval: boolean;
   /** Chặn công bố khi còn ô thiếu người (KHTH vẫn có thể công bố có ghi nhận) */
   requireFullBeforePublish: boolean;
+  /** Ngày trong tuần (0=Chủ nhật…6=Thứ bảy) bỏ qua kiosk xác thực khuôn mặt cho kỳ này. Không có cấu hình = giữ hành vi cũ. */
+  kioskFaceAuthExemptWeekdays?: number[];
 }
 
 export const dutyRooms = pgTable(

@@ -37,6 +37,7 @@ import { IntegrationDutyService } from "../integration/integration-duty.service"
 import { RealtimeService } from "../realtime/realtime.service";
 import { addDays, bangkokToday, shiftInterval } from "../duty/duty-rules";
 import { candidateDutyDates } from "../integration/integration-time";
+import { isKioskFaceAuthExemptOnDuty } from "./kiosk-duty-policy";
 import { Subscription } from "rxjs";
 import {
   LIVE_CAPTURE_REQUIRED_MESSAGE,
@@ -1755,6 +1756,7 @@ export class KioskService implements OnModuleInit, OnModuleDestroy {
       username: string;
     }> = [];
     let rosterVerified = false;
+    let faceAuthExemptForCurrentRoster = false;
     if (matchedRooms.length) {
       try {
         const result = await this.integrationDuty.onDuty(
@@ -1762,6 +1764,7 @@ export class KioskService implements OnModuleInit, OnModuleDestroy {
           now,
         );
         rosterVerified = true;
+        faceAuthExemptForCurrentRoster = isKioskFaceAuthExemptOnDuty(result.onDuty);
         // Một ô có thể có nhiều người trực. Dedupe theo username để một người
         // bị phân công vào hai vai trò trùng giờ không xuất hiện hai lần trên Kiosk.
         const staffByUsername = new Map<string, (typeof currentScheduledStaff)[number]>();
@@ -1807,7 +1810,7 @@ export class KioskService implements OnModuleInit, OnModuleDestroy {
     }
 
     const kioskRequired =
-      !!matchedRooms.length && rosterVerified && !!currentScheduled;
+      !!matchedRooms.length && rosterVerified && !!currentScheduled && !faceAuthExemptForCurrentRoster;
     if (!kioskRequired) {
       await this.releaseTargetForNoActiveShift(code, tid);
       return {

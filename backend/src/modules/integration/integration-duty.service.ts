@@ -34,6 +34,7 @@ interface DutyRow {
   username: string;
   fullName: string;
   title: string;
+  periodRules: typeof dutyPeriods.$inferSelect.rules;
 }
 
 function isYmd(s: string): boolean {
@@ -136,6 +137,7 @@ export class IntegrationDutyService {
         username: users.username,
         fullName: users.fullName,
         title: users.title,
+        periodRules: dutyPeriods.rules,
       })
       .from(dutyAssignments)
       .innerJoin(dutySlots, eq(dutySlots.id, dutyAssignments.slotId))
@@ -187,6 +189,9 @@ export class IntegrationDutyService {
         endsAt: bangkokIso(end),
       },
       staff: { username: r.username, fullName: r.fullName, title: r.title },
+      kioskFaceAuthExemptWeekdays: Array.isArray(r.periodRules?.kioskFaceAuthExemptWeekdays)
+        ? r.periodRules.kioskFaceAuthExemptWeekdays
+        : [],
       onLeave,
     };
   }

@@ -3,6 +3,7 @@ import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  ArrayUnique,
   IsArray,
   IsBoolean,
   IsDateString,
@@ -222,6 +223,8 @@ export class RulesDto {
   @IsOptional() @IsBoolean() allowSelfRegister?: boolean;
   @IsOptional() @IsBoolean() swapNeedsApproval?: boolean;
   @IsOptional() @IsBoolean() requireFullBeforePublish?: boolean;
+  @ApiPropertyOptional({ type: [Number], description: 'Ngày bỏ qua xác thực khuôn mặt tại kiosk: 0=Chủ nhật, 1=Thứ hai, …, 6=Thứ bảy' })
+  @IsOptional() @IsArray() @ArrayMaxSize(7) @ArrayUnique() @IsInt({ each: true }) @Min(0, { each: true }) @Max(6, { each: true }) kioskFaceAuthExemptWeekdays?: number[];
 }
 
 export class PeriodDto {
