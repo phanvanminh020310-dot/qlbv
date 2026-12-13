@@ -438,7 +438,7 @@ export default function MobileScanPage() {
         <div className="h-16 w-16 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-400 flex items-center justify-center mb-4">
           <AlertTriangle className="h-8 w-8" />
         </div>
-        <h2 className="text-lg font-bold text-white mb-2">
+        <h2 className="text-lg font-bold text-[var(--foreground)] mb-2">
           {scanMessageTitle(sessionError)}
         </h2>
         {needsNewQr(sessionError) && (
@@ -487,10 +487,10 @@ export default function MobileScanPage() {
             <Stethoscope className="h-5 w-5" />
           </div>
           <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--primary)] bg-[var(--primary)] px-1.5 py-0.5 rounded border border-[var(--border)]">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--primary-foreground)] bg-[var(--primary)] px-1.5 py-0.5 rounded border border-[var(--border)]">
               {sessionData?.room?.code}
             </span>
-            <h1 className="text-sm font-bold text-white leading-tight mt-0.5">
+            <h1 className="text-sm font-bold text-[var(--foreground)] leading-tight mt-0.5">
               {sessionData?.room?.name}
             </h1>
           </div>
@@ -562,7 +562,7 @@ export default function MobileScanPage() {
               {cameraState === "error" && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-[var(--muted)]">
                   <AlertTriangle className="h-10 w-10 text-amber-400 mb-3" />
-                  <p className="text-sm font-bold text-amber-200">
+                  <p className="text-sm font-bold text-amber-800 dark:text-amber-200">
                     Chưa mở được camera trước
                   </p>
                   <p className="text-[11px] text-[var(--muted-foreground)] mt-2 leading-relaxed">
@@ -605,7 +605,7 @@ export default function MobileScanPage() {
               )}
 
               {showSafariHelp && (
-                <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 text-left text-xs text-amber-100 space-y-2">
+                <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 text-left text-xs text-amber-950 dark:text-amber-100 space-y-2">
                   <p className="font-bold text-amber-300">
                     Camera chưa hiển thị trong trình duyệt của ứng dụng
                   </p>
@@ -627,7 +627,7 @@ export default function MobileScanPage() {
                     <button
                       type="button"
                       onClick={() => void copyLink()}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-amber-400/60 text-amber-100 font-bold"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-amber-500/60 text-amber-950 dark:text-amber-100 font-bold"
                     >
                       <Copy className="h-4 w-4" />
                       {linkCopied ? "Đã sao chép" : "Sao chép liên kết"}
@@ -642,20 +642,20 @@ export default function MobileScanPage() {
         {/* THÀNH CÔNG — chỉ báo thành công, không hiện chỉ số kỹ thuật */}
         {currentStep === "success" && (
           <div className="text-center space-y-5">
-            <div className="h-20 w-20 mx-auto rounded-3xl bg-emerald-500/10 border-2 border-emerald-500/30 text-emerald-400 flex items-center justify-center shadow-xl">
+            <div className="h-20 w-20 mx-auto rounded-3xl bg-emerald-500/10 border-2 border-emerald-500/30 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shadow-xl">
               <CheckCircle2 className="h-10 w-10 animate-in zoom-in-75 duration-300" />
             </div>
-            <h2 className="text-xl font-bold text-emerald-400">
+            <h2 className="text-xl font-bold text-emerald-700 dark:text-emerald-400">
               {scanMessageTitle(SCAN_MESSAGES.SUCCESS)}
             </h2>
             {resultData?.doctor?.fullName && (
-              <p className="text-base font-semibold text-white">
+              <p className="text-base font-semibold text-[var(--foreground)]">
                 {[resultData.doctor.title, resultData.doctor.fullName].filter(Boolean).join(" ")}
               </p>
             )}
             {resultData?.doctor?.shiftName && (
               <p className="text-xs text-[var(--muted-foreground)]">
-                Ca trực: <strong className="text-white">{resultData.doctor.shiftName}</strong>
+                Ca trực: <strong className="text-[var(--foreground)]">{resultData.doctor.shiftName}</strong>
               </p>
             )}
           </div>
@@ -667,7 +667,7 @@ export default function MobileScanPage() {
             <div className="h-20 w-20 mx-auto rounded-3xl bg-rose-500/10 border-2 border-rose-500/30 text-rose-400 flex items-center justify-center shadow-xl">
               <AlertTriangle className="h-10 w-10" />
             </div>
-            <h2 className="text-lg font-bold text-white">
+            <h2 className="text-lg font-bold text-[var(--foreground)]">
               {scanMessageTitle(errorMessage ?? SCAN_MESSAGES.VERIFY_FAILED)}
             </h2>
             {errorMessage && needsNewQr(errorMessage) ? (

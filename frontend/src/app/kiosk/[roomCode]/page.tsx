@@ -567,18 +567,18 @@ export default function KioskPage() {
   // Browser fallback cannot close a normal user tab automatically; native Kiosk hides all of its own windows.
   if (isUnlocked) {
     return (
-      <div className="app-viewport-fixed app-safe-overlay fixed inset-x-0 top-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-[var(--muted)] text-white p-6 text-center select-none animate-in fade-in duration-300">
+      <div className="app-viewport-fixed app-safe-overlay fixed inset-x-0 top-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-[var(--muted)] text-[var(--foreground)] p-6 text-center select-none animate-in fade-in duration-300">
         <div className="max-w-md w-full space-y-6">
-          <div className="size-20 mx-auto rounded-full bg-emerald-500/20 border-2 border-emerald-500/60 flex items-center justify-center text-emerald-400 shadow-xl shadow-emerald-500/10">
+          <div className="size-20 mx-auto rounded-full bg-emerald-500/20 border-2 border-emerald-500/60 flex items-center justify-center text-emerald-700 dark:text-emerald-400 shadow-xl shadow-emerald-500/10">
             <CheckCircle2 className="size-10" />
           </div>
 
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-bold">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-400 text-xs font-bold">
               <span className="size-2 rounded-full bg-emerald-400 animate-ping" />
               ĐÃ ĐIỂM DANH & MỞ KHOÁ THÀNH CÔNG
             </div>
-            <h2 className="text-2xl font-black text-white tracking-tight">
+            <h2 className="text-2xl font-black text-[var(--foreground)] tracking-tight">
               {activeSession?.title ? `${activeSession.title} ` : "BS "}
               {activeSession?.fullName || "Bác sĩ trực"}
             </h2>
@@ -606,7 +606,7 @@ export default function KioskPage() {
             <button
               type="button"
               onClick={handleLockRoom}
-              className="w-full py-2.5 px-4 rounded-xl border border-[var(--border)] bg-[var(--muted)]/80 hover:bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-white text-xs font-medium transition-all cursor-pointer flex items-center justify-center gap-2"
+              className="w-full py-2.5 px-4 rounded-xl border border-[var(--border)] bg-[var(--muted)]/80 hover:bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] text-xs font-medium transition-all cursor-pointer flex items-center justify-center gap-2"
             >
               <Lock className="size-3.5 text-rose-400" />
               <span>Khoá lại máy trạm</span>
@@ -637,7 +637,7 @@ export default function KioskPage() {
           <div className="h-20 w-20 rounded-3xl bg-amber-500/10 border-2 border-amber-500/40 text-amber-400 flex items-center justify-center mb-4">
             <Shield className="h-10 w-10 animate-pulse" />
           </div>
-          <h2 id="kiosk-fullscreen-warning-title" className="text-xl font-black text-white">
+          <h2 id="kiosk-fullscreen-warning-title" className="text-xl font-black text-[var(--foreground)]">
             MÁY TRẠM YÊU CẦU TOÀN MÀN HÌNH
           </h2>
           <p className="mt-2 text-xs text-[var(--muted-foreground)] max-w-sm">
@@ -929,7 +929,7 @@ export default function KioskPage() {
         <div role="dialog" aria-modal="true" aria-labelledby="kiosk-it-dialog-title" className="app-viewport-fixed app-safe-overlay fixed inset-x-0 top-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md p-4">
           <form
             onSubmit={handleITOverride}
-            className="w-full max-w-sm rounded-3xl border border-[var(--border)] bg-[var(--muted)] p-6 text-white shadow-2xl space-y-4"
+            className="w-full max-w-sm rounded-3xl border border-[var(--border)] bg-[var(--muted)] p-6 text-[var(--foreground)] shadow-2xl space-y-4"
           >
             <div className="flex items-center gap-2 border-b border-[var(--border)] pb-3">
               <Shield className="h-5 w-5 text-amber-400" />
@@ -951,7 +951,7 @@ export default function KioskPage() {
               placeholder="Nhập mã PIN IT"
               value={itPinInput}
               onChange={(e) => setItPinInput(e.target.value)}
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--muted)] px-3 py-2 text-center text-lg tracking-widest font-mono text-white focus:outline-none focus:border-[var(--border)]"
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--muted)] px-3 py-2 text-center text-lg tracking-widest font-mono text-[var(--foreground)] focus:outline-none focus:border-[var(--border)]"
             />
             <div className="flex gap-2">
               <button
