@@ -697,13 +697,14 @@ export class AssetsService implements OnModuleInit {
       codes = await this.nextCode(tx, book.codePrefix || book.code, cat?.codePrefix ?? '', copies);
     }
     const created: number[] = [];
-    for (const code of codes) {
+    for (const [copyIdx, code] of codes.entries()) {
       const row = {
         ...data,
         code,
-        barcode: copies > 1 ? '' : ((data.barcode as string) ?? ''),
-        serialNumber: copies > 1 ? '' : ((data.serialNumber as string) ?? ''),
-        hostname: copies > 1 ? '' : ((data.hostname as string) ?? ''),
+        // Định danh riêng (mã vạch/serial/hostname) giữ ở chiếc đầu tiên của lô, tránh mất dữ liệu khi tách dòng nhiều chiếc
+        barcode: copyIdx > 0 ? '' : ((data.barcode as string) ?? ''),
+        serialNumber: copyIdx > 0 ? '' : ((data.serialNumber as string) ?? ''),
+        hostname: copyIdx > 0 ? '' : ((data.hostname as string) ?? ''),
         accumulatedDepreciation: Number(data.openingAccumulated ?? 0),
         createdBy: user.id,
         updatedBy: user.id,

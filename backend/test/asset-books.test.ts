@@ -290,3 +290,50 @@ test('nhập lại thiết bị không serial: nhận ra theo Tên máy BV duy n
   assert.equal(rows.length, 1);
   assert.equal((rows[0].attributes as Record<string, unknown>).ram, '8GB');
 });
+
+test('nhập file CNTT thực tế: tự tạo loại từ DS/Danh mục/Mẫu máy, nguồn vốn nhãn cũ, phân cấp suy tình trạng, serial trùng là cảnh báo', async (t) => {
+  const { db, io, pg } = await setup(t);
+  await pg.exec(`INSERT INTO departments (id, code, name) VALUES (901, '43', 'Ban KHTH');`);
+  const wb = new ExcelJS.Workbook();
+  const data = wb.addWorksheet('Thiết bị');
+  data.addRow(['Sổ quản lý','Mã tài sản','Mã mẫu máy','Tên tài sản *','Loại tài sản','Tên máy BV (hostname)','RAM','Ổ cứng','Màn hình','Model','Số serial','Số lượng','Nguyên giá (1 chiếc)','Nguồn vốn','Ngày ghi tăng','Ngày đưa vào sử dụng','Khoa/phòng sử dụng','Vị trí','Trạng thái','Tình trạng','Thông số kỹ thuật','Nguồn cấp','Cơ quan quản lý','Phân cấp chất lượng','Ghi chú']);
+  data.addRow(['CNTT','','','Máy tính','CNTT-MAY TINH','KHTH_01','8GB','SSD 256','24 inch','OptiPlex','SN-DUP',1,10000000,'BV tự cân đối','','','Ban KHTH','P. CNTT','','','Core i5','','',5,'DSMay dòng 2']);
+  data.addRow(['CNTT','','','Máy tính','CNTT-MAY TINH','KHTH_02','8GB','','','OptiPlex','SN-DUP',1,10000000,'Trên cấp','','','Ban KHTH','P. CNTT','Đang sử dụng','','','','',2,'']);
+  data.addRow(['CNTT','','','Quét vân tay','CNTT-QUET VAN TAY','','','','','','SN-QTY',2,3000000,'Tài trợ','','','Ban KHTH','','Đang sử dụng','','','','',1,'']);
+  const cats = wb.addWorksheet('Danh mục loại');
+  cats.addRow(['Mã loại *','Tên loại *','Mã loại cha','Tiền tố mã','Sổ quản lý','Ghi chú']);
+  cats.addRow(['CNTT-CAMERA','Camera, hệ thống camera giám sát','CNTT','CAM','CNTT','LOẠI MỚI']);
+  const models = wb.addWorksheet('Mẫu máy');
+  models.addRow(['Mã mẫu máy *','Tên mẫu máy *','Mã loại tài sản','Nhóm','Đơn vị tính','Đơn giá','Sổ quản lý']);
+  models.addRow(['C001','Máy tính để bàn','CNTT-MT','Máy tính bàn','Cái',15000000,'CNTT']);
+  const ds = wb.addWorksheet('DS');
+  ds.addRow(['khoa','loai','trangthai','tinhtrang','nguonvon','nguoncap','coquan','phancap']);
+  ds.addRow(['Ban KHTH','CNTT-MAY TINH','Đang sử dụng','Tốt','NSNN','Đấu thầu','Ban CNTT','1']);
+  ds.addRow(['','CNTT-QUET VAN TAY','Trong kho','Khá','QPTSN','Mua lẻ','Máy QS','2']);
+  const buf = Buffer.from(await wb.xlsx.writeBuffer());
+
+  const dry = await io.import(buf, 'qlbv-import-CNTT-2026.xlsx', { dryRun: true, updateExisting: false, book: 'CNTT' }, admin);
+  assert.equal(dry.summary.error, 0, JSON.stringify(dry.rows!.filter((r) => r.errors.length)));
+  assert.equal(dry.summary.assets, 4);
+  assert.ok(dry.rows!.some((r) => r.warnings.some((w) => /serial/i.test(w))), 'serial trùng phải là cảnh báo');
+
+  const done = await io.import(buf, 'qlbv-import-CNTT-2026.xlsx', { dryRun: false, updateExisting: false, book: 'CNTT' }, admin);
+  assert.equal((done.summary as { created?: number }).created, 4);
+  const catRows = await db.select().from(schema.assetCategories);
+  const codes = catRows.map((c) => c.code).sort();
+  for (const c of ['CNTT', 'CNTT-CAMERA', 'CNTT-MT', 'CNTT-MAY TINH', 'CNTT-QUET VAN TAY']) assert.ok(codes.includes(c), `thiếu loại ${c}`);
+  const parent = catRows.find((c) => c.code === 'CNTT')!;
+  assert.ok(catRows.filter((c) => ['CNTT-CAMERA','CNTT-MT','CNTT-MAY TINH','CNTT-QUET VAN TAY'].includes(c.code)).every((c) => c.parentId === parent.id), 'loại CNTT nằm dưới loại cha CNTT');
+  const rows = await db.select().from(schema.assets).orderBy(schema.assets.id);
+  assert.equal(rows.length, 4);
+  const funds = await db.select().from(schema.assetFundingSources);
+  const fundCode = new Map(funds.map((f) => [f.id, f.code]));
+  assert.equal(fundCode.get(rows[0].fundingSourceId!), 'QPTSN');
+  assert.equal(fundCode.get(rows[1].fundingSourceId!), 'NSNN');
+  assert.equal(rows[0].condition, 'HONG', 'phân cấp 5 suy tình trạng Hỏng');
+  assert.equal(rows[0].status, 'HONG', 'phân cấp 5 + trống trạng thái suy Hỏng');
+  assert.equal(rows[1].condition, 'KHA', 'phân cấp 2 suy tình trạng Khá');
+  assert.equal(rows[0].serialNumber, 'SN-DUP');
+  assert.equal(rows[1].serialNumber, 'SN-DUP', 'serial trùng trong sổ cũ vẫn giữ nguyên dữ liệu');
+  assert.equal((await db.select().from(schema.assetModels)).length, 1);
+});

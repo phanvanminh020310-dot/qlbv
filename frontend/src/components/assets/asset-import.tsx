@@ -16,7 +16,7 @@ interface Preview {
   blocked?: boolean;
   summary: {
     sheet?: string; total: number; create: number; update: number; error: number; newSuppliers: string[]; columns: string[];
-    assets?: number; newCategories?: string[]; newModels?: string[]; newLocations?: number; catalogErrors?: string[];
+    assets?: number; newCategories?: string[]; newModels?: string[]; newLocations?: number; newFundingSources?: string[]; catalogErrors?: string[];
     created?: number; updated?: number; failed?: number;
   };
   rows?: { line: number; code: string; name: string; action: 'create' | 'update' | 'error'; errors: string[]; warnings?: string[]; copies?: number }[];
@@ -182,6 +182,7 @@ export function AssetImportDialog({ open, onClose, bookId: initialBook }: { open
             ) : null}
             {s?.newCategories?.length ? <div className="text-xs text-[var(--muted-foreground)]">Sẽ thêm loại tài sản: {s.newCategories.join(', ')}</div> : null}
             {s?.newModels?.length ? <div className="text-xs text-[var(--muted-foreground)]">Sẽ thêm mẫu máy: {s.newModels.join(', ')}</div> : null}
+            {s?.newFundingSources?.length ? <div className="text-xs text-[var(--muted-foreground)]">Sẽ thêm nguồn vốn: {s.newFundingSources.join(', ')}</div> : null}
             {s?.newLocations ? <div className="text-xs text-[var(--muted-foreground)]">Sẽ thêm {s.newLocations} vị trí mới (gắn với khoa của dòng)</div> : null}
             {s?.newSuppliers?.length ? <div className="text-xs text-[var(--muted-foreground)]">Sẽ thêm vào danh mục hãng/NCC: {s.newSuppliers.join(', ')}</div> : null}
             <div className="flex items-center justify-between">

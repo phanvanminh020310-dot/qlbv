@@ -84,6 +84,30 @@ const LOT_UNITS = new Set(['m', 'met', 'md', 'cuon', 'hop', 'goi', 'kg', 'lit', 
 const TRACKING = { EACH: 'Từng chiếc', LOT: 'Theo lô' };
 
 /** Tình trạng biến động trong sổ cũ (cột "Tình Trạng" DSMay) → trạng thái hiện tại */
+/** Nguồn vốn ghi theo sổ cũ → mã nguồn vốn trong danh mục (sheet Hướng dẫn của tệp nhập CNTT) */
+const LEGACY_FUNDING: Record<string, { code: string; name: string }> = {
+  trencap: { code: 'NSNN', name: 'Ngân sách nhà nước' },
+  nsnn: { code: 'NSNN', name: 'Ngân sách nhà nước' },
+  bvtucandoi: { code: 'QPTSN', name: 'Quỹ phát triển hoạt động sự nghiệp' },
+  quyphattrienhoatdong: { code: 'QPTSN', name: 'Quỹ phát triển hoạt động sự nghiệp' },
+  taitro: { code: 'VIEN_TRO', name: 'Viện trợ, tài trợ, biếu tặng' },
+  vientro: { code: 'VIEN_TRO', name: 'Viện trợ, tài trợ, biếu tặng' },
+};
+/** Tên loại suy từ mã khai báo ở sheet DS / Mẫu máy khi danh mục chưa có (sau khi xoá loại cũ) */
+const CATEGORY_NAMES: Record<string, string> = {
+  cntt: 'Thiết bị công nghệ thông tin', cnttmaytinh: 'Máy tính', cnttmt: 'Máy tính', cnttmanhinh: 'Màn hình',
+  cnttmayin: 'Máy in', vpin: 'Máy in văn phòng', cnttcamera: 'Camera, hệ thống camera giám sát',
+  cnttcapketnoi: 'Cáp kết nối', cnttdaughi: 'Đầu ghi hình', cnttfirewall: 'Tường lửa (firewall)',
+  cnttlaptop: 'Máy tính xách tay (laptop)', cnttmaychieu: 'Máy chiếu, màn hình trình chiếu',
+  cnttmaytinhbang: 'Máy tính bảng', cnttmodem: 'Modem', cnttquetmavach: 'Máy quét mã vạch',
+  cnttquetvantay: 'Máy quét vân tay', cnttserver: 'Máy chủ (server)', cnttthietbiap: 'Thiết bị phát sóng (access point)',
+  cnttthietbikhac: 'Thiết bị CNTT khác', cnttkhac: 'Thiết bị CNTT khác', cnttthietbiluudien: 'Thiết bị lưu điện (UPS)',
+  cnttnetwork: 'Thiết bị mạng', cnttmang: 'Thiết bị mạng', cntttivi: 'Tivi', cntttuketnoi: 'Tủ kết nối',
+  cnttkios: 'Kiosk', vp: 'Văn phòng', cnttngoavivi: 'Thiết bị ngoại vi', cnttngoaivi: 'Thiết bị ngoại vi',
+};
+/** Phân cấp chất lượng 1–5 → tình trạng (quy ước chuyển đổi sổ cũ) */
+const GRADE_CONDITION: Record<number, string> = { 1: 'TOT', 2: 'KHA', 3: 'TRUNG_BINH', 4: 'KEM', 5: 'HONG' };
+
 const LEGACY_STATUS: Record<string, string> = {
   lapmoi: 'DANG_SU_DUNG', nangcap: 'DANG_SU_DUNG', thaythe: 'DANG_SU_DUNG', chuyenkhoa: 'DANG_SU_DUNG', nhapkhoa: 'DANG_SU_DUNG',
   dichuyen: 'DANG_SU_DUNG', dangdung: 'DANG_SU_DUNG', suachua: 'DANG_SUA_CHUA', thuhoi: 'TRONG_KHO', niemcat: 'NIEM_CAT',
@@ -464,7 +488,7 @@ export class AssetIoService {
 
   /* ------------------------------------------------------------ Nhập */
   async import(buf: Buffer, fileName: string, opts: { dryRun: boolean; updateExisting: boolean; book?: string }, user: AccessContext) {
-    const { grid, sheet, extra } = await readTabularSheet(buf, fileName || 'tai-san.xlsx', 'Thiết bị', ['Danh mục loại', 'Mẫu máy']);
+    const { grid, sheet, extra } = await readTabularSheet(buf, fileName || 'tai-san.xlsx', 'Thiết bị', ['Danh mục loại', 'Mẫu máy', 'DS']);
     const books = await this.loadBooks();
     const defaultBook = opts.book ? this.findBook(books, opts.book) : undefined;
     if (opts.book && !defaultBook) throw new BadRequestException(`Không có sổ quản lý "${opts.book}"`);
@@ -535,6 +559,34 @@ export class AssetIoService {
     const catErrors: string[] = [];
     let planned = 0;
     const newCats: CatRef[] = [];
+    const newFunds: { id: number; code: string; name: string }[] = [];
+    /** Tạo kế hoạch loại còn thiếu từ mã khai báo (sheet DS / loại cha / Mẫu máy) — ghi cùng transaction nhập.
+     *  Cần thiết khi danh mục loại cũ đã bị xoá: tệp nhập tự khai báo lại toàn bộ loại của sổ. */
+    const ensureCategory = (codeRaw: string, bookHint?: Book): CatRef => {
+      const hit = catMap.get(normalizeKey(codeRaw));
+      if (hit) return hit;
+      const code = codeRaw.trim().toUpperCase().replace(/\s+/g, ' ');
+      const dash = code.indexOf('-');
+      const parentCode = dash > 0 ? code.slice(0, dash) : '';
+      const parent = parentCode && parentCode !== code ? ensureCategory(parentCode, bookHint) : undefined;
+      const suffix = dash > 0 ? code.slice(dash + 1) : code;
+      const words = suffix.split(/[\s-]+/).filter(Boolean);
+      const prefix = (words.length > 1 ? words.map((w) => w[0]).join('') : suffix.slice(0, 3)).replace(/[^A-Z0-9]/g, '').slice(0, 6);
+      const ref: CatRef = {
+        id: -++planned, code,
+        name: CATEGORY_NAMES[normalizeKey(code)] ?? suffix.toLowerCase().replace(/^\w/, (c) => c.toUpperCase()),
+        bookId: bookHint?.id ?? parent?.bookId ?? null,
+        codePrefix: prefix === (bookHint?.codePrefix || bookHint?.code || '') ? '' : prefix,
+        planned: { parent, group: bookHint?.code === 'CNTT' || parentCode === 'CNTT' ? 'CNTT' : undefined },
+      };
+      catMap.set(normalizeKey(code), ref);
+      if (!catMap.has(normalizeKey(ref.name))) catMap.set(normalizeKey(ref.name), ref);
+      newCats.push(ref);
+      return ref;
+    };
+    // Sheet "DS" khai báo danh sách loại hợp lệ của tệp → tạo trước các loại còn thiếu
+    const dsSheet = extra?.['DS'] ? readKeyed(extra['DS'], simpleAlias({ loai: ['loai', 'loaitaisan', 'maloai'] }), ['loai'], 1) : null;
+    for (const r of dsSheet?.rows ?? []) if (r.raw.loai) ensureCategory(r.raw.loai, defaultBook);
     const catSheet = extra?.['Danh mục loại'] ? readKeyed(extra['Danh mục loại'], CATEGORY_SHEET, ['code']) : null;
     for (const r of catSheet?.rows ?? []) {
       const { code, name } = r.raw;
@@ -543,9 +595,8 @@ export class AssetIoService {
         catErrors.push(`Danh mục loại dòng ${r.line}: thiếu tên loại`);
         continue;
       }
-      const parent = r.raw.parent ? catMap.get(normalizeKey(r.raw.parent)) : undefined;
-      if (r.raw.parent && !parent) catErrors.push(`Danh mục loại dòng ${r.line}: loại cha "${r.raw.parent}" chưa có (khai báo loại cha ở dòng phía trên)`);
       const book = r.raw.book ? this.findBook(books, r.raw.book) : undefined; // trống = loại dùng chung mọi sổ
+      const parent = r.raw.parent ? (catMap.get(normalizeKey(r.raw.parent)) ?? ensureCategory(r.raw.parent, book ?? defaultBook)) : undefined;
       if (r.raw.book && !book) catErrors.push(`Danh mục loại dòng ${r.line}: không có sổ "${r.raw.book}"`);
       const ref: CatRef = {
         id: -++planned, code: code.toUpperCase().replace(/\s+/g, '_'), name, bookId: book?.id ?? parent?.bookId ?? null, codePrefix: (r.raw.prefix || '').toUpperCase().replace(/[^A-Z0-9]/g, ''),
@@ -567,9 +618,8 @@ export class AssetIoService {
         catErrors.push(`Mẫu máy dòng ${r.line}: thiếu tên mẫu máy`);
         continue;
       }
-      const cat = r.raw.category ? catMap.get(normalizeKey(r.raw.category)) : undefined;
-      if (r.raw.category && !cat) catErrors.push(`Mẫu máy dòng ${r.line}: loại "${r.raw.category}" chưa có trong danh mục`);
       const book = r.raw.book ? this.findBook(books, r.raw.book) : undefined;
+      const cat = r.raw.category ? (catMap.get(normalizeKey(r.raw.category)) ?? ensureCategory(r.raw.category, book ?? defaultBook)) : undefined;
       let price = 0;
       try {
         price = r.raw.price ? parseMoney(r.raw.price) : 0;
@@ -665,9 +715,14 @@ export class AssetIoService {
           return n;
         });
       if (raw.fundingSource) {
-        const c = findFund.get(normalizeKey(raw.fundingSource));
+        const legacy = LEGACY_FUNDING[normalizeKey(raw.fundingSource)];
+        const c = findFund.get(normalizeKey(raw.fundingSource)) ?? (legacy ? findFund.get(normalizeKey(legacy.code)) : undefined);
         if (c) d.fundingSourceId = c.id;
-        else errors.push(`Nguồn vốn "${raw.fundingSource}" không có trong danh mục`);
+        else if (legacy) {
+          let plannedFund = newFunds.find((f) => f.code === legacy.code);
+          if (!plannedFund) { plannedFund = { id: -++planned, ...legacy }; newFunds.push(plannedFund); }
+          d.fundingSourceId = plannedFund.id;
+        } else errors.push(`Nguồn vốn "${raw.fundingSource}" không có trong danh mục`);
       }
       if (raw.department) {
         const c = findDept.get(normalizeKey(raw.department));
@@ -723,6 +778,12 @@ export class AssetIoService {
         }
       }
       for (const f of book?.fields ?? []) if (f.required && !raw[`field:${f.key}`]) errors.push(`Thiếu "${f.label}" (bắt buộc trong sổ ${book!.code})`);
+      // Phân cấp chất lượng suy tình trạng khi cột Tình trạng trống; cấp 5 → trạng thái Hỏng khi trống
+      const grade = Number(d.qualityGrade ?? 0);
+      if (grade >= 1 && grade <= 5) {
+        if (!d.condition) d.condition = GRADE_CONDITION[grade];
+        if (grade === 5 && !d.status) d.status = 'HONG';
+      }
       if (Object.keys(attrs).length) d.attributes = attrs;
       // Số lượng / cách theo dõi
       let qty = 1;
@@ -739,7 +800,7 @@ export class AssetIoService {
       else if (qty > 1) {
         copies = qty;
         if (qty > 500) errors.push('Tối đa 500 chiếc mỗi dòng (theo dõi từng chiếc) — chia nhỏ dòng hoặc chọn "Theo lô"');
-        if (raw.serialNumber) errors.push('Dòng có serial chỉ được 1 chiếc — tách mỗi chiếc một dòng');
+        if (raw.serialNumber) warnings.push('Dòng nhiều chiếc có 1 serial — serial giữ ở chiếc đầu tiên, các chiếc còn lại để trống');
         if (raw.code) errors.push('Dòng nhiều chiếc không được tự đặt mã — để trống cột Mã tài sản');
       }
       if (Number(d.openingAccumulated ?? 0) > Number(d.originalCost ?? 0)) errors.push('Hao mòn luỹ kế lớn hơn nguyên giá');
@@ -749,7 +810,7 @@ export class AssetIoService {
       if (raw.serialNumber) {
         const sk = normalizeKey(raw.serialNumber);
         const prevLine = seenSerials.get(sk);
-        if (prevLine) errors.push(`Serial ${raw.serialNumber} trùng với dòng ${prevLine}`);
+        if (prevLine) warnings.push(`Serial ${raw.serialNumber} trùng với dòng ${prevLine} trong sổ cũ — vẫn nhập, kiểm tra lại sau`);
         seenSerials.set(sk, r.line);
         const hit = serialIds.get(sk);
         if (hit && existingId && hit.id !== existingId) errors.push(`Serial ${raw.serialNumber} đang thuộc tài sản ${hit.code}`);
@@ -794,6 +855,7 @@ export class AssetIoService {
       newCategories: newCats.map((c) => `${c.code} — ${c.name}`),
       newModels: newModels.map((m) => `${m.code} — ${m.name}`),
       newLocations: newLocs.length,
+      newFundingSources: newFunds.map((f) => `${f.code} — ${f.name}`),
       catalogErrors: catErrors,
       columns: parsed.map.filter((k): k is string => !!k).map((k) => (k.startsWith('field:') ? (fieldDef.get(k.slice(6))?.label ?? k) : (COLUMNS.find((c) => c.key === k)?.title ?? k))),
       book: defaultBook ? { id: defaultBook.id, code: defaultBook.code, name: defaultBook.name } : null,
@@ -838,6 +900,10 @@ export class AssetIoService {
           idOf.set(l.id, row.id);
         }
       }
+      for (const f of newFunds) {
+        const [row] = await tx.insert(assetFundingSources).values({ code: f.code, name: f.name, sortOrder: 100 }).returning({ id: assetFundingSources.id });
+        idOf.set(f.id, row.id);
+      }
       const supIds = new Map<string, number>();
       for (const [name, role] of newSuppliers) {
         const code = normalizeKey(name).toUpperCase().slice(0, 20) || `NCC${Date.now()}`;
@@ -848,7 +914,7 @@ export class AssetIoService {
       for (const r of results) {
         const d = { ...r.data! };
         const id = d._id as number | undefined;
-        for (const k of ['categoryId', 'modelId', 'locationId']) if (typeof d[k] === 'number' && (d[k] as number) < 0) d[k] = idOf.get(d[k] as number);
+        for (const k of ['categoryId', 'modelId', 'locationId', 'fundingSourceId']) if (typeof d[k] === 'number' && (d[k] as number) < 0) d[k] = idOf.get(d[k] as number);
         for (const k of ['manufacturer', 'supplier']) if (d[`_${k}`]) d[`${k}Id`] = supIds.get(String(d[`_${k}`]));
         for (const k of Object.keys(d)) if (k.startsWith('_')) delete d[k];
         try {
