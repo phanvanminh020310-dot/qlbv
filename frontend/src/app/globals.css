@@ -76,7 +76,7 @@
   --login-card: #ffffff;
   --login-card-border: #e6e7eb;
   --login-foreground: #1e2633;
-  --login-muted-foreground: #626d7d;
+  --login-muted-foreground: #7e8896;
   --login-primary: #1abb9c;
   --login-primary-hover: #169f85;
   --login-primary-foreground: #ffffff;
@@ -84,8 +84,8 @@
   --login-input-border: #e6e7eb;
   --login-input-icon: #7e8896;
   --login-placeholder: #c0c7cf;
-  --login-ring: rgb(26 187 156 / 0.18);
-  --login-shadow: 0 1px 2px rgb(30 38 51 / 0.04), 0 8px 24px rgb(30 38 51 / 0.06);
+  --login-ring: rgb(26 187 156 / 0.06);
+  --login-shadow: 0 0 0 1px rgb(4 32 69 / 0.08), 0 2px 4px rgb(30 38 51 / 0.04);
   /* Replaced by MobileViewportStabilizer on iPhone Safari. */
   --qlbs-viewport-height: 100dvh;
 }
@@ -104,20 +104,20 @@
   --accent: #0f2e22;
   --accent-foreground: #a7eac8;
   --ring: #0e9454;
-  --login-background: #0b1220;
-  --login-card: #141f33;
-  --login-card-border: #26334d;
-  --login-foreground: #e2e8f0;
-  --login-muted-foreground: #94a3b8;
+  --login-background: #0f1623;
+  --login-card: #1a2332;
+  --login-card-border: rgb(255 255 255 / 0.08);
+  --login-foreground: #e6ebf2;
+  --login-muted-foreground: #8a93a3;
   --login-primary: #1abb9c;
   --login-primary-hover: #21d4ae;
   --login-primary-foreground: #ffffff;
-  --login-input-background: #0f1930;
-  --login-input-border: #26334d;
-  --login-input-icon: #94a3b8;
-  --login-placeholder: #64748b;
-  --login-ring: rgb(26 187 156 / 0.28);
-  --login-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.35);
+  --login-input-background: #1a2332;
+  --login-input-border: rgb(255 255 255 / 0.08);
+  --login-input-icon: #8a93a3;
+  --login-placeholder: #5a6473;
+  --login-ring: rgb(26 187 156 / 0.14);
+  --login-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 2px 4px rgb(0 0 0 / 0.3);
 }
 
 * {
