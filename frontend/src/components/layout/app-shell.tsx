@@ -6,13 +6,52 @@ import { Topbar } from './topbar';
 import { RouteProgress } from './route-progress';
 
 /** Bố cục chính: menu dọc cố định trên máy tính, dạng ngăn kéo trên điện thoại. */
+const RAIL_KEY = 'qlbs.sidebar.rail';
+
 export function AppShell({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  // Rail thu gọn kiểu Gentelella (chỉ desktop): 252px ↔ 64px, nhớ trạng thái như mẫu.
+  const [rail, setRail] = useState(false);
+  const pendingSearchFocus = useRef(false);
+  useEffect(() => {
+    try {
+      setRail(localStorage.getItem(RAIL_KEY) === '1');
+    } catch {
+      /* bỏ qua */
+    }
+  }, []);
+  const toggleRail = () =>
+    setRail((prev) => {
+      try {
+        localStorage.setItem(RAIL_KEY, prev ? '0' : '1');
+      } catch {
+        /* bỏ qua */
+      }
+      return !prev;
+    });
+  const expandRail = () => {
+    setRail(false);
+    try {
+      localStorage.setItem(RAIL_KEY, '0');
+    } catch {
+      /* bỏ qua */
+    }
+  };
+  useEffect(() => {
+    if (!rail && pendingSearchFocus.current) {
+      pendingSearchFocus.current = false;
+      desktopSearch.current?.focus();
+    }
+  }, [rail]);
 
   const desktopSearch = useRef<HTMLInputElement>(null);
   const mobileSearch = useRef<HTMLInputElement>(null);
   const mobileDrawer = useRef<HTMLDivElement>(null);
   const menuTrigger = useRef<HTMLButtonElement | null>(null);
+  const railRef = useRef(false);
+  railRef.current = rail;
+  const expandRailRef = useRef(expandRail);
+  expandRailRef.current = expandRail;
   const focusWhenOpen = useRef(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -21,7 +60,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       if (e.key === 'Escape') setMobileOpen(false);
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'k') return;
       e.preventDefault();
-      if (desktopSearch.current?.getClientRects().length) desktopSearch.current.focus();
+      if (railRef.current) {
+        // Đang thu gọn: mở sidebar ra rồi mới đưa con trỏ vào ô tìm chức năng.
+        pendingSearchFocus.current = true;
+        expandRailRef.current();
+      } else if (desktopSearch.current?.getClientRects().length) desktopSearch.current.focus();
       else if (mobileSearch.current) mobileSearch.current.focus();
       else { focusWhenOpen.current = true; setMobileOpen(true); }
     };
@@ -73,7 +116,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <a href="#app-main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:rounded-lg focus:bg-[var(--card)] focus:p-3">Đến nội dung chính</a>
       <div className="hidden lg:block">
         <div className="sticky top-0 h-dvh">
-          <Sidebar searchRef={desktopSearch} />
+          <Sidebar searchRef={desktopSearch} collapsed={rail} onExpand={expandRail} />
         </div>
       </div>
 
@@ -87,7 +130,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       ) : null}
 
       <div className="app-shell-content flex min-w-0 flex-1 flex-col">
-        <Topbar onOpenMenu={(trigger) => { menuTrigger.current = trigger; setMobileOpen(true); }} />
+        <Topbar
+          railCollapsed={rail}
+          onToggleRail={toggleRail}
+          onOpenMenu={(trigger) => { menuTrigger.current = trigger; setMobileOpen(true); }}
+        />
         <main id="app-main" tabIndex={-1} className="app-shell-main min-w-0 flex-1 p-3 lg:px-6 lg:pb-10 lg:pt-5">{children}</main>
         <footer className="app-shell-footer shrink-0 border-t border-[var(--border-light)] px-6 py-4 text-center text-xs text-[var(--text-muted)]">
           Bệnh viện quân y 4

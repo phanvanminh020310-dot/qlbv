@@ -1,6 +1,6 @@
 'use client';
 
-import { useDeferredValue, useEffect, useMemo, useState, type ReactNode, type Ref } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -104,7 +104,18 @@ const linkClass = (active: boolean) =>
   );
 
 /** Menu dọc: tự ẩn mục không đủ quyền, tự thu gọn trên màn hình nhỏ. */
-export function Sidebar({ onNavigate, searchRef }: { onNavigate?: () => void; searchRef?: Ref<HTMLInputElement> }) {
+export function Sidebar({
+  onNavigate,
+  searchRef,
+  collapsed = false,
+  onExpand,
+}: {
+  onNavigate?: () => void;
+  searchRef?: RefObject<HTMLInputElement | null>;
+  /** Rail thu gọn 64px kiểu Gentelella (chỉ dùng trên desktop) */
+  collapsed?: boolean;
+  onExpand?: () => void;
+}) {
   const pathname = usePathname();
   const can = useAuth((s) => s.can);
   const user = useAuth((s) => s.user);
@@ -223,6 +234,102 @@ export function Sidebar({ onNavigate, searchRef }: { onNavigate?: () => void; se
     (g) => g.collapsible !== false && g.label !== activeGroup && open[groupKey(g.label)],
   );
 
+  // ---- Rail thu gọn (Gentelella): tooltip khi rê chuột, flyout submenu khi bấm ----
+  interface RailFlyout {
+    key: string;
+    top: number;
+    title: string;
+    items?: NavItem[];
+    parent?: string;
+    utilities?: boolean;
+  }
+  const [flyout, setFlyout] = useState<RailFlyout | null>(null);
+  const [tip, setTip] = useState<{ label: string; top: number } | null>(null);
+  useEffect(() => {
+    setFlyout(null);
+    setTip(null);
+    if (collapsed) setQuery('');
+  }, [collapsed, pathname]);
+  useEffect(() => {
+    if (!flyout) return;
+    const onDown = (e: MouseEvent) => {
+      if (!(e.target as HTMLElement).closest('[data-rail-flyout],[data-rail-trigger]')) setFlyout(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFlyout(null);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [flyout]);
+  const tipHandlers = (label: string) => ({
+    onMouseEnter: (e: React.MouseEvent<HTMLElement>) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      setTip({ label, top: r.top + r.height / 2 });
+    },
+    onMouseLeave: () => setTip(null),
+    onFocus: (e: React.FocusEvent<HTMLElement>) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      setTip({ label, top: r.top + r.height / 2 });
+    },
+    onBlur: () => setTip(null),
+  });
+  const openFlyout = (e: React.MouseEvent<HTMLElement>, data: Omit<RailFlyout, 'top'>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setTip(null);
+    setFlyout((prev) =>
+      prev?.key === data.key
+        ? null
+        : { ...data, top: Math.max(8, Math.min(r.top - 6, window.innerHeight - 340)) },
+    );
+  };
+  const railClass = (active: boolean) =>
+    cn(
+      'group relative flex h-[34px] w-full items-center justify-center rounded transition-colors duration-[120ms] [&_svg]:size-[18px] [&_svg]:shrink-0',
+      active
+        ? 'bg-[var(--sidebar-active)] text-white [&_svg]:opacity-85'
+        : 'text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--sidebar-text-hover)] [&_svg]:opacity-50 hover:[&_svg]:opacity-85',
+    );
+  const railItem = (item: NavItem, parent: string): ReactNode => {
+    const Icon = item.icon;
+    if (item.children) {
+      const childActive = navHrefs(item.children).some((h) => isActive(pathname, h));
+      const key = `item:${parent}/${item.label}`;
+      return (
+        <button
+          key={key}
+          type="button"
+          data-rail-trigger
+          aria-label={item.label}
+          aria-haspopup="menu"
+          aria-expanded={flyout?.key === key}
+          onClick={(e) => openFlyout(e, { key, title: item.label, items: item.children, parent: `${parent}/${item.label}` })}
+          {...tipHandlers(item.label)}
+          className={railClass(childActive || flyout?.key === key)}
+        >
+          <Icon />
+        </button>
+      );
+    }
+    return (
+      <Link
+        prefetch={false}
+        key={item.href}
+        href={item.href ?? '#'}
+        onClick={onNavigate}
+        aria-label={item.label}
+        {...tipHandlers(item.label)}
+        className={railClass(isActive(pathname, item.href))}
+      >
+        <Icon />
+        <NavLinkSpinner className="absolute text-[var(--primary)]" />
+      </Link>
+    );
+  };
+
   /**
    * Menu nhiều cấp (mục cha có `children` lồng nhau bao nhiêu cấp cũng được). Bấm mục cha để mở/thu
    * menu con; trong cùng một cấp chỉ mở một mục cha (accordion) cho gọn. Mục cha chứa trang đang mở
@@ -295,8 +402,19 @@ export function Sidebar({ onNavigate, searchRef }: { onNavigate?: () => void; se
   );
 
   return (
-    <aside className="flex h-full w-[252px] shrink-0 flex-col bg-[var(--sidebar-bg)] text-[var(--sidebar-text)]">
-      <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-[var(--sidebar-border)] px-4">
+    <aside
+      className={cn(
+        'flex h-full shrink-0 flex-col overflow-hidden bg-[var(--sidebar-bg)] text-[var(--sidebar-text)] transition-[width] duration-[220ms] ease-[cubic-bezier(0.2,0,0,1)]',
+        collapsed ? 'w-16' : 'w-[252px]',
+      )}
+    >
+      <div
+        className={cn(
+          'flex h-14 shrink-0 items-center gap-2.5 border-b border-[var(--sidebar-border)] px-4',
+          collapsed && 'justify-center px-0',
+        )}
+        {...(collapsed ? tipHandlers(branding?.name ?? 'QLBS') : {})}
+      >
         <div className="relative flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-md bg-[var(--primary)] text-white">
           <Hospital className="size-4" />
           {branding?.logo ? (
@@ -310,19 +428,37 @@ export function Sidebar({ onNavigate, searchRef }: { onNavigate?: () => void; se
             />
           ) : null}
         </div>
+        {!collapsed ? (
         <div className="min-w-0 flex-1">
           <div className="truncate text-[15px] font-semibold tracking-[-0.2px] text-white">{branding?.name ?? 'QLBS'}</div>
           <div className="truncate text-[11px] text-[var(--sidebar-text)]">
             {branding?.subtitle ?? 'Quản lý bệnh viện'}
           </div>
         </div>
-        {onNavigate ? (
+        ) : null}
+        {onNavigate && !collapsed ? (
           <button type="button" onClick={onNavigate} className="rounded p-1 text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)] hover:text-white lg:hidden" aria-label="Đóng menu">
             <X className="size-4" />
           </button>
         ) : null}
       </div>
 
+      {collapsed ? (
+        <div className="border-b border-[var(--sidebar-border)] px-2 py-2">
+          <button
+            type="button"
+            aria-label="Tìm chức năng"
+            {...tipHandlers('Tìm chức năng')}
+            onClick={() => {
+              onExpand?.();
+              window.setTimeout(() => searchRef?.current?.focus(), 240);
+            }}
+            className={railClass(false)}
+          >
+            <Search />
+          </button>
+        </div>
+      ) : (
       <div className="flex items-center gap-1 border-b border-[var(--sidebar-border)] px-2 py-2">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--sidebar-text)]" />
@@ -351,8 +487,60 @@ export function Sidebar({ onNavigate, searchRef }: { onNavigate?: () => void; se
           <ChevronsDownUp className="size-4" />
         </button>
       </div>
+      )}
 
-      <nav className="thin-scroll flex-1 space-y-0.5 overflow-y-auto px-2 py-2">
+      <nav
+        className="thin-scroll flex-1 space-y-0.5 overflow-y-auto px-2 py-2"
+        onScroll={() => setTip(null)}
+      >
+        {collapsed ? (
+          <>
+            {visibleGroups.map((group) => {
+              const items = matchItems(group.items);
+              if (items.length === 0) return null;
+              if (group.collapsible === false) {
+                return (
+                  <div key={group.label} className="space-y-px pb-1">
+                    {items.map((item) => railItem(item, group.label))}
+                  </div>
+                );
+              }
+              const GroupIcon = group.icon;
+              const key = `group:${group.label}`;
+              return (
+                <button
+                  key={group.label}
+                  type="button"
+                  data-rail-trigger
+                  aria-label={group.label}
+                  aria-haspopup="menu"
+                  aria-expanded={flyout?.key === key}
+                  onClick={(e) => openFlyout(e, { key, title: group.label, items, parent: group.label })}
+                  {...tipHandlers(group.label)}
+                  className={railClass(group.label === activeGroup || flyout?.key === key)}
+                >
+                  <GroupIcon />
+                </button>
+              );
+            })}
+            {extraUtilities.length > 0 ? (
+              <button
+                type="button"
+                data-rail-trigger
+                aria-label={EXTRA_GROUP}
+                aria-haspopup="menu"
+                aria-expanded={flyout?.key === 'group:extra'}
+                onClick={(e) => openFlyout(e, { key: 'group:extra', title: EXTRA_GROUP, utilities: true })}
+                {...tipHandlers(EXTRA_GROUP)}
+                className={railClass(extraUtilities.some((u) => pathname === u.route) || flyout?.key === 'group:extra')}
+              >
+                <Blocks />
+              </button>
+            ) : null}
+          </>
+        ) : (
+          <>
+
         {visibleGroups.map((group) => {
           const items = matchItems(group.items);
           if (items.length === 0) return null;
@@ -423,20 +611,83 @@ export function Sidebar({ onNavigate, searchRef }: { onNavigate?: () => void; se
             ) : null}
           </div>
         ) : null}
+          </>
+        )}
       </nav>
 
       {user ? (
         <div className="border-t border-[var(--sidebar-border)] p-2">
-          <div className="flex items-center gap-2.5 rounded px-2 py-2 transition-colors hover:bg-[var(--sidebar-hover)]">
+          <div
+            className={cn(
+              'flex items-center gap-2.5 rounded px-2 py-2 transition-colors hover:bg-[var(--sidebar-hover)]',
+              collapsed && 'justify-center px-0',
+            )}
+            {...(collapsed ? tipHandlers(user.fullName) : {})}
+          >
             <div className="relative flex size-8 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,var(--primary),var(--primary-hover))] text-xs font-semibold text-white">
               {user.fullName.trim().split(/\s+/).slice(-2).map((w) => w[0]).join('').toUpperCase()}
               <span className="absolute -bottom-px -right-px size-2 rounded-full border-2 border-[var(--sidebar-bg)] bg-[var(--success)]" />
             </div>
-            <div className="min-w-0">
-              <div className="truncate text-[12.5px] font-medium leading-[1.2] text-white">{user.fullName}</div>
-              <div className="truncate text-[11px] leading-[1.2] text-[var(--sidebar-text)]">{user.departmentName || user.title || user.username}</div>
-            </div>
+            {!collapsed ? (
+              <div className="min-w-0">
+                <div className="truncate text-[12.5px] font-medium leading-[1.2] text-white">{user.fullName}</div>
+                <div className="truncate text-[11px] leading-[1.2] text-[var(--sidebar-text)]">{user.departmentName || user.title || user.username}</div>
+              </div>
+            ) : null}
           </div>
+        </div>
+      ) : null}
+
+      {collapsed && flyout ? (
+        <div
+          data-rail-flyout
+          role="menu"
+          aria-label={flyout.title}
+          style={{ top: flyout.top }}
+          className="rail-flyout thin-scroll fixed left-[72px] z-[100] max-h-[calc(100dvh-16px)] w-[232px] overflow-y-auto rounded-md border border-[var(--sidebar-border)] bg-[#202b3f] p-2 shadow-[0_8px_24px_rgb(15_23_42/0.28)]"
+          onClickCapture={(e) => {
+            if ((e.target as HTMLElement).closest('a[href]')) setFlyout(null);
+          }}
+        >
+          <div className="px-3 pb-1.5 pt-1 text-[10px] font-semibold uppercase tracking-[0.5px] text-[rgb(123_143_163/0.7)]">
+            {flyout.title}
+          </div>
+          <div className="space-y-px">
+            {flyout.utilities
+              ? extraUtilities.map((item) => {
+                  const active = pathname === item.route;
+                  return (
+                    <Link
+                      prefetch={false}
+                      key={item.code}
+                      href={item.route ?? '#'}
+                      target={item.openInNewTab ? '_blank' : undefined}
+                      rel={item.openInNewTab ? 'noreferrer' : undefined}
+                      onClick={onNavigate}
+                      className={linkClass(active)}
+                    >
+                      {item.kind === 'BUILTIN' ? <Blocks className="shrink-0" /> : <Sparkles className="shrink-0" />}
+                      <span className="truncate">{item.name}</span>
+                      {item.badge ? (
+                        <span className="ml-auto rounded-[3px] bg-[var(--primary-lt)] px-1.5 text-[10px] font-semibold leading-[1.6] text-[var(--primary)]">
+                          {item.badge}
+                        </span>
+                      ) : null}
+                    </Link>
+                  );
+                })
+              : renderItems(flyout.items ?? [], flyout.parent ?? flyout.title)}
+          </div>
+        </div>
+      ) : null}
+
+      {collapsed && tip && !flyout ? (
+        <div
+          role="tooltip"
+          style={{ top: tip.top }}
+          className="rail-tip pointer-events-none fixed left-[76px] z-[110] -translate-y-1/2 whitespace-nowrap rounded bg-[var(--foreground)] px-[9px] py-[5px] text-[11.5px] font-medium text-[var(--background)] shadow-[0_2px_8px_rgb(15_23_42/0.18)]"
+        >
+          {tip.label}
         </div>
       ) : null}
     </aside>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, LogOut, Menu, Moon, Search, Sun, User as UserIcon } from 'lucide-react';
+import { Bell, LogOut, Menu, Moon, PanelLeft, Search, Sun, User as UserIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -13,7 +13,15 @@ import { cn, formatDateTime } from '@/lib/utils';
 import type { Notification } from '@/types/api';
 
 /** Thanh trên cùng: tìm kiếm nhanh, thông báo, đổi giao diện sáng/tối, menu người dùng. */
-export function Topbar({ onOpenMenu }: { onOpenMenu: (trigger: HTMLButtonElement) => void }) {
+export function Topbar({
+  onOpenMenu,
+  railCollapsed,
+  onToggleRail,
+}: {
+  onOpenMenu: (trigger: HTMLButtonElement) => void;
+  railCollapsed?: boolean;
+  onToggleRail?: () => void;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const user = useAuth((s) => s.user);
@@ -116,6 +124,17 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: (trigger: HTMLButtonElement
     <header className="app-shell-topbar sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b bg-[rgb(255_255_255/0.85)] px-3 backdrop-blur-[12px] dark:bg-[rgb(20_29_43/0.85)] lg:px-6">
       <button type="button" onClick={(event) => onOpenMenu(event.currentTarget)} className="flex size-[34px] items-center justify-center rounded text-[var(--muted-foreground)] hover:bg-[var(--background)] hover:text-[var(--foreground)] lg:hidden" aria-label="Mở menu">
         <Menu className="size-[18px]" />
+      </button>
+      {/* Nút thu/mở sidebar desktop kiểu Gentelella: 34×34, icon xoay 180° khi thu gọn */}
+      <button
+        type="button"
+        onClick={onToggleRail}
+        aria-expanded={!railCollapsed}
+        aria-label={railCollapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
+        title={railCollapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
+        className="hidden size-[34px] shrink-0 items-center justify-center rounded text-[var(--muted-foreground)] transition-colors duration-[120ms] hover:bg-[var(--background)] hover:text-[var(--foreground)] lg:flex"
+      >
+        <PanelLeft className={cn('size-[18px] transition-transform duration-200', railCollapsed && 'rotate-180')} />
       </button>
 
       <form onSubmit={(e) => void onSearch(e)} className="relative hidden w-60 shrink-0 md:block">

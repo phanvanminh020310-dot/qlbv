@@ -847,3 +847,18 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
     scroll-behavior: auto !important;
   }
 }
+
+/* Rail sidebar thu gọn kiểu Gentelella: tooltip + flyout fade/trượt nhẹ 120ms */
+@keyframes rail-tip-in {
+  from { opacity: 0; transform: translate(-4px, -50%); }
+  to { opacity: 1; transform: translate(0, -50%); }
+}
+.rail-tip { animation: rail-tip-in 120ms ease-out; }
+@keyframes rail-flyout-in {
+  from { opacity: 0; transform: translateX(-4px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.rail-flyout { animation: rail-flyout-in 120ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .rail-tip, .rail-flyout { animation: none; }
+}
