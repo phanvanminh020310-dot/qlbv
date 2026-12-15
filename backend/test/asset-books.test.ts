@@ -197,7 +197,8 @@ test('tệp mẫu chuẩn theo sổ → nhập: mẫu máy, loại mới, tách 
     }
   };
   put(2, { 'Mã mẫu máy': 'C001', 'Khoa/phòng sử dụng': 'K1', 'Vị trí': 'P. Hành chính', 'Tên máy BV (hostname)': 'A1_01', RAM: '8GB', 'Số serial': 'SN1', 'Nguồn cấp': 'bqp cấp', 'Trạng thái': 'Lắp mới' });
-  put(3, { 'Tên tài sản': 'Switch 24 cổng', 'Loại tài sản': 'SWITCH', 'Số lượng': 3, 'Nguyên giá (1 chiếc)': '4.500.000', 'Khoa/phòng sử dụng': 'K1', 'Vị trí': 'p. hành chính' });
+  // Số lượng > 1: cột nguyên giá là TỔNG cả dòng → giá một chiếc = tổng / số lượng
+  put(3, { 'Tên tài sản': 'Switch 24 cổng', 'Loại tài sản': 'SWITCH', 'Số lượng': 3, 'Nguyên giá (1 chiếc)': '4.600.000', 'Khoa/phòng sử dụng': 'K1', 'Vị trí': 'p. hành chính' });
   put(4, { 'Tên tài sản': 'Cáp mạng Cat6', 'Đơn vị tính': 'mét', 'Số lượng': 305, 'Nguyên giá (1 chiếc)': 8000 });
   const cats = wb.getWorksheet('Danh mục loại')!;
   cats.addRow(['SWITCH', 'Thiết bị chuyển mạch', '', 'SW', 'CNTT']);
@@ -224,8 +225,12 @@ test('tệp mẫu chuẩn theo sổ → nhập: mẫu máy, loại mới, tách 
   const sw = rows.filter((r) => r.name === 'Switch 24 cổng');
   assert.deepEqual(sw.map((r) => r.code), ['CNTT-SW-000001', 'CNTT-SW-000002', 'CNTT-SW-000003']);
   assert.ok(sw.every((r) => r.locationId === pc.locationId), 'vị trí trùng tên (khác hoa thường) dùng chung một bản ghi');
+  // 4.600.000 / 3: chiếc đầu nhận phần dư làm tròn, tổng khớp tuyệt đối tổng dòng
+  assert.deepEqual(sw.map((r) => Number(r.originalCost)), [1533333.34, 1533333.33, 1533333.33]);
+  assert.equal(Math.round(sw.reduce((s, r) => s + Number(r.originalCost), 0) * 100) / 100, 4600000);
   const cable = rows.find((r) => r.name === 'Cáp mạng Cat6')!;
   assert.equal(cable.quantity, 305);
+  assert.equal(Number(cable.originalCost), 26.23, 'theo lô: nguyên giá một đơn vị = tổng dòng / số lượng');
   assert.equal((await db.select().from(schema.assetLocations)).length, 1);
 
   // Nhập lại: trùng serial → báo lỗi, không ghi gì

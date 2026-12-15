@@ -147,6 +147,16 @@ const parseMoney = (v: string) => {
   if (!Number.isFinite(n) || n < 0) throw new Error(`số tiền "${v}" không hợp lệ`);
   return n;
 };
+/**
+ * Dòng số lượng > 1: cột nguyên giá là TỔNG của cả dòng (sổ CNTT ghi thành tiền),
+ * giá một chiếc = tổng / số lượng. Tiền lưu numeric(18,2): chiếc đầu tiên nhận
+ * phần dư làm tròn để tổng các chiếc khớp tuyệt đối tổng dòng.
+ */
+const splitLineMoney = (total: number, qty: number) => {
+  const unit = Math.round((total / qty) * 100) / 100;
+  const first = Math.round((total - unit * (qty - 1)) * 100) / 100;
+  return { unit, first };
+};
 
 
 /** Tìm dòng tiêu đề (trong 15 dòng đầu) và đọc các dòng dữ liệu thành bản ghi theo khoá */
@@ -802,6 +812,20 @@ export class AssetIoService {
         if (qty > 500) errors.push('Tối đa 500 chiếc mỗi dòng (theo dõi từng chiếc) — chia nhỏ dòng hoặc chọn "Theo lô"');
         if (raw.serialNumber) warnings.push('Dòng nhiều chiếc có 1 serial — serial giữ ở chiếc đầu tiên, các chiếc còn lại để trống');
         if (raw.code) errors.push('Dòng nhiều chiếc không được tự đặt mã — để trống cột Mã tài sản');
+      }
+      // Số lượng > 1: nguyên giá (và hao mòn luỹ kế) trong tệp là tổng cả dòng → chia cho số lượng.
+      // Đơn giá mẫu máy (khi cột nguyên giá trống) đã là giá một chiếc nên không chia.
+      if (qty > 1 && raw.originalCost && Number(d.originalCost) > 0) {
+        const total = Number(d.originalCost);
+        const { unit, first } = splitLineMoney(total, qty);
+        d.originalCost = unit;
+        if (copies > 1 && first !== unit) d.firstOriginalCost = first;
+        warnings.push(`Số lượng ${qty}: nguyên giá ${total.toLocaleString('vi-VN')} là tổng cả dòng → giá một chiếc ${unit.toLocaleString('vi-VN')}`);
+      }
+      if (qty > 1 && raw.openingAccumulated && Number(d.openingAccumulated) > 0) {
+        const { unit, first } = splitLineMoney(Number(d.openingAccumulated), qty);
+        d.openingAccumulated = unit;
+        if (copies > 1 && first !== unit) d.firstOpeningAccumulated = first;
       }
       if (Number(d.openingAccumulated ?? 0) > Number(d.originalCost ?? 0)) errors.push('Hao mòn luỹ kế lớn hơn nguyên giá');
       if (scopeIds && (!d.departmentId || !scopeIds.includes(Number(d.departmentId)))) errors.push('Khoa/phòng ngoài phạm vi của bạn');

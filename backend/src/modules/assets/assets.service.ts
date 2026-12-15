@@ -705,7 +705,10 @@ export class AssetsService implements OnModuleInit {
         barcode: copyIdx > 0 ? '' : ((data.barcode as string) ?? ''),
         serialNumber: copyIdx > 0 ? '' : ((data.serialNumber as string) ?? ''),
         hostname: copyIdx > 0 ? '' : ((data.hostname as string) ?? ''),
-        accumulatedDepreciation: Number(data.openingAccumulated ?? 0),
+        // Nhập Excel dòng nhiều chiếc: tổng dòng chia đều, chiếc đầu nhận phần dư làm tròn (firstOriginalCost)
+        originalCost: copyIdx === 0 && body.firstOriginalCost != null ? Number(body.firstOriginalCost) : data.originalCost,
+        openingAccumulated: copyIdx === 0 && body.firstOpeningAccumulated != null ? Number(body.firstOpeningAccumulated) : data.openingAccumulated,
+        accumulatedDepreciation: Number(copyIdx === 0 && body.firstOpeningAccumulated != null ? body.firstOpeningAccumulated : (data.openingAccumulated ?? 0)),
         createdBy: user.id,
         updatedBy: user.id,
       } as Record<string, unknown>;
