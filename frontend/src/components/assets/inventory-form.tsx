@@ -463,7 +463,7 @@ export function InventoryFormDialog({
               <RefreshCw className={cn('size-3.5', previewing && 'animate-spin')} /> Đếm tài sản trong phạm vi
             </Button>
             {preview && (
-              <div className="mt-2 rounded-lg bg-[var(--primary)] p-2.5 text-xs leading-relaxed text-[var(--primary)] dark:bg-[var(--primary)]/40 dark:text-[var(--primary)]">
+              <div className="mt-2 rounded-lg border border-[var(--primary)]/30 bg-[var(--primary)]/10 p-2.5 text-xs leading-relaxed text-[var(--foreground)] dark:bg-[var(--primary)]/20">
                 <b>{preview.count}</b> tài sản · nguyên giá <b>{money(preview.cost)}</b> đ<br />
                 thuộc {preview.departments} khoa/phòng {preview.store ? `(gồm ${preview.store} tài sản trong kho)` : ''}
                 {preview.count === 0 && <span className="mt-1 block font-semibold text-red-600">Không có tài sản nào — hãy nới phạm vi</span>}

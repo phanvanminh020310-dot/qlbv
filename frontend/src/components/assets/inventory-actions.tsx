@@ -169,7 +169,7 @@ export function ResolveDialog({ open, onClose, inventoryId, detail: d }: { open:
           })
         ) : (
           <div className="space-y-3">
-            <div className="rounded-lg bg-[var(--primary)] p-3 text-sm text-[var(--primary)] dark:bg-[var(--primary)]/40 dark:text-[var(--primary)]">
+            <div className="rounded-lg border border-[var(--primary)]/30 bg-[var(--primary)]/10 p-3 text-sm text-[var(--foreground)] dark:bg-[var(--primary)]/20">
               <CheckCircle2 className="mr-1.5 inline size-4" /> Đã xử lý <b>{created.resolved}</b> dòng chênh lệch.
             </div>
             {created.created.length > 0 && (

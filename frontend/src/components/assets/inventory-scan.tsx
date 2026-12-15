@@ -267,7 +267,7 @@ export function InventoryScanPane({ id, detail: d }: { id: number; detail: Inven
             </div>
             <div className="flex items-center gap-1.5 text-xs">
               {online ? (
-                <button onClick={() => void sync()} className="inline-flex items-center gap-1 rounded-lg bg-[var(--primary)] px-2 py-1 font-medium text-[var(--primary)] dark:bg-[var(--primary)]/50 dark:text-[var(--primary)]">
+                <button onClick={() => void sync()} className="inline-flex items-center gap-1 rounded-lg bg-[var(--primary)]/10 px-2 py-1 font-medium text-[var(--primary-hover)] dark:bg-[var(--primary)]/20 dark:text-[var(--primary)]">
                   <RefreshCw className={cn('size-3.5', syncing && 'animate-spin')} />
                   {syncing ? 'Đang đồng bộ…' : unsynced ? `${unsynced} chờ đồng bộ` : 'Đã đồng bộ'}
                 </button>
