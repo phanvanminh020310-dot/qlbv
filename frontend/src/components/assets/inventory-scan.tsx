@@ -35,8 +35,8 @@ export function extractCode(raw: string): string {
 }
 
 const RES_COLOR: Record<string, string> = {
-  FOUND: '#16a34a', DUPLICATE: '#64748b', EXTRA: '#9333ea', UNKNOWN: '#be185d', INVALID: '#dc2626',
-  KHOP: '#16a34a', SAI_VI_TRI: '#2563eb', SAI_TINH_TRANG: '#d97706', THIEU: '#dc2626', THUA: '#9333ea', KHONG_RO: '#be185d',
+  FOUND: '#2fb344', DUPLICATE: '#626d7d', EXTRA: '#ae3ec9', UNKNOWN: '#d6336c', INVALID: '#d63939',
+  KHOP: '#2fb344', SAI_VI_TRI: '#066fd1', SAI_TINH_TRANG: '#f59f00', THIEU: '#d63939', THUA: '#ae3ec9', KHONG_RO: '#d6336c',
 };
 const OUTCOME_LABEL: Record<string, string> = { FOUND: 'Tìm thấy', DUPLICATE: 'Đã quét', EXTRA: 'Ngoài phạm vi', UNKNOWN: 'Chưa có hồ sơ' };
 
@@ -250,7 +250,7 @@ export function InventoryScanPane({ id, detail: d }: { id: number; detail: Inven
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex-1">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-[var(--primary)] dark:text-[var(--primary)]">{progressTxt}</span>
+                <span className="font-semibold text-[var(--accent-foreground)] dark:text-[var(--primary)]">{progressTxt}</span>
                 <span className="text-[var(--muted-foreground)]">
                   {d.can.seeExpected ? `Toàn đợt: ${d.stats.checked}/${d.stats.expected} · ` : ''}{session.scans.length} lượt quét
                 </span>
@@ -297,7 +297,7 @@ export function InventoryScanPane({ id, detail: d }: { id: number; detail: Inven
             className="flex gap-2"
           >
             <div className="relative flex-1">
-              <ScanLine className="absolute left-3 top-[13px] size-5 text-[var(--primary)]" />
+              <ScanLine className="absolute left-3 top-[13px] size-5 text-[var(--accent-foreground)]" />
               <Input ref={input} autoFocus className="h-12 pl-10 font-mono text-lg" placeholder="Quét mã vạch/QR hoặc gõ mã rồi Enter…" value={code} onChange={(e) => setCode(e.target.value)} />
             </div>
             <Button type="button" variant={camera ? 'danger' : 'outline'} className="h-12 w-12 px-0" title={camera ? 'Tắt camera' : 'Quét bằng camera'} onClick={() => { setCamErr(''); setCamera((v) => !v); void ensurePack(); }}>
@@ -387,7 +387,7 @@ export function InventoryScanPane({ id, detail: d }: { id: number; detail: Inven
         <div className="thin-scroll max-h-[72vh] overflow-y-auto">
           {session.scans.map((s) => (
             <div key={s.clientId} className={cn('flex items-center gap-2 border-b px-4 py-2 text-xs', !s.synced && 'bg-amber-50/60 dark:bg-amber-950/20')}>
-              {s.synced ? <CheckCircle2 className="size-3.5 shrink-0 text-[var(--primary)]" /> : <CloudOff className="size-3.5 shrink-0 text-amber-600" />}
+              {s.synced ? <CheckCircle2 className="size-3.5 shrink-0 text-[var(--accent-foreground)]" /> : <CloudOff className="size-3.5 shrink-0 text-amber-600" />}
               <div className="min-w-0 flex-1">
                 <div className="truncate font-mono font-semibold">{s.code}</div>
                 <div className="truncate text-[10px] text-[var(--muted-foreground)]">

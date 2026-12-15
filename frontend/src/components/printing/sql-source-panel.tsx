@@ -370,7 +370,7 @@ export function SqlSourceDialog({
                     <tr>
                       {columnsOf(activeResult.key).map((c) => (
                         <th key={c} className="whitespace-nowrap px-2 py-1 text-left">
-                          <button type="button" disabled={readOnly} className="inline-flex items-center gap-1 font-mono hover:text-[var(--primary)]" onClick={() => insertField(activeResult.key, c)} title={`Chèn trường one.${activeResult.key}.${c}`}>
+                          <button type="button" disabled={readOnly} className="inline-flex items-center gap-1 font-mono hover:text-[var(--accent-foreground)]" onClick={() => insertField(activeResult.key, c)} title={`Chèn trường one.${activeResult.key}.${c}`}>
                             <TypeIcon className="size-3" /> {c}
                           </button>
                         </th>
@@ -391,7 +391,7 @@ export function SqlSourceDialog({
         <aside className="flex min-h-0 flex-col gap-2 rounded-lg border p-2 text-xs">
           <div className="font-medium">Tham số tự động</div>
           <ul className="space-y-0.5">
-            {Object.entries(catalog.data?.autoParams ?? {}).map(([k, v]) => <li key={k}><code className="text-[var(--primary)]">:{k}</code> — {v.label}</li>)}
+            {Object.entries(catalog.data?.autoParams ?? {}).map(([k, v]) => <li key={k}><code className="text-[var(--accent-foreground)]">:{k}</code> — {v.label}</li>)}
           </ul>
           <div className="mt-1 font-medium">View / bảng gợi ý</div>
           <Input className="h-8 text-xs" value={catQ} onChange={(e) => setCatQ(e.target.value)} placeholder="Tìm bảng, cột… (vd v_cv_)" />
@@ -400,7 +400,7 @@ export function SqlSourceDialog({
             {catItems.map((t) => (
               <details key={t.name} className="rounded border px-1.5 py-1">
                 <summary className="cursor-pointer font-mono">
-                  <span className={cn('mr-1 rounded px-1 text-[9px] uppercase', t.kind === 'view' ? 'bg-[var(--accent)] text-[var(--primary)]' : 'bg-slate-100 text-slate-700')}>{t.kind}</span>
+                  <span className={cn('mr-1 rounded px-1 text-[9px] uppercase', t.kind === 'view' ? 'bg-[var(--accent)] text-[var(--accent-foreground)]' : 'bg-slate-100 text-slate-700')}>{t.kind}</span>
                   {t.name}
                   {t.label && t.label !== t.name ? <div className="truncate pl-1 font-sans text-[10px] text-[var(--muted-foreground)]">{t.label}</div> : null}
                 </summary>
@@ -410,7 +410,7 @@ export function SqlSourceDialog({
                       <button
                         type="button"
                         disabled={!editable || !q || (!!q.builder && !!q.builder.table && q.builder.table !== t.name)}
-                        className="font-mono hover:text-[var(--primary)] disabled:opacity-50"
+                        className="font-mono hover:text-[var(--accent-foreground)] disabled:opacity-50"
                         title={q?.builder ? 'Thêm cột vào truy vấn chọn bảng' : 'Chèn tên cột vào câu SQL'}
                         onClick={() => {
                           if (!q) return;

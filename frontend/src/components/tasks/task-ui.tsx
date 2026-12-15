@@ -42,7 +42,7 @@ export function ProgressBar({ value, className, color }: { value: number; classN
   const v = Math.max(0, Math.min(100, Math.round(value)));
   return (
     <div className={cn('h-1.5 w-full overflow-hidden rounded-full bg-[var(--muted)]', className)} title={`${v}%`}>
-      <div className="h-full rounded-full transition-all" style={{ width: `${v}%`, background: color ?? (v >= 100 ? '#16a34a' : '#0f766e') }} />
+      <div className="h-full rounded-full transition-all" style={{ width: `${v}%`, background: color ?? (v >= 100 ? '#2fb344' : '#169f85') }} />
     </div>
   );
 }
@@ -91,7 +91,7 @@ export function TaskSubnav() {
             href={item.href}
             className={cn(
               '-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors',
-              active ? 'border-[var(--primary)] font-semibold text-[var(--primary)]' : 'border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
+              active ? 'border-[var(--primary)] font-semibold text-[var(--accent-foreground)]' : 'border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
             )}
           >
             <Icon className="size-4" />
@@ -201,7 +201,7 @@ export function UserPicker({
                 </span>
               ) : null}
               {u.hasTelegram ? <span className="text-[10px] text-sky-600" title="Đã liên kết Telegram — nhận thông báo ngay">TG</span> : null}
-              {value.includes(u.id) ? <Check className="size-4 text-[var(--primary)]" /> : null}
+              {value.includes(u.id) ? <Check className="size-4 text-[var(--accent-foreground)]" /> : null}
             </button>
           ))}
         </div>
@@ -230,7 +230,7 @@ export function FilePicker({ files, onChange, label = 'Đính kèm tệp', compa
       <button
         type="button"
         onClick={() => ref.current?.click()}
-        className={cn('inline-flex items-center gap-1.5 rounded-lg border border-dashed px-3 text-sm text-[var(--muted-foreground)] hover:border-[var(--border)] hover:text-[var(--primary)]', compact ? 'h-8' : 'h-9')}
+        className={cn('inline-flex items-center gap-1.5 rounded-lg border border-dashed px-3 text-sm text-[var(--muted-foreground)] hover:border-[var(--border)] hover:text-[var(--accent-foreground)]', compact ? 'h-8' : 'h-9')}
       >
         <Paperclip className="size-4" /> {label}
       </button>

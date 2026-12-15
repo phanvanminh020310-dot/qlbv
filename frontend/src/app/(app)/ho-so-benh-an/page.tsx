@@ -452,7 +452,7 @@ function RequestsContent() {
         {/* Thanh ký nhanh — chỉ nổi khi đã chọn phiếu mà ngườI dùng có quyền ký */}
         {canSomeSign && selected.size > 0 ? (
           <div className="flex flex-wrap items-center gap-2 border-b bg-[var(--primary)]/5 px-4 py-2">
-            <span className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--primary)]">
+            <span className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--accent-foreground)]">
               <CheckCheck className="size-4" /> Đã chọn {selected.size} phiếu
             </span>
             <Input
@@ -473,7 +473,7 @@ function RequestsContent() {
               Bỏ chọn
             </Button>
             {bulkSign.isError ? (
-              <span className="text-xs text-[var(--destructive,#b91c1c)]">Có lỗi khi ký — thử lại</span>
+              <span className="text-xs text-[var(--destructive,#a82b2b)]">Có lỗi khi ký — thử lại</span>
             ) : null}
             {bulkSign.isSuccess && bulkSign.data && bulkSign.data.failed > 0 ? (
               <span className="text-xs text-[var(--warning,#b45309)]">
@@ -593,7 +593,7 @@ function RequestsContent() {
                     </Td>
                   ) : null}
                   <Td>
-                    <Link href={`/ho-so-benh-an/${row.id}`} className="font-mono text-xs font-semibold text-[var(--primary)] hover:underline">
+                    <Link href={`/ho-so-benh-an/${row.id}`} className="font-mono text-xs font-semibold text-[var(--accent-foreground)] hover:underline">
                       {row.code}
                     </Link>
                     {row.priority && row.priority !== 'NORMAL' ? (
@@ -627,7 +627,7 @@ function RequestsContent() {
                     {row.amount ? Number(row.amount).toLocaleString('vi-VN') : '—'}
                   </Td>
                   <Td className="whitespace-nowrap text-right">
-                    <div className={cn('text-xs tabular-nums', row.overdue && 'font-semibold text-[var(--destructive,#b91c1c)]')}>
+                    <div className={cn('text-xs tabular-nums', row.overdue && 'font-semibold text-[var(--destructive,#a82b2b)]')}>
                       {(row.waitingHours ?? 0) < 48 ? `${row.waitingHours ?? 0}h` : `${Math.floor((row.waitingHours ?? 0) / 24)} ngày`}
                     </div>
                     {row.overdue ? (

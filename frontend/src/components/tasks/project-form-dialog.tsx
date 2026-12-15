@@ -11,7 +11,7 @@ import { PROJECT_STATUS_LABEL, PRIORITY_LABEL, taskKeys, tasksApi, type ProjectD
 import { Field, UserPicker } from './task-ui';
 import { SearchableSelect } from '@/components/ui/search-select';
 
-const COLORS = ['#0f766e', '#2563eb', '#7c3aed', '#db2777', '#ea580c', '#ca8a04', '#16a34a', '#475569'];
+const COLORS = ['#169f85', '#066fd1', '#ae3ec9', '#d6336c', '#f76707', '#f59f00', '#2fb344', '#626d7d'];
 type Role = 'MANAGER' | 'MEMBER' | 'VIEWER';
 const ROLE_LABEL: Record<Role, string> = { MANAGER: 'Quản lý', MEMBER: 'Thành viên', VIEWER: 'Chỉ xem' };
 

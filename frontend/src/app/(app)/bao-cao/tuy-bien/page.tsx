@@ -97,7 +97,7 @@ export default function CustomReportsPage() {
                 <div className="flex-1 space-y-1 p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <Link href={`/bao-cao/tuy-bien/${p.id}`} className="block truncate font-semibold hover:text-[var(--primary)]">
+                      <Link href={`/bao-cao/tuy-bien/${p.id}`} className="block truncate font-semibold hover:text-[var(--accent-foreground)]">
                         {p.name}
                       </Link>
                       <div className="line-clamp-2 text-xs text-[var(--muted-foreground)]">

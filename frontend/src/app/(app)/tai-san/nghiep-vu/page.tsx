@@ -143,7 +143,7 @@ function TxListContent() {
                   ))
                 : (data?.items ?? []).map((t) => (
                     <tr key={t.id} onClick={() => router.push(`/tai-san/nghiep-vu/${t.id}`)} className="cursor-pointer border-t hover:bg-[var(--accent)]/40">
-                      <td className="whitespace-nowrap p-2 font-mono text-xs font-semibold text-[var(--primary)]">{t.code}</td>
+                      <td className="whitespace-nowrap p-2 font-mono text-xs font-semibold text-[var(--accent-foreground)]">{t.code}</td>
                       <td className="p-2 text-xs font-medium">
                         {t.typeLabel}
                         {t.bookName && !bookId ? <div className="text-[10px] font-normal text-indigo-700">{t.bookName}</div> : null}

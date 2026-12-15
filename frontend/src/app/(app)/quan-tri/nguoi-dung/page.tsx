@@ -121,7 +121,7 @@ function RoleDot({ color }: { color?: string }) {
   return (
     <span
       className="inline-block size-2 shrink-0 rounded-full align-middle"
-      style={{ background: color || '#94A3B8' }}
+      style={{ background: color || '#7e8896' }}
     />
   );
 }
@@ -476,7 +476,7 @@ export default function UsersPage() {
                 size="icon"
                 title="Đăng ký sinh trắc học khuôn mặt"
                 onClick={() => setBiometricTarget(row)}
-                className="text-[var(--primary)] hover:text-[var(--primary)] hover:bg-[var(--primary)]/10 dark:hover:bg-[var(--primary)]/20"
+                className="text-[var(--accent-foreground)] hover:text-[var(--accent-foreground)] hover:bg-[var(--primary)]/10 dark:hover:bg-[var(--primary)]/20"
               >
                 <Camera className="size-4" />
               </Button>
@@ -641,7 +641,7 @@ export default function UsersPage() {
         </div>
         <div className="mt-2 flex items-center justify-between text-[11px] text-[var(--muted-foreground)]">
           <span>{scopeDeptIds.length > 0 ? `Đã chọn ${scopeDeptIds.length} khoa` : 'Chưa chọn khoa nào'}</span>
-          <button type="button" className="text-[var(--primary)] hover:underline" onClick={() => setScopeDeptIds([])}>
+          <button type="button" className="text-[var(--accent-foreground)] hover:underline" onClick={() => setScopeDeptIds([])}>
             Xoá hết lựa chọn
           </button>
         </div>
@@ -691,7 +691,7 @@ export default function UsersPage() {
               </Card>
               <Card className="p-3">
                 <div className="text-[11px] uppercase text-[var(--muted-foreground)]">Tổng quyền</div>
-                <div className="mt-1 text-2xl font-bold text-[var(--primary)]">
+                <div className="mt-1 text-2xl font-bold text-[var(--accent-foreground)]">
                   {effective.data.isSuperAdmin ? 'Mọi quyền' : effective.data.permissionCount}
                 </div>
               </Card>

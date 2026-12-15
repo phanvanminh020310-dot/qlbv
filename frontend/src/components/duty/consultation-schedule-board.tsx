@@ -38,7 +38,7 @@ function SlotTile({
       </span>
       <Badge tone={missing ? "warning" : "success"} className="shrink-0 text-[10px]">{slot.filled}/{slot.requiredCount}</Badge>
       {canAssign ? (
-        <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-transparent px-1.5 py-1 text-[10px] font-semibold text-[var(--primary)] transition-colors group-hover:border-[var(--primary)]/25 group-hover:bg-[var(--accent)] group-focus-visible:border-[var(--primary)]/25 group-focus-visible:bg-[var(--accent)]">
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-transparent px-1.5 py-1 text-[10px] font-semibold text-[var(--accent-foreground)] transition-colors group-hover:border-[var(--primary)]/25 group-hover:bg-[var(--accent)] group-focus-visible:border-[var(--primary)]/25 group-focus-visible:bg-[var(--accent)]">
           <UserPlus className="size-3.5" /> Xếp
         </span>
       ) : null}
@@ -109,7 +109,7 @@ export function ConsultationScheduleBoard({
       <section className="rounded-xl border bg-[var(--muted)]/20 p-2.5">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
           <div className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
-            <CalendarDays className="size-4 shrink-0 text-[var(--primary)]" />
+            <CalendarDays className="size-4 shrink-0 text-[var(--accent-foreground)]" />
             <span>Chọn ngày xem lịch phòng khám</span>
           </div>
           {dayMissing ? <Badge tone="warning"><CircleAlert className="size-3.5" /> {dayMissing} cần xếp</Badge> : <Badge tone="success"><CheckCircle2 className="size-3.5" /> Đã đủ bác sĩ</Badge>}
@@ -147,12 +147,12 @@ export function ConsultationScheduleBoard({
       <section className={day.date === new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10) ? "rounded-xl border border-[var(--primary)]/15 bg-[var(--accent)]/20 p-2.5 sm:p-3" : "px-0.5"}>
         <header className="mb-2.5 flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h3 className="flex items-center gap-2 text-sm font-semibold sm:text-base"><Stethoscope className="size-4 text-[var(--primary)]" /> {day.label} · {fmtDate(day.date)}</h3>
+            <h3 className="flex items-center gap-2 text-sm font-semibold sm:text-base"><Stethoscope className="size-4 text-[var(--accent-foreground)]" /> {day.label} · {fmtDate(day.date)}</h3>
             <p className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
               {day.closed ? `Nghỉ: ${day.closedName}` : `${roomRows.length} phòng đang hiển thị · bấm thẳng ca để xếp bác sĩ`}
             </p>
           </div>
-          {canAssign ? <span className="inline-flex items-center gap-1 rounded-full border border-[var(--primary)]/20 bg-[var(--card)] px-2 py-1 text-[10px] font-medium text-[var(--primary)]"><MousePointerClick className="size-3.5" /> Bấm ca để xếp</span> : null}
+          {canAssign ? <span className="inline-flex items-center gap-1 rounded-full border border-[var(--primary)]/20 bg-[var(--card)] px-2 py-1 text-[10px] font-medium text-[var(--accent-foreground)]"><MousePointerClick className="size-3.5" /> Bấm ca để xếp</span> : null}
         </header>
 
         {day.closed ? (
@@ -177,7 +177,7 @@ export function ConsultationScheduleBoard({
                     {slots.map((slot) => <SlotTile key={slot.id} slot={slot} currentUserId={grid.viewer.userId} canAssign={canAssign} onSelect={onSelectSlot} />)}
                   </div>
                   {!canAssign ? (
-                    <button type="button" onClick={() => onInspectRoom(room, day.date)} className="flex w-full items-center justify-center border-t px-3 py-2 text-xs font-medium text-[var(--primary)] hover:bg-[var(--accent)]">
+                    <button type="button" onClick={() => onInspectRoom(room, day.date)} className="flex w-full items-center justify-center border-t px-3 py-2 text-xs font-medium text-[var(--accent-foreground)] hover:bg-[var(--accent)]">
                       Xem chi tiết ca khám
                     </button>
                   ) : null}

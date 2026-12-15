@@ -26,12 +26,12 @@ export function CardHeader({
   className?: string;
 }) {
   return (
-    <div className={cn('flex flex-wrap items-start justify-between gap-3 border-b px-4 py-3', className)}>
-      <div className="space-y-0.5">
-        <div className="text-base font-semibold">{title}</div>
-        {description ? <div className="text-xs text-[var(--muted-foreground)]">{description}</div> : null}
+    <div className={cn('flex min-h-11 flex-wrap items-center justify-between gap-4 border-b border-[var(--border-light)] px-4 py-3', className)}>
+      <div className="min-w-0">
+        <div className="text-[13px] font-semibold">{title}</div>
+        {description ? <div className="mt-px text-[11.5px] text-[var(--text-muted)]">{description}</div> : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="flex flex-wrap items-center gap-1.5">{actions}</div> : null}
     </div>
   );
 }
@@ -50,18 +50,18 @@ export function Badge({
   className?: string;
 }) {
   const tones: Record<string, string> = {
-    default: 'bg-[var(--muted)] text-[var(--foreground)]',
-    muted: 'bg-[var(--muted)] text-[var(--muted-foreground)]',
-    success: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
-    warning: 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
-    danger: 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300',
-    info: 'bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
-    brand: 'bg-brand-50 text-brand-700 dark:bg-brand-900 dark:text-brand-100',
+    default: 'border bg-[var(--muted)] text-[var(--muted-foreground)]',
+    muted: 'border bg-[var(--muted)] text-[var(--text-muted)]',
+    success: 'border border-[rgb(47_179_68/0.2)] bg-[rgb(47_179_68/0.06)] text-[#2fb344] dark:bg-[rgb(47_179_68/0.16)]',
+    warning: 'border border-[rgb(245_159_0/0.2)] bg-[rgb(245_159_0/0.06)] text-[#b45309] dark:bg-[rgb(245_159_0/0.16)]',
+    danger: 'border border-[rgb(214_57_57/0.2)] bg-[rgb(214_57_57/0.06)] text-[#d63939] dark:bg-[rgb(214_57_57/0.16)]',
+    info: 'border border-[rgb(6_111_209/0.2)] bg-[rgb(6_111_209/0.06)] text-[#066fd1] dark:bg-[rgb(6_111_209/0.18)] dark:text-[#4299e1]',
+    brand: 'border border-[rgb(26_187_156/0.2)] bg-[var(--primary-lt)] text-[var(--accent-foreground)]',
   };
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap',
+        'inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-[11px] px-2 text-[11.5px] font-medium',
         tones[tone],
         className,
       )}
@@ -72,14 +72,14 @@ export function Badge({
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn('animate-pulse rounded-md bg-[var(--muted)]', className)} />;
+  return <div className={cn('animate-pulse rounded bg-[var(--muted)]', className)} />;
 }
 
 export function EmptyState({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center">
+    <div className="flex flex-col items-center justify-center gap-1.5 px-6 py-12 text-center">
       <div className="text-sm font-medium">{title}</div>
-      {description ? <div className="max-w-md text-xs text-[var(--muted-foreground)]">{description}</div> : null}
+      {description ? <div className="max-w-80 text-[12.5px] leading-normal text-[var(--muted-foreground)]">{description}</div> : null}
       {action}
     </div>
   );

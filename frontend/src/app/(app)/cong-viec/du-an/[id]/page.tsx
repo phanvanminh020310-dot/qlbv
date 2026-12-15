@@ -245,7 +245,7 @@ function TimelineTab({ project }: { project: ProjectDetail }) {
                 <div className="relative h-full flex-1">
                   <div
                     className={cn('absolute top-1.5 h-5 rounded-md text-[10px] leading-5 text-white', !r.end && 'opacity-60')}
-                    style={{ left: pct(start), width: `max(6px, calc(${pct(end)} - ${pct(start)}))`, background: r.overdue ? '#dc2626' : r.done ? (r.late ? '#ea580c' : '#16a34a') : STATUS_COLOR[r.status] }}
+                    style={{ left: pct(start), width: `max(6px, calc(${pct(end)} - ${pct(start)}))`, background: r.overdue ? '#d63939' : r.done ? (r.late ? '#f76707' : '#2fb344') : STATUS_COLOR[r.status] }}
                     title={`${r.title}\n${r.assigneeName ?? ''}\n${fmtDate(r.start)} → ${fmtDate(r.end)}`}
                   >
                     <span className="truncate px-1.5">{r.assigneeName}</span>

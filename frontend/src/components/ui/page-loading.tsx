@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
  * Khung chờ khi trang đang TẢI DỮ LIỆU (React Query `isLoading`).
  *
  * Vì sao cần (không dùng `<Skeleton>` trơn): lần đầu mở một trang nặng (Bảng chấm công, Lịch học…)
- * phải chờ máy chủ 1–3 giây. Khối Skeleton cũ màu #f1f5f9 trên nền #f8fafc gần như vô hình
+ * phải chờ máy chủ 1–3 giây. Khối Skeleton cũ màu #f5f7fb trên nền #f9fafb gần như vô hình
  * → người dùng thấy "trang trắng, bị đứng". `loading.tsx` của Next KHÔNG giúp được ở đây vì nó chỉ
  * chạy lúc tải mã route, còn giai đoạn này là tải dữ liệu bên trong trang.
  *
@@ -43,7 +43,7 @@ export function PageLoading({
     <div className={`qlbs-page-loading space-y-4 ${className}`} role="status" aria-busy="true" aria-live="polite" data-testid="page-loading">
       <div className="overflow-hidden rounded-xl border bg-[var(--card)] shadow-sm">
         <div className="flex items-center gap-3 px-4 py-3">
-          <Loader2 className="h-5 w-5 shrink-0 animate-spin text-[var(--primary)]" aria-hidden />
+          <Loader2 className="h-5 w-5 shrink-0 animate-spin text-[var(--accent-foreground)]" aria-hidden />
           <div className="min-w-0">
             <p className="text-sm font-semibold text-[var(--foreground)]">{label}</p>
             <p className="text-xs text-[var(--muted-foreground)]">

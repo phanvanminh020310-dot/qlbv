@@ -460,7 +460,7 @@ export default function MobileScanPage() {
   if (loadingSession) {
     return (
       <div className="app-viewport-min app-safe-page bg-[var(--muted)] text-[var(--muted-foreground)] flex flex-col items-center justify-center p-6 text-center">
-        <RefreshCw className="h-10 w-10 text-[var(--primary)] animate-spin mb-4" />
+        <RefreshCw className="h-10 w-10 text-[var(--accent-foreground)] animate-spin mb-4" />
         <p className="text-sm font-semibold">
           Đang nạp phiên điểm danh phòng khám...
         </p>
@@ -483,7 +483,7 @@ export default function MobileScanPage() {
       {/* Header */}
       <header className="flex items-center justify-between border-b border-[var(--border)] pb-3">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--primary)]/10 border border-[var(--border)]/30 text-[var(--primary)]">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--primary)]/10 border border-[var(--border)]/30 text-[var(--accent-foreground)]">
             <Stethoscope className="h-5 w-5" />
           </div>
           <div>
@@ -535,8 +535,8 @@ export default function MobileScanPage() {
 
               {cameraState === "starting" && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-[var(--muted)]/70">
-                  <RefreshCw className="h-9 w-9 text-[var(--primary)] animate-spin mb-3" />
-                  <p className="text-xs font-semibold text-[var(--primary)]">
+                  <RefreshCw className="h-9 w-9 text-[var(--accent-foreground)] animate-spin mb-3" />
+                  <p className="text-xs font-semibold text-[var(--accent-foreground)]">
                     Đang mở camera trước...
                   </p>
                   <p className="text-[11px] text-[var(--muted-foreground)] mt-1">
@@ -548,11 +548,11 @@ export default function MobileScanPage() {
               {needsRecovery && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-[var(--muted)]/75">
                   <div className="w-56 h-72 rounded-[50%] border-2 border-[var(--border)]/80 animate-pulse flex flex-col items-center justify-center bg-[var(--primary)]/30 px-4">
-                    <Camera className="h-12 w-12 text-[var(--primary)] mb-2" />
-                    <span className="text-sm font-bold text-[var(--primary)]">
+                    <Camera className="h-12 w-12 text-[var(--accent-foreground)] mb-2" />
+                    <span className="text-sm font-bold text-[var(--accent-foreground)]">
                       Chạm để bật camera trước
                     </span>
-                    <span className="text-[11px] text-[var(--primary)]/80 mt-1.5 font-medium">
+                    <span className="text-[11px] text-[var(--accent-foreground)]/80 mt-1.5 font-medium">
                       Xác thực chỉ bằng hình ảnh trực tiếp từ camera
                     </span>
                   </div>
@@ -576,7 +576,7 @@ export default function MobileScanPage() {
             </div>
 
             <div className="space-y-3 text-center">
-              <div className="flex items-center justify-center gap-2 text-xs font-bold text-[var(--primary)] animate-pulse">
+              <div className="flex items-center justify-center gap-2 text-xs font-bold text-[var(--accent-foreground)] animate-pulse">
                 <Sparkles className="h-4 w-4" />
                 <span>{statusText}</span>
               </div>

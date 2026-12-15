@@ -18,9 +18,9 @@ import type { InventoryDetail } from '@/app/(app)/tai-san/kiem-ke/[id]/page';
 import { SearchableSelect } from '@/components/ui/search-select';
 
 const stateMap: Record<string, { label: string; color: string }> = {
-  CO: { label: 'Có', color: '#16a34a' },
-  KHONG_THAY: { label: 'Không thấy', color: '#dc2626' },
-  CHUA_KIEM: { label: 'Chưa kiểm', color: '#64748b' },
+  CO: { label: 'Có', color: '#2fb344' },
+  KHONG_THAY: { label: 'Không thấy', color: '#d63939' },
+  CHUA_KIEM: { label: 'Chưa kiểm', color: '#626d7d' },
 };
 
 /** Bộ lọc + bảng chi tiết dòng kiểm kê */
@@ -232,7 +232,7 @@ export function InventoryResults({ id, detail: d }: { id: number; detail: Invent
                       <td className="px-3 py-2 text-xs">{it.checkedByName || '—'}</td>
                       <td className="px-3 py-2 text-xs">
                         {it.resolutionTxId ? (
-                          <Link href={`/tai-san/nghiep-vu/${it.resolutionTxId}`} className="font-medium text-[var(--primary)] hover:underline dark:text-[var(--primary)]">
+                          <Link href={`/tai-san/nghiep-vu/${it.resolutionTxId}`} className="font-medium text-[var(--accent-foreground)] hover:underline dark:text-[var(--primary)]">
                             {INVENTORY_RESOLUTION[it.resolution]?.label ?? 'Đã lập chứng từ'} →
                           </Link>
                         ) : it.resolution === 'GHI_NHAN' ? (

@@ -34,7 +34,7 @@ const numberLabel = (value: string | number) => typeof value === 'number' ? valu
 
 function foreground(hex: string) {
   const raw = hex.replace('#', ''); const r = Number.parseInt(raw.slice(0, 2), 16); const g = Number.parseInt(raw.slice(2, 4), 16); const b = Number.parseInt(raw.slice(4, 6), 16);
-  return (r * 299 + g * 587 + b * 114) / 1000 > 160 ? '#0f172a' : '#ffffff';
+  return (r * 299 + g * 587 + b * 114) / 1000 > 160 ? '#1a2332' : '#ffffff';
 }
 
 /** Chỉ chọn tháng/năm, không có ngày để tránh nhầm với ô chấm công theo ngày. */
@@ -42,11 +42,11 @@ function VietnameseMonthPicker({ value, onChange }: { value: string; onChange: (
   const [open, setOpen] = useState(false); const [viewYear, setViewYear] = useState(() => Number(value.slice(0, 4))); const [selectedYear, selectedMonth] = value.split('-').map(Number);
   useEffect(() => { setViewYear(selectedYear); }, [selectedYear]);
   return <div className="relative border-x bg-transparent">
-    <button type="button" aria-label="Chọn tháng chấm công" aria-expanded={open} onClick={() => { setViewYear(selectedYear); setOpen((shown) => !shown); }} className="flex h-9 w-44 items-center gap-2 px-3 text-left text-sm font-semibold hover:bg-[var(--muted)]/60"><CalendarDays className="size-4 shrink-0 text-[var(--primary)]" /><span>{monthLabel(value)}</span></button>
+    <button type="button" aria-label="Chọn tháng chấm công" aria-expanded={open} onClick={() => { setViewYear(selectedYear); setOpen((shown) => !shown); }} className="flex h-9 w-44 items-center gap-2 px-3 text-left text-sm font-semibold hover:bg-[var(--muted)]/60"><CalendarDays className="size-4 shrink-0 text-[var(--accent-foreground)]" /><span>{monthLabel(value)}</span></button>
     {open ? <div role="dialog" aria-label="Chọn tháng chấm công" className="absolute left-0 top-[calc(100%+0.4rem)] z-[60] w-80 rounded-xl border bg-[var(--card)] p-3 shadow-xl">
       <div className="mb-3 flex items-center justify-between gap-2"><button type="button" aria-label="Năm trước" onClick={() => setViewYear((year) => year - 1)} className="rounded-lg p-1.5 hover:bg-[var(--muted)]"><ChevronLeft className="size-4" /></button><p className="text-sm font-semibold">Chọn tháng năm {viewYear}</p><button type="button" aria-label="Năm sau" onClick={() => setViewYear((year) => year + 1)} className="rounded-lg p-1.5 hover:bg-[var(--muted)]"><ChevronRight className="size-4" /></button></div>
       <div className="grid grid-cols-3 gap-2">{MONTH_LABELS_VI.map((label, index) => { const month = index + 1; const selected = selectedYear === viewYear && selectedMonth === month; return <button key={label} type="button" onClick={() => { onChange(`${viewYear}-${String(month).padStart(2, '0')}`); setOpen(false); }} className={`h-10 rounded-lg text-sm transition-colors ${selected ? 'bg-[var(--primary)] font-semibold text-[var(--primary-foreground)]' : 'border hover:border-[var(--primary)] hover:bg-[var(--accent)]'}`}>{label}</button>; })}</div>
-      <div className="mt-3 flex justify-end border-t pt-2"><button type="button" onClick={() => { onChange(currentMonth()); setOpen(false); }} className="text-xs font-medium text-[var(--primary)] hover:underline">Tháng hiện tại · {monthLabel(currentMonth())}</button></div>
+      <div className="mt-3 flex justify-end border-t pt-2"><button type="button" onClick={() => { onChange(currentMonth()); setOpen(false); }} className="text-xs font-medium text-[var(--accent-foreground)] hover:underline">Tháng hiện tại · {monthLabel(currentMonth())}</button></div>
     </div> : null}
   </div>;
 }
@@ -148,7 +148,7 @@ function DesktopAttendanceGrid({ data, canUpdate, saving, manualDrafts, manualVi
   // Tiêu đề nhiều tầng theo cấu hình nhóm: phần → nhóm (lồng nhau) → cột → hàng thứ/loại cột.
   const header = useMemo(() => {
     const groupsById = new Map((data.columnGroups ?? []).map((group) => [group.id, group]));
-    const built = buildAttendanceHeader(columns.map((column) => ({ sectionId: column.section.id, name: column.name, path: column.column ? attendanceGroupPath(column.column.groupId, groupsById) : [] })), (sectionId) => { const section = data.sections.find((item) => item.id === sectionId); return { name: section?.name ?? '', color: section?.color ?? '#64748b' }; });
+    const built = buildAttendanceHeader(columns.map((column) => ({ sectionId: column.section.id, name: column.name, path: column.column ? attendanceGroupPath(column.column.groupId, groupsById) : [] })), (sectionId) => { const section = data.sections.find((item) => item.id === sectionId); return { name: section?.name ?? '', color: section?.color ?? '#626d7d' }; });
     const rowHeights = Array.from({ length: built.rows }, (_, row) => row === 0 ? HEADER_H.section : row <= built.depth ? HEADER_H.group : HEADER_H.leaf);
     const rowTops = rowHeights.map((_, row) => rowHeights.slice(0, row).reduce((sum, height) => sum + height, 0));
     return { ...built, rowHeights, rowTops, infoTop: rowHeights.reduce((sum, height) => sum + height, 0) };

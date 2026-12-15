@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 export function TableWrap({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div className={cn('thin-scroll w-full overflow-x-auto', className)}>
-      <table className="w-full border-collapse text-sm">{children}</table>
+      <table className="w-full border-collapse text-[13px]">{children}</table>
     </div>
   );
 }
@@ -13,7 +13,7 @@ export function Th({ className, children, ...props }: ThHTMLAttributes<HTMLTable
   return (
     <th
       className={cn(
-        'sticky top-0 z-10 whitespace-nowrap border-b bg-[var(--muted)] px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]',
+        'sticky top-0 z-10 whitespace-nowrap border-b bg-[var(--muted)] px-4 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.3px] text-[var(--text-muted)]',
         className,
       )}
       {...props}
@@ -25,7 +25,7 @@ export function Th({ className, children, ...props }: ThHTMLAttributes<HTMLTable
 
 export function Td({ className, children, ...props }: TdHTMLAttributes<HTMLTableCellElement>) {
   return (
-    <td className={cn('border-b px-3 py-2 align-middle', className)} {...props}>
+    <td className={cn('border-b border-[var(--border-light)] px-4 py-2 align-middle text-[var(--muted-foreground)]', className)} {...props}>
       {children}
     </td>
   );
@@ -38,8 +38,8 @@ export function Tr({ children, className, onClick }: { children: ReactNode; clas
   return (
     <tr
       className={cn(
-        'transition-colors hover:bg-[var(--accent)]/60',
-        onClick ? 'cursor-pointer focus-visible:bg-[var(--accent)]/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--primary)]' : '',
+        'transition-colors duration-[80ms] hover:bg-[var(--muted)]',
+        onClick ? 'cursor-pointer focus-visible:bg-[var(--muted)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--primary)]' : '',
         className,
       )}
       onClick={

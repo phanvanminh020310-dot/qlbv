@@ -364,7 +364,7 @@ function ListContent() {
       {/* ---------------------------------------------------------- Tổng hợp */}
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         {[
-          { l: 'Số tài sản', v: (s?.total ?? 0).toLocaleString('vi-VN'), sub: 'theo bộ lọc hiện tại', c: 'text-[var(--primary)]' },
+          { l: 'Số tài sản', v: (s?.total ?? 0).toLocaleString('vi-VN'), sub: 'theo bộ lọc hiện tại', c: 'text-[var(--accent-foreground)]' },
           { l: 'Tổng nguyên giá', v: moneyShort(s?.cost), sub: `${money(s?.cost)} đ`, c: 'text-[var(--foreground)]' },
           { l: 'Hao mòn luỹ kế', v: moneyShort(s?.accumulated), sub: `${pct(s?.accumulated ?? 0, s?.cost ?? 0)}% nguyên giá`, c: 'text-amber-700' },
           { l: 'Giá trị còn lại', v: moneyShort(s?.bookValue), sub: `${money(s?.bookValue)} đ`, c: 'text-emerald-700' },
@@ -380,8 +380,8 @@ function ListContent() {
       {/* ---------------------------------------------------------- Thanh thao tác hàng loạt */}
       {selected.size ? (
         <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--accent)] px-3 py-2 shadow-sm">
-          <span className="text-sm font-semibold text-[var(--primary)]">Đã chọn {selected.size} tài sản</span>
-          <span className="text-xs text-[var(--primary)]">· nguyên giá {moneyShort(selRows.reduce((a, r) => a + Number(r.originalCost), 0))}</span>
+          <span className="text-sm font-semibold text-[var(--accent-foreground)]">Đã chọn {selected.size} tài sản</span>
+          <span className="text-xs text-[var(--accent-foreground)]">· nguyên giá {moneyShort(selRows.reduce((a, r) => a + Number(r.originalCost), 0))}</span>
           <div className="ml-auto flex flex-wrap gap-2">
             {can('asset.transaction.create') ? (
               <div className="relative">
@@ -441,7 +441,7 @@ function ListContent() {
                     {c.label}
                   </label>
                 ))}
-                <button type="button" className="mt-1 w-full rounded px-2 py-1 text-left text-xs text-[var(--primary)] hover:bg-[var(--accent)]" onClick={() => (setCols(DEFAULT_COLS), localStorage.removeItem(COL_STORE))}>
+                <button type="button" className="mt-1 w-full rounded px-2 py-1 text-left text-xs text-[var(--accent-foreground)] hover:bg-[var(--accent)]" onClick={() => (setCols(DEFAULT_COLS), localStorage.removeItem(COL_STORE))}>
                   Khôi phục mặc định
                 </button>
               </div>
@@ -493,12 +493,12 @@ function ListContent() {
                           <input type="checkbox" className="accent-[var(--primary)]" checked={selected.has(r.id)} onChange={() => toggle(r)} aria-label={`Chọn ${r.code}`} />
                         </td>
                         <td className="whitespace-nowrap p-2">
-                          <Link href={`/tai-san/${r.id}`} className="font-mono text-xs font-semibold text-[var(--primary)] hover:underline">
+                          <Link href={`/tai-san/${r.id}`} className="font-mono text-xs font-semibold text-[var(--accent-foreground)] hover:underline">
                             {r.code}
                           </Link>
                         </td>
                         <td className="min-w-[200px] p-2">
-                          <Link href={`/tai-san/${r.id}`} className="font-medium hover:text-[var(--primary)]">
+                          <Link href={`/tai-san/${r.id}`} className="font-medium hover:text-[var(--accent-foreground)]">
                             {r.name}
                           </Link>
                           {r.tags?.length ? (
@@ -534,7 +534,7 @@ function ListContent() {
                           <td className="p-2">
                             <div className="flex items-center gap-1.5">
                               <div className="h-1.5 w-14 overflow-hidden rounded-full bg-[var(--border)]">
-                                <div className="h-full rounded-full" style={{ width: `${Math.min(100, wear)}%`, background: wear >= 100 ? '#64748b' : wear > 75 ? '#d97706' : '#0d9488' }} />
+                                <div className="h-full rounded-full" style={{ width: `${Math.min(100, wear)}%`, background: wear >= 100 ? '#626d7d' : wear > 75 ? '#f59f00' : '#1abb9c' }} />
                               </div>
                               <span className="text-[11px] tabular-nums text-[var(--muted-foreground)]">{wear}%</span>
                             </div>
@@ -561,7 +561,7 @@ function ListContent() {
                 <tr>
                   <td colSpan={20} className="p-10 text-center text-sm text-[var(--muted-foreground)]">
                     Không có tài sản phù hợp bộ lọc.{' '}
-                    <button type="button" className="text-[var(--primary)] underline" onClick={reset}>
+                    <button type="button" className="text-[var(--accent-foreground)] underline" onClick={reset}>
                       Xoá bộ lọc
                     </button>
                   </td>

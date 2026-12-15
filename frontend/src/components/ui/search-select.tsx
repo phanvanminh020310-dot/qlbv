@@ -160,14 +160,14 @@ export function SearchSelect(props: SingleProps | MultiProps) {
           }
         }}
         className={cn(
-          'flex h-9.5 w-full items-center gap-1 rounded-lg border bg-[var(--card)] px-3 text-left text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-50',
+          'flex h-9 w-full items-center gap-1 rounded border bg-[var(--card)] px-3 text-left text-[13px] transition-[border-color,box-shadow] duration-150 hover:not-focus:border-[var(--text-muted)] focus:border-[var(--primary)] focus:shadow-[0_0_0_3px_var(--ring)] focus:outline-none disabled:cursor-not-allowed disabled:bg-[var(--muted)] disabled:text-[var(--text-muted)]',
           className,
         )}
       >
-        <span className={cn('min-w-0 flex-1 truncate', !summary && 'text-[var(--muted-foreground)]')} title={labels.join(', ')}>
+        <span className={cn('min-w-0 flex-1 truncate', !summary && 'text-[var(--text-disabled)]')} title={labels.join(', ')}>
           {summary || placeholder}
         </span>
-        {multiple && selected.size > 0 ? <span className="rounded bg-[var(--accent)] px-1.5 text-[11px] font-semibold text-[var(--primary)]">{selected.size}</span> : null}
+        {multiple && selected.size > 0 ? <span className="rounded-[10px] bg-[var(--primary-lt)] px-1.5 text-[10px] font-semibold leading-[1.6] text-[var(--accent-foreground)]">{selected.size}</span> : null}
         {!required && selected.size > 0 && !disabled ? (
           <span
             role="button"
@@ -190,25 +190,25 @@ export function SearchSelect(props: SingleProps | MultiProps) {
               ref={panel}
               role="listbox"
               aria-multiselectable={multiple || undefined}
-              className="fixed z-[300] flex flex-col overflow-hidden rounded-lg border bg-[var(--card)] shadow-xl"
+              className="fixed z-[300] flex flex-col overflow-hidden rounded-md border bg-[var(--card)] p-1 shadow-[0_8px_24px_rgb(15_23_42/0.12)]"
               style={{ left: Math.min(rect.left, window.innerWidth - rect.width - 8), width: rect.width, maxHeight: rect.maxH, ...(rect.up ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.top + 4 }) }}
               onKeyDown={onKey}
             >
-              <div className="flex items-center gap-2 border-b px-2.5 py-1.5">
+              <div className="flex items-center gap-2 border-b border-[var(--border-light)] px-2.5 py-1.5">
                 <Search className="size-4 shrink-0 text-[var(--muted-foreground)]" />
                 <input
                   autoFocus
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
                   placeholder={searchPlaceholder}
-                  className="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none"
+                  className="h-8 min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-[var(--text-disabled)]"
                   aria-label="Tìm kiếm"
                 />
                 <span className="shrink-0 text-[11px] text-[var(--muted-foreground)]">{filtered.length}</span>
               </div>
               {multiple ? (
                 <div className="flex gap-3 border-b px-3 py-1 text-[11px]">
-                  <button type="button" className="text-[var(--primary)] hover:underline" onClick={() => (props.onChange as (v: string[]) => void)([...new Set([...selected, ...filtered.filter((o) => !o.disabled).map((o) => o.value)])])}>
+                  <button type="button" className="font-medium text-[var(--accent-foreground)] hover:underline" onClick={() => (props.onChange as (v: string[]) => void)([...new Set([...selected, ...filtered.filter((o) => !o.disabled).map((o) => o.value)])])}>
                     Chọn tất cả{q ? ' (đang lọc)' : ''}
                   </button>
                   <button type="button" className="text-[var(--muted-foreground)] hover:underline" onClick={clear}>Bỏ chọn hết</button>
@@ -229,16 +229,16 @@ export function SearchSelect(props: SingleProps | MultiProps) {
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => pick(o)}
                       className={cn(
-                        'flex cursor-pointer items-start gap-2 px-3 py-1.5 text-sm',
-                        i === active && 'bg-[var(--accent)]',
-                        on && 'font-semibold text-[var(--primary)]',
+                        'flex cursor-pointer items-start gap-2 rounded px-2.5 py-[7px] text-[13px]',
+                        i === active && 'bg-[var(--primary-lt)]',
+                        on && 'font-medium text-[var(--accent-foreground)]',
                         o.disabled && 'cursor-not-allowed opacity-50',
                       )}
                     >
                       {multiple ? (
-                        <span className={cn('mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border', on && 'border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)]')}>{on ? <Check className="size-3" /> : null}</span>
+                        <span className={cn('mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border', on && 'border-[var(--primary)] bg-[var(--primary)] text-white')}>{on ? <Check className="size-3" /> : null}</span>
                       ) : (
-                        <Check className={cn('mt-0.5 size-4 shrink-0', on ? 'text-[var(--primary)]' : 'invisible')} />
+                        <Check className={cn('mt-0.5 size-4 shrink-0', on ? 'text-[var(--accent-foreground)]' : 'invisible')} />
                       )}
                       <span className="min-w-0 flex-1">
                         <span className="block truncate">{o.label}</span>

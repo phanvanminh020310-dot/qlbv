@@ -27,12 +27,12 @@ export function Pill({ color, children, className }: { color: string; children: 
 }
 
 export const AssetStatus = ({ status }: { status: string }) => {
-  const s = ASSET_STATUS[status] ?? { label: status, color: '#64748b' };
+  const s = ASSET_STATUS[status] ?? { label: status, color: '#626d7d' };
   return <Pill color={s.color}>{s.label}</Pill>;
 };
 
 export const TxStatus = ({ status }: { status: string }) => {
-  const s = TX_STATUS[status] ?? { label: status, color: '#64748b' };
+  const s = TX_STATUS[status] ?? { label: status, color: '#626d7d' };
   return <Pill color={s.color}>{s.label}</Pill>;
 };
 
@@ -40,7 +40,7 @@ export const TxStatus = ({ status }: { status: string }) => {
 export function DueBadge({ date, empty = '—' }: { date?: string | null; empty?: string }) {
   const d = daysUntil(date);
   if (d === null) return <span className="text-[var(--muted-foreground)]">{empty}</span>;
-  const color = d < 0 ? '#dc2626' : d <= 30 ? '#d97706' : '#64748b';
+  const color = d < 0 ? '#d63939' : d <= 30 ? '#f59f00' : '#626d7d';
   return (
     <span className="inline-flex flex-col leading-tight">
       <span>{formatDate(date)}</span>
@@ -57,7 +57,7 @@ export function Kpi({
   value,
   hint,
   icon,
-  color = '#0d9488',
+  color = '#1abb9c',
   href,
   progress,
 }: {
@@ -70,21 +70,20 @@ export function Kpi({
   progress?: number;
 }) {
   const body = (
-    <div className="group relative h-full overflow-hidden rounded-xl border bg-[var(--card)] p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
-      <div className="pointer-events-none absolute -right-6 -top-6 size-24 rounded-full opacity-10 transition-transform group-hover:scale-110" style={{ backgroundColor: color }} />
+    <div className="relative h-full overflow-hidden rounded-lg border bg-[var(--card)] p-4 shadow-sm">
       <div className="flex items-start justify-between gap-2">
-        <div className="text-xs font-medium text-[var(--muted-foreground)]">{label}</div>
-        <div className="grid size-8 place-items-center rounded-lg text-white shadow-sm" style={{ background: `linear-gradient(135deg, ${color}, ${color}cc)` }}>
+        <div className="text-[11.5px] font-medium uppercase tracking-[0.3px] text-[var(--text-muted)]">{label}</div>
+        <div className="grid size-10 shrink-0 place-items-center rounded-md [&_svg]:size-5" style={{ backgroundColor: `${color}14`, color }}>
           {icon}
         </div>
       </div>
-      <div className="mt-2 text-2xl font-bold tracking-tight tabular-nums">{value}</div>
+      <div className="mt-1 text-[22px] font-semibold leading-[1.2] tracking-[-0.5px] tabular-nums">{value}</div>
       {progress !== undefined ? (
-        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--muted)]">
-          <div className="h-full rounded-full transition-all" style={{ width: `${Math.min(100, Math.max(0, progress))}%`, backgroundColor: color }} />
+        <div className="mt-2 h-[5px] overflow-hidden rounded-[3px] bg-[var(--muted)]">
+          <div className="h-full rounded-[3px] transition-all duration-200" style={{ width: `${Math.min(100, Math.max(0, progress))}%`, backgroundColor: color }} />
         </div>
       ) : null}
-      {hint ? <div className="mt-1.5 text-[11px] text-[var(--muted-foreground)]">{hint}</div> : null}
+      {hint ? <div className="mt-1 text-[11px] font-semibold text-[var(--text-muted)]">{hint}</div> : null}
     </div>
   );
   return href ? <Link href={href}>{body}</Link> : body;
@@ -116,7 +115,7 @@ export function BookTabs({ value, onChange, className }: { value: number; onChan
     onChange(id);
   };
   return (
-    <div className={cn('thin-scroll flex gap-1 overflow-x-auto', className)} role="tablist" aria-label="Sổ quản lý">
+    <div className={cn('thin-scroll flex gap-0.5 overflow-x-auto rounded-md bg-[var(--muted)] p-[3px]', className)} role="tablist" aria-label="Sổ quản lý">
       {[{ id: 0, shortName: 'Tất cả sổ', name: 'Tất cả sổ quản lý', assetCount: books.reduce((a, b) => a + (b.assetCount ?? 0), 0) }, ...books].map((b) => (
         <button
           key={b.id}
@@ -126,13 +125,13 @@ export function BookTabs({ value, onChange, className }: { value: number; onChan
           title={b.name}
           onClick={() => pick(b.id)}
           className={cn(
-            'inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-sm transition-colors',
-            value === b.id ? 'border-indigo-600 bg-indigo-600 text-white' : 'bg-[var(--card)] hover:border-indigo-400',
+            'inline-flex items-center gap-1.5 whitespace-nowrap rounded px-3.5 py-1.5 text-[12.5px] font-medium transition-colors',
+            value === b.id ? 'bg-[var(--card)] text-[var(--foreground)] shadow-[0_1px_2px_rgb(15_23_42/0.06)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
           )}
         >
           <BookCopy className="size-3.5" />
           {b.shortName || b.name}
-          <span className={cn('rounded-full px-1.5 text-[10px] tabular-nums', value === b.id ? 'bg-white/20' : 'bg-[var(--muted)]')}>{(b.assetCount ?? 0).toLocaleString('vi-VN')}</span>
+          <span className={cn('rounded-[10px] px-1.5 text-[10px] font-semibold leading-[1.6] tabular-nums', value === b.id ? 'bg-[var(--primary-lt)] text-[var(--accent-foreground)]' : 'bg-[var(--card)] text-[var(--text-muted)]')}>{(b.assetCount ?? 0).toLocaleString('vi-VN')}</span>
         </button>
       ))}
     </div>
@@ -145,19 +144,19 @@ export function AssetSubnav() {
   const items = SUBNAV.filter((i) => i.perm.some((p) => can(p)));
   const active = (href: string) => (href === '/tai-san' ? pathname === '/tai-san' : pathname.startsWith(href));
   return (
-    <div className="thin-scroll -mx-1 mb-4 flex gap-1 overflow-x-auto px-1 pb-1">
+    <div className="thin-scroll mb-4 flex gap-0.5 overflow-x-auto rounded-md bg-[var(--muted)] p-[3px]">
       {items.map((i) => (
         <Link
           key={i.href}
           href={i.href}
           className={cn(
-            'inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm transition-colors',
+            'inline-flex items-center gap-1.5 whitespace-nowrap rounded px-3.5 py-1.5 text-[12.5px] font-medium transition-colors',
             active(i.href)
-              ? 'bg-[var(--primary)] font-semibold text-[var(--primary-foreground)] shadow-sm'
-              : 'text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]',
+              ? 'bg-[var(--card)] text-[var(--foreground)] shadow-[0_1px_2px_rgb(15_23_42/0.06)]'
+              : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
           )}
         >
-          <i.icon className="size-4" />
+          <i.icon className="size-3.5" />
           {i.label}
         </Link>
       ))}
@@ -261,7 +260,7 @@ export function AssetPicker({
             <Input autoFocus className="pl-8" placeholder="Tìm mã, tên, serial…" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
           <div className="relative">
-            <ScanLine className="absolute left-2.5 top-2.5 size-4 text-[var(--primary)]" />
+            <ScanLine className="absolute left-2.5 top-2.5 size-4 text-[var(--accent-foreground)]" />
             <Input
               className="pl-8"
               placeholder="Quét mã vạch / QR rồi Enter…"
@@ -275,7 +274,7 @@ export function AssetPicker({
         {picked.size ? (
           <div className="flex flex-wrap gap-1.5">
             {[...picked.values()].map((r) => (
-              <span key={r.id} className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-2 py-0.5 text-xs text-[var(--primary)] ring-1 ring-[var(--primary)]">
+              <span key={r.id} className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-2 py-0.5 text-xs text-[var(--accent-foreground)] ring-1 ring-[var(--primary)]">
                 <span className="font-mono">{r.code}</span>
                 <button type="button" onClick={() => toggle(r)} aria-label="Bỏ chọn">
                   <X className="size-3" />

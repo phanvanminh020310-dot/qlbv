@@ -198,7 +198,7 @@ export default function TaskDetailPage() {
               <Person label="Người giao" name={t.assignerName} />
               <Person label="Người duyệt" name={t.reviewerName ?? t.assignerName} hint={t.reviewerName ? undefined : '(người giao)'} />
               <Info label="Khoa/phòng">{t.departmentName ?? '—'}</Info>
-              <Info label="Dự án">{t.projectId ? <Link className="text-[var(--primary)] hover:underline" href={`/cong-viec/du-an/${t.projectId}`}>{t.projectCode} · {t.projectName}</Link> : '—'}</Info>
+              <Info label="Dự án">{t.projectId ? <Link className="text-[var(--accent-foreground)] hover:underline" href={`/cong-viec/du-an/${t.projectId}`}>{t.projectCode} · {t.projectName}</Link> : '—'}</Info>
               <Info label="Bắt đầu">{fmtDate(t.startDate) || '—'}</Info>
               <Info label="Hạn chót">{t.dueAt ? fmtDateTime(t.dueAt) : 'Không đặt hạn'}</Info>
               {t.estimateHours ? <Info label="Ước lượng">{Number(t.estimateHours)} giờ</Info> : null}
@@ -372,7 +372,7 @@ function FilesTab({ task }: { task: TaskDetail }) {
 
 /* ---------------------------------------------------------------------- Trao đổi */
 function renderMentions(text: string) {
-  return text.split(/(@[A-Za-z0-9_.-]{2,64})/g).map((part, i) => (part.startsWith('@') ? <b key={i} className="text-[var(--primary)]">{part}</b> : part));
+  return text.split(/(@[A-Za-z0-9_.-]{2,64})/g).map((part, i) => (part.startsWith('@') ? <b key={i} className="text-[var(--accent-foreground)]">{part}</b> : part));
 }
 
 function CommentsTab({ task }: { task: TaskDetail }) {
@@ -430,7 +430,7 @@ function CommentsTab({ task }: { task: TaskDetail }) {
           <div key={c.id} className={cn('group flex gap-2', c.mine && 'flex-row-reverse')}>
             <Avatar name={c.fullName} size={28} />
             <div className={cn('max-w-[80%] rounded-xl px-3 py-2 text-sm', c.mine ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--muted)]')}>
-              <div className={cn('mb-0.5 flex items-center gap-2 text-[11px]', c.mine ? 'text-[var(--primary)]' : 'text-[var(--muted-foreground)]')}>
+              <div className={cn('mb-0.5 flex items-center gap-2 text-[11px]', c.mine ? 'text-[var(--accent-foreground)]' : 'text-[var(--muted-foreground)]')}>
                 <b>{c.fullName}</b> {fmtShort(c.createdAt)}
                 {c.edited ? <span className="italic" title={`Sửa lúc ${fmtShort(c.updatedAt)}`}>(đã sửa)</span> : null}
                 {editing?.id !== c.id && (c.canEdit || c.canDelete) ? (
@@ -464,7 +464,7 @@ function CommentsTab({ task }: { task: TaskDetail }) {
                 </div>
               ) : c.content ? <div className="whitespace-pre-wrap break-words">{c.mine ? c.content : renderMentions(c.content)}</div> : null}
               {c.files.map((f) => (
-                <button key={f.id} type="button" onClick={() => openFileUrl(tasksApi.attachmentUrl(task.id, f.id))} className={cn('mt-1 flex items-center gap-1 text-xs underline', c.mine ? 'text-[var(--primary)]' : 'text-[var(--primary)]')}>
+                <button key={f.id} type="button" onClick={() => openFileUrl(tasksApi.attachmentUrl(task.id, f.id))} className={cn('mt-1 flex items-center gap-1 text-xs underline', c.mine ? 'text-[var(--accent-foreground)]' : 'text-[var(--accent-foreground)]')}>
                   <Paperclip className="size-3" /> {f.fileName} ({formatBytes(f.sizeBytes)})
                 </button>
               ))}

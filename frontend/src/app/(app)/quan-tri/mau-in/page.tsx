@@ -477,7 +477,7 @@ function PrintTemplatesInner() {
             <div className="mt-2 flex items-center gap-2 text-xs">
               <span className="text-[var(--muted-foreground)]">Đang lọc theo loại chứng từ:</span>
               <span className="rounded-full border border-[var(--primary)] bg-[var(--primary)]/10 px-2.5 py-0.5 font-mono">{docTypeFilter}</span>
-              <button type="button" className="text-[var(--primary)] hover:underline" onClick={() => setDocTypeFilter('')}>
+              <button type="button" className="text-[var(--accent-foreground)] hover:underline" onClick={() => setDocTypeFilter('')}>
                 Bỏ lọc
               </button>
             </div>

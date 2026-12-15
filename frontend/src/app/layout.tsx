@@ -34,7 +34,10 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   viewportFit: 'cover',
-  themeColor: '#2563eb',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#1abb9c' },
+    { media: '(prefers-color-scheme: dark)', color: '#1a2332' },
+  ],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -42,6 +45,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="vi" translate="no" className="notranslate" suppressHydrationWarning>
       <head>
         <meta name="google" content="notranslate" />
+        {/* Chống nháy sáng/tối: đặt lớp .dark trước khi vẽ theo lựa chọn đã lưu */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: "try{if(localStorage.getItem('qlbs_theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}",
+          }}
+        />
       </head>
       <body>
         <Providers>{children}</Providers>

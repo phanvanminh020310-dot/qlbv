@@ -225,7 +225,7 @@ export default function TaskCalendarPage() {
         <span>{list.isLoading ? 'Đang tải…' : `${total} việc có hạn trong khoảng này`}</span>
         {truncated ? <span className="text-amber-700">Chỉ hiển thị 500 việc đầu — hãy lọc theo dự án/phạm vi.</span> : null}
         {noDue.data?.total ? (
-          <Link href={`/cong-viec/danh-sach?view=${view}&due=none`} className="text-[var(--primary)] underline-offset-2 hover:underline">
+          <Link href={`/cong-viec/danh-sach?view=${view}&due=none`} className="text-[var(--accent-foreground)] underline-offset-2 hover:underline">
             {noDue.data.total} việc đang mở chưa có hạn chót
           </Link>
         ) : null}
@@ -241,7 +241,7 @@ export default function TaskCalendarPage() {
             <ul className="divide-y">
               {days.filter((d) => byDay.has(d)).map((d) => (
                 <li key={d} className="flex gap-3 px-3 py-2.5">
-                  <div className={cn('w-14 shrink-0 text-center', d === today && 'text-[var(--primary)]')}>
+                  <div className={cn('w-14 shrink-0 text-center', d === today && 'text-[var(--accent-foreground)]')}>
                     <div className="text-[11px] uppercase text-[var(--muted-foreground)]">{WEEKDAY_SHORT[weekday(d) - 1]}</div>
                     <div className={cn('text-xl font-semibold leading-6', d < today && 'text-[var(--muted-foreground)]')}>{d.slice(8, 10)}</div>
                     <div className="text-[10px] text-[var(--muted-foreground)]">th {Number(d.slice(5, 7))}</div>
@@ -300,7 +300,7 @@ export default function TaskCalendarPage() {
                   <div className="space-y-0.5">
                     {items.slice(0, limit).map((t) => chip(t, { showTime: mode === 'week' }))}
                     {items.length > limit ? (
-                      <button type="button" className="w-full rounded px-1 text-left text-[11px] font-medium text-[var(--primary)] hover:underline" onClick={(e) => { e.stopPropagation(); setDayOpen(d); }}>
+                      <button type="button" className="w-full rounded px-1 text-left text-[11px] font-medium text-[var(--accent-foreground)] hover:underline" onClick={(e) => { e.stopPropagation(); setDayOpen(d); }}>
                         +{items.length - limit} việc khác
                       </button>
                     ) : null}

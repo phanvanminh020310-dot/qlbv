@@ -48,27 +48,27 @@ interface Detail extends AssetRow {
 }
 
 const EVENT_STYLE: Record<string, { color: string; icon: typeof History }> = {
-  CREATED: { color: '#0d9488', icon: FilePlus2 },
-  UPDATED: { color: '#2563eb', icon: Pencil },
-  LABEL_PRINTED: { color: '#64748b', icon: Printer },
-  CAP_PHAT: { color: '#16a34a', icon: ArrowLeftRight },
-  DIEU_CHUYEN: { color: '#0891b2', icon: ArrowLeftRight },
-  THU_HOI: { color: '#64748b', icon: ArrowLeftRight },
-  BAO_HONG: { color: '#dc2626', icon: Wrench },
-  SUA_CHUA: { color: '#d97706', icon: Wrench },
-  HOAN_THANH_SUA: { color: '#16a34a', icon: CheckCircle2 },
-  BAO_DUONG: { color: '#0891b2', icon: Wrench },
-  KIEM_DINH: { color: '#7c3aed', icon: ShieldCheck },
-  DANH_GIA_LAI: { color: '#ca8a04', icon: CircleDollarSign },
-  DE_NGHI_THANH_LY: { color: '#9333ea', icon: ClipboardList },
-  THANH_LY: { color: '#334155', icon: Trash2 },
+  CREATED: { color: '#1abb9c', icon: FilePlus2 },
+  UPDATED: { color: '#066fd1', icon: Pencil },
+  LABEL_PRINTED: { color: '#626d7d', icon: Printer },
+  CAP_PHAT: { color: '#2fb344', icon: ArrowLeftRight },
+  DIEU_CHUYEN: { color: '#17a2b8', icon: ArrowLeftRight },
+  THU_HOI: { color: '#626d7d', icon: ArrowLeftRight },
+  BAO_HONG: { color: '#d63939', icon: Wrench },
+  SUA_CHUA: { color: '#f59f00', icon: Wrench },
+  HOAN_THANH_SUA: { color: '#2fb344', icon: CheckCircle2 },
+  BAO_DUONG: { color: '#17a2b8', icon: Wrench },
+  KIEM_DINH: { color: '#ae3ec9', icon: ShieldCheck },
+  DANH_GIA_LAI: { color: '#f59f00', icon: CircleDollarSign },
+  DE_NGHI_THANH_LY: { color: '#ae3ec9', icon: ClipboardList },
+  THANH_LY: { color: '#2c3644', icon: Trash2 },
   BAO_MAT: { color: '#991b1b', icon: Trash2 },
 };
 
 function Section({ title, icon: Icon, children, className }: { title: string; icon?: typeof History; children: ReactNode; className?: string }) {
   return (
     <div className={className}>
-      <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--primary)]">
+      <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--accent-foreground)]">
         {Icon ? <Icon className="size-3.5" /> : null}
         {title}
       </div>
@@ -264,7 +264,7 @@ export default function AssetDetailPage() {
                           {a.tags?.length ? (
                             <span className="flex flex-wrap gap-1">
                               {a.tags.map((t) => (
-                                <Pill key={t} color="#64748b">{t}</Pill>
+                                <Pill key={t} color="#626d7d">{t}</Pill>
                               ))}
                             </span>
                           ) : null}
@@ -277,7 +277,7 @@ export default function AssetDetailPage() {
                         <Field label="Người giữ">{a.custodianName}</Field>
                         <Field label="Ngày ghi tăng">{a.acquisitionDate ? formatDate(a.acquisitionDate) : null}</Field>
                         <Field label="Ngày đưa vào sử dụng">{a.inUseDate ? formatDate(a.inUseDate) : null}</Field>
-                        <Field label="Thuộc tài sản">{a.parent ? <Link className="text-[var(--primary)] hover:underline" href={`/tai-san/${a.parent.id}`}>{a.parent.code} — {a.parent.name}</Link> : null}</Field>
+                        <Field label="Thuộc tài sản">{a.parent ? <Link className="text-[var(--accent-foreground)] hover:underline" href={`/tai-san/${a.parent.id}`}>{a.parent.code} — {a.parent.name}</Link> : null}</Field>
                       </Section>
                       <Section title="Nguồn gốc & giá trị" icon={CircleDollarSign}>
                         <Field label="Nhà cung cấp">{a.supplierName}</Field>
@@ -329,7 +329,7 @@ export default function AssetDetailPage() {
                   content: (
                     <ol className="relative ml-3 space-y-4 border-l-2 border-[var(--border)] pt-3">
                       {a.events.map((e) => {
-                        const st = EVENT_STYLE[e.eventType] ?? { color: '#64748b', icon: History };
+                        const st = EVENT_STYLE[e.eventType] ?? { color: '#626d7d', icon: History };
                         const changes = (e.detail?.changes ?? null) as Record<string, { from: unknown; to: unknown }> | null;
                         return (
                           <li key={e.id} className="relative pl-6">
@@ -339,7 +339,7 @@ export default function AssetDetailPage() {
                             <div className="flex flex-wrap items-baseline gap-x-2">
                               <span className="text-sm font-medium">{e.title}</span>
                               {e.transactionId ? (
-                                <Link href={`/tai-san/nghiep-vu/${e.transactionId}`} className="text-xs text-[var(--primary)] hover:underline">
+                                <Link href={`/tai-san/nghiep-vu/${e.transactionId}`} className="text-xs text-[var(--accent-foreground)] hover:underline">
                                   xem chứng từ
                                 </Link>
                               ) : null}
@@ -383,7 +383,7 @@ export default function AssetDetailPage() {
                           {a.transactions.map((t) => (
                             <tr key={t.id} className="border-t hover:bg-[var(--muted)]/40">
                               <td className="p-2">
-                                <Link href={`/tai-san/nghiep-vu/${t.id}`} className="font-mono text-xs font-semibold text-[var(--primary)] hover:underline">
+                                <Link href={`/tai-san/nghiep-vu/${t.id}`} className="font-mono text-xs font-semibold text-[var(--accent-foreground)] hover:underline">
                                   {t.code}
                                 </Link>
                               </td>
@@ -414,16 +414,16 @@ export default function AssetDetailPage() {
                             <ComposedChart data={chart} margin={{ left: 8, right: 8, top: 8 }}>
                               <defs>
                                 <linearGradient id="bv" x1="0" y1="0" x2="0" y2="1">
-                                  <stop offset="0%" stopColor="#0d9488" stopOpacity={0.35} />
-                                  <stop offset="100%" stopColor="#0d9488" stopOpacity={0} />
+                                  <stop offset="0%" stopColor="#1abb9c" stopOpacity={0.35} />
+                                  <stop offset="100%" stopColor="#1abb9c" stopOpacity={0} />
                                 </linearGradient>
                               </defs>
-                              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e6e7eb" />
                               <XAxis dataKey="period" tick={{ fontSize: 11 }} />
                               <YAxis tickFormatter={(v) => moneyShort(v)} tick={{ fontSize: 11 }} width={70} />
                               <Tooltip formatter={(v, n) => [`${money(v)} đ`, n === 'bookValue' ? 'Còn lại (đã chốt)' : n === 'forecast' ? 'Còn lại (dự kiến)' : 'Hao mòn kỳ']} />
-                              <Area type="monotone" dataKey="bookValue" stroke="#0d9488" fill="url(#bv)" strokeWidth={2} connectNulls />
-                              <Line type="monotone" dataKey="forecast" stroke="#0d9488" strokeDasharray="5 4" strokeWidth={2} dot={{ r: 2 }} />
+                              <Area type="monotone" dataKey="bookValue" stroke="#1abb9c" fill="url(#bv)" strokeWidth={2} connectNulls />
+                              <Line type="monotone" dataKey="forecast" stroke="#1abb9c" strokeDasharray="5 4" strokeWidth={2} dot={{ r: 2 }} />
                             </ComposedChart>
                           </ResponsiveContainer>
                         </div>
@@ -432,7 +432,7 @@ export default function AssetDetailPage() {
                       )}
                       <div className="grid gap-4 lg:grid-cols-2">
                         <div>
-                          <div className="mb-1 text-xs font-semibold uppercase text-[var(--primary)]">Đã chốt</div>
+                          <div className="mb-1 text-xs font-semibold uppercase text-[var(--accent-foreground)]">Đã chốt</div>
                           <table className="w-full text-sm">
                             <thead className="bg-[var(--muted)] text-left text-xs">
                               <tr>
@@ -513,7 +513,7 @@ export default function AssetDetailPage() {
                         {a.children.map((c) => (
                           <tr key={c.id} className="border-t">
                             <td className="p-2">
-                              <Link href={`/tai-san/${c.id}`} className="font-mono text-xs text-[var(--primary)] hover:underline">
+                              <Link href={`/tai-san/${c.id}`} className="font-mono text-xs text-[var(--accent-foreground)] hover:underline">
                                 {c.code}
                               </Link>
                             </td>
@@ -544,7 +544,7 @@ export default function AssetDetailPage() {
             <div className="text-[11px] text-[var(--muted-foreground)]">Quét bằng điện thoại để mở hồ sơ này</div>
           </Card>
           <Card className="space-y-3 p-4">
-            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--primary)]">
+            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--accent-foreground)]">
               <CalendarClock className="size-3.5" /> Lịch cần theo dõi
             </div>
             {[
@@ -560,7 +560,7 @@ export default function AssetDetailPage() {
                 <div className="flex items-center gap-1">
                   <DueBadge date={x.d} empty="" />
                   {x.t && can('asset.transaction.create') && txTypes.some(([k]) => k === x.t) ? (
-                    <Link href={`/tai-san/nghiep-vu/tao-moi?type=${x.t}&ids=${a.id}`} className="rounded-md px-1.5 py-0.5 text-[11px] text-[var(--primary)] hover:bg-[var(--accent)]">
+                    <Link href={`/tai-san/nghiep-vu/tao-moi?type=${x.t}&ids=${a.id}`} className="rounded-md px-1.5 py-0.5 text-[11px] text-[var(--accent-foreground)] hover:bg-[var(--accent)]">
                       Ghi nhận
                     </Link>
                   ) : null}

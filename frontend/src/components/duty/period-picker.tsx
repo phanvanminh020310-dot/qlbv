@@ -86,7 +86,7 @@ export function PeriodPicker({
         aria-haspopup="dialog"
         aria-label={label}
       >
-        <CalendarRange className="size-4 shrink-0 text-[var(--primary)]" />
+        <CalendarRange className="size-4 shrink-0 text-[var(--accent-foreground)]" />
         <span className="min-w-0 flex-1">
           {selected ? (
             <>
@@ -129,7 +129,7 @@ export function PeriodPicker({
                 <button
                   type="button"
                   onClick={() => setYear("")}
-                  className={`shrink-0 rounded-md px-2 py-1.5 text-xs font-medium ${!year ? "bg-[var(--card)] shadow-sm text-[var(--primary)]" : "text-[var(--muted-foreground)] hover:bg-[var(--card)]"}`}
+                  className={`shrink-0 rounded-md px-2 py-1.5 text-xs font-medium ${!year ? "bg-[var(--card)] shadow-sm text-[var(--accent-foreground)]" : "text-[var(--muted-foreground)] hover:bg-[var(--card)]"}`}
                 >
                   Tất cả
                 </button>
@@ -138,7 +138,7 @@ export function PeriodPicker({
                     key={item}
                     type="button"
                     onClick={() => setYear(item)}
-                    className={`shrink-0 rounded-md px-2 py-1.5 text-xs font-medium ${year === item ? "bg-[var(--card)] shadow-sm text-[var(--primary)]" : "text-[var(--muted-foreground)] hover:bg-[var(--card)]"}`}
+                    className={`shrink-0 rounded-md px-2 py-1.5 text-xs font-medium ${year === item ? "bg-[var(--card)] shadow-sm text-[var(--accent-foreground)]" : "text-[var(--muted-foreground)] hover:bg-[var(--card)]"}`}
                   >
                     {item}
                   </button>
@@ -149,7 +149,7 @@ export function PeriodPicker({
 
           <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
             <span>{visible.length} kỳ phù hợp</span>
-            {year ? <button type="button" onClick={() => setYear("")} className="font-medium text-[var(--primary)] hover:underline">Xem tất cả năm</button> : null}
+            {year ? <button type="button" onClick={() => setYear("")} className="font-medium text-[var(--accent-foreground)] hover:underline">Xem tất cả năm</button> : null}
           </div>
 
           <div className="max-h-[min(54vh,31rem)] divide-y overflow-y-auto rounded-xl border">

@@ -133,9 +133,9 @@ export function AssetImportDialog({ open, onClose, bookId: initialBook }: { open
           onClick={() => !busy && input.current?.click()}
           className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-[var(--border)] bg-[var(--accent)]/40 px-4 py-6 text-center hover:bg-[var(--accent)]"
         >
-          {file ? <FileSpreadsheet className="size-8 text-[var(--primary)]" /> : <Upload className="size-8 text-[var(--primary)]" />}
+          {file ? <FileSpreadsheet className="size-8 text-[var(--accent-foreground)]" /> : <Upload className="size-8 text-[var(--accent-foreground)]" />}
           <div className="text-sm font-medium">{file ? file.name : 'Kéo thả hoặc bấm để chọn tệp .xlsm, .xlsx hoặc .csv'}</div>
-          {busy && <span role="status" className="text-sm font-medium text-[var(--primary)]">Đang xử lý tệp…</span>}
+          {busy && <span role="status" className="text-sm font-medium text-[var(--accent-foreground)]">Đang xử lý tệp…</span>}
           <div className="text-xs text-[var(--muted-foreground)]">Đọc sheet “Thiết bị” (hoặc sheet đầu), kèm sheet “Danh mục loại”, “Mẫu máy” nếu có. Tiêu đề cột nhận cả có dấu / không dấu, thứ tự tuỳ ý.</div>
           <input ref={input} type="file" disabled={busy} accept=".xlsm,.xlsx,.csv,.txt,.tsv" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
         </div>
@@ -167,7 +167,7 @@ export function AssetImportDialog({ open, onClose, bookId: initialBook }: { open
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {[
                 ['Tổng dòng', s?.total, 'text-[var(--foreground)]'],
-                ['Tài sản sẽ tạo', s?.assets ?? s?.create, 'text-[var(--primary)]'],
+                ['Tài sản sẽ tạo', s?.assets ?? s?.create, 'text-[var(--accent-foreground)]'],
                 ['Cập nhật', s?.update, 'text-blue-700'],
                 ['Lỗi', s?.error, s?.error ? 'text-red-600' : 'text-emerald-600'],
               ].map(([l, n, c]) => (
@@ -218,7 +218,7 @@ export function AssetImportDialog({ open, onClose, bookId: initialBook }: { open
                         ) : r.action === 'update' ? (
                           <span className="text-blue-700">Cập nhật</span>
                         ) : (
-                          <span className="text-[var(--primary)]">Thêm mới{r.copies && r.copies > 1 ? ` ${r.copies} chiếc (mỗi chiếc một mã)` : ''}</span>
+                          <span className="text-[var(--accent-foreground)]">Thêm mới{r.copies && r.copies > 1 ? ` ${r.copies} chiếc (mỗi chiếc một mã)` : ''}</span>
                         )}
                         {r.warnings?.map(w => <div key={w} className="mt-1 text-amber-700">{w}</div>)}
                       </td>

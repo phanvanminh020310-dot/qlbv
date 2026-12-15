@@ -12,66 +12,336 @@
 }
 
 /* =========================================================================
-   QLBS — bảng màu & thiết kế dùng chung (light/dark), phong cách bệnh viện:
-   xanh y tế làm màu chính, nền sáng dịu, chữ rõ ràng khi in và khi xem màn hình.
+   QLBS — hệ thiết kế Gentelella v4 (Colorlib) viết lại bằng Tailwind: teal #1ABB9C,
+   sidebar tối #1a2332, nền #f5f7fb, Inter 14px, radius 4/6/8, shadow gần như phẳng.
    ========================================================================= */
 @theme {
-  --color-brand-50: #ecfbf3;
-  --color-brand-100: #d3f5e3;
-  --color-brand-200: #a7eac8;
-  --color-brand-300: #6fd8a5;
-  --color-brand-400: #34c07d;
-  --color-brand-500: #12a862;
-  --color-brand-600: #0e9454;
-  --color-brand-700: #0c7745;
-  --color-brand-800: #0d5e39;
-  --color-brand-900: #0b4d30;
-  /* teal cũ = màu chính trong nhiều trang → xanh lá tươi đồng bộ với màu chính */
-  --color-teal-50: #ecfbf3;
-  --color-teal-100: #d3f5e3;
-  --color-teal-200: #a7eac8;
-  --color-teal-300: #6fd8a5;
-  --color-teal-400: #34c07d;
-  --color-teal-500: #12a862;
-  --color-teal-600: #0e9454;
-  --color-teal-700: #0c7745;
-  --color-teal-800: #0d5e39;
-  --color-teal-900: #0b4d30;
+  /* Thang màu Gentelella v4: teal #1ABB9C làm màu chính; các thang palette Tailwind
+     được ánh xạ về họ màu Gentelella (green #2fb344, yellow #f59f00, red #d63939,
+     blue #066fd1, azure #4299e1, purple #ae3ec9, cyan #17a2b8, xám #626d7d/#7e8896)
+     để mọi trang tự chế màu cũng đồng bộ một hệ. */
+  --color-brand-50: #f1fbf9;
+  --color-brand-100: #e4f7f3;
+  --color-brand-200: #bfece3;
+  --color-brand-300: #91decf;
+  --color-brand-400: #5aceb8;
+  --color-brand-500: #1abb9c;
+  --color-brand-600: #169f85;
+  --color-brand-700: #12876f;
+  --color-brand-800: #0f6c5a;
+  --color-brand-900: #0c5446;
+  --color-brand-950: #083c32;
+  --color-teal-50: #f1fbf9;
+  --color-teal-100: #e4f7f3;
+  --color-teal-200: #bfece3;
+  --color-teal-300: #91decf;
+  --color-teal-400: #5aceb8;
+  --color-teal-500: #1abb9c;
+  --color-teal-600: #169f85;
+  --color-teal-700: #12876f;
+  --color-teal-800: #0f6c5a;
+  --color-teal-900: #0c5446;
+  --color-teal-950: #083c32;
+  --color-emerald-50: #f3faf4;
+  --color-emerald-100: #e6f6e9;
+  --color-emerald-200: #c5eacb;
+  --color-emerald-300: #9bdba5;
+  --color-emerald-400: #69c878;
+  --color-emerald-500: #2fb344;
+  --color-emerald-600: #299e3c;
+  --color-emerald-700: #228131;
+  --color-emerald-800: #1b6827;
+  --color-emerald-900: #15511f;
+  --color-emerald-950: #0f3916;
+  --color-green-50: #f3faf4;
+  --color-green-100: #e6f6e9;
+  --color-green-200: #c5eacb;
+  --color-green-300: #9bdba5;
+  --color-green-400: #69c878;
+  --color-green-500: #2fb344;
+  --color-green-600: #299e3c;
+  --color-green-700: #228131;
+  --color-green-800: #1b6827;
+  --color-green-900: #15511f;
+  --color-green-950: #0f3916;
+  --color-amber-50: #fef9f0;
+  --color-amber-100: #fef3e0;
+  --color-amber-200: #fce4b8;
+  --color-amber-300: #fad185;
+  --color-amber-400: #f8ba47;
+  --color-amber-500: #f59f00;
+  --color-amber-600: #d88c00;
+  --color-amber-700: #b07200;
+  --color-amber-800: #8e5c00;
+  --color-amber-900: #6e4800;
+  --color-amber-950: #4e3300;
+  --color-yellow-50: #fef9f0;
+  --color-yellow-100: #fef3e0;
+  --color-yellow-200: #fce4b8;
+  --color-yellow-300: #fad185;
+  --color-yellow-400: #f8ba47;
+  --color-yellow-500: #f59f00;
+  --color-yellow-600: #d88c00;
+  --color-yellow-700: #b07200;
+  --color-yellow-800: #8e5c00;
+  --color-yellow-900: #6e4800;
+  --color-yellow-950: #4e3300;
+  --color-red-50: #fdf3f3;
+  --color-red-100: #fae7e7;
+  --color-red-200: #f4c8c8;
+  --color-red-300: #eba0a0;
+  --color-red-400: #e17070;
+  --color-red-500: #d63939;
+  --color-red-600: #bc3232;
+  --color-red-700: #9a2929;
+  --color-red-800: #7c2121;
+  --color-red-900: #601a1a;
+  --color-red-950: #441212;
+  --color-rose-50: #fdf3f3;
+  --color-rose-100: #fae7e7;
+  --color-rose-200: #f4c8c8;
+  --color-rose-300: #eba0a0;
+  --color-rose-400: #e17070;
+  --color-rose-500: #d63939;
+  --color-rose-600: #bc3232;
+  --color-rose-700: #9a2929;
+  --color-rose-800: #7c2121;
+  --color-rose-900: #601a1a;
+  --color-rose-950: #441212;
+  --color-sky-50: #f4f9fd;
+  --color-sky-100: #e8f3fb;
+  --color-sky-200: #cae2f7;
+  --color-sky-300: #a4cef1;
+  --color-sky-400: #77b6e9;
+  --color-sky-500: #4299e1;
+  --color-sky-600: #3a87c6;
+  --color-sky-700: #306ea2;
+  --color-sky-800: #265982;
+  --color-sky-900: #1e4565;
+  --color-sky-950: #153148;
+  --color-blue-50: #f0f6fc;
+  --color-blue-100: #e1eef9;
+  --color-blue-200: #b9d7f2;
+  --color-blue-300: #87bae9;
+  --color-blue-400: #4c97de;
+  --color-blue-500: #066fd1;
+  --color-blue-600: #0562b8;
+  --color-blue-700: #045096;
+  --color-blue-800: #034079;
+  --color-blue-900: #03325e;
+  --color-blue-950: #022443;
+  --color-cyan-50: #f1f9fb;
+  --color-cyan-100: #e3f4f6;
+  --color-cyan-200: #bee5eb;
+  --color-cyan-300: #90d2dd;
+  --color-cyan-400: #58bccc;
+  --color-cyan-500: #17a2b8;
+  --color-cyan-600: #148fa2;
+  --color-cyan-700: #117584;
+  --color-cyan-800: #0d5e6b;
+  --color-cyan-900: #0a4953;
+  --color-cyan-950: #07343b;
+  --color-violet-50: #faf3fc;
+  --color-violet-100: #f5e8f9;
+  --color-violet-200: #e8c9f0;
+  --color-violet-300: #d8a2e5;
+  --color-violet-400: #c574d8;
+  --color-violet-500: #ae3ec9;
+  --color-violet-600: #9937b1;
+  --color-violet-700: #7d2d91;
+  --color-violet-800: #652475;
+  --color-violet-900: #4e1c5a;
+  --color-violet-950: #381440;
+  --color-purple-50: #faf3fc;
+  --color-purple-100: #f5e8f9;
+  --color-purple-200: #e8c9f0;
+  --color-purple-300: #d8a2e5;
+  --color-purple-400: #c574d8;
+  --color-purple-500: #ae3ec9;
+  --color-purple-600: #9937b1;
+  --color-purple-700: #7d2d91;
+  --color-purple-800: #652475;
+  --color-purple-900: #4e1c5a;
+  --color-purple-950: #381440;
+  --color-fuchsia-50: #faf3fc;
+  --color-fuchsia-100: #f5e8f9;
+  --color-fuchsia-200: #e8c9f0;
+  --color-fuchsia-300: #d8a2e5;
+  --color-fuchsia-400: #c574d8;
+  --color-fuchsia-500: #ae3ec9;
+  --color-fuchsia-600: #9937b1;
+  --color-fuchsia-700: #7d2d91;
+  --color-fuchsia-800: #652475;
+  --color-fuchsia-900: #4e1c5a;
+  --color-fuchsia-950: #381440;
+  --color-indigo-50: #f4f6fe;
+  --color-indigo-100: #e8ecfd;
+  --color-indigo-200: #cad3f9;
+  --color-indigo-300: #a4b4f5;
+  --color-indigo-400: #778ff1;
+  --color-indigo-500: #4263eb;
+  --color-indigo-600: #3a57cf;
+  --color-indigo-700: #3047a9;
+  --color-indigo-800: #263988;
+  --color-indigo-900: #1e2d6a;
+  --color-indigo-950: #15204b;
+  --color-orange-50: #fff6f0;
+  --color-orange-100: #feede1;
+  --color-orange-200: #fdd4ba;
+  --color-orange-300: #fbb688;
+  --color-orange-400: #f9924c;
+  --color-orange-500: #f76707;
+  --color-orange-600: #d95b06;
+  --color-orange-700: #b24a05;
+  --color-orange-800: #8f3c04;
+  --color-orange-900: #6f2e03;
+  --color-orange-950: #4f2102;
+  --color-pink-50: #fdf3f6;
+  --color-pink-100: #fae7ed;
+  --color-pink-200: #f4c6d6;
+  --color-pink-300: #eb9db8;
+  --color-pink-400: #e16c95;
+  --color-pink-500: #d6336c;
+  --color-pink-600: #bc2d5f;
+  --color-pink-700: #9a254e;
+  --color-pink-800: #7c1e3f;
+  --color-pink-900: #601731;
+  --color-pink-950: #441023;
+  --color-lime-50: #f7fbf1;
+  --color-lime-100: #eef6e3;
+  --color-lime-200: #d8ebbe;
+  --color-lime-300: #bcdd8f;
+  --color-lime-400: #9bcc57;
+  --color-lime-500: #74b816;
+  --color-lime-600: #66a213;
+  --color-lime-700: #548410;
+  --color-lime-800: #436b0d;
+  --color-lime-900: #34530a;
+  --color-lime-950: #253b07;
+  --color-slate-50: #f9fafb;
+  --color-slate-100: #f1f3f6;
+  --color-slate-200: #e6e7eb;
+  --color-slate-300: #d8dee5;
+  --color-slate-400: #9ba5b1;
+  --color-slate-500: #7e8896;
+  --color-slate-600: #626d7d;
+  --color-slate-700: #4a5568;
+  --color-slate-800: #2c3644;
+  --color-slate-900: #1e2633;
+  --color-slate-950: #141d2b;
+  --color-gray-50: #f9fafb;
+  --color-gray-100: #f1f3f6;
+  --color-gray-200: #e6e7eb;
+  --color-gray-300: #d8dee5;
+  --color-gray-400: #9ba5b1;
+  --color-gray-500: #7e8896;
+  --color-gray-600: #626d7d;
+  --color-gray-700: #4a5568;
+  --color-gray-800: #2c3644;
+  --color-gray-900: #1e2633;
+  --color-gray-950: #141d2b;
+  --color-zinc-50: #f9fafb;
+  --color-zinc-100: #f1f3f6;
+  --color-zinc-200: #e6e7eb;
+  --color-zinc-300: #d8dee5;
+  --color-zinc-400: #9ba5b1;
+  --color-zinc-500: #7e8896;
+  --color-zinc-600: #626d7d;
+  --color-zinc-700: #4a5568;
+  --color-zinc-800: #2c3644;
+  --color-zinc-900: #1e2633;
+  --color-zinc-950: #141d2b;
+  --color-neutral-50: #f9fafb;
+  --color-neutral-100: #f1f3f6;
+  --color-neutral-200: #e6e7eb;
+  --color-neutral-300: #d8dee5;
+  --color-neutral-400: #9ba5b1;
+  --color-neutral-500: #7e8896;
+  --color-neutral-600: #626d7d;
+  --color-neutral-700: #4a5568;
+  --color-neutral-800: #2c3644;
+  --color-neutral-900: #1e2633;
+  --color-neutral-950: #141d2b;
+  --color-stone-50: #f9fafb;
+  --color-stone-100: #f1f3f6;
+  --color-stone-200: #e6e7eb;
+  --color-stone-300: #d8dee5;
+  --color-stone-400: #9ba5b1;
+  --color-stone-500: #7e8896;
+  --color-stone-600: #626d7d;
+  --color-stone-700: #4a5568;
+  --color-stone-800: #2c3644;
+  --color-stone-900: #1e2633;
+  --color-stone-950: #141d2b;
 
   --color-surface: #ffffff;
-  --color-surface-muted: #f7f9fb;
-  --color-border-soft: #e6e9ee;
+  --color-surface-muted: #f9fafb;
+  --color-border-soft: #eff0f3;
 
-  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "SF Mono", Monaco, Consolas, "Liberation Mono", monospace;
 
-  --radius-card: 12px;
-  --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.05);
-  --shadow: 0 2px 6px rgb(16 24 40 / 0.06);
-  --shadow-md: 0 4px 12px rgb(16 24 40 / 0.07);
+  /* Thang chữ Gentelella: body 14px, UI chủ yếu 13/12.5px, đậm mặc định 600 */
+  --text-xs: 0.71875rem;
+  --text-xs--line-height: 1.45;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.45;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.4286;
+  --text-lg: 0.9375rem;
+  --text-lg--line-height: 1.4;
+  --text-xl: 1.125rem;
+  --text-xl--line-height: 1.3;
+  --text-2xl: 1.375rem;
+  --text-2xl--line-height: 1.25;
+  --text-3xl: 1.75rem;
+  --text-3xl--line-height: 1.2;
+  --font-weight-bold: 600;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 8px;
+  --radius-2xl: 8px;
+  --radius-card: 8px;
+  --shadow-sm: rgba(30, 38, 51, 0.04) 0 2px 4px 0;
+  --shadow: rgba(30, 38, 51, 0.04) 0 2px 4px 0;
+  --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.10);
+  --shadow-lg: 0 8px 24px rgba(15, 23, 42, 0.12);
+  --shadow-xl: 0 24px 48px rgba(15, 23, 42, 0.18);
 }
 
 :root {
-  /* Kiểu "văn phòng tươi sáng" (tham khảo MISA): nền xám rất nhạt, thẻ trắng, xanh lá tươi làm màu chính */
-  --background: #f3f5f8;
-  --foreground: #1f2937;
+  /* Gentelella v4 (Colorlib): teal #1ABB9C, nền #f5f7fb, thẻ trắng, viền #e6e7eb,
+     chữ #1e2633 / phụ #626d7d / mờ #7e8896, sidebar tối #1a2332 ở cả hai chế độ. */
+  --background: #f5f7fb;
+  --foreground: #1e2633;
   --card: #ffffff;
-  --card-foreground: #1f2937;
-  --muted: #f5f7fa;
-  --muted-foreground: #6b7280;
-  --border: #e6e9ee;
-  --primary: #0e9454;
-  --primary-hover: #0c7745;
+  --card-foreground: #1e2633;
+  --muted: #f9fafb;
+  --muted-foreground: #626d7d;
+  --text-muted: #7e8896;
+  --text-disabled: #c0c7cf;
+  --border: #e6e7eb;
+  --border-light: #eff0f3;
+  --primary: #1abb9c;
+  --primary-hover: #169f85;
   --primary-foreground: #ffffff;
-  --accent: #e9f8f0;
-  --accent-foreground: #0c7745;
-  --success: #12a862;
-  --warning: #f59e0b;
-  --danger: #ef4444;
-  --ring: #6fd8a5;
-  /* Trang đăng nhập theo phong cách Gentelella v4 (Colorlib): teal #1ABB9C,
-     nền #f5f7fb, thẻ trắng, viền #e6e7eb, chữ #1e2633, chữ phụ #626d7d.
-     Token riêng --login-* để không ảnh hưởng các trang khác; khi duyệt xong
-     sẽ là nền để áp dụng toàn repo. */
+  --primary-lt: rgb(26 187 156 / 0.06);
+  --accent: rgb(26 187 156 / 0.08);
+  --accent-foreground: #12876f;
+  --success: #2fb344;
+  --warning: #f59f00;
+  --danger: #d63939;
+  --info: #066fd1;
+  --ring: rgb(26 187 156 / 0.06);
+  --sidebar-bg: #1a2332;
+  --sidebar-hover: rgb(255 255 255 / 0.04);
+  --sidebar-active: rgb(26 187 156 / 0.08);
+  --sidebar-text: #7b8fa3;
+  --sidebar-text-hover: #c5d0dc;
+  --sidebar-border: rgb(255 255 255 / 0.06);
+  /* Token riêng --login-* của trang đăng nhập (cùng hệ Gentelella) */
   --login-background: #f5f7fb;
   --login-card: #ffffff;
   --login-card-border: #e6e7eb;
@@ -91,19 +361,29 @@
 }
 
 .dark {
-  --background: #0b1220;
-  --foreground: #e2e8f0;
-  --card: #111a2e;
-  --card-foreground: #e2e8f0;
-  --muted: #1e293b;
-  --muted-foreground: #94a3b8;
-  --border: #1e293b;
-  --primary: #34c07d;
-  --primary-hover: #6fd8a5;
-  --primary-foreground: #06281a;
-  --accent: #0f2e22;
-  --accent-foreground: #a7eac8;
-  --ring: #0e9454;
+  /* Gentelella tối: nền #0f1623, thẻ #1a2332, vùng phụ #141d2b, viền trắng 8%/5%,
+     chữ #e6ebf2 / phụ #b3bccb / mờ #8a93a3; sidebar và primary giữ nguyên. */
+  --background: #0f1623;
+  --foreground: #e6ebf2;
+  --card: #1a2332;
+  --card-foreground: #e6ebf2;
+  --muted: #141d2b;
+  --muted-foreground: #b3bccb;
+  --text-muted: #8a93a3;
+  --text-disabled: #5a6473;
+  --border: rgb(255 255 255 / 0.08);
+  --border-light: rgb(255 255 255 / 0.05);
+  --primary: #1abb9c;
+  --primary-hover: #21d4ae;
+  --primary-foreground: #ffffff;
+  --primary-lt: rgb(26 187 156 / 0.14);
+  --accent: rgb(26 187 156 / 0.14);
+  --accent-foreground: #21d4ae;
+  --success: #2fb344;
+  --warning: #f59f00;
+  --danger: #d63939;
+  --info: #4299e1;
+  --ring: rgb(26 187 156 / 0.14);
   --login-background: #0f1623;
   --login-card: #1a2332;
   --login-card-border: rgb(255 255 255 / 0.08);
@@ -120,8 +400,10 @@
   --login-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 2px 4px rgb(0 0 0 / 0.3);
 }
 
-* {
-  border-color: var(--border);
+@layer base {
+  * {
+    border-color: var(--border);
+  }
 }
 
 html,
@@ -143,9 +425,17 @@ html {
 body {
   overflow-x: hidden;
   font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.4286;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
+
+::selection { background: rgb(26 187 156 / 0.18); }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgb(0 0 0 / 0.1); border-radius: 3px; }
+.dark ::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.12); }
 
 /* Assets must never make the document wider than the iPhone visual viewport. */
 img,
@@ -282,7 +572,7 @@ canvas {
   width: 8px;
 }
 .thin-scroll::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: rgb(0 0 0 / 0.12);
   border-radius: 8px;
 }
 
@@ -348,9 +638,9 @@ canvas {
   position: relative;
   overflow: hidden;
   border-radius: 0.375rem;
-  background: #e2e8f0;
+  background: #eef0f3;
 }
-.dark .qlbs-skel { background: #334155; }
+.dark .qlbs-skel { background: #232f42; }
 .qlbs-skel::after {
   content: '';
   position: absolute;
@@ -380,30 +670,28 @@ canvas {
 /* ───────── Lịch trực khám bệnh: bảng màu tươi mát, dịu mắt, phù hợp y khoa.
    Chỉ áp dụng trong khu vực Lịch trực (lớp .duty-theme); các module khác không đổi. */
 .duty-theme {
-  --primary: #0e9454;
+  --primary: #1abb9c;
   --primary-foreground: #ffffff;
-  --accent: #e9f8f0;
-  --accent-foreground: #0c7745;
-  --ring: #2dd4bf;
-  --duty-mint: #e6faf6;
-  background-image: linear-gradient(180deg, var(--duty-mint) 0px, transparent 320px);
-  --duty-sky: #f0f9ff;
-  --duty-sand: #fffbeb;
-  --duty-rose: #fff1f2;
-  --duty-line: #ccfbf1;
+  --accent: rgb(26 187 156 / 0.08);
+  --accent-foreground: #12876f;
+  --ring: rgb(26 187 156 / 0.06);
+  --duty-mint: #f5f7fb;
+  --duty-sky: #f0f7fd;
+  --duty-sand: #fdf6e3;
+  --duty-rose: #fdf0f0;
+  --duty-line: #e6e7eb;
 }
 .dark .duty-theme {
-  --primary: #34c07d;
-  --primary-foreground: #06281a;
-  --accent: #0f2e22;
-  --accent-foreground: #a7eac8;
-  --ring: #5eead4;
-  --duty-mint: #0c2b2a;
-  background-image: linear-gradient(180deg, var(--duty-mint) 0px, transparent 320px);
-  --duty-sky: #0b2535;
-  --duty-sand: #2b2410;
-  --duty-rose: #2d1419;
-  --duty-line: #134e4a;
+  --primary: #1abb9c;
+  --primary-foreground: #ffffff;
+  --accent: rgb(26 187 156 / 0.14);
+  --accent-foreground: #21d4ae;
+  --ring: rgb(26 187 156 / 0.14);
+  --duty-mint: #141d2b;
+  --duty-sky: #12202f;
+  --duty-sand: #2b2110;
+  --duty-rose: #2d1717;
+  --duty-line: rgb(255 255 255 / 0.08);
 }
 
 /* Số liệu: chữ số đều cột trong bảng để dễ so sánh */
@@ -483,12 +771,12 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
 .dark .text-orange-900 { color: var(--color-orange-200); }
 .dark .text-yellow-900 { color: var(--color-yellow-200); }
 .dark .text-lime-900 { color: var(--color-lime-200); }
-.dark .text-slate-600, .dark .text-gray-600 { color: #94a3b8; }
-.dark .text-slate-700, .dark .text-gray-700 { color: #cbd5e1; }
-.dark .text-slate-800, .dark .text-gray-800 { color: #e2e8f0; }
-.dark .text-slate-900, .dark .text-gray-900 { color: #f1f5f9; }
-.dark .bg-slate-200, .dark .bg-gray-200 { background-color: #263247; }
-.dark .bg-slate-100, .dark .bg-gray-100, .dark .bg-slate-50, .dark .bg-gray-50 { background-color: #182238; }
+.dark .text-slate-600, .dark .text-gray-600 { color: #8a93a3; }
+.dark .text-slate-700, .dark .text-gray-700 { color: #b3bccb; }
+.dark .text-slate-800, .dark .text-gray-800 { color: #d5dce6; }
+.dark .text-slate-900, .dark .text-gray-900 { color: #e6ebf2; }
+.dark .bg-slate-200, .dark .bg-gray-200 { background-color: #232f42; }
+.dark .bg-slate-100, .dark .bg-gray-100, .dark .bg-slate-50, .dark .bg-gray-50 { background-color: #141d2b; }
 /* Bảng chấm công: lưới kiểu spreadsheet rõ ràng và màu chữ/nền có tương phản ở cả hai giao diện. */
 .att-board {
   border: 2px solid #475569;

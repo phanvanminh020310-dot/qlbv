@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils';
 import { STATUS_COLOR, taskKeys, tasksApi, todayVN, type PerfRow, type ReportQuery } from '@/lib/tasks';
 import { SearchableSelect } from '@/components/ui/search-select';
 
-const PRIORITY_COLOR: Record<string, string> = { LOW: '#94a3b8', NORMAL: '#0ea5e9', HIGH: '#f59e0b', URGENT: '#dc2626' };
+const PRIORITY_COLOR: Record<string, string> = { LOW: '#7e8896', NORMAL: '#4299e1', HIGH: '#f59f00', URGENT: '#d63939' };
 const pct = (v: number | null) => (v === null ? '—' : `${Math.round(v * 1000) / 10}%`);
 
 function monthStart() {
@@ -160,10 +160,10 @@ export default function TaskReportPage() {
                   <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                   <Tooltip />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Bar dataKey="onTime" name="Xong đúng hạn" stackId="d" fill="#16a34a" />
-                  <Bar dataKey="late" name="Xong trễ hạn" stackId="d" fill="#ea580c" />
-                  <Line type="monotone" dataKey="assigned" name="Được giao" stroke="#0f766e" strokeWidth={2} dot={false} />
-                  <Line type="monotone" dataKey="done" name="Hoàn thành" stroke="#2563eb" strokeWidth={2} dot={false} strokeDasharray="4 3" />
+                  <Bar dataKey="onTime" name="Xong đúng hạn" stackId="d" fill="#2fb344" />
+                  <Bar dataKey="late" name="Xong trễ hạn" stackId="d" fill="#f76707" />
+                  <Line type="monotone" dataKey="assigned" name="Được giao" stroke="#169f85" strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="done" name="Hoàn thành" stroke="#066fd1" strokeWidth={2} dot={false} strokeDasharray="4 3" />
                 </ComposedChart>
               </ResponsiveContainer>
             )}
@@ -198,7 +198,7 @@ export default function TaskReportPage() {
                 <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                 <Tooltip />
                 <Bar dataKey="count" name="Số việc">{(overview.data?.byPriority ?? []).map((p) => <Cell key={p.priority} fill={PRIORITY_COLOR[p.priority]} />)}</Bar>
-                <Bar dataKey="overdue" name="Quá hạn" fill="#dc2626" opacity={0.55} />
+                <Bar dataKey="overdue" name="Quá hạn" fill="#d63939" opacity={0.55} />
               </BarChart>
             </ResponsiveContainer>
           </CardBody>
@@ -213,9 +213,9 @@ export default function TaskReportPage() {
                 <YAxis type="category" dataKey="name" width={150} tick={{ fontSize: 11 }} />
                 <Tooltip />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="onTime" name="Đúng hạn" stackId="a" fill="#16a34a" />
-                <Bar dataKey="late" name="Trễ hạn" stackId="a" fill="#ea580c" />
-                <Bar dataKey="open" name="Đang mở" stackId="a" fill="#0ea5e9" />
+                <Bar dataKey="onTime" name="Đúng hạn" stackId="a" fill="#2fb344" />
+                <Bar dataKey="late" name="Trễ hạn" stackId="a" fill="#f76707" />
+                <Bar dataKey="open" name="Đang mở" stackId="a" fill="#4299e1" />
               </BarChart>
             </ResponsiveContainer>
           </CardBody>
@@ -240,7 +240,7 @@ export default function TaskReportPage() {
 
 function ScoreBar({ v }: { v: number | null }) {
   if (v === null) return <span className="text-[var(--muted-foreground)]">—</span>;
-  const color = v >= 85 ? '#16a34a' : v >= 70 ? '#0ea5e9' : v >= 50 ? '#f59e0b' : '#dc2626';
+  const color = v >= 85 ? '#2fb344' : v >= 70 ? '#4299e1' : v >= 50 ? '#f59f00' : '#d63939';
   return (
     <div className="flex items-center gap-2">
       <div className="h-2 w-16 overflow-hidden rounded-full bg-[var(--muted)]"><div className="h-full" style={{ width: `${v}%`, background: color }} /></div>

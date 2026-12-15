@@ -13,17 +13,17 @@ export function PageHeader({
   breadcrumb?: ReactNode;
 }) {
   return (
-    <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0 space-y-0.5">
         {breadcrumb ? (
-          <div className="text-[11px] text-[var(--muted-foreground)]">{breadcrumb}</div>
+          <div className="mb-0.5 text-[11px] font-semibold uppercase tracking-[0.4px] text-[var(--text-muted)]">{breadcrumb}</div>
         ) : null}
-        <h1 className="truncate text-xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="truncate text-[18px] font-semibold leading-[1.3]">{title}</h1>
         {description ? (
-          <p className="text-sm text-[var(--muted-foreground)]">{description}</p>
+          <p className="text-[13px] text-[var(--muted-foreground)]">{description}</p>
         ) : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="flex flex-wrap items-center gap-1.5">{actions}</div> : null}
     </div>
   );
 }
@@ -44,23 +44,23 @@ export function StatCard({
 }) {
   const tones: Record<string, string> = {
     default: 'bg-[var(--muted)] text-[var(--foreground)]',
-    primary: 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
-    success: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
-    warning: 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
-    danger: 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
+    primary: 'bg-[var(--primary-lt)] text-[var(--accent-foreground)]',
+    success: 'bg-[rgb(47_179_68/0.06)] text-[#2fb344] dark:bg-[rgb(47_179_68/0.16)]',
+    warning: 'bg-[rgb(245_159_0/0.06)] text-[#b45309] dark:bg-[rgb(245_159_0/0.16)]',
+    danger: 'bg-[rgb(214_57_57/0.06)] text-[#d63939] dark:bg-[rgb(214_57_57/0.16)]',
   };
   return (
     <div className="rounded-[var(--radius-card)] border bg-[var(--card)] p-4 shadow-sm">
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1">
-          <div className="text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]">
+          <div className="text-[11.5px] font-medium uppercase tracking-[0.3px] text-[var(--text-muted)]">
             {label}
           </div>
-          <div className="text-2xl font-semibold tabular-nums">{value}</div>
-          {hint ? <div className="text-[11px] text-[var(--muted-foreground)]">{hint}</div> : null}
+          <div className="text-[22px] font-semibold leading-[1.2] tracking-[-0.5px] tabular-nums">{value}</div>
+          {hint ? <div className="text-[11px] font-semibold text-[var(--text-muted)]">{hint}</div> : null}
         </div>
         {icon ? (
-          <div className={`flex size-9 items-center justify-center rounded-xl ${tones[tone]}`}>{icon}</div>
+          <div className={`flex size-10 shrink-0 items-center justify-center rounded-md [&_svg]:size-5 ${tones[tone]}`}>{icon}</div>
         ) : null}
       </div>
     </div>

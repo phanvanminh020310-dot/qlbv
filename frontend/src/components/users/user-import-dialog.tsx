@@ -274,7 +274,7 @@ export function UserImportDialog({ open, onClose }: { open: boolean; onClose: ()
               </div>
             ) : (
               <div className="flex items-start gap-2 rounded-xl border p-3 text-sm">
-                <Info className="mt-0.5 size-4 shrink-0 text-[var(--primary)]" />
+                <Info className="mt-0.5 size-4 shrink-0 text-[var(--accent-foreground)]" />
                 <div className="space-y-0.5">
                   <div>
                     <b>Xem trước — chưa ghi gì vào hệ thống.</b> Kiểm tra bảng bên dưới rồi bấm “Nhập {writable} nhân viên”.

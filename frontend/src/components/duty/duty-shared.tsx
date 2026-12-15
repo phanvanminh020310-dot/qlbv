@@ -32,7 +32,7 @@ export function ShiftChip({ code, color, className = "" }: { code: string; color
   return (
     <span
       className={`inline-flex min-w-[2.25rem] items-center justify-center rounded-md px-1.5 py-0.5 text-[11px] font-bold leading-none text-white ${className}`}
-      style={{ background: color || "#0F766E" }}
+      style={{ background: color || "#169f85" }}
     >
       {code}
     </span>
@@ -230,7 +230,7 @@ export function KpiTile({ label, value, hint, tone = "default" }: { label: strin
     success: "text-emerald-600 dark:text-emerald-400",
     warning: "text-amber-600 dark:text-amber-400",
     danger: "text-rose-600 dark:text-rose-400",
-    info: "text-[var(--primary)] dark:text-[var(--primary)]",
+    info: "text-[var(--accent-foreground)] dark:text-[var(--primary)]",
   };
   return (
     <div className="rounded-xl border bg-[var(--card)] p-3.5 shadow-sm">

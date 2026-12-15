@@ -208,7 +208,7 @@ function PeriodDialog({ onClose, period }: { onClose: () => void; period: DutyPe
               onClick={() => setCreateMode("week")}
               className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition-all ${
                 createMode === "week"
-                  ? "bg-white shadow text-[var(--primary)] dark:bg-[var(--muted)] dark:text-[var(--primary)]"
+                  ? "bg-white shadow text-[var(--accent-foreground)] dark:bg-[var(--muted)] dark:text-[var(--primary)]"
                   : "text-[var(--muted-foreground)] hover:text-foreground"
               }`}
             >
@@ -219,7 +219,7 @@ function PeriodDialog({ onClose, period }: { onClose: () => void; period: DutyPe
               onClick={() => setCreateMode("custom")}
               className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition-all ${
                 createMode === "custom"
-                  ? "bg-white shadow text-[var(--primary)] dark:bg-[var(--muted)] dark:text-[var(--primary)]"
+                  ? "bg-white shadow text-[var(--accent-foreground)] dark:bg-[var(--muted)] dark:text-[var(--primary)]"
                   : "text-[var(--muted-foreground)] hover:text-foreground"
               }`}
             >
@@ -248,7 +248,7 @@ function PeriodDialog({ onClose, period }: { onClose: () => void; period: DutyPe
                 </Select>
               </div>
             </div>
-            <p className="text-[11px] text-[var(--primary)] dark:text-[var(--primary)]">
+            <p className="text-[11px] text-[var(--accent-foreground)] dark:text-[var(--primary)]">
               ✓ Đã tự động tính Thứ 2 ({fmtDate(startDate)}) đến Chủ Nhật ({fmtDate(endDate)}) và mốc chốt 17h Chủ nhật tuần trước.
             </p>
           </div>
@@ -302,7 +302,7 @@ function PeriodDialog({ onClose, period }: { onClose: () => void; period: DutyPe
                     label="Sao chép cấu trúc từ kỳ trước"
                   />
                   {copyPeriodId ? (
-                    <button type="button" onClick={() => setCopyPeriodId("")} className="mt-1 text-xs font-medium text-[var(--primary)] hover:underline">Không sao chép</button>
+                    <button type="button" onClick={() => setCopyPeriodId("")} className="mt-1 text-xs font-medium text-[var(--accent-foreground)] hover:underline">Không sao chép</button>
                   ) : null}
                 </div>
               </div>
@@ -461,7 +461,7 @@ function CheckGroup({
     <div>
       <div className="mb-1.5 flex items-center justify-between">
         <Label className="text-xs">{label}</Label>
-        {onSelectAll ? <button type="button" className="text-xs text-[var(--primary)] hover:underline" onClick={onSelectAll}>
+        {onSelectAll ? <button type="button" className="text-xs text-[var(--accent-foreground)] hover:underline" onClick={onSelectAll}>
           Chọn tất cả
         </button> : null}
       </div>
@@ -1040,7 +1040,7 @@ export default function KyLichPage() {
                                 variant="ghost"
                                 onClick={() => setClonePeriod(p)}
                                 title="Nhân bản sang tuần mới"
-                                className="text-[var(--primary)] hover:bg-[var(--primary)]/10 dark:hover:bg-[var(--primary)]/20"
+                                className="text-[var(--accent-foreground)] hover:bg-[var(--primary)]/10 dark:hover:bg-[var(--primary)]/20"
                               >
                                 <Copy className="h-4 w-4" />
                               </Button>

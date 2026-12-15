@@ -164,7 +164,7 @@ export default function DepreciationPage() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Card className="px-4 py-3">
               <div className="text-[11px] font-medium uppercase text-[var(--muted-foreground)]">Tổng {p.periodType === 'YEARLY' ? 'hao mòn' : 'khấu hao'} kỳ {p.period}</div>
-              <div className="text-2xl font-bold tabular-nums text-[var(--primary)]">{moneyShort(p.total)}</div>
+              <div className="text-2xl font-bold tabular-nums text-[var(--accent-foreground)]">{moneyShort(p.total)}</div>
               <div className="text-[11px] text-[var(--muted-foreground)]">{money(p.total)} đ</div>
             </Card>
             <Card className="px-4 py-3">
@@ -207,7 +207,7 @@ export default function DepreciationPage() {
                     {lines.map((l) => (
                       <tr key={l.assetId} className={cn('border-t', l.warning && 'bg-amber-50/60')}>
                         <td className="p-2">
-                          <Link href={`/tai-san/${l.assetId}`} className="font-mono text-xs font-semibold text-[var(--primary)] hover:underline">
+                          <Link href={`/tai-san/${l.assetId}`} className="font-mono text-xs font-semibold text-[var(--accent-foreground)] hover:underline">
                             {l.code}
                           </Link>
                           <div className="text-xs">{l.name}</div>
@@ -216,7 +216,7 @@ export default function DepreciationPage() {
                         <td className="p-2 text-[11px]">{p.methodLabels[l.method] ?? l.method}</td>
                         <td className="p-2 text-right tabular-nums">{money(l.costBasis)}</td>
                         <td className="p-2 text-right tabular-nums text-[var(--muted-foreground)]">{money(l.accumulatedBefore)}</td>
-                        <td className="p-2 text-right font-semibold tabular-nums text-[var(--primary)]">{money(l.amount)}</td>
+                        <td className="p-2 text-right font-semibold tabular-nums text-[var(--accent-foreground)]">{money(l.amount)}</td>
                         <td className="p-2 text-right tabular-nums">{money(l.bookValueAfter)}</td>
                       </tr>
                     ))}
@@ -237,11 +237,11 @@ export default function DepreciationPage() {
                 <div style={{ height: Math.max(160, p.byDepartment.length * 30) }}>
                   <ResponsiveContainer>
                     <BarChart data={p.byDepartment} layout="vertical" margin={{ left: 8, right: 16 }}>
-                      <CartesianGrid horizontal={false} strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <CartesianGrid horizontal={false} strokeDasharray="3 3" stroke="#e6e7eb" />
                       <XAxis type="number" tickFormatter={(v) => moneyShort(v)} tick={{ fontSize: 10 }} />
                       <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 10 }} />
                       <Tooltip formatter={(v) => [`${money(v)} đ`, 'Số tiền']} />
-                      <Bar dataKey="amount" fill="#0d9488" radius={[0, 4, 4, 0]} />
+                      <Bar dataKey="amount" fill="#1abb9c" radius={[0, 4, 4, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -292,7 +292,7 @@ export default function DepreciationPage() {
                     <div className="text-[var(--muted-foreground)]">{formatDateTime(r.createdAt)}</div>
                   </td>
                   <td className="p-2 text-xs">{r.note}</td>
-                  <td className="p-2">{r.status === 'DA_CHOT' ? <Pill color="#16a34a">Đã chốt</Pill> : <Pill color="#64748b">Đã huỷ</Pill>}</td>
+                  <td className="p-2">{r.status === 'DA_CHOT' ? <Pill color="#2fb344">Đã chốt</Pill> : <Pill color="#626d7d">Đã huỷ</Pill>}</td>
                   <td className="whitespace-nowrap p-2 text-right">
                     <Button size="sm" variant="ghost" onClick={() => setViewRun(r.id)} title="Xem">
                       <Eye className="size-4" />
@@ -351,7 +351,7 @@ export default function DepreciationPage() {
                 {detail.data.lines.map((l) => (
                   <tr key={l.assetId} className="border-t">
                     <td className="p-2">
-                      <span className="font-mono text-xs text-[var(--primary)]">{l.code}</span> <span className="text-xs">{l.name}</span>
+                      <span className="font-mono text-xs text-[var(--accent-foreground)]">{l.code}</span> <span className="text-xs">{l.name}</span>
                     </td>
                     <td className="p-2 text-xs">{l.departmentName ?? 'Kho'}</td>
                     <td className="p-2 text-right tabular-nums">{money(l.costBasis)}</td>

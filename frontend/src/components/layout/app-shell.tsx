@@ -79,7 +79,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {mobileOpen ? (
         <div className="app-viewport-fixed fixed inset-x-0 top-0 z-40 overflow-hidden lg:hidden">
-          <button type="button" className="absolute inset-0 cursor-default bg-black/45" aria-label="Đóng menu" onClick={() => setMobileOpen(false)} />
+          <button type="button" className="absolute inset-0 cursor-default bg-[rgb(15_23_42/0.4)] backdrop-blur-[2px]" aria-label="Đóng menu" onClick={() => setMobileOpen(false)} />
           <div ref={mobileDrawer} role="dialog" aria-modal="true" aria-label="Menu điều hướng" tabIndex={-1} className="absolute bottom-0 left-0 top-0">
             <Sidebar searchRef={mobileSearch} onNavigate={() => setMobileOpen(false)} />
           </div>
@@ -88,8 +88,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <div className="app-shell-content flex min-w-0 flex-1 flex-col">
         <Topbar onOpenMenu={(trigger) => { menuTrigger.current = trigger; setMobileOpen(true); }} />
-        <main id="app-main" tabIndex={-1} className="app-shell-main min-w-0 flex-1 p-3 lg:p-5">{children}</main>
-        <footer className="app-shell-footer shrink-0 border-t px-4 py-3 text-center text-[11px] text-[var(--muted-foreground)]">
+        <main id="app-main" tabIndex={-1} className="app-shell-main min-w-0 flex-1 p-3 lg:px-6 lg:pb-10 lg:pt-5">{children}</main>
+        <footer className="app-shell-footer shrink-0 border-t border-[var(--border-light)] px-6 py-4 text-center text-xs text-[var(--text-muted)]">
           Bệnh viện quân y 4
         </footer>
       </div>

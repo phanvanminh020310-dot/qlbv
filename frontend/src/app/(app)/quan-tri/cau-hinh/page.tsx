@@ -348,7 +348,7 @@ export default function SettingsPage() {
           <span
             className={cn(
               "text-xs font-semibold",
-              checked ? "text-[var(--primary)] dark:text-[var(--primary)]" : "text-[var(--muted-foreground)]",
+              checked ? "text-[var(--accent-foreground)] dark:text-[var(--primary)]" : "text-[var(--muted-foreground)]",
             )}
           >
             {checked ? "Bật (Đang kích hoạt)" : "Tắt"}
@@ -472,7 +472,7 @@ export default function SettingsPage() {
 
           <Card>
             <div className="flex items-center gap-2 border-b px-4 py-3">
-              <Settings2 className="size-4 text-[var(--primary)]" />
+              <Settings2 className="size-4 text-[var(--accent-foreground)]" />
               <div className="text-sm font-semibold">
                 {GROUP_LABEL[activeGroup ?? ""] ?? activeGroup}
               </div>

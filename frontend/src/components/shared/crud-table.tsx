@@ -297,10 +297,10 @@ export function CrudTable({
 
   return (
     <Card>
-      <div className="flex flex-col gap-3 border-b px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+      <div className="flex min-h-11 flex-col gap-3 border-b border-[var(--border-light)] px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <div className="text-base font-semibold">{title}</div>
-          {description ? <div className="mt-0.5 text-xs text-[var(--muted-foreground)]">{description}</div> : null}
+          <div className="text-[13px] font-semibold">{title}</div>
+          {description ? <div className="mt-px text-[11.5px] text-[var(--text-muted)]">{description}</div> : null}
         </div>
         <div className="flex w-full max-w-full flex-wrap items-center gap-2 sm:w-auto">
           {toolbar}
@@ -310,15 +310,15 @@ export function CrudTable({
               setPage(1);
               setSearch(keyword.trim());
             }}
-            className="relative order-last w-full min-w-0 sm:order-none sm:w-56"
+            className="relative order-last w-full min-w-0 sm:order-none sm:w-[220px]"
           >
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--muted-foreground)]" />
+            <Search className="pointer-events-none absolute left-[9px] top-1/2 size-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
             <Input
               aria-label={searchPlaceholder}
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               placeholder={searchPlaceholder}
-              className="h-9 w-full pl-8 text-sm sm:h-8.5"
+              className="h-8 w-full rounded-md bg-[var(--background)] pl-8 text-[13px]"
             />
           </form>
           <Button variant="outline" size="sm" className="shrink-0" onClick={() => void refetch()} title="Tải lại" aria-label="Tải lại danh sách" disabled={isFetching} aria-busy={isFetching}>
@@ -333,7 +333,7 @@ export function CrudTable({
       </div>
 
       {filterResource ? (
-        <div className="border-b bg-[var(--muted)]/20 px-4 py-3">
+        <div className="border-b border-[var(--border-light)] bg-[var(--muted)] px-4 py-3">
           <AdvancedFilter
             resource={filterResource}
             value={deepFilters}
@@ -418,7 +418,7 @@ export function CrudTable({
       )}
 
       {!isError && data && data.total > 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2 text-xs text-[var(--muted-foreground)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-light)] px-4 py-3 text-xs text-[var(--text-muted)]">
           <div>
             Tổng <span className="font-semibold text-[var(--foreground)]">{data.total}</span> bản ghi · Trang{' '}
             {data.page}/{Math.max(1, totalPages)}
@@ -453,7 +453,7 @@ export function CrudTable({
         footer={confirmDiscard ? (
           <>
             <Button variant="outline" type="button" autoFocus onClick={() => setConfirmDiscard(false)}>Tiếp tục chỉnh sửa</Button>
-            <Button variant="danger" type="button" className="!bg-[#b4232f] !text-white hover:!bg-[#8f1d27]" onClick={finishClose}>Bỏ thay đổi</Button>
+            <Button variant="danger" type="button" className="!border-[#a82b2b] !bg-[#d63939] !text-white hover:!bg-[#a82b2b]" onClick={finishClose}>Bỏ thay đổi</Button>
           </>
         ) : (
           <>
@@ -463,7 +463,7 @@ export function CrudTable({
         )}
       >
         {confirmDiscard ? (
-          <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+          <div role="alert" className="rounded-md border border-[rgb(245_159_0/0.2)] bg-[rgb(245_159_0/0.06)] p-3 text-[12.5px] leading-[1.45] text-[#b45309]">
             Thay đổi chưa lưu sẽ bị bỏ nếu bạn chọn “Bỏ thay đổi”.
           </div>
         ) : <form id="crud-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">

@@ -220,14 +220,14 @@ export default function AssetCatalogPage() {
                         <td className="p-2">
                           <div className="flex flex-wrap gap-1">
                             {((r.roles as string[]) ?? []).map((x) => (
-                              <Pill key={x} color="#0d9488">{meta.data?.supplierRoles?.[x] ?? x}</Pill>
+                              <Pill key={x} color="#1abb9c">{meta.data?.supplierRoles?.[x] ?? x}</Pill>
                             ))}
                           </div>
                         </td>
                         <td className="p-2 text-xs">{[r.contactName, r.phone].filter(Boolean).join(' · ') as string}</td>
                       </>
                     ) : null}
-                    <td className="p-2 text-right tabular-nums">{r.usage ? <Link className="text-[var(--primary)] hover:underline" href={`/tai-san/danh-sach?status=&${{ categories: 'categoryId', models: 'modelId', locations: 'locationId', suppliers: 'supplierId', funding: 'fundingSourceId' }[kind]}=${r.id}`}>{r.usage}</Link> : <span className="text-[var(--muted-foreground)]">0</span>}</td>
+                    <td className="p-2 text-right tabular-nums">{r.usage ? <Link className="text-[var(--accent-foreground)] hover:underline" href={`/tai-san/danh-sach?status=&${{ categories: 'categoryId', models: 'modelId', locations: 'locationId', suppliers: 'supplierId', funding: 'fundingSourceId' }[kind]}=${r.id}`}>{r.usage}</Link> : <span className="text-[var(--muted-foreground)]">0</span>}</td>
                     <td className="p-2">
                       <Switch checked={r.active} onCheckedChange={() => manage && toggle(r)} />
                     </td>

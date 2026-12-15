@@ -103,9 +103,9 @@ const SENSITIVE_PREFIXES = ['user.', 'role.', 'setting.', 'backup.', 'audit.'];
 
 /** Màu preset để gắn nhận diện vai trò trên giao diện. */
 const ROLE_COLORS = [
-  '#DC2626', '#EA580C', '#D97706', '#65A30D', '#059669', '#0D9488',
-  '#0891B2', '#2563EB', '#4F46E5', '#7C3AED', '#C026D3', '#DB2777',
-  '#475569', '#111827',
+  '#d63939', '#f76707', '#f59f00', '#65A30D', '#2fb344', '#1abb9c',
+  '#17a2b8', '#066fd1', '#4F46E5', '#ae3ec9', '#C026D3', '#d6336c',
+  '#626d7d', '#1e2633',
 ];
 
 const SCOPE_LABEL: Record<string, string> = {
@@ -120,7 +120,7 @@ function RoleDot({ color }: { color?: string }) {
   return (
     <span
       className="inline-block size-2.5 shrink-0 rounded-full ring-2 ring-[var(--background)]"
-      style={{ background: color || '#94A3B8' }}
+      style={{ background: color || '#7e8896' }}
       title={color}
     />
   );
@@ -332,7 +332,7 @@ export default function RolesPage() {
                 <div>
                   <div className="flex items-center gap-2 text-base font-semibold">
                     <RoleDot color={selected.color} />
-                    <ShieldCheck className="size-4 text-[var(--primary)]" />
+                    <ShieldCheck className="size-4 text-[var(--accent-foreground)]" />
                     {selected.name}
                     {roleDetail.data?.isSystem ? <Badge tone="muted">Hệ thống</Badge> : null}
                   </div>

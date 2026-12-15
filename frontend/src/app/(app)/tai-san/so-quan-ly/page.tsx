@@ -19,7 +19,7 @@ import { SearchableSelect } from '@/components/ui/search-select';
 
 type Draft = Partial<AssetBook> & { members?: { userId: number; role: string }[] };
 const FIELD_TYPE_LABEL: Record<string, string> = { text: 'Chữ', number: 'Số', date: 'Ngày', select: 'Danh sách chọn', bool: 'Có/không', textarea: 'Đoạn văn' };
-const ROLE_COLOR: Record<string, string> = { QUAN_LY: '#0d9488', DUYET: '#7c3aed', XEM: '#64748b' };
+const ROLE_COLOR: Record<string, string> = { QUAN_LY: '#1abb9c', DUYET: '#ae3ec9', XEM: '#626d7d' };
 
 export default function AssetBooksPage() {
   const can = useAuth((s) => s.can);
@@ -118,7 +118,7 @@ export default function AssetBooksPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold">{b.name}</span>
                     <span className="rounded bg-[var(--muted)] px-1.5 font-mono text-[11px] text-[var(--muted-foreground)]">{b.code}</span>
-                    {!b.active ? <Pill color="#64748b">Ngừng dùng</Pill> : null}
+                    {!b.active ? <Pill color="#626d7d">Ngừng dùng</Pill> : null}
                   </div>
                   <div className="mt-0.5 text-xs text-[var(--muted-foreground)]">
                     Mã tài sản: <span className="font-mono">{b.codePrefix || b.code}-…-000001</span>
@@ -129,7 +129,7 @@ export default function AssetBooksPage() {
               {b.description ? <p className="line-clamp-3 text-sm text-[var(--muted-foreground)]">{b.description}</p> : null}
               <div className="grid grid-cols-3 gap-2 text-center">
                 <Link href={`/tai-san/danh-sach?bookId=${b.id}&status=`} onClick={() => saveBook(b.id)} className="rounded-lg bg-[var(--muted)] p-2 hover:bg-[var(--accent)]">
-                  <div className="text-lg font-bold tabular-nums text-[var(--primary)]">{(b.assetCount ?? 0).toLocaleString('vi-VN')}</div>
+                  <div className="text-lg font-bold tabular-nums text-[var(--accent-foreground)]">{(b.assetCount ?? 0).toLocaleString('vi-VN')}</div>
                   <div className="text-[11px] text-[var(--muted-foreground)]">tài sản</div>
                 </Link>
                 <div className="rounded-lg bg-[var(--muted)] p-2">
@@ -144,7 +144,7 @@ export default function AssetBooksPage() {
               <div className="flex flex-wrap gap-1">
                 {(b.members ?? []).length ? (
                   (b.members ?? []).map((m) => (
-                    <Pill key={`${m.userId}-${m.role}`} color={ROLE_COLOR[m.role] ?? '#64748b'}>
+                    <Pill key={`${m.userId}-${m.role}`} color={ROLE_COLOR[m.role] ?? '#626d7d'}>
                       {m.fullName} · {meta.data?.roles[m.role] ?? m.role}
                     </Pill>
                   ))
@@ -203,7 +203,7 @@ export default function AssetBooksPage() {
               ['members', `Phân công (${members.length})`],
             ] as const
           ).map(([k, l]) => (
-            <button key={k} type="button" onClick={() => setTab(k)} className={cn('flex-1 rounded-md px-2 py-1.5 text-xs font-medium', tab === k ? 'bg-[var(--card)] text-[var(--primary)] shadow-sm' : 'text-[var(--muted-foreground)]')}>
+            <button key={k} type="button" onClick={() => setTab(k)} className={cn('flex-1 rounded-md px-2 py-1.5 text-xs font-medium', tab === k ? 'bg-[var(--card)] text-[var(--accent-foreground)] shadow-sm' : 'text-[var(--muted-foreground)]')}>
               {l}
             </button>
           ))}

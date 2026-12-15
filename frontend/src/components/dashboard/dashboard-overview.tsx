@@ -97,14 +97,14 @@ function MetricCard({
     violet: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-300',
   };
   const body = (
-    <Card className="group h-full overflow-hidden transition duration-200 hover:-translate-y-0.5 hover:shadow-md">
-      <CardBody className="relative flex min-h-31 items-start justify-between gap-3 p-4">
+    <Card className="group h-full overflow-hidden">
+      <CardBody className="relative flex items-start justify-between gap-3.5 p-4">
         <div className="min-w-0">
-          <div className="text-sm font-medium text-[var(--muted-foreground)]">{label}</div>
-          <div className="mt-2 text-3xl font-semibold tracking-tight tabular-nums">{value}</div>
-          <div className="mt-2 truncate text-xs text-[var(--muted-foreground)]">{hint}</div>
+          <div className="text-[11.5px] font-medium uppercase tracking-[0.3px] text-[var(--text-muted)]">{label}</div>
+          <div className="mt-1 text-[22px] font-semibold leading-[1.2] tracking-[-0.5px] tabular-nums">{value}</div>
+          <div className="mt-1 truncate text-[11px] font-semibold text-[var(--text-muted)]">{hint}</div>
         </div>
-        <div className={cn('flex size-10 shrink-0 items-center justify-center rounded-xl', tones[tone])}>
+        <div className={cn('flex size-10 shrink-0 items-center justify-center rounded-md [&_svg]:size-5', tones[tone])}>
           {icon}
         </div>
         {href ? <ArrowRight className="absolute bottom-3 right-3 size-4 text-[var(--muted-foreground)] opacity-0 transition group-hover:translate-x-0.5 group-hover:opacity-100" /> : null}
@@ -162,21 +162,21 @@ export function DashboardOverview() {
 
   return (
     <section className="space-y-4" aria-label="Tổng quan vận hành">
-      <div className="relative overflow-hidden rounded-2xl border border-l-4 border-l-[var(--primary)] bg-[var(--card)] px-5 py-5 text-[var(--foreground)] shadow-sm sm:px-7 sm:py-6">
-        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+      <div className="relative overflow-hidden rounded-lg border bg-[var(--card)] p-4 text-[var(--foreground)] shadow-sm">
+        <div className="relative flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0">
-            <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--accent)] px-3 py-1 text-xs font-medium text-[var(--accent-foreground)]">
+            <div className="mb-2 inline-flex h-[22px] items-center gap-1.5 rounded-[11px] border border-[rgb(26_187_156/0.2)] bg-[var(--primary-lt)] px-2 text-[11.5px] font-medium text-[var(--accent-foreground)]">
               <LayoutDashboard className="size-3.5" /> Trung tâm điều hành
             </div>
-            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{greeting}{firstName ? `, ${firstName}` : ''}</h1>
-            <p className="mt-1.5 max-w-2xl text-sm leading-6 text-[var(--muted-foreground)]">Nắm bắt vận hành bệnh viện từ các chỉ số quan trọng, cập nhật theo thời gian thực trong đúng phạm vi được cấp quyền.</p>
+            <h1 className="text-[22px] font-semibold leading-[1.25] tracking-[-0.4px]">{greeting}{firstName ? `, ${firstName}` : ''}</h1>
+            <p className="mt-1 max-w-2xl text-[13px] text-[var(--muted-foreground)]">Nắm bắt vận hành bệnh viện từ các chỉ số quan trọng, cập nhật theo thời gian thực trong đúng phạm vi được cấp quyền.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <div className="rounded-xl border bg-[var(--card)]/80 px-3 py-2">
+            <div className="rounded-md border bg-[var(--muted)] px-3 py-2">
               <div className="text-[var(--muted-foreground)]">{scopeLabel(data?.scope)}</div>
               <div className="mt-0.5 font-medium text-[var(--foreground)]">{new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(now)}</div>
             </div>
-            <div className="rounded-xl border bg-[var(--card)]/80 px-3 py-2">
+            <div className="rounded-md border bg-[var(--muted)] px-3 py-2">
               <RealtimeDot className="text-[var(--foreground)]" />
             </div>
           </div>
@@ -205,20 +205,20 @@ export function DashboardOverview() {
                 <AreaChart data={trend} margin={{ top: 12, right: 8, left: -18, bottom: 0 }}>
                   <defs>
                     <linearGradient id="dashboardTotal" x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="0%" stopColor="#2563eb" stopOpacity={0.35} />
-                      <stop offset="100%" stopColor="#2563eb" stopOpacity={0.02} />
+                      <stop offset="0%" stopColor="#066fd1" stopOpacity={0.35} />
+                      <stop offset="100%" stopColor="#066fd1" stopOpacity={0.02} />
                     </linearGradient>
                     <linearGradient id="dashboardDone" x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="0%" stopColor="#10b981" stopOpacity={0.28} />
-                      <stop offset="100%" stopColor="#10b981" stopOpacity={0.02} />
+                      <stop offset="0%" stopColor="#1abb9c" stopOpacity={0.28} />
+                      <stop offset="100%" stopColor="#1abb9c" stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 3" />
                   <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} minTickGap={22} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} />
                   <Tooltip contentStyle={{ borderRadius: 12, borderColor: 'var(--border)', background: 'var(--card)', fontSize: 12 }} labelStyle={{ color: 'var(--muted-foreground)' }} />
-                  <Area type="monotone" dataKey="total" name="Phát sinh" stroke="#2563eb" strokeWidth={2.5} fill="url(#dashboardTotal)" />
-                  <Area type="monotone" dataKey="completed" name="Hoàn tất" stroke="#10b981" strokeWidth={2.5} fill="url(#dashboardDone)" />
+                  <Area type="monotone" dataKey="total" name="Phát sinh" stroke="#066fd1" strokeWidth={2.5} fill="url(#dashboardTotal)" />
+                  <Area type="monotone" dataKey="completed" name="Hoàn tất" stroke="#1abb9c" strokeWidth={2.5} fill="url(#dashboardDone)" />
                 </AreaChart>
               </ResponsiveContainer>
             ) : <div className="flex h-full items-center justify-center text-sm text-[var(--muted-foreground)]">Chưa có dữ liệu hồ sơ trong 14 ngày gần nhất</div>}
@@ -231,7 +231,7 @@ export function DashboardOverview() {
               <div className="text-base font-semibold">Truy cập nhanh</div>
               <div className="mt-0.5 text-xs text-[var(--muted-foreground)]">Các phân hệ bạn được phép sử dụng</div>
             </div>
-            <Activity className="size-4 text-[var(--primary)]" />
+            <Activity className="size-4 text-[var(--accent-foreground)]" />
           </div>
           <CardBody className="grid gap-2 p-3">
             {quickLinks.map((item) => {
@@ -240,7 +240,7 @@ export function DashboardOverview() {
                 <Link key={item.href} href={item.href} className="group flex min-w-0 items-center gap-3 rounded-xl border px-3 py-2.5 transition hover:border-[var(--primary)]/30 hover:bg-[var(--accent)]">
                   <span className={cn('flex size-9 shrink-0 items-center justify-center rounded-xl', item.tone)}><Icon className="size-4.5" /></span>
                   <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{item.label}</span><span className="block truncate text-xs text-[var(--muted-foreground)]">{item.note}</span></span>
-                  <ArrowRight className="size-4 shrink-0 text-[var(--muted-foreground)] transition group-hover:translate-x-0.5 group-hover:text-[var(--primary)]" />
+                  <ArrowRight className="size-4 shrink-0 text-[var(--muted-foreground)] transition group-hover:translate-x-0.5 group-hover:text-[var(--accent-foreground)]" />
                 </Link>
               );
             })}
@@ -253,7 +253,7 @@ export function DashboardOverview() {
         <Card className="overflow-hidden">
           <div className="flex items-center justify-between border-b px-4 py-3.5">
             <div><div className="text-base font-semibold">Hoạt động gần đây</div><div className="mt-0.5 text-xs text-[var(--muted-foreground)]">Nhật ký thao tác hệ thống mới nhất</div></div>
-            <BellRing className="size-4 text-[var(--primary)]" />
+            <BellRing className="size-4 text-[var(--accent-foreground)]" />
           </div>
           <CardBody className="p-0">
             {summary.isLoading ? <div className="space-y-3 p-4">{Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="h-12" />)}</div> : data?.recentAudit.length ? (

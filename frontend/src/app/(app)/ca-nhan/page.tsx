@@ -362,7 +362,7 @@ export default function ProfilePage() {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[var(--foreground)]">
-                      {profile.title ? <span className="text-[var(--primary)] dark:text-[var(--primary)] mr-1.5">{profile.title}</span> : null}
+                      {profile.title ? <span className="text-[var(--accent-foreground)] dark:text-[var(--primary)] mr-1.5">{profile.title}</span> : null}
                       {profile.fullName}
                     </h2>
                     <div className="text-xs font-mono text-[var(--muted-foreground)] mt-0.5">
@@ -409,7 +409,7 @@ export default function ProfilePage() {
                 <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1 text-xs">
                   {profile.departmentName ? (
                     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[var(--card)]/80 border text-[var(--muted-foreground)] font-medium">
-                      <Building className="size-3 text-[var(--primary)] dark:text-[var(--primary)]" />
+                      <Building className="size-3 text-[var(--accent-foreground)] dark:text-[var(--primary)]" />
                       {profile.departmentName}
                     </span>
                   ) : null}
@@ -460,7 +460,7 @@ export default function ProfilePage() {
               <Card className="overflow-hidden">
                 <div className="flex items-center justify-between border-b px-4 py-3 bg-[var(--muted)]/50">
                   <div className="flex items-center gap-2 text-sm font-semibold">
-                    <User className="size-4 text-[var(--primary)]" />
+                    <User className="size-4 text-[var(--accent-foreground)]" />
                     <span>Hồ sơ cá nhân</span>
                   </div>
                   <span className="text-xs text-[var(--muted-foreground)]">ID #{profile.id}</span>
@@ -541,7 +541,7 @@ export default function ProfilePage() {
               <Card className="overflow-hidden">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b px-4 py-3 bg-[var(--muted)]/50">
                   <div className="flex items-center gap-2 text-sm font-semibold">
-                    <Monitor className="size-4 text-[var(--primary)]" />
+                    <Monitor className="size-4 text-[var(--accent-foreground)]" />
                     <span>Phiên đăng nhập & thiết bị</span>
                   </div>
                   <Button
@@ -681,7 +681,7 @@ export default function ProfilePage() {
               {/* Thẻ vai trò & phân quyền */}
               <Card className="overflow-hidden">
                 <div className="flex items-center gap-2 border-b px-4 py-3 text-sm font-semibold bg-[var(--muted)]/50">
-                  <ShieldCheck className="size-4 text-[var(--primary)]" />
+                  <ShieldCheck className="size-4 text-[var(--accent-foreground)]" />
                   <span>Vai trò & Quyền hạn</span>
                 </div>
 
@@ -734,7 +734,7 @@ export default function ProfilePage() {
               {/* Thẻ Bảo mật & Mật khẩu */}
               <Card className="overflow-hidden">
                 <div className="flex items-center gap-2 border-b px-4 py-3 text-sm font-semibold bg-[var(--muted)]/50">
-                  <KeyRound className="size-4 text-[var(--primary)]" />
+                  <KeyRound className="size-4 text-[var(--accent-foreground)]" />
                   <span>Bảo mật đăng nhập</span>
                 </div>
                 <div className="p-4">
@@ -743,14 +743,14 @@ export default function ProfilePage() {
                     className="flex items-center justify-between p-3 rounded-xl border hover:border-[var(--primary)] hover:bg-[var(--accent)] transition-all group"
                   >
                     <div className="space-y-0.5">
-                      <div className="text-xs font-semibold text-[var(--foreground)] group-hover:text-[var(--primary)]">
+                      <div className="text-xs font-semibold text-[var(--foreground)] group-hover:text-[var(--accent-foreground)]">
                         Đổi mật khẩu tài khoản
                       </div>
                       <div className="text-[11px] text-[var(--muted-foreground)]">
                         Cập nhật mật khẩu mới định kỳ để bảo vệ tài khoản
                       </div>
                     </div>
-                    <ChevronRight className="size-4 text-[var(--muted-foreground)] group-hover:text-[var(--primary)] group-hover:translate-x-0.5 transition-transform" />
+                    <ChevronRight className="size-4 text-[var(--muted-foreground)] group-hover:text-[var(--accent-foreground)] group-hover:translate-x-0.5 transition-transform" />
                   </Link>
                 </div>
               </Card>

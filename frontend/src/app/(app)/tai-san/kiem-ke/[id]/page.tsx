@@ -30,11 +30,11 @@ export interface InventoryDetail extends InventoryRow {
 }
 
 const OUTCOME_META: Record<string, { label: string; color: string }> = {
-  FOUND: { label: 'Tìm thấy', color: '#16a34a' },
-  DUPLICATE: { label: 'Quét lặp', color: '#64748b' },
-  EXTRA: { label: 'Ngoài phạm vi', color: '#9333ea' },
-  UNKNOWN: { label: 'Chưa có hồ sơ', color: '#be185d' },
-  INVALID: { label: 'Mã lỗi', color: '#64748b' },
+  FOUND: { label: 'Tìm thấy', color: '#2fb344' },
+  DUPLICATE: { label: 'Quét lặp', color: '#626d7d' },
+  EXTRA: { label: 'Ngoài phạm vi', color: '#ae3ec9' },
+  UNKNOWN: { label: 'Chưa có hồ sơ', color: '#d6336c' },
+  INVALID: { label: 'Mã lỗi', color: '#626d7d' },
 };
 
 export default function InventoryDetailPage() {
@@ -102,7 +102,7 @@ export default function InventoryDetailPage() {
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                 <Pill color={st!.color}>{st!.label}</Pill>
                 {d.blind && (
-                  <Pill color="#9333ea">
+                  <Pill color="#ae3ec9">
                     <EyeOff className="size-3" /> Kiểm kê mù
                   </Pill>
                 )}
@@ -190,12 +190,12 @@ export default function InventoryDetailPage() {
             {/* Thẻ số liệu */}
             <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
               {[
-                { label: 'Theo sổ sách', value: s!.expected, sub: s!.expectedCost ? `${money(s!.expectedCost)} đ` : '', color: '#334155' },
-                { label: 'Đã kiểm', value: `${s!.checked}/${s!.expected}`, sub: s!.expected ? `${Math.round((s!.checked / Math.max(1, s!.expected)) * 100)}%` : '', color: '#2563eb' },
-                { label: 'Khớp', value: s!.KHOP, color: '#16a34a' },
-                { label: 'Sai vị trí', value: s!.SAI_VI_TRI + s!.SAI_TINH_TRANG, sub: s!.SAI_TINH_TRANG ? `${s!.SAI_VI_TRI} vị trí · ${s!.SAI_TINH_TRANG} tình trạng` : undefined, color: '#d97706' },
-                { label: 'Thiếu', value: s!.THIEU, sub: s!.THIEU ? `${money(s!.missingValue)} đ còn lại` : undefined, color: '#dc2626' },
-                { label: 'Thừa / chưa hồ sơ', value: s!.THUA + s!.KHONG_RO, sub: `${s!.THUA} thừa · ${s!.KHONG_RO} chưa hồ sơ`, color: '#9333ea' },
+                { label: 'Theo sổ sách', value: s!.expected, sub: s!.expectedCost ? `${money(s!.expectedCost)} đ` : '', color: '#2c3644' },
+                { label: 'Đã kiểm', value: `${s!.checked}/${s!.expected}`, sub: s!.expected ? `${Math.round((s!.checked / Math.max(1, s!.expected)) * 100)}%` : '', color: '#066fd1' },
+                { label: 'Khớp', value: s!.KHOP, color: '#2fb344' },
+                { label: 'Sai vị trí', value: s!.SAI_VI_TRI + s!.SAI_TINH_TRANG, sub: s!.SAI_TINH_TRANG ? `${s!.SAI_VI_TRI} vị trí · ${s!.SAI_TINH_TRANG} tình trạng` : undefined, color: '#f59f00' },
+                { label: 'Thiếu', value: s!.THIEU, sub: s!.THIEU ? `${money(s!.missingValue)} đ còn lại` : undefined, color: '#d63939' },
+                { label: 'Thừa / chưa hồ sơ', value: s!.THUA + s!.KHONG_RO, sub: `${s!.THUA} thừa · ${s!.KHONG_RO} chưa hồ sơ`, color: '#ae3ec9' },
               ].map((k) => (
                 <div key={k.label} className="rounded-lg border p-2.5" style={{ backgroundColor: `${k.color}08` }}>
                   <div className="text-[10px] font-semibold uppercase tracking-wide" style={{ color: k.color }}>{k.label}</div>
@@ -251,7 +251,7 @@ export default function InventoryDetailPage() {
                 </div>
               </Card>
               <Card className="p-4">
-                <div className="flex items-center gap-2 text-sm font-semibold"><Users className="size-4 text-[var(--primary)]" /> Ngườ tham gia</div>
+                <div className="flex items-center gap-2 text-sm font-semibold"><Users className="size-4 text-[var(--accent-foreground)]" /> Ngườ tham gia</div>
                 <div className="mt-2 space-y-1.5 text-sm">
                   <div className="flex justify-between text-xs text-[var(--muted-foreground)]"><span>Ngườ lập</span><span className="font-medium text-[var(--foreground)]">{d.createdByName}</span></div>
                   {d.members.length > 0 && (
@@ -276,7 +276,7 @@ export default function InventoryDetailPage() {
                     <div className="thin-scroll mt-1 max-h-48 space-y-1 overflow-y-auto">
                       {d.recent.map((r) => (
                         <div key={r.id} className="flex items-center gap-2 text-xs">
-                          <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: OUTCOME_META[r.outcome]?.color ?? '#64748b' }} />
+                          <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: OUTCOME_META[r.outcome]?.color ?? '#626d7d' }} />
                           <span className="truncate font-mono">{r.code}</span>
                           <span className="ml-auto shrink-0 text-[10px] text-[var(--muted-foreground)]">{formatDateTime(r.scannedAt)}</span>
                         </div>
@@ -297,7 +297,7 @@ export default function InventoryDetailPage() {
                 <button
                   key={t}
                   onClick={() => setTab(t)}
-                  className={cn('border-b-2 px-4 py-2 text-sm font-medium transition-colors', tab === t ? 'border-[var(--primary)] text-[var(--primary)] dark:text-[var(--primary)]' : 'border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]')}
+                  className={cn('border-b-2 px-4 py-2 text-sm font-medium transition-colors', tab === t ? 'border-[var(--primary)] text-[var(--accent-foreground)] dark:text-[var(--primary)]' : 'border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]')}
                 >
                   {t === 'scan' ? (
                     <span className="inline-flex items-center gap-1.5"><ScanLine className="size-4" />{lbl}</span>

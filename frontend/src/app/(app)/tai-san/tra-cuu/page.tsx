@@ -128,7 +128,7 @@ export default function AssetScanPage() {
               className="flex gap-2"
             >
               <div className="relative flex-1">
-                <ScanLine className="absolute left-3 top-3 size-5 text-[var(--primary)]" />
+                <ScanLine className="absolute left-3 top-3 size-5 text-[var(--accent-foreground)]" />
                 <Input ref={input} autoFocus className="h-11 pl-10 font-mono text-lg" placeholder="Quét hoặc nhập mã rồi Enter…" value={code} onChange={(e) => setCode(e.target.value)} />
               </div>
               <Button type="submit" className="h-11 bg-[var(--primary)] hover:bg-[var(--primary-hover)]">
@@ -152,7 +152,7 @@ export default function AssetScanPage() {
               <Card className="overflow-hidden">
                 <div className="flex flex-wrap items-start justify-between gap-2 border-b bg-gradient-to-r from-[var(--accent)] to-transparent px-4 py-3">
                   <div>
-                    <div className="font-mono text-sm font-bold text-[var(--primary)]">{a.code}</div>
+                    <div className="font-mono text-sm font-bold text-[var(--accent-foreground)]">{a.code}</div>
                     <div className="text-lg font-semibold">{a.name}</div>
                   </div>
                   <AssetStatus status={a.status} />
@@ -215,7 +215,7 @@ export default function AssetScanPage() {
           </div>
           {hits.some((h) => h.ok) && can('asset.label.print') ? (
             <div className="border-t p-3">
-              <Link href={`/tai-san/in-tem?ids=${[...new Set(hits.filter((h) => h.ok).map((h) => h.asset!.id))].join(',')}`} className="text-xs text-[var(--primary)] hover:underline">
+              <Link href={`/tai-san/in-tem?ids=${[...new Set(hits.filter((h) => h.ok).map((h) => h.asset!.id))].join(',')}`} className="text-xs text-[var(--accent-foreground)] hover:underline">
                 In lại tem cho các tài sản đã quét →
               </Link>
             </div>

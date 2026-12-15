@@ -25,7 +25,7 @@ function Progress({ row }: { row: InventoryRow }) {
     <div className="space-y-1">
       <div className="flex items-center justify-between gap-2 text-[11px]">
         <span className="text-[var(--muted-foreground)]">{s.expected ? `${s.checked}/${s.expected} đã kiểm` : 'Chưa chốt sổ'}</span>
-        <span className={cn('font-bold', done ? 'text-green-600' : 'text-[var(--primary)] dark:text-[var(--primary)]')}>{s.expected ? pct(s.checked, s.expected) : 0}%</span>
+        <span className={cn('font-bold', done ? 'text-green-600' : 'text-[var(--accent-foreground)] dark:text-[var(--primary)]')}>{s.expected ? pct(s.checked, s.expected) : 0}%</span>
       </div>
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--muted)]">
         <div className={cn('h-full rounded-full transition-all', done ? 'bg-green-600' : 'bg-[var(--primary)]')} style={{ width: `${p}%` }} />
@@ -63,7 +63,7 @@ function ResultChips({ row }: { row: InventoryRow }) {
   );
 }
 const RESULT_LABEL: Record<string, string> = { KHOP: 'Khớp', SAI_VI_TRI: 'Sai vị trí', SAI_TINH_TRANG: 'Khác T.Trạng', THIEU: 'Thiếu', THUA: 'Thừa' };
-const INVENTORY_STATUS_COL: Record<string, string> = { KHOP: '#16a34a', SAI_VI_TRI: '#2563eb', SAI_TINH_TRANG: '#d97706', THIEU: '#dc2626', THUA: '#9333ea' };
+const INVENTORY_STATUS_COL: Record<string, string> = { KHOP: '#2fb344', SAI_VI_TRI: '#066fd1', SAI_TINH_TRANG: '#f59f00', THIEU: '#d63939', THUA: '#ae3ec9' };
 
 export default function InventoryListPage() {
   const can = useAuth((s) => s.can);
@@ -187,7 +187,7 @@ export default function InventoryListPage() {
                     {row.can.scan && (
                       <Link
                         href={`/tai-san/kiem-ke/${row.id}/quet`}
-                        className="inline-flex items-center gap-1 font-semibold text-[var(--primary)] hover:underline dark:text-[var(--primary)]"
+                        className="inline-flex items-center gap-1 font-semibold text-[var(--accent-foreground)] hover:underline dark:text-[var(--primary)]"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <ScanLine className="size-3.5" /> Quét

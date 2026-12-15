@@ -253,7 +253,7 @@ export default function CreateHsbaPage() {
               <ul className="mt-2 space-y-1.5">
                 {duplicates!.map((d) => (
                   <li key={d.id} className="flex flex-wrap items-center gap-2 text-xs">
-                    <Link href={`/ho-so-benh-an/${d.id}`} className="font-mono font-semibold text-[var(--primary)] hover:underline">
+                    <Link href={`/ho-so-benh-an/${d.id}`} className="font-mono font-semibold text-[var(--accent-foreground)] hover:underline">
                       {d.code}
                     </Link>
                     <span>{d.patientName}</span>

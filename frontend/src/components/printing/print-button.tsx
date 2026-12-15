@@ -431,7 +431,7 @@ export function PrintButton({
               className="fixed z-[90] flex flex-col overflow-hidden rounded-xl border bg-[var(--card)] text-sm shadow-2xl ring-1 ring-black/5"
             >
               <div className="flex items-start gap-2.5 border-b bg-[var(--muted)]/50 px-3.5 py-2.5">
-                <div className="mt-0.5 rounded-lg bg-[var(--primary)]/10 p-1.5 text-[var(--primary)]">
+                <div className="mt-0.5 rounded-lg bg-[var(--primary)]/10 p-1.5 text-[var(--accent-foreground)]">
                   <Printer className="size-4" />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -508,7 +508,7 @@ export function PrintButton({
                             href={`/quan-tri/mau-in?edit=${c.t.id}`}
                             target="_blank"
                             rel="noreferrer"
-                            className="rounded p-1 text-[var(--muted-foreground)] opacity-70 hover:bg-[var(--card)] hover:text-[var(--primary)] group-hover:opacity-100"
+                            className="rounded p-1 text-[var(--muted-foreground)] opacity-70 hover:bg-[var(--card)] hover:text-[var(--accent-foreground)] group-hover:opacity-100"
                             title="Sửa mẫu này trong Trình thiết kế (tab mới)"
                           >
                             <Pencil className="size-3.5" />
@@ -518,7 +518,7 @@ export function PrintButton({
                             href={designerNewFor(c.opt) ?? '#'}
                             target="_blank"
                             rel="noreferrer"
-                            className="rounded p-1 text-[var(--muted-foreground)] opacity-70 hover:bg-[var(--card)] hover:text-[var(--primary)] group-hover:opacity-100"
+                            className="rounded p-1 text-[var(--muted-foreground)] opacity-70 hover:bg-[var(--card)] hover:text-[var(--accent-foreground)] group-hover:opacity-100"
                             title="Tạo mẫu chỉnh sửa từ bố cục hệ thống (tab mới)"
                           >
                             <Pencil className="size-3.5" />
@@ -601,7 +601,7 @@ export function PrintButton({
 
               <div className="flex flex-wrap items-center gap-1.5 border-t bg-[var(--muted)]/40 px-2.5 py-2">
                 {canCreate ? (
-                  <a href={designerNew} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-[var(--primary)] hover:bg-[var(--card)]" title="Tạo mẫu mới cho chứng từ này (sao chép từ mẫu đang chọn nếu có)">
+                  <a href={designerNew} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-[var(--accent-foreground)] hover:bg-[var(--card)]" title="Tạo mẫu mới cho chứng từ này (sao chép từ mẫu đang chọn nếu có)">
                     <Plus className="size-3.5" /> Tạo mẫu mới
                   </a>
                 ) : null}

@@ -109,7 +109,7 @@ export default function TxDetailPage() {
         }
         title={
           <span className="flex flex-wrap items-center gap-2">
-            {t.typeLabel} <span className="font-mono text-base text-[var(--primary)]">{t.code}</span>
+            {t.typeLabel} <span className="font-mono text-base text-[var(--accent-foreground)]">{t.code}</span>
             <TxStatus status={t.status} />
           </span>
         }
@@ -218,7 +218,7 @@ export default function TxDetailPage() {
                 <tr key={i.id} className="border-t align-top">
                   <td className="p-2 text-xs">{n + 1}</td>
                   <td className="min-w-[220px] p-2">
-                    <Link href={`/tai-san/${i.assetId}`} className="font-mono text-xs font-semibold text-[var(--primary)] hover:underline">
+                    <Link href={`/tai-san/${i.assetId}`} className="font-mono text-xs font-semibold text-[var(--accent-foreground)] hover:underline">
                       {i.code}
                     </Link>
                     <div>{i.name}</div>

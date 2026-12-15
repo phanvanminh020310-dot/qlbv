@@ -89,7 +89,7 @@ export function CommentsPanel({ requestId }: { requestId: number }) {
                       onClick={async () => {
                         if (await confirmAction({ title: 'Xoá trao đổi', message: 'Xoá trao đổi này khỏi hồ sơ bệnh án?' })) remove.mutate(c.id);
                       }}
-                      className="ml-auto text-[var(--muted-foreground)] opacity-0 transition-opacity hover:text-[var(--destructive,#b91c1c)] group-hover:opacity-100"
+                      className="ml-auto text-[var(--muted-foreground)] opacity-0 transition-opacity hover:text-[var(--destructive,#a82b2b)] group-hover:opacity-100"
                       title="Xoá trao đổi"
                     >
                       <Trash2 className="size-3.5" />
@@ -131,7 +131,7 @@ export function CommentsPanel({ requestId }: { requestId: number }) {
             </Button>
           </div>
           {add.isError ? (
-            <p className="mt-1 text-xs text-[var(--destructive,#b91c1c)]">Gửi không thành công — vui lòng thử lại</p>
+            <p className="mt-1 text-xs text-[var(--destructive,#a82b2b)]">Gửi không thành công — vui lòng thử lại</p>
           ) : null}
         </div>
       ) : null}
@@ -240,7 +240,7 @@ export function AttachmentsPanel({ requestId, finished }: { requestId: number; f
                 <button
                   type="button"
                   onClick={() => void openFileUrl(`/api/hsba/requests/${requestId}/attachments/${a.id}`)}
-                  className="block max-w-full truncate text-left text-sm font-medium text-[var(--primary)] hover:underline"
+                  className="block max-w-full truncate text-left text-sm font-medium text-[var(--accent-foreground)] hover:underline"
                   title="Xem / tải tệp"
                 >
                   {a.fileName}
@@ -265,7 +265,7 @@ export function AttachmentsPanel({ requestId, finished }: { requestId: number; f
                     onClick={async () => {
                       if (await confirmAction({ title: 'Xoá tệp đính kèm', message: `Xoá tệp “${a.fileName}” khỏi hồ sơ bệnh án?` })) remove.mutate(a.id);
                     }}
-                    className="rounded p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--destructive,#b91c1c)]"
+                    className="rounded p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--destructive,#a82b2b)]"
                     title="Xoá tệp"
                   >
                     <Trash2 className="size-3.5" />
@@ -310,10 +310,10 @@ export function AttachmentsPanel({ requestId, finished }: { requestId: number; f
             </span>
           </div>
           {clientError ? (
-            <p className="text-xs text-[var(--destructive,#b91c1c)]">{clientError}</p>
+            <p className="text-xs text-[var(--destructive,#a82b2b)]">{clientError}</p>
           ) : null}
           {upload.isError ? (
-            <p className={cn('text-xs text-[var(--destructive,#b91c1c)]')}>Tải lên thất bại — kiểm tra tệp rồi thử lại</p>
+            <p className={cn('text-xs text-[var(--destructive,#a82b2b)]')}>Tải lên thất bại — kiểm tra tệp rồi thử lại</p>
           ) : null}
         </div>
       ) : null}

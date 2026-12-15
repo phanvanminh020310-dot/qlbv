@@ -354,7 +354,7 @@ export default function BackupsPage() {
                     <Td className="whitespace-nowrap">{formatDateTime(item.createdAt)}</Td>
                     <Td>
                       <span className="font-mono text-xs break-all">{item.name}</span>
-                      <div className={`mt-0.5 text-[10px] ${item.storageIncluded ? 'text-[var(--primary)] dark:text-[var(--primary)]' : 'text-[var(--muted-foreground)]'}`}>
+                      <div className={`mt-0.5 text-[10px] ${item.storageIncluded ? 'text-[var(--accent-foreground)] dark:text-[var(--primary)]' : 'text-[var(--muted-foreground)]'}`}>
                         {item.storageIncluded ? `Đầy đủ: CSDL + tệp lưu trữ (${formatSize(item.storageSize)})` : 'Chỉ có phần CSDL / định dạng cũ'}
                       </div>
                     </Td>

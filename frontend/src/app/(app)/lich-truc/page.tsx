@@ -320,7 +320,7 @@ export default function LichTrucPage() {
             <CardHeader
               title={
                 <span className="flex flex-wrap items-center gap-2">
-                  <CalendarDays className="h-4 w-4 text-[var(--primary)]" />
+                  <CalendarDays className="h-4 w-4 text-[var(--accent-foreground)]" />
                   <span className="sm:hidden">Lịch theo phòng</span>
                   <span className="hidden sm:inline">Lịch bác sĩ khám bệnh · {fmtDate(g.period.startDate)} – {fmtDate(g.period.endDate)}</span>
                   <PhaseBadge period={g.period} />

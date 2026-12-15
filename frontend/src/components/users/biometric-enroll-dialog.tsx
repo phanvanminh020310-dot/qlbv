@@ -291,7 +291,7 @@ export function BiometricEnrollDialog({ user, open, onClose, onSuccess }: Biomet
             }}
             className={`flex-1 py-1.5 px-2 text-[11px] sm:text-xs font-semibold rounded-md transition-all flex items-center justify-center gap-1 sm:gap-1.5 ${
               mode === 'camera'
-                ? 'bg-white dark:bg-[var(--muted)] text-[var(--primary)] dark:text-[var(--primary)] shadow-sm'
+                ? 'bg-white dark:bg-[var(--muted)] text-[var(--accent-foreground)] dark:text-[var(--primary)] shadow-sm'
                 : 'text-[var(--muted-foreground)] hover:text-[var(--muted-foreground)] dark:hover:text-white'
             }`}
           >
@@ -306,7 +306,7 @@ export function BiometricEnrollDialog({ user, open, onClose, onSuccess }: Biomet
             }}
             className={`flex-1 py-1.5 px-2 text-[11px] sm:text-xs font-semibold rounded-md transition-all flex items-center justify-center gap-1 sm:gap-1.5 ${
               mode === 'upload'
-                ? 'bg-white dark:bg-[var(--muted)] text-[var(--primary)] dark:text-[var(--primary)] shadow-sm'
+                ? 'bg-white dark:bg-[var(--muted)] text-[var(--accent-foreground)] dark:text-[var(--primary)] shadow-sm'
                 : 'text-[var(--muted-foreground)] hover:text-[var(--muted-foreground)] dark:hover:text-white'
             }`}
           >
@@ -366,7 +366,7 @@ export function BiometricEnrollDialog({ user, open, onClose, onSuccess }: Biomet
                     </>
                   ) : (
                     <>
-                      <Camera className="h-9 w-9 mx-auto text-[var(--primary)]" />
+                      <Camera className="h-9 w-9 mx-auto text-[var(--accent-foreground)]" />
                       <div className="space-y-1.5 leading-relaxed">
                         <p className="font-semibold text-[var(--muted-foreground)]">Sẵn sàng chụp ảnh khuôn mặt</p>
                         <p className="text-[var(--muted-foreground)]">Nhấn nút dưới đây để trình duyệt hiển thị bước cấp quyền Camera. Trên iPhone, hãy dùng Safari và kết nối HTTPS.</p>
@@ -388,7 +388,7 @@ export function BiometricEnrollDialog({ user, open, onClose, onSuccess }: Biomet
             </>
           ) : (
             <div className="p-6 text-center space-y-3">
-              <div className="h-14 w-14 sm:h-16 sm:w-16 mx-auto rounded-2xl bg-[var(--primary)]/10 border border-[var(--border)]/30 text-[var(--primary)] flex items-center justify-center">
+              <div className="h-14 w-14 sm:h-16 sm:w-16 mx-auto rounded-2xl bg-[var(--primary)]/10 border border-[var(--border)]/30 text-[var(--accent-foreground)] flex items-center justify-center">
                 <Upload className="h-7 w-7 sm:h-8 sm:w-8" />
               </div>
               <div className="space-y-1">

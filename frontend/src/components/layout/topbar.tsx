@@ -113,55 +113,55 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: (trigger: HTMLButtonElement
   const unread = notifications?.unread ?? 0;
 
   return (
-    <header className="app-shell-topbar sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-[var(--card)] px-3 lg:px-4">
-      <button type="button" onClick={(event) => onOpenMenu(event.currentTarget)} className="rounded-lg p-2 lg:hidden" aria-label="Mở menu">
-        <Menu className="size-5" />
+    <header className="app-shell-topbar sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b bg-[rgb(255_255_255/0.85)] px-3 backdrop-blur-[12px] dark:bg-[rgb(20_29_43/0.85)] lg:px-6">
+      <button type="button" onClick={(event) => onOpenMenu(event.currentTarget)} className="flex size-[34px] items-center justify-center rounded text-[var(--muted-foreground)] hover:bg-[var(--background)] hover:text-[var(--foreground)] lg:hidden" aria-label="Mở menu">
+        <Menu className="size-[18px]" />
       </button>
 
-      <form onSubmit={(e) => void onSearch(e)} className="relative hidden max-w-md flex-1 md:block">
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--muted-foreground)]" />
+      <form onSubmit={(e) => void onSearch(e)} className="relative hidden w-60 shrink-0 md:block">
+        <Search className="pointer-events-none absolute left-[9px] top-1/2 size-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
         <input
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
           placeholder={searchHint}
           title={searchHint}
-          className="h-9.5 w-full rounded-lg border bg-[var(--background)] pl-9 pr-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+          className="h-8 w-full rounded-md border bg-[var(--background)] pl-8 pr-2.5 text-[13px] transition-[border-color,box-shadow] duration-150 placeholder:text-[var(--text-disabled)] focus:border-[var(--primary)] focus:shadow-[0_0_0_3px_var(--ring)] focus:outline-none"
         />
       </form>
 
-      <div className="flex flex-1 items-center justify-end gap-1.5">
+      <div className="flex flex-1 items-center justify-end gap-0.5">
         <button
           type="button"
           onClick={toggleTheme}
-          className="rounded-lg p-2 hover:bg-[var(--muted)]"
+          className="flex size-8 items-center justify-center rounded text-[var(--muted-foreground)] transition-colors duration-[120ms] hover:bg-[var(--background)] hover:text-[var(--foreground)]"
           aria-label="Đổi giao diện sáng/tối"
         >
-          {dark ? <Sun className="size-4.5" /> : <Moon className="size-4.5" />}
+          {dark ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}
         </button>
 
         <div className="relative" ref={notifRef}>
           <button
             type="button"
             onClick={() => setShowNotifications((v) => !v)}
-            className="relative rounded-lg p-2 hover:bg-[var(--muted)]"
+            className="relative flex size-8 items-center justify-center rounded text-[var(--muted-foreground)] transition-colors duration-[120ms] hover:bg-[var(--background)] hover:text-[var(--foreground)]"
             aria-label="Thông báo"
           >
-            <Bell className="size-4.5" />
+            <Bell className="size-[18px]" />
             {unread > 0 ? (
-              <span className="absolute -right-0.5 -top-0.5 flex min-w-4 items-center justify-center rounded-full bg-[var(--danger)] px-1 text-[10px] font-semibold text-white">
+              <span className="absolute right-0.5 top-0.5 flex min-w-4 items-center justify-center rounded-full border-[1.5px] border-white bg-[var(--danger)] px-1 text-[10px] font-semibold leading-[1.6] text-white dark:border-[var(--card)]">
                 {unread > 99 ? '99+' : unread}
               </span>
             ) : null}
           </button>
 
           {showNotifications ? (
-            <div className="absolute right-0 top-11 z-50 w-80 overflow-hidden rounded-xl border bg-[var(--card)] shadow-xl">
-              <div className="flex items-center justify-between border-b px-3 py-2">
-                <div className="text-sm font-semibold">Thông báo</div>
+            <div className="absolute right-0 top-10 z-50 w-[340px] max-w-[calc(100vw-24px)] overflow-hidden rounded-md border bg-[var(--card)] shadow-[0_8px_24px_rgb(15_23_42/0.12)]">
+              <div className="flex items-center justify-between border-b border-[var(--border-light)] px-3.5 py-3">
+                <div className="text-[13px] font-semibold">Thông báo</div>
                 {unread > 0 ? (
                   <button
                     type="button"
-                    className="text-xs text-[var(--primary)] hover:underline"
+                    className="text-xs font-medium text-[var(--accent-foreground)] hover:underline"
                     onClick={async () => {
                       await apiFetch('/notifications/read-all', { method: 'PATCH' });
                       queryClient.invalidateQueries({ queryKey: ['notifications'] });
@@ -186,8 +186,8 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: (trigger: HTMLButtonElement
                         if (!n.readAt) markRead.mutate(n.id);
                       }}
                       className={cn(
-                        'block border-b px-3 py-2 last:border-b-0 hover:bg-[var(--muted)]',
-                        !n.readAt && 'bg-[var(--accent)]/40',
+                        'block border-b border-[var(--border-light)] px-3.5 py-2.5 last:border-b-0 hover:bg-[var(--muted)]',
+                        !n.readAt && 'bg-[var(--primary-lt)]',
                       )}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -204,24 +204,24 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: (trigger: HTMLButtonElement
                                     : 'bg-sky-500',
                             )}
                           />
-                          <div className="truncate text-sm font-medium">{n.title}</div>
+                          <div className="truncate text-[12.5px] font-medium">{n.title}</div>
                         </div>
                         <div className="whitespace-nowrap text-[10px] text-[var(--muted-foreground)]">
                           {formatDateTime(n.createdAt)}
                         </div>
                       </div>
                       {n.body ? (
-                        <div className="mt-0.5 line-clamp-2 text-xs text-[var(--muted-foreground)]">{n.body}</div>
+                        <div className="mt-0.5 line-clamp-2 text-xs text-[var(--text-muted)]">{n.body}</div>
                       ) : null}
                     </Link>
                   ))
                 )}
               </div>
-              <div className="border-t px-3 py-2 text-center">
+              <div className="border-t border-[var(--border-light)] px-3.5 py-2.5 text-center">
                 <Link
                   href="/thong-bao"
                   onClick={() => setShowNotifications(false)}
-                  className="text-xs font-medium text-[var(--primary)] hover:underline"
+                  className="text-xs font-medium text-[var(--accent-foreground)] hover:underline"
                 >
                   Xem trung tâm thông báo
                 </Link>
@@ -237,36 +237,36 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: (trigger: HTMLButtonElement
             aria-label={`Mở menu tài khoản${user?.fullName ? ` của ${user.fullName}` : ''}`}
             aria-haspopup="menu"
             aria-expanded={showUserMenu}
-            className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-[var(--muted)]"
+            className="ml-1.5 flex items-center gap-2 rounded px-1 py-1 transition-colors duration-[120ms] hover:bg-[var(--background)]"
           >
-            <div className="flex size-8 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-foreground)]">
-              <UserIcon className="size-4" />
+            <div className="flex size-7 items-center justify-center rounded-full bg-[linear-gradient(135deg,var(--primary),var(--primary-hover))] text-white transition-transform duration-[120ms] hover:scale-105">
+              <UserIcon className="size-3.5" />
             </div>
             <div className="hidden text-left sm:block">
-              <div className="text-xs font-semibold leading-tight">{user?.fullName}</div>
-              <div className="text-[10px] leading-tight text-[var(--muted-foreground)]">
+              <div className="text-[12.5px] font-medium leading-[1.2]">{user?.fullName}</div>
+              <div className="text-[11px] leading-[1.2] text-[var(--text-muted)]">
                 {user?.roles?.join(', ')}
               </div>
             </div>
           </button>
 
           {showUserMenu ? (
-            <div className="absolute right-0 top-12 z-50 w-56 overflow-hidden rounded-xl border bg-[var(--card)] py-1 shadow-xl">
-              <div className="border-b px-3 py-2">
-                <div className="text-sm font-medium">{user?.fullName}</div>
+            <div className="absolute right-0 top-11 z-50 min-w-56 overflow-hidden rounded-md border bg-[var(--card)] p-1 shadow-[0_8px_24px_rgb(15_23_42/0.12)]">
+              <div className="border-b border-[var(--border-light)] px-2.5 py-2">
+                <div className="text-[13px] font-medium">{user?.fullName}</div>
                 <div className="text-[11px] text-[var(--muted-foreground)]">
                   {user?.username} · {user?.departmentName || 'Chưa gán khoa'}
                 </div>
               </div>
-              <Link href="/ca-nhan" className="block px-3 py-2 text-sm hover:bg-[var(--muted)]">
+              <Link href="/ca-nhan" className="block rounded px-2.5 py-[7px] text-[13px] hover:bg-[var(--muted)]">
                 Thông tin cá nhân
               </Link>
-              <Link href="/ca-nhan/doi-mat-khau" className="block px-3 py-2 text-sm hover:bg-[var(--muted)]">
+              <Link href="/ca-nhan/doi-mat-khau" className="block rounded px-2.5 py-[7px] text-[13px] hover:bg-[var(--muted)]">
                 Đổi mật khẩu
               </Link>
               <button
                 type="button"
-                className="flex w-full items-center gap-2 px-3 py-2 text-sm text-[var(--danger)] hover:bg-[var(--muted)]"
+                className="flex w-full items-center gap-2 rounded px-2.5 py-[7px] text-[13px] text-[var(--danger)] hover:bg-[var(--muted)]"
                 onClick={async () => {
                   await logout();
                   toast.success('Đã đăng xuất');

@@ -386,7 +386,7 @@ export function InventoryFormDialog({
         <div className="space-y-3">
           <div className="rounded-xl border p-3">
             <div className="mb-2 flex items-center justify-between">
-              <span className="flex items-center gap-1.5 text-sm font-semibold"><ClipboardList className="size-4 text-[var(--primary)]" /> Phạm vi kiểm kê</span>
+              <span className="flex items-center gap-1.5 text-sm font-semibold"><ClipboardList className="size-4 text-[var(--accent-foreground)]" /> Phạm vi kiểm kê</span>
               {!scopeEditable && <span className="text-[10px] text-amber-600">Đã chốt</span>}
             </div>
             {books.length > 1 ? (

@@ -52,7 +52,7 @@ export default function DashboardPage() {
             className="flex min-w-0 flex-1 items-center gap-3 text-left"
             aria-expanded={studioOpen}
           >
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)] text-[var(--primary)]">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)] text-[var(--accent-foreground)]">
               <LayoutPanelTop className="size-5" />
             </span>
             <span className="min-w-0">

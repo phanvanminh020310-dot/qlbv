@@ -455,7 +455,7 @@ export default function ReportEntryPage() {
                 <span>
                   Tổng cộng bên dưới chỉ tính các dòng không phải dòng tổng — dùng đối chiếu nhanh khi nhập.
                 </span>
-                <Link href="/bao-cao" className="inline-flex items-center gap-1 text-[var(--primary)] hover:underline">
+                <Link href="/bao-cao" className="inline-flex items-center gap-1 text-[var(--accent-foreground)] hover:underline">
                   <FileSpreadsheet className="size-3.5" /> Xem báo cáo đã tổng hợp
                 </Link>
               </div>

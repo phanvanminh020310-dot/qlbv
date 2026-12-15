@@ -938,7 +938,7 @@ export function PrintDesigner({
               onClick={() => setRibbon(k)}
               className={cn(
                 'rounded-t-md border border-b-0 px-3 py-1 text-xs font-medium',
-                ribbon === k ? 'border-[var(--border)] bg-[var(--background)] text-[var(--primary)]' : 'border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
+                ribbon === k ? 'border-[var(--border)] bg-[var(--background)] text-[var(--accent-foreground)]' : 'border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
               )}
             >
               {l}
@@ -1355,7 +1355,7 @@ export function PrintDesigner({
                     setLeftTab(k);
                     if (k === 'json') setJsonText(JSON.stringify(docRef.current, null, 2));
                   }}
-                  className={cn('flex flex-col items-center gap-0.5 border-b-2 py-1.5 text-[10px]', leftTab === k ? 'border-[var(--primary)] text-[var(--primary)]' : 'border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]')}
+                  className={cn('flex flex-col items-center gap-0.5 border-b-2 py-1.5 text-[10px]', leftTab === k ? 'border-[var(--primary)] text-[var(--accent-foreground)]' : 'border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]')}
                 >
                   {icon}
                   {l}
@@ -1380,7 +1380,7 @@ export function PrintDesigner({
                         }}
                         title={t.hint}
                         data-testid={`tool-${t.type}`}
-                        className="flex cursor-grab flex-col items-center gap-1 rounded-lg border bg-[var(--background)] px-1 py-2 text-[11px] transition-colors hover:border-[var(--primary)] hover:bg-[var(--accent)] active:cursor-grabbing disabled:opacity-50 [&_svg]:size-5 [&_svg]:text-[var(--primary)]"
+                        className="flex cursor-grab flex-col items-center gap-1 rounded-lg border bg-[var(--background)] px-1 py-2 text-[11px] transition-colors hover:border-[var(--primary)] hover:bg-[var(--accent)] active:cursor-grabbing disabled:opacity-50 [&_svg]:size-5 [&_svg]:text-[var(--accent-foreground)]"
                       >
                         {TYPE_ICON[t.type]}
                         {t.label}
@@ -1419,7 +1419,7 @@ export function PrintDesigner({
                   {shownLists.map((g) => (
                     <div key={g.id} className="rounded-md border bg-[var(--muted)]/30 p-1.5">
                       <div className="mb-0.5 flex items-center gap-1">
-                        <Table2 className="size-3.5 shrink-0 text-[var(--primary)]" />
+                        <Table2 className="size-3.5 shrink-0 text-[var(--accent-foreground)]" />
                         <span className="min-w-0 flex-1 truncate text-[10px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]" title={g.dataSource}>
                           {g.label}
                         </span>
@@ -1438,10 +1438,10 @@ export function PrintDesigner({
                         <div
                           key={f.key}
                           onDoubleClick={() => !readOnly && addColumnToTable(g.dataSource ?? g.id, f)}
-                          className={cn('flex cursor-pointer items-center gap-1.5 rounded px-1.5 py-0.5 text-xs hover:bg-[var(--accent)]', selectedTableFor(g.dataSource) && 'text-[var(--primary)]')}
+                          className={cn('flex cursor-pointer items-center gap-1.5 rounded px-1.5 py-0.5 text-xs hover:bg-[var(--accent)]', selectedTableFor(g.dataSource) && 'text-[var(--accent-foreground)]')}
                           title={selectedTableFor(g.dataSource) ? 'Nhấp đúp để thêm cột vào bảng đang chọn' : 'Chọn bảng dùng nguồn này rồi nhấp đúp để thêm cột'}
                         >
-                          <Columns3 className="size-3 shrink-0 text-[var(--primary)]" />
+                          <Columns3 className="size-3 shrink-0 text-[var(--accent-foreground)]" />
                           <span className="min-w-0 flex-1 truncate">{f.label}</span>
                           <span className="max-w-[45%] truncate font-mono text-[9px] text-[var(--muted-foreground)]">{f.key}</span>
                         </div>
@@ -1931,7 +1931,7 @@ function Big({
       onDragStart={onDragStart}
       className={cn(
         'flex h-[52px] min-w-[52px] max-w-[76px] flex-col items-center justify-center gap-0.5 rounded-md px-1.5 text-[10px] leading-tight transition-colors disabled:opacity-40 [&_svg]:size-5',
-        active ? 'bg-[var(--primary)]/15 text-[var(--primary)] ring-1 ring-[var(--primary)]/40' : 'hover:bg-[var(--accent)]',
+        active ? 'bg-[var(--primary)]/15 text-[var(--accent-foreground)] ring-1 ring-[var(--primary)]/40' : 'hover:bg-[var(--accent)]',
         danger && 'text-[var(--danger)]',
       )}
     >
@@ -1965,7 +1965,7 @@ function Tool({ icon, title, onClick, active, disabled }: { icon: ReactNode; tit
       disabled={disabled}
       className={cn(
         'flex h-6 min-w-6 items-center justify-center rounded px-1 disabled:opacity-40 [&_svg]:size-3.5',
-        active ? 'bg-[var(--primary)]/15 text-[var(--primary)] ring-1 ring-[var(--primary)]/40' : 'hover:bg-[var(--accent)]',
+        active ? 'bg-[var(--primary)]/15 text-[var(--accent-foreground)] ring-1 ring-[var(--primary)]/40' : 'hover:bg-[var(--accent)]',
       )}
     >
       {icon}

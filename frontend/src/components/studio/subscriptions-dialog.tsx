@@ -105,7 +105,7 @@ export function SubscriptionsDialog({
       size="lg"
       title={
         <span className="flex items-center gap-2">
-          <BellRing className="size-4 text-[var(--primary)]" /> Ấn bản định kỳ — {page.name}
+          <BellRing className="size-4 text-[var(--accent-foreground)]" /> Ấn bản định kỳ — {page.name}
         </span>
       }
       description="Nhận file Excel của trang này tự động theo lịch; số liệu luôn theo đúng quyền/phạm vi của bạn"

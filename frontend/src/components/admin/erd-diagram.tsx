@@ -23,15 +23,15 @@ export interface ErdDomain {
 }
 
 export const ERD_DOMAINS: ErdDomain[] = [
-  { key: 'org', label: 'Tổ chức & người dùng', color: '#0891b2', test: (n) => /^(users?|user_|roles?|role_|permissions?|departments?|department_|job_titles|management_positions|signatures?|sessions?|refresh_tokens|user_biometrics)/.test(n) },
-  { key: 'task', label: 'Công việc', color: '#7c3aed', test: (n) => /^(tasks?|task_|projects?|project_)/.test(n) },
-  { key: 'hsba', label: 'Hồ sơ bệnh án', color: '#db2777', test: (n) => n.startsWith('hsba') },
-  { key: 'attendance', label: 'Chấm công', color: '#ea580c', test: (n) => n.includes('attendance') },
-  { key: 'duty', label: 'Lịch khám / lịch học', color: '#2563eb', test: (n) => /^(duty|staff_learning|national_holiday|holiday)/.test(n) },
-  { key: 'asset', label: 'Tài sản', color: '#0d9488', test: (n) => n.startsWith('asset') },
-  { key: 'report', label: 'Báo cáo', color: '#16a34a', test: (n) => /^(report|studio|dashboard)/.test(n) },
-  { key: 'print', label: 'In ấn', color: '#ca8a04', test: (n) => n.startsWith('print') || n.startsWith('font') },
-  { key: 'system', label: 'Hệ thống khác', color: '#64748b', test: () => true },
+  { key: 'org', label: 'Tổ chức & người dùng', color: '#17a2b8', test: (n) => /^(users?|user_|roles?|role_|permissions?|departments?|department_|job_titles|management_positions|signatures?|sessions?|refresh_tokens|user_biometrics)/.test(n) },
+  { key: 'task', label: 'Công việc', color: '#ae3ec9', test: (n) => /^(tasks?|task_|projects?|project_)/.test(n) },
+  { key: 'hsba', label: 'Hồ sơ bệnh án', color: '#d6336c', test: (n) => n.startsWith('hsba') },
+  { key: 'attendance', label: 'Chấm công', color: '#f76707', test: (n) => n.includes('attendance') },
+  { key: 'duty', label: 'Lịch khám / lịch học', color: '#066fd1', test: (n) => /^(duty|staff_learning|national_holiday|holiday)/.test(n) },
+  { key: 'asset', label: 'Tài sản', color: '#1abb9c', test: (n) => n.startsWith('asset') },
+  { key: 'report', label: 'Báo cáo', color: '#2fb344', test: (n) => /^(report|studio|dashboard)/.test(n) },
+  { key: 'print', label: 'In ấn', color: '#f59f00', test: (n) => n.startsWith('print') || n.startsWith('font') },
+  { key: 'system', label: 'Hệ thống khác', color: '#626d7d', test: () => true },
 ];
 
 export function domainOf(name: string): ErdDomain {
@@ -166,8 +166,8 @@ const NodesLayer = memo(function NodesLayer({
             onPointerLeave={() => onHover(null)}
           >
             <title>{`${t.name}${comment ? ` — ${comment}` : ''}\n${t.columns.length} cột · ${(t.foreignKeys ?? []).length} khoá ngoại`}</title>
-            <rect x={3} y={4} width={NODE_W} height={g.h} rx={10} fill="#0f172a" opacity={0.08} />
-            <rect width={NODE_W} height={g.h} rx={10} fill="#ffffff" stroke={isSel ? d.color : hovered === t.name ? '#94a3b8' : '#e2e8f0'} strokeWidth={isSel ? 3 : 1.2} />
+            <rect x={3} y={4} width={NODE_W} height={g.h} rx={10} fill="#1a2332" opacity={0.08} />
+            <rect width={NODE_W} height={g.h} rx={10} fill="#ffffff" stroke={isSel ? d.color : hovered === t.name ? '#7e8896' : '#e6e7eb'} strokeWidth={isSel ? 3 : 1.2} />
             <path d={`M0,10 a10,10 0 0 1 10,-10 h${NODE_W - 20} a10,10 0 0 1 10,10 v${HEAD_H - 10} h-${NODE_W} z`} fill={d.color} />
             <text x={12} y={17} fill="#fff" fontSize={12.5} fontWeight={700} fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace">
               {charFit(t.name, NODE_W - 50, 7.6)}
@@ -182,21 +182,21 @@ const NodesLayer = memo(function NodesLayer({
               const y = HEAD_H + i * ROW_H;
               return (
                 <g key={r.name} transform={`translate(0,${y})`}>
-                  {i % 2 === 1 ? <rect x={1} width={NODE_W - 2} height={ROW_H} fill="#f8fafc" /> : null}
-                  <text x={10} y={13} fontSize={10} fill={r.pk ? '#d97706' : r.fk ? '#7c3aed' : '#cbd5e1'} fontWeight={700}>
+                  {i % 2 === 1 ? <rect x={1} width={NODE_W - 2} height={ROW_H} fill="#f9fafb" /> : null}
+                  <text x={10} y={13} fontSize={10} fill={r.pk ? '#f59f00' : r.fk ? '#ae3ec9' : '#d8dee5'} fontWeight={700}>
                     {r.pk ? 'PK' : r.fk ? 'FK' : '•'}
                   </text>
-                  <text x={32} y={13} fontSize={11} fill={r.pk ? '#92400e' : '#0f172a'} fontWeight={r.pk ? 700 : 500} fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace">
+                  <text x={32} y={13} fontSize={11} fill={r.pk ? '#92400e' : '#1a2332'} fontWeight={r.pk ? 700 : 500} fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace">
                     {charFit(r.name, 140, 6.7)}
                   </text>
-                  <text x={NODE_W - 10} y={13} fontSize={9.5} fill="#94a3b8" textAnchor="end">
+                  <text x={NODE_W - 10} y={13} fontSize={9.5} fill="#7e8896" textAnchor="end">
                     {charFit(r.type.replace('timestamp with time zone', 'timestamptz').replace('character varying', 'varchar'), 70, 5.2)}
                   </text>
                 </g>
               );
             })}
             {g.hidden > 0 ? (
-              <text x={32} y={HEAD_H + g.rows.length * ROW_H + 13} fontSize={10} fill="#94a3b8" fontStyle="italic">
+              <text x={32} y={HEAD_H + g.rows.length * ROW_H + 13} fontSize={10} fill="#7e8896" fontStyle="italic">
                 + {g.hidden} cột khác
               </text>
             ) : null}
@@ -253,7 +253,7 @@ const EdgesLayer = memo(function EdgesLayer({
             ? `M${a.x + NODE_W},${ay} C${a.x + NODE_W + 80},${ay} ${b.x + NODE_W + 80},${by} ${b.x + NODE_W},${by}`
             : `M${ax},${ay} C${ax + (rightward ? c : -c)},${ay} ${bx + (rightward ? -c : c)},${by} ${bx},${by}`;
         }
-        const color = active ? (r.from === focus ? '#7c3aed' : '#0284c7') : '#94a3b8';
+        const color = active ? (r.from === focus ? '#ae3ec9' : '#066fd1') : '#7e8896';
         return (
           <g key={r.id} opacity={dim ? 0.06 : active ? 1 : focus ? 0.35 : 0.55}>
             <title>{`${r.from}.${r.fromCol} → ${r.to}.${r.toCol}\n${r.name}\nKhi xoá: ${r.onDelete} · khi sửa khoá: ${r.onUpdate}`}</title>
@@ -677,13 +677,13 @@ export function ErdDiagram({ tables, loading }: { tables: SqlSchemaTable[]; load
           <svg width={size.w} height={size.h} className="block">
             <defs>
               <marker id="erd-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                <path d="M0,0 L10,5 L0,10 z" fill="#94a3b8" />
+                <path d="M0,0 L10,5 L0,10 z" fill="#7e8896" />
               </marker>
               <marker id="erd-arrow-out" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                <path d="M0,0 L10,5 L0,10 z" fill="#7c3aed" />
+                <path d="M0,0 L10,5 L0,10 z" fill="#ae3ec9" />
               </marker>
               <marker id="erd-arrow-in" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                <path d="M0,0 L10,5 L0,10 z" fill="#0284c7" />
+                <path d="M0,0 L10,5 L0,10 z" fill="#066fd1" />
               </marker>
             </defs>
             <g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
@@ -720,7 +720,7 @@ export function ErdDiagram({ tables, loading }: { tables: SqlSchemaTable[]; load
                 width={(size.w / view.k) * mm}
                 height={(size.h / view.k) * mm}
                 fill="rgba(14,165,233,0.08)"
-                stroke="#0284c7"
+                stroke="#066fd1"
                 strokeWidth={1.2}
               />
             </svg>
@@ -803,7 +803,7 @@ function ToolBtn({ children, title, onClick, bordered, active, disabled }: { chi
       className={cn(
         'inline-flex h-8 items-center gap-1.5 px-2 text-xs transition-colors disabled:opacity-40 [&_svg]:size-4',
         bordered && 'rounded-lg border',
-        active ? 'border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--primary)]' : 'hover:bg-[var(--muted)]',
+        active ? 'border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--accent-foreground)]' : 'hover:bg-[var(--muted)]',
       )}
     >
       {children}

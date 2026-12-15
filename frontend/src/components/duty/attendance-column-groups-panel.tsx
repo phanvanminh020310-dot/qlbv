@@ -55,7 +55,7 @@ export function AttendanceHeaderPreview({ section, groups, columns }: { section:
   if (!header.count) return <p className="rounded-lg bg-[var(--card)] p-3 text-sm text-[var(--muted-foreground)]">Phần này chưa có cột đang hiển thị.</p>;
   return <div className="overflow-x-auto rounded-lg border border-[var(--border)]"><table className="border-collapse text-[11px]"><tbody>
     {Array.from({ length: header.built.rows }, (_, row) => <tr key={row}>{header.built.cells.filter((cell) => cell.row === row).map((cell) => {
-      const style = cell.kind === 'LEAF' ? undefined : { backgroundColor: cell.color || '#f8fafc', color: cell.color ? attendanceForeground(cell.color) : '#1e293b' };
+      const style = cell.kind === 'LEAF' ? undefined : { backgroundColor: cell.color || '#f9fafb', color: cell.color ? attendanceForeground(cell.color) : '#1e293b' };
       return <td key={`${cell.row}:${cell.col}`} colSpan={cell.colSpan} rowSpan={cell.rowSpan} style={style} className={`min-w-[72px] border border-[var(--border)] px-2 py-1.5 text-center font-semibold leading-tight ${cell.kind === 'LEAF' ? 'bg-white text-[var(--muted-foreground)]' : ''} ${cell.kind === 'SECTION' ? 'uppercase' : ''}`}>{cell.text}</td>;
     })}</tr>)}
   </tbody></table></div>;
@@ -135,7 +135,7 @@ export function AttendanceColumnGroupsPanel({ layout, sections, onChanged }: { l
       <Card className="border-[var(--border)]"><CardHeader title="Cây tiêu đề" description="Nhóm và cột theo đúng thứ tự trái → phải trên bảng." /><CardBody>
         {nodes.length ? <div className="space-y-1">{nodes.map((node) => node.kind === 'group'
           ? <div key={`g${node.group.id}`} className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 ${editingId === node.group.id ? 'border-sky-400 bg-sky-50' : 'border-[var(--border)]'}`} style={{ marginLeft: node.depth * 20 }}>
-              <FolderTree className="h-4 w-4 shrink-0 text-[var(--muted-foreground)]" /><span className="h-4 w-4 shrink-0 rounded border" style={{ backgroundColor: node.group.color || '#f8fafc' }} />
+              <FolderTree className="h-4 w-4 shrink-0 text-[var(--muted-foreground)]" /><span className="h-4 w-4 shrink-0 rounded border" style={{ backgroundColor: node.group.color || '#f9fafb' }} />
               <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{node.group.name}</p><p className="text-xs text-[var(--muted-foreground)]">thứ tự {node.group.sortOrder}{!node.group.active ? ' · đang ẩn' : ''}</p></div>
               <div className="flex shrink-0 gap-0.5">
                 {node.depth + 1 < MAX_DEPTH ? <Button size="icon" variant="ghost" title="Thêm nhóm con" onClick={() => reset(node.group.id)}><Plus className="h-4 w-4" /></Button> : null}

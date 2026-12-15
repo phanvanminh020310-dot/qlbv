@@ -25,7 +25,7 @@ export function Tabs({
   const active = items.find((i) => i.key === value) ?? items[0];
   return (
     <div className={cn('space-y-4', className)}>
-      <div className="thin-scroll flex gap-1 overflow-x-auto border-b" role="tablist">
+      <div className="thin-scroll flex gap-1 overflow-x-auto border-b border-[var(--border-light)]" role="tablist">
         {items.map((item) => (
           <button
             key={item.key}
@@ -55,10 +55,10 @@ export function Tabs({
               }
             }}
             className={cn(
-              'relative -mb-px flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors',
+              'relative -mb-px flex items-center gap-2 whitespace-nowrap border-b-2 px-3.5 pb-[11px] pt-[9px] text-[13px] font-medium transition-colors',
               item.key === active?.key
-                ? 'border-[var(--primary)] font-semibold text-[var(--primary)]'
-                : 'border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
+                ? 'border-[var(--primary)] text-[var(--accent-foreground)]'
+                : 'border-transparent text-[var(--text-muted)] hover:text-[var(--foreground)]',
             )}
           >
             {item.icon}

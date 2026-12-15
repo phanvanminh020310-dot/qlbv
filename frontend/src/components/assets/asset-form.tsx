@@ -178,7 +178,7 @@ export function AssetFormDialog({
     >
       <div className="mb-4 flex gap-1 rounded-lg bg-[var(--muted)] p-1">
         {sections.map((s) => (
-          <button key={s.key} type="button" onClick={() => setSection(s.key)} className={cn('flex-1 rounded-md px-2 py-1.5 text-xs font-medium transition-colors', section === s.key ? 'bg-[var(--card)] text-[var(--primary)] shadow-sm' : 'text-[var(--muted-foreground)]')}>
+          <button key={s.key} type="button" onClick={() => setSection(s.key)} className={cn('flex-1 rounded-md px-2 py-1.5 text-xs font-medium transition-colors', section === s.key ? 'bg-[var(--card)] text-[var(--accent-foreground)] shadow-sm' : 'text-[var(--muted-foreground)]')}>
             {s.label}
           </button>
         ))}
@@ -356,8 +356,8 @@ export function AssetFormDialog({
           <Input type="number" min={0} value={v('residualValue')} onChange={(e) => set('residualValue', e.target.value)} />
         </F>
         <div className="rounded-xl border border-[var(--border)] bg-[var(--accent)]/60 p-3 text-sm sm:col-span-3">
-          <div className="text-xs font-medium text-[var(--primary)]">Ước tính</div>
-          <div className="mt-1 text-[var(--primary)]">
+          <div className="text-xs font-medium text-[var(--accent-foreground)]">Ước tính</div>
+          <div className="mt-1 text-[var(--accent-foreground)]">
             {f.depreciationMethod === 'NONE' ? 'Không tính khấu hao/hao mòn' : cost > 0 ? <>Khoảng <b>{money(perYear)} đ/năm</b> ({money(perYear / 12)} đ/tháng)</> : 'Nhập nguyên giá để xem ước tính'}
           </div>
         </div>

@@ -334,7 +334,7 @@ function FilterChip({ active, onClick, label }: { active: boolean; onClick: () =
       className={cn(
         'rounded-full border px-2.5 py-1 text-xs transition',
         active
-          ? 'border-[var(--primary)] bg-[var(--primary)]/10 font-medium text-[var(--primary)]'
+          ? 'border-[var(--primary)] bg-[var(--primary)]/10 font-medium text-[var(--accent-foreground)]'
           : 'text-[var(--muted-foreground)] hover:border-[var(--foreground)]/40',
       )}
     >

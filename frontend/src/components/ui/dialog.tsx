@@ -99,11 +99,11 @@ export function Dialog({
   };
 
   return (
-    <div className="app-viewport-fixed app-safe-overlay fixed inset-x-0 top-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/45 p-4 sm:items-center">
+    <div className='app-viewport-fixed app-safe-overlay fixed inset-x-0 top-0 z-[100] flex items-start justify-center overflow-y-auto bg-[rgb(15_23_42/0.45)] p-3 backdrop-blur-[3px] sm:items-center sm:p-6'>
       <div
         ref={dialogRef}
         className={cn(
-          'my-4 w-full rounded-[var(--radius-card)] border bg-[var(--card)] shadow-xl',
+          'my-4 w-full rounded-lg border bg-[var(--card)] shadow-[0_24px_48px_rgb(15_23_42/0.18)]',
           sizes[size],
         )}
         role="dialog"
@@ -112,9 +112,9 @@ export function Dialog({
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
       >
-        <div className="flex items-start justify-between gap-4 border-b px-4 py-3">
+        <div className="flex items-start justify-between gap-4 border-b border-[var(--border-light)] px-4 py-3 sm:px-[18px] sm:py-3.5">
           <div className="space-y-0.5">
-            <h2 id={titleId} className="text-base font-semibold">{title}</h2>
+            <h2 id={titleId} className="text-[15px] font-semibold tracking-[-0.1px]">{title}</h2>
             {description ? (
               <div id={descriptionId} className="text-xs text-[var(--muted-foreground)]">{description}</div>
             ) : null}
@@ -123,14 +123,14 @@ export function Dialog({
             type="button"
             onClick={onClose}
             disabled={closeDisabled}
-            className="rounded-lg p-1 text-[var(--muted-foreground)] hover:bg-[var(--muted)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex size-7 shrink-0 items-center justify-center rounded text-[var(--text-muted)] hover:bg-[var(--muted)] hover:text-[var(--foreground)] disabled:cursor-not-allowed disabled:opacity-50"
             aria-label="Đóng"
           >
             <X className="size-4" />
           </button>
         </div>
-        <div className="max-h-[calc(var(--qlbs-viewport-height,100dvh)-12rem)] overflow-y-auto px-4 py-4">{children}</div>
-        {footer ? <div className="flex justify-end gap-2 border-t px-4 py-3">{footer}</div> : null}
+        <div className="max-h-[calc(var(--qlbs-viewport-height,100dvh)-12rem)] overflow-y-auto px-4 py-4 sm:px-[18px]">{children}</div>
+        {footer ? <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--border-light)] px-4 py-3 sm:px-[18px]">{footer}</div> : null}
       </div>
     </div>
   );
@@ -166,13 +166,13 @@ export function ConfirmDialog({
       size="sm"
       footer={
         <>
-          <button className="min-h-9 rounded-lg border px-3 py-1.5 text-sm hover:bg-[var(--muted)]" onClick={onClose} type="button" data-confirm-cancel>
+          <button className="h-8 rounded border bg-[var(--card)] px-3 text-[12.5px] font-medium text-[var(--muted-foreground)] shadow-sm hover:bg-[var(--muted)] hover:text-[var(--foreground)]" onClick={onClose} type="button" data-confirm-cancel>
             {cancelText}
           </button>
           <button
             className={cn(
-              'min-h-9 rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-50',
-              tone === 'danger' ? 'bg-[var(--danger)] text-[var(--primary-foreground)] hover:opacity-90' : 'bg-[var(--primary)] text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]',
+              'h-8 rounded border px-3 text-[12.5px] font-medium text-white disabled:opacity-50',
+              tone === 'danger' ? 'border-[#a82b2b] bg-[var(--danger)] hover:bg-[#a82b2b]' : 'border-[var(--primary-hover)] bg-[var(--primary)] hover:bg-[var(--primary-hover)]',
             )}
             data-confirm-ok
             onClick={onConfirm}

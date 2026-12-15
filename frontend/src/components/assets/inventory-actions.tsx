@@ -57,9 +57,9 @@ export function FinishDialog({ open, onClose, onSubmit, pending, conclusion, set
         {s && (
           <div className="grid grid-cols-3 gap-2 text-center">
             {[
-              ['Đã kiểm', s.checked, '#2563eb'],
-              ['Chưa kiểm', s.pending, '#d97706'],
-              ['Chênh lệch', s.THIEU + s.THUA + s.KHONG_RO + s.SAI_VI_TRI + s.SAI_TINH_TRANG, '#9333ea'],
+              ['Đã kiểm', s.checked, '#066fd1'],
+              ['Chưa kiểm', s.pending, '#f59f00'],
+              ['Chênh lệch', s.THIEU + s.THUA + s.KHONG_RO + s.SAI_VI_TRI + s.SAI_TINH_TRANG, '#ae3ec9'],
             ].map(([l, v, c]) => (
               <div key={String(l)} className="rounded-lg border p-2">
                 <div className="text-lg font-bold" style={{ color: String(c) }}>{v}</div>

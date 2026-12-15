@@ -337,14 +337,14 @@ export default function HsbaDetailPage() {
                   className={cn(
                     'flex size-7 items-center justify-center rounded-full border-2 text-[11px] font-semibold',
                     step.state === 'SIGNED' && 'border-emerald-500 bg-emerald-500 text-white',
-                    step.state === 'PENDING' && 'border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--primary)]',
+                    step.state === 'PENDING' && 'border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--accent-foreground)]',
                     (step.state === 'WAITING' || step.state === 'SKIPPED') &&
                       'border-[var(--muted-foreground)]/30 text-[var(--muted-foreground)]',
                   )}
                 >
                   {step.state === 'SIGNED' ? <CheckCircle2 className="size-4" /> : step.index + 1}
                 </span>
-                <span className={cn('max-w-28 text-[11px] leading-tight', step.state === 'PENDING' ? 'font-semibold text-[var(--primary)]' : 'text-[var(--muted-foreground)]')}>
+                <span className={cn('max-w-28 text-[11px] leading-tight', step.state === 'PENDING' ? 'font-semibold text-[var(--accent-foreground)]' : 'text-[var(--muted-foreground)]')}>
                   {step.name}
                 </span>
                 {step.signature ? (
@@ -462,7 +462,7 @@ export default function HsbaDetailPage() {
                       {step.state === 'SIGNED' ? (
                         <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
                       ) : step.state === 'PENDING' ? (
-                        <Clock className="size-4 shrink-0 text-[var(--primary)]" />
+                        <Clock className="size-4 shrink-0 text-[var(--accent-foreground)]" />
                       ) : null}
                     </div>
 

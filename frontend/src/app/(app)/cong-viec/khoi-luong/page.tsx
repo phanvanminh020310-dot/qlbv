@@ -106,11 +106,11 @@ export default function WorkloadPage() {
                       }}
                     />
                     <Legend wrapperStyle={{ fontSize: 12 }} />
-                    <Bar dataKey="Chờ nhận" stackId="a" fill="#0ea5e9" />
-                    <Bar dataKey="Đang làm" stackId="a" fill="#0f766e" />
-                    <Bar dataKey="Tạm hoãn" stackId="a" fill="#f59e0b" />
-                    <Bar dataKey="Chờ duyệt" stackId="a" fill="#a855f7" />
-                    {t && t.avgActive > 0 ? <ReferenceLine x={t.avgActive} stroke="#64748b" strokeDasharray="4 4" /> : null}
+                    <Bar dataKey="Chờ nhận" stackId="a" fill="#4299e1" />
+                    <Bar dataKey="Đang làm" stackId="a" fill="#169f85" />
+                    <Bar dataKey="Tạm hoãn" stackId="a" fill="#f59f00" />
+                    <Bar dataKey="Chờ duyệt" stackId="a" fill="#ae3ec9" />
+                    {t && t.avgActive > 0 ? <ReferenceLine x={t.avgActive} stroke="#626d7d" strokeDasharray="4 4" /> : null}
                   </BarChart>
                 </ResponsiveContainer>
               )}
@@ -177,10 +177,10 @@ export default function WorkloadPage() {
                           <td className="px-2 py-2 text-right text-base font-semibold tabular-nums">{p.active}</td>
                           <td className="w-40 px-2 py-2">
                             <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--muted)]">
-                              {seg(p.waiting, '#0ea5e9', 'Chờ nhận')}
-                              {seg(p.inProgress, '#0f766e', 'Đang làm')}
-                              {seg(p.onHold, '#f59e0b', 'Tạm hoãn')}
-                              {seg(p.submitted, '#a855f7', 'Chờ duyệt')}
+                              {seg(p.waiting, '#4299e1', 'Chờ nhận')}
+                              {seg(p.inProgress, '#169f85', 'Đang làm')}
+                              {seg(p.onHold, '#f59f00', 'Tạm hoãn')}
+                              {seg(p.submitted, '#ae3ec9', 'Chờ duyệt')}
                             </div>
                           </td>
                           <td className="px-2 py-2 text-right tabular-nums">{p.submitted || ''}</td>

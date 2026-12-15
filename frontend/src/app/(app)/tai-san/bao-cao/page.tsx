@@ -123,7 +123,7 @@ function ReportShell() {
                   <Icon className="size-4" />
                 </span>
                 <div className="min-w-0">
-                  <div className={cn('truncate text-sm font-semibold', active && 'text-[var(--primary)] dark:text-[var(--primary)]')}>{r.title}</div>
+                  <div className={cn('truncate text-sm font-semibold', active && 'text-[var(--accent-foreground)] dark:text-[var(--primary)]')}>{r.title}</div>
                 </div>
               </div>
               <div className="mt-2 line-clamp-2 min-h-[30px] text-xs text-[var(--muted-foreground)]">{r.description}</div>
@@ -245,8 +245,8 @@ function ReportView({ r }: { r: ReportResult }) {
                   <YAxis tick={{ fontSize: 10 }} tickFormatter={moneyShort} />
                   <Tooltip formatter={(v: unknown) => `${money(v)} đ`} labelStyle={{ fontWeight: 700 }} />
                   <Legend />
-                  <Bar dataKey="value" name={r.chart.valueLabel ?? 'Giá trị 1'} fill="#0d9488" radius={[4, 4, 0, 0]} />
-                  {r.chart.value2Label && <Bar dataKey="value2" name={r.chart.value2Label} fill="#94a3b8" radius={[4, 4, 0, 0]} />}
+                  <Bar dataKey="value" name={r.chart.valueLabel ?? 'Giá trị 1'} fill="#1abb9c" radius={[4, 4, 0, 0]} />
+                  {r.chart.value2Label && <Bar dataKey="value2" name={r.chart.value2Label} fill="#7e8896" radius={[4, 4, 0, 0]} />}
                 </BarChart>
               )}
             </ResponsiveContainer>

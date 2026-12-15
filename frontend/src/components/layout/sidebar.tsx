@@ -97,10 +97,10 @@ function isActive(pathname: string, href?: string): boolean {
 
 const linkClass = (active: boolean) =>
   cn(
-    'flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors',
+    'group flex min-h-8 items-center gap-2.5 rounded px-3 py-1.5 text-[13px] transition-colors duration-[120ms] [&_svg]:size-[18px] [&_svg]:shrink-0',
     active
-      ? 'bg-[var(--accent)] font-semibold text-[var(--accent-foreground)]'
-      : 'text-[var(--foreground)] hover:bg-[var(--muted)]',
+      ? 'bg-[var(--sidebar-active)] font-medium text-white [&_svg]:opacity-85'
+      : 'text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--sidebar-text-hover)] [&_svg]:opacity-50 hover:[&_svg]:opacity-85',
   );
 
 /** Menu dọc: tự ẩn mục không đủ quyền, tự thu gọn trên màn hình nhỏ. */
@@ -245,25 +245,25 @@ export function Sidebar({ onNavigate, searchRef }: { onNavigate?: () => void; se
               onClick={() => setMany(expanded ? { [key]: false } : { [key]: true, ...Object.fromEntries(siblings.map((k) => [k, false])) })}
               aria-expanded={expanded}
               className={cn(
-                'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors hover:bg-[var(--muted)]',
-                childActive && !expanded ? 'bg-[var(--accent)]/60 font-semibold text-[var(--primary)]' : 'text-[var(--foreground)]',
+                'group flex min-h-8 w-full items-center gap-2.5 rounded px-3 py-1.5 text-[13px] transition-colors duration-[120ms] hover:bg-[var(--sidebar-hover)] hover:text-[var(--sidebar-text-hover)] [&_svg]:size-[18px] [&_svg]:shrink-0',
+                childActive && !expanded ? 'bg-[var(--sidebar-active)] font-medium text-white' : 'text-[var(--sidebar-text)]',
                 expanded && 'font-medium',
               )}
             >
-              <Icon className="size-4 shrink-0" />
+              <Icon className="shrink-0 opacity-50 group-hover:opacity-85" />
               <span className="truncate">{item.label}</span>
               <span className="ml-auto flex items-center gap-1">
-                {!expanded ? <span className="rounded-full bg-[var(--muted)] px-1.5 text-[10px] tabular-nums text-[var(--muted-foreground)]">{count}</span> : null}
-                <ChevronRight className={cn('size-4 shrink-0 transition-transform', expanded && 'rotate-90')} />
+                {!expanded ? <span className="rounded-[3px] bg-[rgb(255_255_255/0.06)] px-1.5 text-[10px] font-semibold leading-[1.6] tabular-nums text-[var(--sidebar-text)]">{count}</span> : null}
+                <ChevronRight className={cn('size-4 shrink-0 opacity-55 transition-transform duration-200', expanded && 'rotate-90 opacity-100')} />
               </span>
             </button>
-            {expanded ? <div className="ml-4 mt-1 space-y-1 border-l pl-2">{renderItems(item.children, `${parent}/${item.label}`)}</div> : null}
+            {expanded ? <div className="ml-[19px] mt-0.5 space-y-px border-l border-[var(--sidebar-border)] pl-2">{renderItems(item.children, `${parent}/${item.label}`)}</div> : null}
           </div>
         );
       }
       return (
         <Link prefetch={false} key={item.href} href={item.href ?? '#'} onClick={onNavigate} className={linkClass(isActive(pathname, item.href))}>
-          <Icon className="size-4 shrink-0" />
+          <Icon className="shrink-0" />
           <span className="truncate">{item.label}</span>
           {/* Vòng xoay hiện ngay trên mục vừa bấm, trước cả khi trang đích tải xong */}
           <NavLinkSpinner className="ml-auto text-[var(--primary)]" />
@@ -277,28 +277,28 @@ export function Sidebar({ onNavigate, searchRef }: { onNavigate?: () => void; se
       onClick={() => toggle(groupKey(label), !expanded)}
       aria-expanded={expanded}
       className={cn(
-        'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-semibold transition-colors hover:bg-[var(--muted)]',
-        active ? 'text-[var(--primary)]' : 'text-[var(--foreground)]',
+        'group flex min-h-8 w-full items-center gap-2.5 rounded px-3 py-1.5 text-left text-[13px] font-medium transition-colors duration-[120ms] hover:bg-[var(--sidebar-hover)] [&_svg]:size-[18px] [&_svg]:shrink-0',
+        active ? 'text-white' : 'text-[var(--sidebar-text-hover)]',
       )}
     >
-      <Icon className="size-4 shrink-0" />
+      <Icon className="shrink-0 opacity-85" />
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {!expanded ? (
-        <span className="rounded-full bg-[var(--muted)] px-1.5 text-[10px] font-medium text-[var(--muted-foreground)]">
+        <span className="rounded-[3px] bg-[rgb(255_255_255/0.06)] px-1.5 text-[10px] font-semibold leading-[1.6] text-[var(--sidebar-text)]">
           {count}
         </span>
       ) : null}
       <ChevronRight
-        className={cn('size-4 shrink-0 text-[var(--muted-foreground)] transition-transform', expanded && 'rotate-90')}
+        className={cn('size-4 shrink-0 text-[var(--sidebar-text)] opacity-55 transition-transform duration-200', expanded && 'rotate-90 opacity-100')}
       />
     </button>
   );
 
   return (
-    <aside className="flex h-full w-72 shrink-0 flex-col border-r bg-[var(--card)]">
-      <div className="flex items-center gap-2 border-b px-4 py-3">
-        <div className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)]">
-          <Hospital className="size-5" />
+    <aside className="flex h-full w-[252px] shrink-0 flex-col bg-[var(--sidebar-bg)] text-[var(--sidebar-text)]">
+      <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-[var(--sidebar-border)] px-4">
+        <div className="relative flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-md bg-[var(--primary)] text-white">
+          <Hospital className="size-4" />
           {branding?.logo ? (
             <img
               src={branding.logo}
@@ -311,21 +311,21 @@ export function Sidebar({ onNavigate, searchRef }: { onNavigate?: () => void; se
           ) : null}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold">{branding?.name ?? 'QLBS'}</div>
-          <div className="truncate text-[11px] text-[var(--muted-foreground)]">
+          <div className="truncate text-[15px] font-semibold tracking-[-0.2px] text-white">{branding?.name ?? 'QLBS'}</div>
+          <div className="truncate text-[11px] text-[var(--sidebar-text)]">
             {branding?.subtitle ?? 'Quản lý bệnh viện'}
           </div>
         </div>
         {onNavigate ? (
-          <button type="button" onClick={onNavigate} className="rounded-lg p-1 lg:hidden" aria-label="Đóng menu">
+          <button type="button" onClick={onNavigate} className="rounded p-1 text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)] hover:text-white lg:hidden" aria-label="Đóng menu">
             <X className="size-4" />
           </button>
         ) : null}
       </div>
 
-      <div className="flex items-center gap-1 border-b px-3 py-2">
+      <div className="flex items-center gap-1 border-b border-[var(--sidebar-border)] px-2 py-2">
         <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-[var(--muted-foreground)]" />
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--sidebar-text)]" />
           <input
             ref={searchRef}
             aria-keyshortcuts="Control+k Meta+k"
@@ -337,7 +337,7 @@ export function Sidebar({ onNavigate, searchRef }: { onNavigate?: () => void; se
             }}
             placeholder="Tìm chức năng…"
             aria-label="Tìm chức năng trong menu"
-            className="h-8 w-full rounded-lg border bg-[var(--background)] pl-7 pr-2 text-xs outline-none focus:ring-2 focus:ring-[var(--ring)]"
+            className="h-8 w-full rounded-md border border-[rgb(255_255_255/0.08)] bg-[rgb(255_255_255/0.04)] pl-8 pr-2 text-[13px] text-white outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-[var(--sidebar-text)] focus:border-[var(--primary)] focus:shadow-[0_0_0_3px_rgb(26_187_156/0.14)]"
           />
         </div>
         <button
@@ -346,29 +346,29 @@ export function Sidebar({ onNavigate, searchRef }: { onNavigate?: () => void; se
           disabled={!anyOpen}
           title="Thu gọn tất cả nhóm"
           aria-label="Thu gọn tất cả nhóm"
-          className="rounded-lg p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--muted)] disabled:opacity-40"
+          className="rounded p-1.5 text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--sidebar-text-hover)] disabled:opacity-40"
         >
           <ChevronsDownUp className="size-4" />
         </button>
       </div>
 
-      <nav className="thin-scroll flex-1 space-y-1 overflow-y-auto px-3 py-3">
+      <nav className="thin-scroll flex-1 space-y-0.5 overflow-y-auto px-2 py-2">
         {visibleGroups.map((group) => {
           const items = matchItems(group.items);
           if (items.length === 0) return null;
           const expanded = groupOpen(group);
           const count = navHrefs(items).length;
           return (
-            <div key={group.label} className="space-y-1">
+            <div key={group.label} className="space-y-px">
               {group.collapsible === false ? (
-                <div className="px-2 pb-0.5 pt-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">
+                <div className="px-3 pb-1 pt-4 text-[10px] font-semibold uppercase tracking-[0.5px] text-[rgb(123_143_163/0.5)]">
                   {group.label}
                 </div>
               ) : (
                 groupHeader(group.label, group.icon, expanded, count, group.label === activeGroup)
               )}
               {!expanded ? null : (
-                <div className={cn('space-y-1', group.collapsible !== false && 'ml-3 border-l pl-2')}>
+                <div className={cn('space-y-px', group.collapsible !== false && 'ml-[19px] border-l border-[var(--sidebar-border)] pl-2')}>
                   {renderItems(items, group.label)}
                 </div>
               )}
@@ -376,7 +376,7 @@ export function Sidebar({ onNavigate, searchRef }: { onNavigate?: () => void; se
           );
         })}
         {extraUtilities.length > 0 && (!q || extraUtilities.some((u) => fold(u.name).includes(q))) ? (
-          <div className="space-y-1">
+          <div className="space-y-px">
             {groupHeader(
               EXTRA_GROUP,
               Blocks,
@@ -385,7 +385,7 @@ export function Sidebar({ onNavigate, searchRef }: { onNavigate?: () => void; se
               extraUtilities.some((u) => pathname === u.route),
             )}
             {groupOpen({ label: EXTRA_GROUP }) || extraUtilities.some((u) => pathname === u.route) ? (
-              <div className="ml-3 space-y-1 border-l pl-2">
+              <div className="ml-[19px] space-y-px border-l border-[var(--sidebar-border)] pl-2">
                 {extraUtilities
                   .filter((u) => !q || fold(u.name).includes(q))
                   .map((item) => {
@@ -399,10 +399,10 @@ export function Sidebar({ onNavigate, searchRef }: { onNavigate?: () => void; se
                         rel={item.openInNewTab ? 'noreferrer' : undefined}
                         onClick={onNavigate}
                         className={cn(
-                          'flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors',
+                          'group flex min-h-8 items-center gap-2.5 rounded px-3 py-1.5 text-[13px] transition-colors duration-[120ms] [&_svg]:size-[18px] [&_svg]:shrink-0',
                           active
-                            ? 'bg-[var(--accent)] font-semibold text-[var(--accent-foreground)]'
-                            : 'text-[var(--foreground)] hover:bg-[var(--muted)]',
+                            ? 'bg-[var(--sidebar-active)] font-medium text-white [&_svg]:opacity-85'
+                            : 'text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--sidebar-text-hover)] [&_svg]:opacity-50 hover:[&_svg]:opacity-85',
                         )}
                       >
                         {item.kind === 'BUILTIN' ? (
@@ -412,7 +412,7 @@ export function Sidebar({ onNavigate, searchRef }: { onNavigate?: () => void; se
                         )}
                         <span className="truncate">{item.name}</span>
                         {item.badge ? (
-                          <span className="ml-auto rounded-full bg-[var(--accent)] px-1.5 text-[10px] text-[var(--accent-foreground)]">
+                          <span className="ml-auto rounded-[3px] bg-[var(--primary-lt)] px-1.5 text-[10px] font-semibold leading-[1.6] text-[var(--primary)]">
                             {item.badge}
                           </span>
                         ) : null}
@@ -426,9 +426,17 @@ export function Sidebar({ onNavigate, searchRef }: { onNavigate?: () => void; se
       </nav>
 
       {user ? (
-        <div className="border-t px-4 py-3 text-[11px] text-[var(--muted-foreground)]">
-          <div className="truncate font-medium text-[var(--foreground)]">{user.fullName}</div>
-          <div className="truncate">{user.departmentName || user.title || user.username}</div>
+        <div className="border-t border-[var(--sidebar-border)] p-2">
+          <div className="flex items-center gap-2.5 rounded px-2 py-2 transition-colors hover:bg-[var(--sidebar-hover)]">
+            <div className="relative flex size-8 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,var(--primary),var(--primary-hover))] text-xs font-semibold text-white">
+              {user.fullName.trim().split(/\s+/).slice(-2).map((w) => w[0]).join('').toUpperCase()}
+              <span className="absolute -bottom-px -right-px size-2 rounded-full border-2 border-[var(--sidebar-bg)] bg-[var(--success)]" />
+            </div>
+            <div className="min-w-0">
+              <div className="truncate text-[12.5px] font-medium leading-[1.2] text-white">{user.fullName}</div>
+              <div className="truncate text-[11px] leading-[1.2] text-[var(--sidebar-text)]">{user.departmentName || user.title || user.username}</div>
+            </div>
+          </div>
         </div>
       ) : null}
     </aside>
