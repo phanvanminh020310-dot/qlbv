@@ -674,7 +674,7 @@ export default function KioskPage() {
           </button>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-[var(--primary)] dark:text-[var(--primary)] bg-[var(--primary)] dark:bg-[var(--primary)]/80 px-2 py-0.5 rounded border border-[var(--border)] dark:border-[var(--border)]">
+              <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-[var(--primary-hover)] dark:text-[var(--primary)] bg-[var(--primary)]/10 dark:bg-[var(--primary)]/20 px-2 py-0.5 rounded border border-[var(--primary)]/30 dark:border-[var(--primary)]/40">
                 QLBV · HỆ THỐNG PHÒNG KHÁM
               </span>
             </div>

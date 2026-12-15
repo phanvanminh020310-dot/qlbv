@@ -476,7 +476,7 @@ export default function UsersPage() {
                 size="icon"
                 title="Đăng ký sinh trắc học khuôn mặt"
                 onClick={() => setBiometricTarget(row)}
-                className="text-[var(--primary)] hover:text-[var(--primary)] hover:bg-[var(--primary-hover)] dark:hover:bg-[var(--primary-hover)]/50"
+                className="text-[var(--primary)] hover:text-[var(--primary)] hover:bg-[var(--primary)]/10 dark:hover:bg-[var(--primary)]/20"
               >
                 <Camera className="size-4" />
               </Button>

@@ -90,7 +90,7 @@ export default function KanbanPage() {
               onDragOver={(e) => { e.preventDefault(); setOverCol(col.key); }}
               onDragLeave={() => setOverCol((c) => (c === col.key ? null : c))}
               onDrop={(e) => { e.preventDefault(); drop(col.drop); }}
-              className={cn('flex w-72 shrink-0 flex-col rounded-xl border bg-[var(--muted)]/60 transition-colors', overCol === col.key && 'border-[var(--border)] bg-[var(--primary)] dark:bg-[var(--primary)]/40')}
+              className={cn('flex w-72 shrink-0 flex-col rounded-xl border bg-[var(--muted)]/60 transition-colors', overCol === col.key && 'border-[var(--primary)]/40 bg-[var(--primary)]/10 dark:bg-[var(--primary)]/20')}
             >
               <div className="flex items-center justify-between px-3 py-2 text-sm font-semibold">
                 {col.label}

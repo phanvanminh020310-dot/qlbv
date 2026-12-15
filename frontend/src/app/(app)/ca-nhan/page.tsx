@@ -610,9 +610,9 @@ export default function ProfilePage() {
             <div className="space-y-4">
               {/* Thẻ Sinh trắc học khuôn mặt Kiosk */}
               <Card className="overflow-hidden border-[var(--border)]/70 dark:border-[var(--border)]/50">
-                <div className="flex items-center justify-between border-b px-4 py-3 bg-[var(--primary)]/40 dark:bg-[var(--primary)]/20">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-[var(--primary)] dark:text-[var(--primary)]">
-                    <Camera className="size-4 text-[var(--primary)] dark:text-[var(--primary)]" />
+                <div className="flex items-center justify-between border-b px-4 py-3 bg-[var(--primary)]/10 dark:bg-[var(--primary)]/20">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[var(--primary-hover)] dark:text-[var(--primary)]">
+                    <Camera className="size-4 text-[var(--primary-hover)] dark:text-[var(--primary)]" />
                     <span>Sinh trắc học Kiosk</span>
                   </div>
                   {bioStatus?.enrolled ? (

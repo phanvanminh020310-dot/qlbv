@@ -73,7 +73,7 @@ export function PhaseBanner({ period, canManage }: { period: DutyPeriod; canMana
         }
       : period.phase === "MO"
         ? {
-            cls: "border-[var(--border)] bg-[var(--primary)] text-[var(--primary)] dark:border-[var(--border)] dark:bg-[var(--primary)]/40 dark:text-[var(--primary)]",
+            cls: "border-[var(--primary)]/30 bg-[var(--primary)]/10 text-[var(--foreground)] dark:border-[var(--primary)]/30 dark:bg-[var(--primary)]/20",
             icon: <Send className="mt-0.5 h-4.5 w-4.5 shrink-0" />,
             title: "Đã công bố — còn có thể điều chỉnh",
             text: `Chốt lịch khám lúc ${fmtDateTime(period.lockAt)}. Sau mốc này, đổi lịch khám phải qua yêu cầu ngoại lệ gửi KHTH.`,

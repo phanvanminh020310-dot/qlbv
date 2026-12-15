@@ -229,7 +229,7 @@ function PeriodDialog({ onClose, period }: { onClose: () => void; period: DutyPe
         ) : null}
 
         {!isEdit && createMode === "week" ? (
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--primary)]/50 p-3.5 space-y-3 dark:border-[var(--border)] dark:bg-[var(--primary)]/20">
+          <div className="rounded-xl border border-[var(--primary)]/30 bg-[var(--primary)]/10 p-3.5 space-y-3 dark:border-[var(--primary)]/30 dark:bg-[var(--primary)]/20">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="space-y-1">
                 <Label htmlFor="w-year" className="text-xs">Năm</Label>
@@ -1040,7 +1040,7 @@ export default function KyLichPage() {
                                 variant="ghost"
                                 onClick={() => setClonePeriod(p)}
                                 title="Nhân bản sang tuần mới"
-                                className="text-[var(--primary)] hover:bg-[var(--primary-hover)] dark:hover:bg-[var(--primary-hover)]/40"
+                                className="text-[var(--primary)] hover:bg-[var(--primary)]/10 dark:hover:bg-[var(--primary)]/20"
                               >
                                 <Copy className="h-4 w-4" />
                               </Button>

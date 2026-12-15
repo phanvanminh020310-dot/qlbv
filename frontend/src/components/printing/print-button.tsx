@@ -665,7 +665,7 @@ function SectionTitle({ children }: { children: ReactNode }) {
 
 function Tag({ children, tone }: { children: ReactNode; tone: 'teal' | 'violet' | 'slate' }) {
   const tones = {
-    teal: 'bg-[var(--primary)] text-[var(--primary)] ring-[var(--primary)] dark:bg-[var(--primary)]/40 dark:text-[var(--primary)] dark:ring-[var(--primary)]',
+    teal: 'bg-[var(--primary)]/10 text-[var(--primary-hover)] ring-[var(--primary)]/30 dark:bg-[var(--primary)]/20 dark:text-[var(--primary)] dark:ring-[var(--primary)]/40',
     violet: 'bg-violet-50 text-violet-700 ring-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:ring-violet-900',
     slate: 'bg-slate-100 text-slate-600 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700',
   } as const;

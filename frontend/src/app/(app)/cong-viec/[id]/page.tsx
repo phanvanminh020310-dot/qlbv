@@ -131,7 +131,7 @@ export default function TaskDetailPage() {
       />
 
       {v.allowedActions.length ? (
-        <Card className="mb-4 flex flex-wrap items-center gap-2 border-[var(--border)] bg-[var(--primary)]/60 p-3 dark:border-[var(--border)] dark:bg-[var(--primary)]/30">
+        <Card className="mb-4 flex flex-wrap items-center gap-2 border-[var(--primary)]/30 bg-[var(--primary)]/10 p-3 dark:border-[var(--primary)]/30 dark:bg-[var(--primary)]/20">
           <span className="mr-1 text-sm font-medium">Thao tác:</span>
           {v.allowedActions.map((a) => (
             <Button key={a} size="sm" variant={ACTION_META[a].variant} loading={transition.isPending && transition.variables?.action === a} onClick={() => run(a)}>

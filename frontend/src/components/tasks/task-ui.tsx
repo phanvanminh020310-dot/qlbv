@@ -185,7 +185,7 @@ export function UserPicker({
               type="button"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => toggle(u.id)}
-              className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-[var(--muted)]', value.includes(u.id) && 'bg-[var(--primary)] dark:bg-[var(--primary)]')}
+              className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-[var(--muted)]', value.includes(u.id) && 'bg-[var(--primary)]/10 dark:bg-[var(--primary)]/20')}
             >
               <Avatar name={u.fullName} size={26} />
               <span className="min-w-0 flex-1">

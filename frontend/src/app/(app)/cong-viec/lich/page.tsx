@@ -154,7 +154,7 @@ export default function TaskCalendarPage() {
         title={`${t.code} · ${t.title}\n${t.statusLabel} · ${t.assigneeName ?? '—'}${t.dueAt ? ` · hạn ${timeOf(t.dueAt)}` : ''}${draggable ? '\nKéo sang ngày khác để dời hạn' : ''}`}
         className={cn(
           'flex items-center gap-1 truncate rounded border-l-[3px] px-1.5 py-0.5 text-[11px] leading-4 transition-colors',
-          t.overdue ? 'bg-red-50 text-red-800 hover:bg-red-100 dark:bg-red-950/50 dark:text-red-200' : 'bg-[var(--muted)] hover:bg-[var(--primary-hover)] dark:hover:bg-[var(--primary-hover)]/40',
+          t.overdue ? 'bg-red-50 text-red-800 hover:bg-red-100 dark:bg-red-950/50 dark:text-red-200' : 'bg-[var(--muted)] hover:bg-[var(--primary)]/15 dark:hover:bg-[var(--primary)]/25',
           done && 'opacity-60 line-through',
           draggable && 'cursor-grab active:cursor-grabbing',
           dragging?.id === t.id && 'opacity-40',
@@ -274,7 +274,7 @@ export default function TaskCalendarPage() {
                     'group relative cursor-pointer border-b border-r p-1 transition-colors [&:nth-child(7n)]:border-r-0',
                     mode === 'week' ? 'min-h-[24rem]' : 'min-h-[6.5rem]',
                     !inMonth && 'bg-[var(--muted)]/40',
-                    overDay === d && 'bg-[var(--primary)] ring-2 ring-inset ring-[var(--primary)] dark:bg-[var(--primary)]/40',
+                    overDay === d && 'bg-[var(--primary)]/10 ring-2 ring-inset ring-[var(--primary)] dark:bg-[var(--primary)]/20',
                     'hover:bg-[var(--muted)]/50',
                   )}
                 >

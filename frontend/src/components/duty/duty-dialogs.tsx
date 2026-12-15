@@ -969,22 +969,22 @@ export function QuickCreateNextPeriodDialog({
     >
       <div className="space-y-4">
         {/* Banner tóm tắt tuần mới */}
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--primary)]/80 p-4 dark:border-[var(--border)] dark:bg-[var(--primary)]/40">
+        <div className="rounded-xl border border-[var(--primary)]/30 bg-[var(--primary)]/10 p-4 dark:border-[var(--primary)]/30 dark:bg-[var(--primary)]/20">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold text-sm shadow">
                 {data.week}
               </span>
               <div>
-                <h4 className="font-bold text-[var(--primary)] dark:text-[var(--primary)]">{data.name}</h4>
-                <p className="text-xs text-[var(--primary)] dark:text-[var(--primary)]">
+                <h4 className="font-bold text-[var(--primary-hover)] dark:text-[var(--primary)]">{data.name}</h4>
+                <p className="text-xs text-[var(--primary-hover)] dark:text-[var(--primary)]">
                   {fmtDate(data.startDate)} (Thứ 2) → {fmtDate(data.endDate)} (Chủ nhật) · 7 ngày trọn vẹn
                 </p>
               </div>
             </div>
             <Badge tone="info">Tuần {data.week}/{data.year}</Badge>
           </div>
-          <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-[var(--primary)] dark:text-[var(--primary)] pt-2 border-t border-[var(--border)]/60 dark:border-[var(--border)]/60">
+          <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-[var(--primary-hover)] dark:text-[var(--primary)] pt-2 border-t border-[var(--border)]/60 dark:border-[var(--border)]/60">
             <div>
               <span className="opacity-75">Mốc chốt tự động:</span>{" "}
               <strong className="font-semibold">{fmtDateTime(data.lockAt)}</strong>
@@ -1007,7 +1007,7 @@ export function QuickCreateNextPeriodDialog({
               onClick={() => setMode("copy")}
               className={`cursor-pointer rounded-xl border p-3.5 transition-all ${
                 mode === "copy"
-                  ? "border-[var(--border)] bg-[var(--primary)]/40 ring-1 ring-[var(--primary)] dark:bg-[var(--primary)]/30"
+                  ? "border-[var(--primary)]/40 bg-[var(--primary)]/10 ring-1 ring-[var(--primary)] dark:bg-[var(--primary)]/20"
                   : "hover:bg-[var(--accent)]"
               }`}
             >
@@ -1045,7 +1045,7 @@ export function QuickCreateNextPeriodDialog({
             onClick={() => setMode("empty")}
             className={`cursor-pointer rounded-xl border p-3.5 transition-all ${
               mode === "empty"
-                ? "border-[var(--border)] bg-[var(--primary)]/40 ring-1 ring-[var(--primary)] dark:bg-[var(--primary)]/30"
+                ? "border-[var(--primary)]/40 bg-[var(--primary)]/10 ring-1 ring-[var(--primary)] dark:bg-[var(--primary)]/20"
                 : "hover:bg-[var(--accent)]"
             }`}
           >

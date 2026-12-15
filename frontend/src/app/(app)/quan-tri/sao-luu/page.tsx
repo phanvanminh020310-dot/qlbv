@@ -575,7 +575,7 @@ function DetailBody({
         </div>
       </div>
       {detail.storage.included ? (
-        <div className="rounded-lg border border-[var(--border)]/70 bg-[var(--primary)] p-2 text-xs text-[var(--primary)] dark:bg-[var(--primary)]/40 dark:text-[var(--primary)]">
+        <div className="rounded-lg border border-[var(--primary)]/30 bg-[var(--primary)]/10 p-2 text-xs text-[var(--foreground)] dark:bg-[var(--primary)]/20">
           Bộ đầy đủ: CSDL ({formatSize(detail.databaseSize)}) và tệp lưu trữ ({formatSize(detail.storage.size)}) gồm file HSBA, phông tải lên và ảnh khuôn mặt.
         </div>
       ) : (
