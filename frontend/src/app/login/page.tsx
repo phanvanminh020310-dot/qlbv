@@ -75,7 +75,7 @@ export default function LoginPage() {
                 autoComplete="username"
                 required
                 autoFocus
-                className="h-9 rounded border border-[var(--login-input-border)] bg-[var(--login-input-background)] px-3 pl-9 text-[13px] leading-[1.4286] shadow-none transition-[border-color,box-shadow] duration-150 placeholder:text-[var(--login-placeholder)] hover:border-[var(--login-input-icon)] focus-visible:border-[var(--login-primary)] focus-visible:shadow-[0_0_0_3px_var(--login-ring)] focus-visible:!ring-0"
+                className="h-9 rounded border !border-[var(--login-input-border)] bg-[var(--login-input-background)] px-3 pl-9 text-[13px] leading-[1.4286] shadow-none transition-[border-color,box-shadow] duration-150 placeholder:text-[var(--login-placeholder)] not-focus:hover:!border-[var(--login-input-icon)] focus:!border-[var(--login-primary)] focus:shadow-[0_0_0_3px_var(--login-ring)] focus:outline-none focus-visible:!ring-0"
               />
             </div>
           </div>
@@ -92,7 +92,7 @@ export default function LoginPage() {
                 placeholder="••••••••"
                 autoComplete="current-password"
                 required
-                className="h-9 rounded border border-[var(--login-input-border)] bg-[var(--login-input-background)] px-3 pl-9 text-[13px] leading-[1.4286] shadow-none transition-[border-color,box-shadow] duration-150 placeholder:text-[var(--login-placeholder)] hover:border-[var(--login-input-icon)] focus-visible:border-[var(--login-primary)] focus-visible:shadow-[0_0_0_3px_var(--login-ring)] focus-visible:!ring-0"
+                className="h-9 rounded border !border-[var(--login-input-border)] bg-[var(--login-input-background)] px-3 pl-9 text-[13px] leading-[1.4286] shadow-none transition-[border-color,box-shadow] duration-150 placeholder:text-[var(--login-placeholder)] not-focus:hover:!border-[var(--login-input-icon)] focus:!border-[var(--login-primary)] focus:shadow-[0_0_0_3px_var(--login-ring)] focus:outline-none focus-visible:!ring-0"
               />
             </div>
           </div>
