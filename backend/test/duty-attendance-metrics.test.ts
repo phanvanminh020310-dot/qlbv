@@ -37,11 +37,12 @@ const weekdayWeek = ['2026-08-03', '2026-08-04', '2026-08-05', '2026-08-06', '20
 test('danh sách biến: đổi tên nghỉ bù trực, bỏ nghỉ tăng cường; mã cũ vẫn được nhận để công thức cũ không lỗi', () => {
   const shown = ATTENDANCE_SYSTEM_METRICS.map((metric) => metric.key as string);
   for (const key of ['SYS_NGHI_BU_TRUC_NGAY_THUONG', 'SYS_NGHI_BU_TRUC_NGAY_NGHI', 'SYS_NGHI_BU_TRUC_NGAY_LE', 'SYS_TANG_CUONG_NGAY_THUONG', 'SYS_TANG_CUONG_NGAY_NGHI', 'SYS_TANG_CUONG_NGAY_LE']) assert.ok(shown.includes(key), key);
-  for (const key of ['SYS_NGHI_TRUC_NGAY_THUONG', 'SYS_NGHI_TANG_CUONG_NGAY_THUONG', 'SYS_NGHI_TANG_CUONG_NGAY_NGHI', 'SYS_NGHI_TANG_CUONG_NGAY_LE', 'SYS_CON_DUOC_BU']) {
+  for (const key of ['SYS_NGHI_TRUC_NGAY_THUONG', 'SYS_NGHI_TANG_CUONG_NGAY_THUONG', 'SYS_NGHI_TANG_CUONG_NGAY_NGHI', 'SYS_NGHI_TANG_CUONG_NGAY_LE', 'SYS_CON_DUOC_BU', 'SYS_LAM_THEO_NGAY_LE']) {
     assert.equal(shown.includes(key), false, `${key} không còn hiển thị`);
     assert.ok(ATTENDANCE_SYSTEM_METRIC_KEYS.has(key), `${key} vẫn được nhận trong công thức cũ`);
   }
   assert.equal(ATTENDANCE_SYSTEM_METRICS.find((m) => m.key === 'SYS_NGHI_BU_TRUC_NGAY_LE')?.label, 'Nghỉ bù trực ngày lễ');
+  assert.equal(ATTENDANCE_SYSTEM_METRICS.find((m) => m.key === 'SYS_LAM_THEM_NGAY_LE')?.label, 'Làm thêm ngày lễ');
 });
 
 test('chỉ Trực đơn độc cấp nghỉ bù; Trực ghép vẫn vào tổng Trực nhưng bị loại khỏi biến làm thêm', () => {
@@ -448,4 +449,73 @@ test('ngày còn nhập được nghỉ bù (cho giao diện): báo ca Trực s�
   const used = attendanceRestCredits({ codes, isWorkingDay: isAugustWorkingDay, entries: [{ date: '2026-07-31', code: 'T' }, { date: '2026-08-06', code: 'NB' }], dates });
   assert.deepEqual(Object.keys(used), ['2026-08-06'], 'đã dùng ở 06/08: chỉ còn đổi NB ↔ NB2 ngày đó; ngày trước đó cũng không mở vì sẽ làm 06/08 mất căn cứ');
   assert.deepEqual(attendanceRestCredits({ codes, entries: [], dates }), {});
+});
+
+test('làm thêm ngày thường trừ cả NB2 nghỉ bù cho ca Trực tháng trước: (1 − 0,5 − 0,5) ÷ 2 = 0', () => {
+  // Tháng cũ: ca Trực cuối cùng Thứ Hai 30/11/2026 (đã chốt tháng 11). Tháng 12: Thứ Ba 01/12 NB2 (bù ca tháng cũ),
+  // Thứ Tư 02/12 T, Thứ Năm 03/12 NB2 (bù ca 02/12).
+  const result = calculateAttendanceMetrics({
+    monthDates: monthDates('2026-12'), holidayDates: [], codes,
+    entries: [
+      { date: '2026-11-30', code: 'T' },
+      { date: '2026-12-01', code: 'NB2' },
+      { date: '2026-12-02', code: 'T' },
+      { date: '2026-12-03', code: 'NB2' },
+    ],
+  });
+  assert.equal(result.values.SYS_TRUC_NGAY_THUONG, 1);
+  assert.equal(result.values.SYS_NGHI_BU_TRUC_NGAY_THUONG, 1, 'hai lần NB2 = 1');
+  assert.equal(result.values.SYS_LAM_THEM_NGAY_THUONG, 0, 'không ghép/loại NB2 bù tháng cũ như cách cũ (0,25)');
+  assert.deepEqual(result.warnings, []);
+});
+
+test('làm thêm ngày nghỉ trừ cả nghỉ bù cho ca Trực cuối tuần tháng trước', () => {
+  // Ca Trực cuối cùng tháng 8: Thứ Bảy 29/08/2026. Tháng 9: Thứ Ba 01/09 NB2 (bù ca 29/08),
+  // Thứ Bảy 05/09 T, Thứ Hai 07/09 NB2 (bù ca 05/09).
+  const result = calculateAttendanceMetrics({
+    monthDates: monthDates('2026-09'), holidayDates: [], codes,
+    entries: [
+      { date: '2026-08-29', code: 'T' },
+      { date: '2026-09-01', code: 'NB2' },
+      { date: '2026-09-05', code: 'T' },
+      { date: '2026-09-07', code: 'NB2' },
+    ],
+  });
+  assert.equal(result.values.SYS_TRUC_NGAY_NGHI, 1);
+  assert.equal(result.values.SYS_NGHI_BU_TRUC_NGAY_NGHI, 1);
+  assert.equal(result.values.SYS_LAM_THEM_NGAY_NGHI, 0);
+  assert.deepEqual(result.warnings, []);
+});
+
+test('làm thêm ngày lễ (tên mới SYS_LAM_THEM_NGAY_LE) trừ cả nghỉ bù cho ca Trực lễ tháng trước; tên cũ đồng giá trị', () => {
+  // Ca Trực lễ cuối cùng tháng 8: Thứ Hai 31/08/2026 là ngày lễ. Tháng 9: Thứ Ba 01/09 NB2 (bù ca lễ tháng cũ),
+  // Thứ Bảy 05/09 là ngày lễ có T, Thứ Hai 07/09 NB2 (bù ca lễ 05/09).
+  const result = calculateAttendanceMetrics({
+    monthDates: monthDates('2026-09'), holidayDates: ['2026-08-31', '2026-09-05'], codes,
+    entries: [
+      { date: '2026-08-31', code: 'T' },
+      { date: '2026-09-01', code: 'NB2' },
+      { date: '2026-09-05', code: 'T' },
+      { date: '2026-09-07', code: 'NB2' },
+    ],
+  });
+  assert.equal(result.values.SYS_TRUC_NGAY_LE, 1);
+  assert.equal(result.values.SYS_NGHI_BU_TRUC_NGAY_LE, 1);
+  assert.equal(result.values.SYS_LAM_THEM_NGAY_LE, 0);
+  assert.equal(result.values.SYS_LAM_THEO_NGAY_LE, 0, 'công thức cũ tham chiếu tên cũ vẫn tính đúng');
+  assert.deepEqual(result.warnings, []);
+});
+
+test('làm thêm trong tháng không có bù tháng cũ giữ nguyên như trước; chỉ có nghỉ bù bù tháng cũ thì bằng 0', () => {
+  const half = calculateAttendanceMetrics({ monthDates: monthDates('2026-08'), holidayDates: [], codes, entries: [{ date: '2026-08-03', code: 'T' }, { date: '2026-08-04', code: 'NB2' }] });
+  assert.equal(half.values.SYS_LAM_THEM_NGAY_THUONG, 0.25, '(1 − 0,5) ÷ 2 như trước');
+  const full = calculateAttendanceMetrics({ monthDates: monthDates('2026-08'), holidayDates: [], codes, entries: [{ date: '2026-08-03', code: 'T' }, { date: '2026-08-04', code: 'NB' }] });
+  assert.equal(full.values.SYS_LAM_THEM_NGAY_THUONG, 0);
+  const noDuty = calculateAttendanceMetrics({ monthDates: monthDates('2026-08'), holidayDates: [], codes, entries: [{ date: '2026-08-03', code: 'T' }, { date: '2026-08-04', code: 'T' }] });
+  assert.equal(noDuty.values.SYS_LAM_THEM_NGAY_THUONG, 1, '2 ca Trực không nghỉ bù → (2 − 0) ÷ 2');
+  // Chỉ có NB bù ca Trực cuối tháng trước, tháng này không Trực: (0 − 1) ÷ 2 âm → kẹp tại 0.
+  const onlyRest = calculateAttendanceMetrics({ monthDates: monthDates('2026-12'), holidayDates: [], codes, entries: [{ date: '2026-11-30', code: 'T' }, { date: '2026-12-01', code: 'NB' }] });
+  assert.equal(onlyRest.values.SYS_TRUC_NGAY_THUONG, 0);
+  assert.equal(onlyRest.values.SYS_NGHI_BU_TRUC_NGAY_THUONG, 1);
+  assert.equal(onlyRest.values.SYS_LAM_THEM_NGAY_THUONG, 0, 'làm thêm không âm');
 });

@@ -23,9 +23,9 @@ export const ATTENDANCE_SYSTEM_METRICS = [
   { key: 'SYS_TRUC_NGAY_THUONG', label: 'Trực ngày thường', description: 'Ký hiệu vai trò Trực vào ngày làm việc.' },
   { key: 'SYS_TRUC_NGAY_NGHI', label: 'Trực ngày nghỉ', description: 'Ký hiệu vai trò Trực vào Thứ Bảy/Chủ nhật không phải ngày lễ.' },
   { key: 'SYS_TRUC_NGAY_LE', label: 'Trực ngày lễ', description: 'Ký hiệu vai trò Trực vào ngày lễ; ngày lễ luôn ưu tiên hơn cuối tuần.' },
-  { key: 'SYS_LAM_THEM_NGAY_THUONG', label: 'Làm thêm ngày thường', description: '(Ca Trực đơn độc ngày thường − nghỉ bù được ghép vào các ca Trực đơn độc ngày thường) ÷ 2.' },
-  { key: 'SYS_LAM_THEM_NGAY_NGHI', label: 'Làm thêm ngày nghỉ', description: '(Ca Trực đơn độc ngày nghỉ − nghỉ bù được ghép vào các ca Trực đơn độc ngày nghỉ) ÷ 2.' },
-  { key: 'SYS_LAM_THEO_NGAY_LE', label: 'Làm theo ngày lễ', description: '(Ca Trực đơn độc ngày lễ − nghỉ bù được ghép vào các ca Trực đơn độc ngày lễ) ÷ 2.' },
+  { key: 'SYS_LAM_THEM_NGAY_THUONG', label: 'Làm thêm ngày thường', description: '(Ca Trực đơn độc ngày thường trong tháng − nghỉ bù trực ngày thường trong tháng, kể cả nghỉ bù cho ca Trực tháng trước) ÷ 2.' },
+  { key: 'SYS_LAM_THEM_NGAY_NGHI', label: 'Làm thêm ngày nghỉ', description: '(Ca Trực đơn độc ngày nghỉ trong tháng − nghỉ bù trực ngày nghỉ trong tháng, kể cả nghỉ bù cho ca Trực tháng trước) ÷ 2.' },
+  { key: 'SYS_LAM_THEM_NGAY_LE', label: 'Làm thêm ngày lễ', description: '(Ca Trực đơn độc ngày lễ trong tháng − nghỉ bù trực ngày lễ trong tháng, kể cả nghỉ bù cho ca Trực tháng trước) ÷ 2.' },
   { key: 'SYS_NGHI_BU_TRUC_NGAY_THUONG', label: 'Nghỉ bù trực ngày thường', description: 'Nghỉ bù (NB = 1, NB2 = 0,5…) trong tháng được trừ vào một ca Trực ngày thường — mỗi lần nghỉ bù trừ ca Trực gần nhất còn chưa bù, kể cả ca Trực cuối cùng của tháng trước (trong hạn).' },
   { key: 'SYS_NGHI_BU_TRUC_NGAY_NGHI', label: 'Nghỉ bù trực ngày nghỉ', description: 'Nghỉ bù trong tháng được trừ vào một ca Trực Thứ Bảy/Chủ nhật.' },
   { key: 'SYS_NGHI_BU_TRUC_NGAY_LE', label: 'Nghỉ bù trực ngày lễ', description: 'Nghỉ bù trong tháng được trừ vào một ca Trực ngày lễ.' },
@@ -42,12 +42,14 @@ export const ATTENDANCE_SYSTEM_METRICS = [
  * Mã biến cũ không còn hiển thị nhưng vẫn được tính để công thức/ràng buộc đã lưu không lỗi:
  * - SYS_NGHI_TRUC_NGAY_* là tên cũ của SYS_NGHI_BU_TRUC_NGAY_* (migration 0048 đã đổi trong cấu hình);
  * - SYS_NGHI_TANG_CUONG_NGAY_* luôn bằng 0 (Tăng cường không phát sinh nghỉ bù);
- * - SYS_CON_DUOC_BU = Trực tích lũy − nghỉ bù tích lũy (quy tắc số dư cũ, không còn dùng để chặn).
+ * - SYS_CON_DUOC_BU = Trực tích lũy − nghỉ bù tích lũy (quy tắc số dư cũ, không còn dùng để chặn);
+ * - SYS_LAM_THEO_NGAY_LE là tên cũ của SYS_LAM_THEM_NGAY_LE (migration 0064 đã đổi trong cấu hình).
  */
 export const ATTENDANCE_LEGACY_METRIC_KEYS = [
   'SYS_NGHI_TRUC_NGAY_THUONG', 'SYS_NGHI_TRUC_NGAY_NGHI', 'SYS_NGHI_TRUC_NGAY_LE',
   'SYS_NGHI_TANG_CUONG_NGAY_THUONG', 'SYS_NGHI_TANG_CUONG_NGAY_NGHI', 'SYS_NGHI_TANG_CUONG_NGAY_LE',
   'SYS_CON_DUOC_BU',
+  'SYS_LAM_THEO_NGAY_LE',
 ] as const;
 
 /** Mọi mã biến hệ thống được nhận trong công thức (đang hiển thị + mã cũ tương thích). */
@@ -383,7 +385,6 @@ export function calculateAttendanceMetrics(input: {
   const allocation = allocateAttendanceRest({ codes: input.codes, entries: input.entries, restFilter: isCurrent, isWorkingDay, expiry: input.restExpiry });
   const overtimeDuty = { WEEKDAY: 0, WEEKEND: 0, HOLIDAY: 0 };
   const overtimeRest = { WEEKDAY: 0, WEEKEND: 0, HOLIDAY: 0 };
-  const eligibleCurrentDutyDates = new Set<string>();
   const codesPerDate = new Map<string, Set<string>>();
   for (const entry of input.entries) {
     const set = codesPerDate.get(entry.date) ?? new Set<string>(); set.add(entry.code.toUpperCase()); codesPerDate.set(entry.date, set);
@@ -393,7 +394,6 @@ export function calculateAttendanceMetrics(input: {
     if (code?.calculationRole === 'DUTY' && codesPerDate.get(entry.date)?.size === 1) {
       const kind = attendanceDayClass(entry.date, holidaySet, workdaySet);
       overtimeDuty[kind] += 1;
-      eligibleCurrentDutyDates.add(entry.date);
     }
   }
   for (const day of allocation.days) {
@@ -401,7 +401,9 @@ export function calculateAttendanceMetrics(input: {
     for (const item of day.allocations) {
       const kind = attendanceDayClass(item.dutyDate, holidaySet, workdaySet);
       values[metricKey('SYS_NGHI_BU_TRUC', kind)] += item.paired;
-      if (eligibleCurrentDutyDates.has(item.dutyDate)) overtimeRest[kind] += item.paired;
+      // Làm thêm trừ TOÀN BỘ nghỉ bù trong tháng theo loại ngày của ca Trực được bù — kể cả nghỉ bù cho ca Trực
+      // tháng trước (ca đó đã chốt/tính tiền tháng trước, nhưng lần nghỉ bù vẫn phát sinh ở tháng này).
+      overtimeRest[kind] += item.paired;
     }
     if (day.excess > 0) {
       values.SYS_NGHI_BU_CHUA_GAN += day.excess;
@@ -414,9 +416,10 @@ export function calculateAttendanceMetrics(input: {
         : `Ngày ${formatDay(day.date)}: nghỉ bù nhưng trước đó không có ca Trực nào còn trong hạn — ${restExpiryLabel(input.restExpiry ?? 'MONTH_BRIDGE')}`);
     }
   }
-  values.SYS_LAM_THEM_NGAY_THUONG = (overtimeDuty.WEEKDAY - overtimeRest.WEEKDAY) / 2;
-  values.SYS_LAM_THEM_NGAY_NGHI = (overtimeDuty.WEEKEND - overtimeRest.WEEKEND) / 2;
-  values.SYS_LAM_THEO_NGAY_LE = (overtimeDuty.HOLIDAY - overtimeRest.HOLIDAY) / 2;
+  // Kẹp tại 0: tháng chỉ có nghỉ bù cho ca Trực tháng trước (không Trực) thì làm thêm = 0, không âm.
+  values.SYS_LAM_THEM_NGAY_THUONG = Math.max(0, (overtimeDuty.WEEKDAY - overtimeRest.WEEKDAY) / 2);
+  values.SYS_LAM_THEM_NGAY_NGHI = Math.max(0, (overtimeDuty.WEEKEND - overtimeRest.WEEKEND) / 2);
+  values.SYS_LAM_THEM_NGAY_LE = Math.max(0, (overtimeDuty.HOLIDAY - overtimeRest.HOLIDAY) / 2);
 
   // Ca Trực trong tháng ở khoa này chưa được nghỉ bù (chia theo tỉ lệ nếu ngày đó có ca Trực ở nhiều khoa).
   const currentDuty = new Map<string, number>();
@@ -432,6 +435,8 @@ export function calculateAttendanceMetrics(input: {
   values.SYS_NGHI_TRUC_NGAY_THUONG = values.SYS_NGHI_BU_TRUC_NGAY_THUONG;
   values.SYS_NGHI_TRUC_NGAY_NGHI = values.SYS_NGHI_BU_TRUC_NGAY_NGHI;
   values.SYS_NGHI_TRUC_NGAY_LE = values.SYS_NGHI_BU_TRUC_NGAY_LE;
+  // Tên cũ của biến làm thêm ngày lễ — giữ đồng giá trị cho công thức đã lưu trước khi đổi tên.
+  values.SYS_LAM_THEO_NGAY_LE = values.SYS_LAM_THEM_NGAY_LE;
 
   for (const key of Object.keys(values)) values[key] = rounded(values[key]);
   return { values, warnings };
