@@ -1,13 +1,13 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Copy, Lock, PenLine, Save, Trash2, UserMinus, UserPlus, Users } from 'lucide-react';
+import { AlertTriangle, Building2, CalendarDays, Copy, Lock, PenLine, Save, Trash2, UserCheck, UserMinus, UserPlus, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { PageHeader, StatCard } from '@/components/shared/page-header';
 import { Card, CardBody, EmptyState } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input, Label, Select } from '@/components/ui/input';
+import { SearchSelect } from '@/components/ui/search-select';
 import { PageLoading } from '@/components/ui/page-loading';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -22,13 +22,11 @@ interface AbsenceDraft { category: string; userId: number; detailReason: string 
 function SectionStrip({
   icon,
   title,
-  description,
   actions,
   tone = 'teal',
 }: {
   icon: React.ReactNode;
   title: string;
-  description?: string;
   actions?: React.ReactNode;
   tone?: 'teal' | 'navy';
 }) {
@@ -43,10 +41,7 @@ function SectionStrip({
     >
       <div className="flex min-w-0 items-center gap-3">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/20">{icon}</span>
-        <div className="min-w-0">
-          <div className="text-[15px] font-bold leading-tight">{title}</div>
-          {description ? <div className="mt-0.5 text-[12px] leading-snug text-white/85">{description}</div> : null}
-        </div>
+        <div className="min-w-0 text-[14.5px] font-semibold leading-tight tracking-[-0.1px]">{title}</div>
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-1.5 [&_button]:border-white/50 [&_button]:bg-white/15 [&_button]:text-white [&_button:hover]:bg-white/25">{actions}</div> : null}
     </div>
@@ -183,41 +178,79 @@ export default function NhapQuanSoPage() {
   const chosenIds = new Set(absences.map((a) => a.userId));
   const headcount = new Map((prefillQuery.data?.headcount ?? []).map((h) => [h.employeeTypeId, h.count]));
 
+  const typeName = new Map(day.employeeTypes.map((t) => [t.id, t.name]));
+  const stats = [
+    { label: 'Tổng quân số', value: total, hint: dept.name, icon: <Users className="h-4 w-4" />, chip: 'bg-[var(--primary-lt)] text-[var(--accent-foreground)]' },
+    { label: 'Quân số có mặt', value: present, hint: 'Tự tính, chỉ hiện màn hình', icon: <UserCheck className="h-4 w-4" />, chip: 'bg-[rgb(47_179_68/0.10)] text-[#2b8a3e] dark:bg-[rgb(47_179_68/0.18)] dark:text-[#69db7c]' },
+    { label: 'Vắng', value: absences.length, hint: 'người', icon: <UserMinus className="h-4 w-4" />, chip: 'bg-[rgb(245_159_0/0.12)] text-[#b45309] dark:bg-[rgb(245_159_0/0.18)] dark:text-[#ffd43b]' },
+    {
+      label: 'Trạng thái',
+      value: STATUS_LABEL[dept.status],
+      hint: dept.signedAt ? `${dept.signedName} ký` : day.locked ? 'Ngày đã khóa' : 'Đang mở nhập',
+      icon: <PenLine className="h-4 w-4" />,
+      chip: 'bg-[rgb(6_111_209/0.10)] text-[#066fd1] dark:bg-[rgb(6_111_209/0.18)] dark:text-[#74c0fc]',
+    },
+  ];
+
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="Nhập quân số hôm nay"
-        description="Quân số theo loại nhân viên và danh sách vắng của khoa. Qua ngày hệ thống tự khóa."
-        actions={
-          <>
-            <Input type="date" value={date} max={day.today} onChange={(e) => setDate(e.target.value)} className="w-40" />
-            {day.departments.length > 1 && (
-              <Select
-                value={dept.departmentId}
-                onChange={(e) => setDepartmentId(Number(e.target.value))}
-                className="w-56"
-                aria-label="Khoa/phòng"
-              >
-                {day.departments.map((d) => (
-                  <option key={d.departmentId} value={d.departmentId}>
-                    {d.name}
-                  </option>
-                ))}
-              </Select>
+      <div className="overflow-hidden rounded-[var(--radius-card)] border bg-[var(--card)] shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 pb-3 pt-3.5 sm:px-5">
+          <div className="min-w-0">
+            <div className="text-[10.5px] font-semibold uppercase tracking-[0.6px] text-[var(--accent-foreground)]">
+              Báo cáo khoa · Tổng hợp quân số hằng ngày
+            </div>
+            <h1 className="mt-0.5 text-[17px] font-semibold leading-snug tracking-[-0.2px]">Nhập quân số hôm nay</h1>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--muted-foreground)]">
+              <CalendarDays className="h-4 w-4 text-[var(--accent-foreground)]" />
+              <Input type="date" value={date} max={day.today} onChange={(e) => setDate(e.target.value)} className="h-9 w-40" aria-label="Ngày nhập" />
+            </label>
+            {day.departments.length > 1 ? (
+              <label className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--muted-foreground)]">
+                <Building2 className="h-4 w-4 text-[var(--accent-foreground)]" />
+                <Select
+                  value={dept.departmentId}
+                  onChange={(e) => setDepartmentId(Number(e.target.value))}
+                  className="h-9 w-56"
+                  aria-label="Khoa/phòng"
+                >
+                  {day.departments.map((d) => (
+                    <option key={d.departmentId} value={d.departmentId}>
+                      {d.name}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            ) : (
+              <span className="inline-flex h-9 items-center gap-1.5 rounded border border-[var(--border-light)] bg-[var(--muted)]/60 px-3 text-[13px] font-medium">
+                <Building2 className="h-4 w-4 text-[var(--accent-foreground)]" />
+                {dept.name}
+              </span>
             )}
-          </>
-        }
-      />
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Tổng quân số" value={total} hint={dept.name} />
-        <StatCard label="Quân số có mặt (tự tính)" value={present} hint="Chỉ hiện trên màn hình" />
-        <StatCard label="Vắng" value={absences.length} hint="người" />
-        <StatCard
-          label="Trạng thái"
-          value={STATUS_LABEL[dept.status]}
-          hint={dept.signedAt ? `${dept.signedName} ký` : day.locked ? 'Ngày đã khóa' : 'Đang mở nhập'}
-        />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 border-t border-[var(--border-light)] lg:grid-cols-4">
+          {stats.map((st, i) => (
+            <div
+              key={st.label}
+              className={cn(
+                'flex items-center gap-3 px-4 py-3 sm:px-5',
+                i % 2 === 1 && 'border-l border-[var(--border-light)]',
+                i >= 2 && 'border-t border-[var(--border-light)] lg:border-t-0',
+                i > 0 && 'lg:border-l lg:border-[var(--border-light)]',
+              )}
+            >
+              <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', st.chip)}>{st.icon}</span>
+              <span className="min-w-0">
+                <span className="block text-[10.5px] font-semibold uppercase tracking-[0.5px] text-[var(--text-muted)]">{st.label}</span>
+                <span className="block truncate text-[19px] font-semibold leading-tight tracking-[-0.3px] tabular-nums">{st.value}</span>
+                <span className="block truncate text-[11.5px] text-[var(--muted-foreground)]">{st.hint}</span>
+              </span>
+            </div>
+          ))}
+        </div>
       </div>
 
       {day.locked && (
@@ -244,7 +277,6 @@ export default function NhapQuanSoPage() {
         <SectionStrip
           icon={<Users className="h-5 w-5" />}
           title="1 · Quân số theo loại nhân viên"
-          description="Load từ danh mục loại nhân viên. Tổng tự tính, không nhập tay."
           actions={
             prefillQuery.data?.previousDate ? (
               <Button
@@ -323,7 +355,6 @@ export default function NhapQuanSoPage() {
         <SectionStrip
           icon={<UserMinus className="h-5 w-5" />}
           title="2 · Vắng mặt theo lý do"
-          description="Chỉ chọn nhân viên của khoa mình. Công tác/Đi học/Khác bắt buộc ghi nơi công tác/trường học/lý do chi tiết."
         />
         <CardBody className="grid gap-3 py-4 pl-5 pr-4 sm:pl-7 lg:grid-cols-2 xl:grid-cols-3">
           {day.categories.map((cat, catIndex) => {
@@ -391,27 +422,27 @@ export default function NhapQuanSoPage() {
                   {!readOnly && (
                     <div className="flex items-center gap-2">
                       <UserPlus className="h-4 w-4 shrink-0 text-[var(--accent-foreground)]" />
-                      <Select
+                      <SearchSelect
                         value=""
+                        required
                         aria-label={`Thêm người ${cat.label}`}
-                        onChange={(e) => {
-                          const userId = Number(e.target.value);
+                        placeholder="+ Chọn nhân viên…"
+                        searchPlaceholder="Gõ tên để tìm nhân viên…"
+                        className="h-10 border-dashed font-medium"
+                        options={staff
+                          .filter((st) => !chosenIds.has(st.id))
+                          .map((st) => ({
+                            value: String(st.id),
+                            label: st.fullName,
+                            hint: [st.title, st.employeeTypeId ? typeName.get(st.employeeTypeId) : null].filter(Boolean).join(' · ') || undefined,
+                          }))}
+                        onChange={(v) => {
+                          const userId = Number(v);
                           if (!userId) return;
                           setAbsences((list) => [...list, { category: cat.code, userId, detailReason: '' }]);
                           setDirty(true);
                         }}
-                        className="h-10 w-full border-dashed font-medium"
-                      >
-                        <option value="">+ Chọn nhân viên…</option>
-                        {staff
-                          .filter((s) => !chosenIds.has(s.id))
-                          .map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.fullName}
-                              {s.title ? ` · ${s.title}` : ''}
-                            </option>
-                          ))}
-                      </Select>
+                      />
                     </div>
                   )}
                 </div>
@@ -425,7 +456,6 @@ export default function NhapQuanSoPage() {
         <SectionStrip
           icon={<PenLine className="h-5 w-5" />}
           title="3 · Lưu và ký xác nhận"
-          description="Khoa ký xác nhận trước 8h30 mỗi ngày. Sửa số sau khi ký sẽ làm chữ ký mất hiệu lực."
           tone="navy"
         />
         <CardBody className="space-y-3 py-4 pl-5 pr-4 sm:pl-7">
