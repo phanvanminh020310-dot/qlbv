@@ -123,6 +123,17 @@ export const PERMISSIONS: PermissionSeed[] = [
   P('report.snapshot', 'approve', 'Duyệt báo cáo đã chốt'),
   P('report.snapshot', 'lock', 'Khoá báo cáo đã duyệt'),
 
+  // Tổng hợp quân số hằng ngày
+  P('daily-strength.entry', 'view', 'Xem quân số khoa mình'),
+  P('daily-strength.entry', 'edit', 'Nhập quân số khoa mình'),
+  P('daily-strength.entry', 'sign', 'Ký xác nhận quân số khoa mình'),
+  P('daily-strength.summary', 'view', 'Xem bảng quân số toàn viện'),
+  P('daily-strength.summary', 'edit', 'KHTH sửa trực tiếp quân số sau khóa'),
+  P('daily-strength.day', 'unlock', 'Mở khóa tạm quân số ngày đã qua'),
+  P('daily-strength.day', 'confirm', 'KHTH xác nhận tổng hợp quân số ngày'),
+  P('daily-strength.config', 'manage', 'Cấu hình cột quân số'),
+  P('daily-strength', 'export', 'Xuất Excel/in quân số hằng ngày'),
+
   // Thiết kế bản in
   P('print.template', 'view', 'Xem mẫu in'),
   P('print.template', 'create', 'Thêm mẫu in'),
@@ -256,6 +267,7 @@ export const ROLES: RoleSeed[] = [
     color: '#ea580c',
     isSystem: true,
     permissions: [
+      'daily-strength.summary.view', 'daily-strength.config.manage', 'daily-strength.export',
       'duty.view', 'duty.catalog.manage',
       // Tổng quan & Studio (thiết kế trang cho cả hệ thống dùng)
       'dashboard.view', 'dashboard.view-all',
@@ -305,6 +317,7 @@ export const ROLES: RoleSeed[] = [
     color: '#be185d',
     isSystem: true,
     permissions: [
+      'daily-strength.summary.view', 'daily-strength.export',
       'duty.view',
       'dashboard.view', 'dashboard.view-all',
       'studio.dashboard.view', 'studio.report.view',
@@ -336,6 +349,7 @@ export const ROLES: RoleSeed[] = [
     color: '#2563eb',
     isSystem: true,
     permissions: [
+      'daily-strength.summary.view', 'daily-strength.summary.edit', 'daily-strength.day.unlock', 'daily-strength.day.confirm', 'daily-strength.config.manage', 'daily-strength.export',
       'duty.view', 'duty.manage', 'duty.manage-all', 'duty.period.manage', 'duty.swap.approve', 'duty.exception.resolve', 'duty.export',
       'dashboard.view', 'dashboard.view-all',
       'studio.dashboard.view', 'studio.report.view',
@@ -420,6 +434,7 @@ export const ROLES: RoleSeed[] = [
     color: '#7c3aed',
     isSystem: true,
     permissions: [
+      'daily-strength.entry.view', 'daily-strength.entry.edit', 'daily-strength.entry.sign', 'daily-strength.export',
       'duty.view',
       'dashboard.view',
       'studio.dashboard.view', 'studio.report.view',
@@ -469,6 +484,7 @@ export const ROLES: RoleSeed[] = [
     color: '#65a30d',
     isSystem: true,
     permissions: [
+      'daily-strength.entry.view', 'daily-strength.entry.edit',
       'dashboard.view',
       'studio.dashboard.view', 'studio.report.view',
       'report.entry.view', 'report.entry.update',
@@ -485,6 +501,7 @@ export const ROLES: RoleSeed[] = [
     color: '#64748b',
     isSystem: true,
     permissions: [
+      'daily-strength.entry.view',
       'dashboard.view',
       'studio.dashboard.view', 'studio.report.view',
       'report.view.view',
@@ -504,6 +521,7 @@ export const ROLES: RoleSeed[] = [
     color: '#0891b2',
     isSystem: true,
     permissions: [
+      'daily-strength.summary.view', 'daily-strength.day.unlock',
       'duty.view', 'duty.manage', 'duty.manage-all', 'duty.period.manage',
       'duty.catalog.manage', 'duty.swap.approve', 'duty.exception.resolve', 'duty.export',
       'staff-learning.view', 'staff-learning.export',

@@ -114,11 +114,27 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Báo cáo khoa',
     icon: BarChart3,
     items: [
-      { href: '/bao-cao/nhap-lieu', label: 'Nhập số liệu', icon: FileSpreadsheet, permission: 'report.entry.view' },
-      { href: '/bao-cao', label: 'Xem báo cáo', icon: BarChart3, permission: 'report.view.view' },
-      { href: '/bao-cao/tong-hop', label: 'Tổng hợp toàn viện', icon: Activity, permission: 'report.summary.view' },
-      { href: '/bao-cao/mau', label: 'Mẫu báo cáo', icon: FileText, permission: 'report.template.view' },
-      { href: '/bao-cao/tuy-bien', label: 'Báo cáo tuỳ biến', icon: SlidersHorizontal, permission: 'studio.report.view' },
+      {
+        label: 'Báo cáo tuần',
+        icon: FileSpreadsheet,
+        children: [
+          { href: '/bao-cao/nhap-lieu', label: 'Nhập số liệu', icon: FileSpreadsheet, permission: 'report.entry.view' },
+          { href: '/bao-cao', label: 'Xem báo cáo', icon: BarChart3, permission: 'report.view.view' },
+          { href: '/bao-cao/tong-hop', label: 'Tổng hợp toàn viện', icon: Activity, permission: 'report.summary.view' },
+          { href: '/bao-cao/mau', label: 'Mẫu báo cáo', icon: FileText, permission: 'report.template.view' },
+          { href: '/bao-cao/tuy-bien', label: 'Báo cáo tuỳ biến', icon: SlidersHorizontal, permission: 'studio.report.view' },
+        ],
+      },
+      {
+        label: 'Tổng hợp quân số hằng ngày',
+        icon: Users,
+        children: [
+          { href: '/bao-cao/quan-so/nhap', label: 'Nhập quân số hôm nay', icon: PenLine, anyPermissions: ['daily-strength.entry.view', 'daily-strength.entry.edit'] },
+          { href: '/bao-cao/quan-so/tong-hop', label: 'Bảng tổng hợp toàn viện', icon: BarChart3, permission: 'daily-strength.summary.view' },
+          { href: '/bao-cao/quan-so/lich-su', label: 'Lịch sử theo ngày', icon: History, anyPermissions: ['daily-strength.entry.view', 'daily-strength.summary.view'] },
+          { href: '/bao-cao/quan-so/cau-hinh', label: 'Cấu hình cột', icon: Settings2, permission: 'daily-strength.config.manage' },
+        ],
+      },
     ],
   },
   {

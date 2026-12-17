@@ -29,6 +29,7 @@ import { SchedulerModule } from './modules/scheduler/scheduler.module';
 import { PrintingModule } from './modules/printing/printing.module';
 import { HsbaModule } from './modules/hsba/hsba.module';
 import { ReportsModule } from './modules/reports/reports.module';
+import { DailyStrengthModule } from './modules/daily-strength/daily-strength.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { NotifyChannelsModule } from './modules/notify-channels/notify-channels.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
@@ -83,6 +84,7 @@ const envFile = [
     PrintingModule,
     HsbaModule,
     ReportsModule,
+    DailyStrengthModule,
     NotificationsModule,
     NotifyChannelsModule,
     DashboardModule,

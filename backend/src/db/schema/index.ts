@@ -6,6 +6,7 @@ export * from './org';
 export * from './system';
 export * from './hsba';
 export * from './reports';
+export * from './daily-strength';
 export * from './printing';
 export * from './ops';
 export * from './assets';

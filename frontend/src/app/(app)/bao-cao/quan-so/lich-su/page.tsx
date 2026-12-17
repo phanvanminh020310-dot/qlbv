@@ -1,0 +1,107 @@
+'use client';
+
+import { useQuery } from '@tanstack/react-query';
+import Link from 'next/link';
+import { useMemo, useState } from 'react';
+import { PageHeader } from '@/components/shared/page-header';
+import { Card, EmptyState } from '@/components/ui/card';
+import { Input, Label } from '@/components/ui/input';
+import { PageLoading } from '@/components/ui/page-loading';
+import { TableWrap, Td, Th, Tr } from '@/components/ui/table';
+import { apiFetch } from '@/lib/api';
+import { formatDate, todayISO } from '@/lib/utils';
+
+interface HistoryRow {
+  reportDate: string;
+  confirmedName: string;
+  total: number;
+  entered: number;
+  signed: number;
+}
+
+function daysAgo(n: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Lịch sử quân số theo ngày + xu hướng 30 ngày. */
+export default function LichSuQuanSoPage() {
+  const [from, setFrom] = useState(daysAgo(29));
+  const [to, setTo] = useState(todayISO());
+  const { data, isLoading } = useQuery({
+    queryKey: ['daily-strength-history', from, to],
+    queryFn: () => apiFetch<HistoryRow[]>(`/daily-strength/history?from=${from}&to=${to}`),
+  });
+  const max = useMemo(() => Math.max(1, ...(data ?? []).map((r) => r.total)), [data]);
+
+  if (isLoading) return <PageLoading label="Đang tải lịch sử quân số…" />;
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title="Lịch sử quân số theo ngày"
+        description="Tra cứu tổng quân số, số khoa đã nhập/đã ký và xác nhận của KHTH."
+        actions={
+          <>
+            <div>
+              <Label htmlFor="from">Từ ngày</Label>
+              <Input id="from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" />
+            </div>
+            <div>
+              <Label htmlFor="to">Đến ngày</Label>
+              <Input id="to" type="date" value={to} max={todayISO()} onChange={(e) => setTo(e.target.value)} className="w-40" />
+            </div>
+          </>
+        }
+      />
+      {!data?.length ? (
+        <EmptyState title="Chưa có dữ liệu quân số trong khoảng này" description="Hệ thống bắt đầu nhập mới từ ngày chạy chính thức, không nhập bù sổ cũ." />
+      ) : (
+        <Card>
+          <div className="flex h-28 items-end gap-1 overflow-x-auto p-4" aria-label="Xu hướng tổng quân số">
+            {[...data].reverse().map((r) => (
+              <div key={r.reportDate} className="flex min-w-6 flex-1 flex-col items-center gap-1" title={`${formatDate(r.reportDate)}: ${r.total}`}>
+                <div
+                  className="w-full rounded-t bg-[var(--primary)]"
+                  style={{ height: `${Math.max(4, (r.total / max) * 80)}px` }}
+                />
+                <span className="text-[10px] text-muted-foreground">{r.reportDate.slice(8)}/{r.reportDate.slice(5, 7)}</span>
+              </div>
+            ))}
+          </div>
+          <TableWrap>
+            <table className="w-full">
+              <thead>
+                <tr>
+                  <Th>Ngày</Th>
+                  <Th>Tổng quân số</Th>
+                  <Th>Khoa đã nhập</Th>
+                  <Th>Khoa đã ký</Th>
+                  <Th>KHTH xác nhận</Th>
+                  <Th></Th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.map((r) => (
+                  <Tr key={r.reportDate}>
+                    <Td>{formatDate(r.reportDate)}</Td>
+                    <Td className="font-semibold tabular-nums">{r.total}</Td>
+                    <Td className="tabular-nums">{r.entered}</Td>
+                    <Td className="tabular-nums">{r.signed}</Td>
+                    <Td>{r.confirmedName || '—'}</Td>
+                    <Td>
+                      <Link className="text-[var(--accent-foreground)] underline" href={`/bao-cao/quan-so/tong-hop?date=${r.reportDate}`}>
+                        Xem bảng
+                      </Link>
+                    </Td>
+                  </Tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+        </Card>
+      )}
+    </div>
+  );
+}
