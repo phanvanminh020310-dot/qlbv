@@ -1,11 +1,11 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Copy, Lock, PenLine, Save, Trash2, UserPlus } from 'lucide-react';
+import { AlertTriangle, Copy, Lock, PenLine, Save, Trash2, UserMinus, UserPlus, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { PageHeader, StatCard } from '@/components/shared/page-header';
-import { Badge, Card, CardBody, CardHeader, EmptyState } from '@/components/ui/card';
+import { Card, CardBody, EmptyState } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input, Label, Select } from '@/components/ui/input';
 import { PageLoading } from '@/components/ui/page-loading';
@@ -17,6 +17,53 @@ import { cn, todayISO } from '@/lib/utils';
 
 interface Staff { id: number; fullName: string; title: string; employeeTypeId: number | null }
 interface AbsenceDraft { category: string; userId: number; detailReason: string }
+
+/** Dải tiêu đề phân đoạn màu nổi bật (token Gentelella) để tách rõ tiêu đề khỏi nội dung nhập. */
+function SectionStrip({
+  icon,
+  title,
+  description,
+  actions,
+  tone = 'teal',
+}: {
+  icon: React.ReactNode;
+  title: string;
+  description?: string;
+  actions?: React.ReactNode;
+  tone?: 'teal' | 'navy';
+}) {
+  return (
+    <div
+      className={cn(
+        'flex flex-wrap items-center justify-between gap-3 rounded-t-[var(--radius-card)] px-4 py-3 text-white',
+        tone === 'teal'
+          ? 'bg-gradient-to-r from-[#0f766e] via-[#12876f] to-[#1abb9c]'
+          : 'bg-gradient-to-r from-[#1a2332] to-[#2b3a52]',
+      )}
+    >
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/20">{icon}</span>
+        <div className="min-w-0">
+          <div className="text-[15px] font-bold leading-tight">{title}</div>
+          {description ? <div className="mt-0.5 text-[12px] leading-snug text-white/85">{description}</div> : null}
+        </div>
+      </div>
+      {actions ? <div className="flex flex-wrap items-center gap-1.5 [&_button]:border-white/50 [&_button]:bg-white/15 [&_button]:text-white [&_button:hover]:bg-white/25">{actions}</div> : null}
+    </div>
+  );
+}
+
+/** Màu phân biệt từng nhóm lý do vắng: viền trái + nền nhạt + badge đặc. */
+const CATEGORY_TONES = [
+  { bar: 'border-l-[#1abb9c]', chip: 'bg-[#12876f]', head: 'bg-[rgb(26_187_156/0.08)] dark:bg-[rgb(26_187_156/0.14)]' },
+  { bar: 'border-l-[#066fd1]', chip: 'bg-[#066fd1]', head: 'bg-[rgb(6_111_209/0.07)] dark:bg-[rgb(6_111_209/0.16)]' },
+  { bar: 'border-l-[#f59f00]', chip: 'bg-[#b45309]', head: 'bg-[rgb(245_159_0/0.09)] dark:bg-[rgb(245_159_0/0.16)]' },
+  { bar: 'border-l-[#7048e8]', chip: 'bg-[#7048e8]', head: 'bg-[rgb(112_72_232/0.07)] dark:bg-[rgb(112_72_232/0.18)]' },
+  { bar: 'border-l-[#d63939]', chip: 'bg-[#d63939]', head: 'bg-[rgb(214_57_57/0.06)] dark:bg-[rgb(214_57_57/0.16)]' },
+  { bar: 'border-l-[#2fb344]', chip: 'bg-[#2b8a3e]', head: 'bg-[rgb(47_179_68/0.07)] dark:bg-[rgb(47_179_68/0.16)]' },
+  { bar: 'border-l-[#e8590c]', chip: 'bg-[#d9480f]', head: 'bg-[rgb(232_89_12/0.07)] dark:bg-[rgb(232_89_12/0.16)]' },
+  { bar: 'border-l-[#1098ad]', chip: 'bg-[#0b7285]', head: 'bg-[rgb(16_152_173/0.07)] dark:bg-[rgb(16_152_173/0.16)]' },
+];
 
 /** Màn nhập quân số của khoa — ưu tiên điện thoại, số theo loại nhân viên + vắng chọn theo người. */
 export default function NhapQuanSoPage() {
@@ -193,9 +240,10 @@ export default function NhapQuanSoPage() {
         </div>
       )}
 
-      <Card>
-        <CardHeader
-          title="Quân số theo loại nhân viên"
+      <Card className="overflow-hidden">
+        <SectionStrip
+          icon={<Users className="h-5 w-5" />}
+          title="1 · Quân số theo loại nhân viên"
           description="Load từ danh mục loại nhân viên. Tổng tự tính, không nhập tay."
           actions={
             prefillQuery.data?.previousDate ? (
@@ -217,15 +265,20 @@ export default function NhapQuanSoPage() {
             ) : undefined
           }
         />
-        <CardBody>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        <CardBody className="py-4 pl-5 pr-4 sm:pl-7">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
             {day.employeeTypes.map((t) => {
               const actual = headcount.get(t.id);
               const declared = Number.parseInt(quantities[t.id] ?? '0', 10) || 0;
               const mismatch = actual !== undefined && actual !== declared;
               return (
-                <div key={t.id}>
-                  <Label htmlFor={`qty-${t.id}`}>{t.name}</Label>
+                <div
+                  key={t.id}
+                  className="rounded-lg border border-[var(--border-light)] bg-[var(--muted)]/60 p-2.5 dark:bg-white/[0.03]"
+                >
+                  <Label htmlFor={`qty-${t.id}`} className="mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-[var(--accent-foreground)]">
+                    {t.name}
+                  </Label>
                   <Input
                     id={`qty-${t.id}`}
                     type="number"
@@ -237,7 +290,7 @@ export default function NhapQuanSoPage() {
                       setQuantities((q) => ({ ...q, [t.id]: e.target.value }));
                       setDirty(true);
                     }}
-                    className={cn('text-lg font-semibold', mismatch && 'border-amber-400')}
+                    className={cn('h-11 text-center text-xl font-bold tabular-nums', mismatch && 'border-amber-400')}
                   />
                   {actual !== undefined && (
                     <p className={cn('mt-1 text-xs', mismatch ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}>
@@ -249,35 +302,63 @@ export default function NhapQuanSoPage() {
               );
             })}
           </div>
-          <p className="mt-3 text-sm font-semibold">
-            Tổng quân số: <span className="text-base text-[var(--accent-foreground)]">{total}</span>
-            <span className="ml-3 font-normal text-muted-foreground">Có mặt (tự tính): {present}</span>
-          </p>
+          <div className="mt-3 flex flex-wrap items-stretch gap-3">
+            <div className="flex items-center gap-3 rounded-lg bg-[#12876f] px-4 py-2.5 text-white">
+              <span className="text-[12px] font-semibold uppercase tracking-wide text-white/85">Tổng quân số</span>
+              <span className="text-2xl font-bold leading-none tabular-nums">{total}</span>
+            </div>
+            <div className="flex items-center gap-3 rounded-lg border border-[rgb(26_187_156/0.35)] bg-[var(--primary-lt)] px-4 py-2.5">
+              <span className="text-[12px] font-semibold uppercase tracking-wide text-[var(--accent-foreground)]">Có mặt (tự tính)</span>
+              <span className="text-2xl font-bold leading-none tabular-nums text-[var(--accent-foreground)]">{present}</span>
+            </div>
+            <div className="flex items-center gap-3 rounded-lg border border-[var(--border-light)] bg-[var(--muted)] px-4 py-2.5">
+              <span className="text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">Vắng</span>
+              <span className="text-2xl font-bold leading-none tabular-nums">{absences.length}</span>
+            </div>
+          </div>
         </CardBody>
       </Card>
 
-      <Card>
-        <CardHeader
-          title="Vắng mặt theo lý do"
+      <Card className="overflow-hidden">
+        <SectionStrip
+          icon={<UserMinus className="h-5 w-5" />}
+          title="2 · Vắng mặt theo lý do"
           description="Chỉ chọn nhân viên của khoa mình. Công tác/Đi học/Khác bắt buộc ghi nơi công tác/trường học/lý do chi tiết."
         />
-        <CardBody className="space-y-4">
-          {day.categories.map((cat) => {
+        <CardBody className="grid gap-3 py-4 pl-5 pr-4 sm:pl-7 lg:grid-cols-2 xl:grid-cols-3">
+          {day.categories.map((cat, catIndex) => {
             const rows = absences.filter((a) => a.category === cat.code);
+            const tone = CATEGORY_TONES[catIndex % CATEGORY_TONES.length];
             return (
-              <div key={cat.code}>
-                <div className="mb-1.5 flex items-center gap-2">
-                  <span className="text-sm font-medium">{cat.label}</span>
-                  <Badge>{rows.length}</Badge>
+              <section
+                key={cat.code}
+                className={cn('overflow-hidden rounded-lg border border-[var(--border-light)] border-l-4 bg-[var(--card)]', tone.bar)}
+              >
+                <div className={cn('flex items-center justify-between gap-2 px-3 py-2', tone.head)}>
+                  <span className="text-[13.5px] font-bold">{cat.label}</span>
+                  <span
+                    className={cn(
+                      'inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-[12px] font-bold tabular-nums text-white',
+                      rows.length > 0 ? tone.chip : 'bg-[#9ba5b1] dark:bg-white/20',
+                    )}
+                    aria-label={`${rows.length} người`}
+                  >
+                    {rows.length}
+                  </span>
                 </div>
-                <div className="space-y-2">
+                <div className="space-y-2 p-3">
                   {rows.map((row) => {
                     const person = staff.find((s) => s.id === row.userId);
                     return (
-                      <div key={row.userId} className="flex flex-wrap items-center gap-2">
-                        <span className="min-w-40 text-sm font-medium">
+                      <div
+                        key={row.userId}
+                        className="flex flex-wrap items-center gap-2 rounded-md bg-[var(--muted)]/70 px-2.5 py-2 dark:bg-white/[0.04]"
+                      >
+                        <span className="min-w-36 flex-1 text-[13px] font-semibold leading-snug">
                           {person?.fullName ?? `#${row.userId}`}
-                          {person?.title ? <span className="font-normal text-muted-foreground"> · {person.title}</span> : null}
+                          {person?.title ? (
+                            <span className="block text-[11.5px] font-normal text-muted-foreground">{person.title}</span>
+                          ) : null}
                         </span>
                         <Input
                           value={row.detailReason}
@@ -289,11 +370,12 @@ export default function NhapQuanSoPage() {
                             );
                             setDirty(true);
                           }}
-                          className="min-w-52 flex-1"
+                          className="h-9 min-w-44 flex-[2]"
                         />
                         <Button
                           variant="ghost"
                           size="sm"
+                          className="h-9 w-9 shrink-0 p-0 text-red-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10"
                           disabled={readOnly}
                           aria-label="Xóa người vắng"
                           onClick={() => {
@@ -308,7 +390,7 @@ export default function NhapQuanSoPage() {
                   })}
                   {!readOnly && (
                     <div className="flex items-center gap-2">
-                      <UserPlus className="h-4 w-4 text-muted-foreground" />
+                      <UserPlus className="h-4 w-4 shrink-0 text-[var(--accent-foreground)]" />
                       <Select
                         value=""
                         aria-label={`Thêm người ${cat.label}`}
@@ -318,7 +400,7 @@ export default function NhapQuanSoPage() {
                           setAbsences((list) => [...list, { category: cat.code, userId, detailReason: '' }]);
                           setDirty(true);
                         }}
-                        className="max-w-72"
+                        className="h-10 w-full border-dashed font-medium"
                       >
                         <option value="">+ Chọn nhân viên…</option>
                         {staff
@@ -333,14 +415,20 @@ export default function NhapQuanSoPage() {
                     </div>
                   )}
                 </div>
-              </div>
+              </section>
             );
           })}
         </CardBody>
       </Card>
 
-      <Card>
-        <CardBody className="space-y-3">
+      <Card className="overflow-hidden">
+        <SectionStrip
+          icon={<PenLine className="h-5 w-5" />}
+          title="3 · Lưu và ký xác nhận"
+          description="Khoa ký xác nhận trước 8h30 mỗi ngày. Sửa số sau khi ký sẽ làm chữ ký mất hiệu lực."
+          tone="navy"
+        />
+        <CardBody className="space-y-3 py-4 pl-5 pr-4 sm:pl-7">
           {day.locked && can('daily-strength.summary.edit') && (
             <div>
               <Label htmlFor="reason">Lý do sửa trực tiếp ngày đã khóa (bắt buộc với KHTH)</Label>
@@ -371,9 +459,6 @@ export default function NhapQuanSoPage() {
               </span>
             )}
           </div>
-          <p className="text-xs text-muted-foreground">
-            Nhắc nhập: khoa ký xác nhận trước 8h30 mỗi ngày. Sửa số sau khi ký sẽ làm chữ ký mất hiệu lực.
-          </p>
         </CardBody>
       </Card>
     </div>
