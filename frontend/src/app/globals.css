@@ -437,6 +437,12 @@ body {
 ::-webkit-scrollbar-thumb { background: rgb(0 0 0 / 0.1); border-radius: 3px; }
 .dark ::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.12); }
 
+/* Bảng chấm công dùng thanh cuộn tùy biến dày, có mũi tên hai đầu
+   (attendance-scroll-frame.tsx): ẩn thanh gốc trong khung này, Firefox + Chromium/Edge. */
+.attendance-scroll { scrollbar-width: none; }
+.attendance-scroll::-webkit-scrollbar { width: 0; height: 0; display: none; }
+.attendance-scroll tbody td:focus { outline: 2px solid var(--primary); outline-offset: -2px; }
+
 /* Assets must never make the document wider than the iPhone visual viewport. */
 img,
 video,
