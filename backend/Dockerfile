@@ -22,16 +22,23 @@ COPY . .
 ENV NODE_OPTIONS="--max-old-space-size=1536 --dns-result-order=ipv4first"
 RUN npm run build && npm prune --omit=dev --no-audit --no-fund
 
+# pg_dump/pg_restore đúng phiên bản máy chủ PostgreSQL 16: client 17 sinh
+# "SET transaction_timeout" mà máy chủ 16 từ chối khi phục hồi, còn Alpine
+# hiện hành không còn gói postgresql16-client. Lấy binary + libpq từ chính
+# image postgres:16-alpine (cùng máy chủ đang chạy).
+FROM postgres:16-alpine AS pgclient
+
 # ---------- Bước 3: ảnh chạy thật ----------
 FROM node:22-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 # fontconfig + dejavu để PDF/bản in có đủ ký tự tiếng Việt khi dùng font hệ thống
-# tar: archive STORAGE_DIR đi kèm mỗi bộ sao lưu. postgresql17-client (pg_dump/
-# pg_restore bản mới hơn máy chủ postgres:16 một bậc — client mới dump/restore
-# được máy chủ cũ; Alpine hiện hành không còn gói client 16) + zstd: bundle
-# sao lưu v2 (pg_dump custom nén zstd, phục hồi streaming bằng pg_restore).
+# tar: archive STORAGE_DIR đi kèm mỗi bộ sao lưu. postgresql17-client chỉ để
+# kéo thư viện phụ thuộc của libpq (krb5/ldap/zstd/lz4); binary pg_dump/
+# pg_restore + libpq thật được chép đè từ stage pgclient (bản 16) ở dưới.
 RUN apk add --no-cache tini fontconfig ttf-dejavu tar postgresql17-client zstd && fc-cache -f
+COPY --from=pgclient /usr/local/bin/pg_dump /usr/local/bin/pg_restore /usr/local/bin/
+COPY --from=pgclient /usr/local/lib/libpq.so.5* /usr/local/lib/
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/drizzle ./drizzle
