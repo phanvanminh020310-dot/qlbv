@@ -190,3 +190,61 @@ export function validateBackupForRestore(
     presentColumns,
   };
 }
+
+/** Ràng buộc đã bị migration gỡ bỏ nhưng nếu còn tồn tại là schema lệch lịch sử. */
+export const REMOVED_CONSTRAINTS: ReadonlyArray<{ constraint: string; migration: string; note: string }> = [
+  {
+    constraint: 'assets_deleted_not_active',
+    migration: '0054',
+    note: 'tài sản xoá mềm cố ý giữ trạng thái để làm lịch sử',
+  },
+];
+
+export interface SchemaPreflightReport {
+  ok: boolean;
+  errors: string[];
+  warnings: string[];
+}
+
+/**
+ * Preflight tương thích schema trước phục hồi (chạy TRƯỚC khi bật bảo trì/khoá bảng):
+ * - Lệch ràng buộc: ràng buộc đã gỡ ở migration cũ nhưng vẫn còn trong CSDL đích.
+ * - Lệch phiên bản: tập migration ghi trong bản sao lưu khác tập migration máy đích.
+ * Chỉ trả tên ràng buộc/migration, không lộ nội dung bản ghi.
+ */
+export function preflightSchemaCompatibility(input: {
+  existingConstraints: readonly string[];
+  appliedMigrations: readonly string[];
+  backupMigrations?: readonly string[];
+}): SchemaPreflightReport {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const existing = new Set(input.existingConstraints);
+  const applied = new Set(input.appliedMigrations);
+  for (const removed of REMOVED_CONSTRAINTS) {
+    if (existing.has(removed.constraint)) {
+      const recorded = [...applied].some((name) => name.startsWith(`${removed.migration}_`));
+      errors.push(
+        `Schema máy đích lệch lịch sử migration: ràng buộc ${removed.constraint} lẽ ra đã được gỡ ở migration ${removed.migration}` +
+          `${recorded ? ' (lịch sử ghi đã chạy)' : ''} nhưng vẫn còn tồn tại (${removed.note}). ` +
+          'Hãy cập nhật mã nguồn/migration đồng bộ trước khi phục hồi.',
+      );
+    }
+  }
+  if (input.backupMigrations && input.backupMigrations.length > 0) {
+    const backupSet = new Set(input.backupMigrations);
+    const onlyInBackup = [...backupSet].filter((name) => !applied.has(name)).sort();
+    const onlyOnTarget = [...applied].filter((name) => !backupSet.has(name)).sort();
+    if (onlyInBackup.length) {
+      errors.push(
+        `Bản sao lưu thuộc phiên bản mới hơn máy đích (migration chưa có trên máy đích: ${onlyInBackup.join(', ')}). Hãy cập nhật máy đích trước khi phục hồi.`,
+      );
+    }
+    if (onlyOnTarget.length) {
+      warnings.push(
+        `Máy đích có migration mới hơn bản sao lưu (${onlyOnTarget.join(', ')}); dữ liệu phục hồi sẽ theo cấu trúc cũ hơn, bảng/cột mới nhận giá trị mặc định.`,
+      );
+    }
+  }
+  return { ok: errors.length === 0, errors, warnings };
+}

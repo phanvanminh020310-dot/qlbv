@@ -45,7 +45,7 @@ import {
   writeStorageArchive,
   type SqlExecutor,
 } from './backup-writer';
-import { validateBackupForRestore } from './backup-validator';
+import { preflightSchemaCompatibility, validateBackupForRestore } from './backup-validator';
 import { AuditService } from '../audit/audit.service';
 import { SchedulerService } from '../scheduler/scheduler.service';
 import { SettingsService } from '../settings/settings.service';
@@ -69,6 +69,15 @@ function pgErrorCode(err: unknown): string | undefined {
   let e = err as { code?: unknown; cause?: unknown } | undefined;
   for (let i = 0; i < 4 && e; i++) {
     if (typeof e.code === 'string' && /^[0-9A-Z]{5}$/.test(e.code)) return e.code;
+    e = e.cause as typeof e;
+  }
+  return undefined;
+}
+
+function pgConstraintName(err: unknown): string | undefined {
+  let e = err as { constraint?: unknown; cause?: unknown } | undefined;
+  for (let i = 0; i < 5 && e; i++) {
+    if (typeof e.constraint === 'string' && e.constraint) return e.constraint;
     e = e.cause as typeof e;
   }
   return undefined;
@@ -464,6 +473,10 @@ export class BackupsService {
       const data = await this.load(full);
       const check = this.restorable(data);
       if (!check.ok) throw new BadRequestException(check.reason);
+      // Preflight schema TRƯỚC khi bật bảo trì/khoá bảng: báo rõ điểm lệch
+      // (ràng buộc cũ còn sót, phiên bản migration hai máy khác nhau) thay vì
+      // để phục hồi chạy dở rồi lỗi giữa chừng với thông báo khó hiểu.
+      await this.preflightRestore(data);
       // Backup từ phiên bản mới có archive toàn bộ uploads. Bản cũ vẫn phục hồi
       // như trước (dữ liệu khuôn mặt nằm trong DB và được dựng lại ở bước cuối).
       const sourceName = path.basename(full);
@@ -521,7 +534,17 @@ export class BackupsService {
               'Hệ thống đang bận: có thao tác chạy lâu (ví dụ báo cáo lớn) đang giữ dữ liệu. Dữ liệu CHƯA thay đổi — vui lòng thử lại sau ít phút.',
             );
           }
-          throw err;
+          // Lỗi dữ liệu/ràng buộc: trả thông báo sạch (chỉ mã + tên ràng buộc),
+          // không lộ câu SQL/tham số/dữ liệu bản ghi ra giao diện. Chi tiết ở nhật ký.
+          const constraint = pgConstraintName(err);
+          this.logger.error(
+            `Phục hồi thất bại (${code ?? 'không rõ mã'}${constraint ? `, ràng buộc ${constraint}` : ''}): dữ liệu hiện tại giữ nguyên nhờ giao dịch quay lui`,
+          );
+          throw new BadRequestException(
+            `Phục hồi không thành công: dữ liệu trong bản sao lưu vi phạm ràng buộc của cơ sở dữ liệu máy đích` +
+              `${constraint ? ` (${constraint})` : ''}. Dữ liệu hiện tại giữ nguyên. ` +
+              'Hãy kiểm tra hai máy có cùng phiên bản/cấu trúc không rồi thử lại; chi tiết nằm trong nhật ký máy chủ.',
+          );
         }
       }
 
@@ -617,6 +640,41 @@ export class BackupsService {
       if (heldStorageArchive) fs.rmSync(heldStorageArchive, { force: true });
       this.restoring = false;
       await this.maintenance.end();
+    }
+  }
+
+  /** Kiểm tra tương thích schema máy đích với bản sao lưu, không ghi gì. */
+  private async preflightRestore(data: BackupFile): Promise<void> {
+    const rowsOf = <T>(res: unknown): T[] => ((res as { rows?: T[] }).rows ?? []) as T[];
+    const constraintRows = rowsOf<{ conname: string }>(
+      await this.db.db.execute(
+        sql.raw(`select conname from pg_constraint k join pg_namespace n on n.oid = k.connamespace where n.nspname = 'public'`),
+      ),
+    );
+    let appliedMigrations: string[] = [];
+    try {
+      const migRows = rowsOf<{ name: string }>(
+        await this.db.db.execute(sql.raw(`select name from "_qlbs_migrations" order by name`)),
+      );
+      appliedMigrations = migRows.map((r) => r.name);
+    } catch {
+      // Máy đích chưa có bảng lịch sử migration: bỏ qua so phiên bản, vẫn kiểm ràng buộc.
+    }
+    const backupMigrations = Array.isArray(data.tables?._qlbs_migrations)
+      ? data.tables._qlbs_migrations
+          .map((row) => (typeof row?.name === 'string' ? row.name : ''))
+          .filter(Boolean)
+      : undefined;
+    const report = preflightSchemaCompatibility({
+      existingConstraints: constraintRows.map((r) => r.conname),
+      appliedMigrations,
+      backupMigrations,
+    });
+    for (const warning of report.warnings) this.logger.warn(`Preflight phục hồi: ${warning}`);
+    if (!report.ok) {
+      throw new BadRequestException(
+        `Chưa thể phục hồi vì cấu trúc hai máy chưa tương thích: ${report.errors.join(' ')} Dữ liệu hiện tại chưa thay đổi.`,
+      );
     }
   }
 

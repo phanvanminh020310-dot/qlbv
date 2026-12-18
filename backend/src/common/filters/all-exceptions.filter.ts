@@ -12,6 +12,21 @@ interface PgError {
   code?: string;
   detail?: string;
   constraint?: string;
+  cause?: unknown;
+}
+
+/**
+ * Lỗi PostgreSQL qua Drizzle bị bọc trong `cause`, còn message lớp ngoài chứa
+ * nguyên câu SQL + tham số (có thể là cả lô dữ liệu). Chỉ lấy mã lỗi và tên
+ * ràng buộc từ chuỗi cause, tuyệt đối không trả message gốc ra giao diện.
+ */
+export function unwrapPgError(exception: unknown): PgError | undefined {
+  let e = exception as (Error & PgError) | undefined;
+  for (let i = 0; i < 5 && e; i++) {
+    if (typeof e.code === 'string' && /^[0-9A-Z]{5}$/.test(e.code)) return e;
+    e = e.cause as (Error & PgError) | undefined;
+  }
+  return undefined;
 }
 
 /**
@@ -49,7 +64,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         }
       }
     } else if (exception instanceof Error) {
-      const pg = exception as Error & PgError;
+      const pg = unwrapPgError(exception) ?? {};
       switch (pg.code) {
         case '23505':
           status = HttpStatus.CONFLICT;
@@ -71,8 +86,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
           status = HttpStatus.REQUEST_TIMEOUT;
           message = 'Truy vấn quá lâu, vui lòng thu hẹp điều kiện lọc';
           break;
+        case '23514':
+          status = HttpStatus.BAD_REQUEST;
+          message = 'Dữ liệu vi phạm ràng buộc kiểm tra của cơ sở dữ liệu';
+          break;
         default:
-          message = exception.message || message;
+          // Không lộ message gốc (SQL/tham số/dữ liệu) ra giao diện; chi tiết nằm ở nhật ký máy chủ.
+          message = 'Lỗi hệ thống, vui lòng thử lại sau. Nếu lỗi lặp lại, hãy báo quản trị viên kèm thời điểm xảy ra.';
       }
       if (pg.constraint) message = `${message} (${pg.constraint})`;
     }
