@@ -1,6 +1,6 @@
 'use client';
 
-import { useDeferredValue, useEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -244,7 +244,8 @@ export function Sidebar({
     utilities?: boolean;
   }
   const [flyout, setFlyout] = useState<RailFlyout | null>(null);
-  const [tip, setTip] = useState<{ label: string; top: number } | null>(null);
+  const [tip, setTip] = useState<{ label: string; top: number; left: number } | null>(null);
+  const tipTimer = useRef<number | null>(null);
   useEffect(() => {
     setFlyout(null);
     setTip(null);
@@ -265,18 +266,45 @@ export function Sidebar({
       document.removeEventListener('keydown', onKey);
     };
   }, [flyout]);
+  const clearTip = () => {
+    if (tipTimer.current) window.clearTimeout(tipTimer.current);
+    tipTimer.current = null;
+    setTip(null);
+  };
   const tipHandlers = (label: string) => ({
     onMouseEnter: (e: React.MouseEvent<HTMLElement>) => {
       const r = e.currentTarget.getBoundingClientRect();
-      setTip({ label, top: r.top + r.height / 2 });
+      setTip({ label, top: r.top + r.height / 2, left: 76 });
     },
-    onMouseLeave: () => setTip(null),
+    onMouseLeave: clearTip,
     onFocus: (e: React.FocusEvent<HTMLElement>) => {
       const r = e.currentTarget.getBoundingClientRect();
-      setTip({ label, top: r.top + r.height / 2 });
+      setTip({ label, top: r.top + r.height / 2, left: 76 });
     },
-    onBlur: () => setTip(null),
+    onBlur: clearTip,
   });
+  /**
+   * Chú thích tên đầy đủ khi rê chuột/focus vào mục menu bị cắt ngắn (sidebar giữ nguyên độ rộng).
+   * Chỉ hiện khi chữ thật sự tràn, sau độ trễ ngắn để không nhấp nháy khi lướt chuột qua menu.
+   */
+  const labelTipHandlers = (label: string) => {
+    const show = (el: HTMLElement, delay: number) => {
+      const span = el.querySelector<HTMLElement>('[data-nav-label]');
+      if (!span || span.scrollWidth <= span.clientWidth + 1) return;
+      const r = el.getBoundingClientRect();
+      if (tipTimer.current) window.clearTimeout(tipTimer.current);
+      tipTimer.current = window.setTimeout(
+        () => setTip({ label, top: r.top + r.height / 2, left: r.right + 8 }),
+        delay,
+      );
+    };
+    return {
+      onMouseEnter: (e: React.MouseEvent<HTMLElement>) => show(e.currentTarget, 350),
+      onMouseLeave: clearTip,
+      onFocus: (e: React.FocusEvent<HTMLElement>) => show(e.currentTarget, 0),
+      onBlur: clearTip,
+    };
+  };
   const openFlyout = (e: React.MouseEvent<HTMLElement>, data: Omit<RailFlyout, 'top'>) => {
     const r = e.currentTarget.getBoundingClientRect();
     setTip(null);
@@ -351,6 +379,7 @@ export function Sidebar({
               type="button"
               onClick={() => setMany(expanded ? { [key]: false } : { [key]: true, ...Object.fromEntries(siblings.map((k) => [k, false])) })}
               aria-expanded={expanded}
+              {...labelTipHandlers(item.label)}
               className={cn(
                 'group flex min-h-8 w-full items-center gap-2.5 rounded px-3 py-1.5 text-[13px] transition-colors duration-[120ms] hover:bg-[var(--sidebar-hover)] hover:text-[var(--sidebar-text-hover)] [&_svg]:size-[18px] [&_svg]:shrink-0',
                 childActive && !expanded ? 'bg-[var(--sidebar-active)] font-medium text-white' : 'text-[var(--sidebar-text)]',
@@ -358,7 +387,7 @@ export function Sidebar({
               )}
             >
               <Icon className="shrink-0 opacity-50 group-hover:opacity-85" />
-              <span className="truncate">{item.label}</span>
+              <span data-nav-label className="truncate">{item.label}</span>
               <span className="ml-auto flex items-center gap-1">
                 {!expanded ? <span className="rounded-[3px] bg-[rgb(255_255_255/0.06)] px-1.5 text-[10px] font-semibold leading-[1.6] tabular-nums text-[var(--sidebar-text)]">{count}</span> : null}
                 <ChevronRight className={cn('size-4 shrink-0 opacity-55 transition-transform duration-200', expanded && 'rotate-90 opacity-100')} />
@@ -369,9 +398,9 @@ export function Sidebar({
         );
       }
       return (
-        <Link prefetch={false} key={item.href} href={item.href ?? '#'} onClick={onNavigate} className={linkClass(isActive(pathname, item.href))}>
+        <Link prefetch={false} key={item.href} href={item.href ?? '#'} onClick={onNavigate} {...labelTipHandlers(item.label)} className={linkClass(isActive(pathname, item.href))}>
           <Icon className="shrink-0" />
-          <span className="truncate">{item.label}</span>
+          <span data-nav-label className="truncate">{item.label}</span>
           {/* Vòng xoay hiện ngay trên mục vừa bấm, trước cả khi trang đích tải xong */}
           <NavLinkSpinner className="ml-auto text-[var(--primary)]" />
         </Link>
@@ -383,13 +412,14 @@ export function Sidebar({
       type="button"
       onClick={() => toggle(groupKey(label), !expanded)}
       aria-expanded={expanded}
+      {...labelTipHandlers(label)}
       className={cn(
         'group flex min-h-8 w-full items-center gap-2.5 rounded px-3 py-1.5 text-left text-[13px] font-medium transition-colors duration-[120ms] hover:bg-[var(--sidebar-hover)] [&_svg]:size-[18px] [&_svg]:shrink-0',
         active ? 'text-white' : 'text-[var(--sidebar-text-hover)]',
       )}
     >
       <Icon className="shrink-0 opacity-85" />
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span data-nav-label className="min-w-0 flex-1 truncate">{label}</span>
       {!expanded ? (
         <span className="rounded-[3px] bg-[rgb(255_255_255/0.06)] px-1.5 text-[10px] font-semibold leading-[1.6] text-[var(--sidebar-text)]">
           {count}
@@ -491,7 +521,7 @@ export function Sidebar({
 
       <nav
         className="thin-scroll flex-1 space-y-0.5 overflow-y-auto px-2 py-2"
-        onScroll={() => setTip(null)}
+        onScroll={clearTip}
       >
         {collapsed ? (
           <>
@@ -586,6 +616,7 @@ export function Sidebar({
                         target={item.openInNewTab ? '_blank' : undefined}
                         rel={item.openInNewTab ? 'noreferrer' : undefined}
                         onClick={onNavigate}
+                        {...labelTipHandlers(item.name)}
                         className={cn(
                           'group flex min-h-8 items-center gap-2.5 rounded px-3 py-1.5 text-[13px] transition-colors duration-[120ms] [&_svg]:size-[18px] [&_svg]:shrink-0',
                           active
@@ -598,7 +629,7 @@ export function Sidebar({
                         ) : (
                           <Sparkles className="size-4 shrink-0" />
                         )}
-                        <span className="truncate">{item.name}</span>
+                        <span data-nav-label className="truncate">{item.name}</span>
                         {item.badge ? (
                           <span className="ml-auto rounded-[3px] bg-[var(--primary-lt)] px-1.5 text-[10px] font-semibold leading-[1.6] text-[var(--primary)]">
                             {item.badge}
@@ -667,7 +698,7 @@ export function Sidebar({
                       className={linkClass(active)}
                     >
                       {item.kind === 'BUILTIN' ? <Blocks className="shrink-0" /> : <Sparkles className="shrink-0" />}
-                      <span className="truncate">{item.name}</span>
+                      <span data-nav-label className="truncate">{item.name}</span>
                       {item.badge ? (
                         <span className="ml-auto rounded-[3px] bg-[var(--primary-lt)] px-1.5 text-[10px] font-semibold leading-[1.6] text-[var(--primary)]">
                           {item.badge}
@@ -681,11 +712,11 @@ export function Sidebar({
         </div>
       ) : null}
 
-      {collapsed && tip && !flyout ? (
+      {tip && !flyout ? (
         <div
           role="tooltip"
-          style={{ top: tip.top }}
-          className="rail-tip pointer-events-none fixed left-[76px] z-[110] -translate-y-1/2 whitespace-nowrap rounded bg-[var(--foreground)] px-[9px] py-[5px] text-[11.5px] font-medium text-[var(--background)] shadow-[0_2px_8px_rgb(15_23_42/0.18)]"
+          style={{ top: tip.top, left: tip.left }}
+          className="rail-tip pointer-events-none fixed z-[110] max-w-[min(320px,calc(100vw-16px))] -translate-y-1/2 whitespace-normal break-words rounded bg-[var(--foreground)] px-[9px] py-[5px] text-[11.5px] font-medium leading-snug text-[var(--background)] shadow-[0_2px_8px_rgb(15_23_42/0.18)]"
         >
           {tip.label}
         </div>

@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { Card, EmptyState } from '@/components/ui/card';
-import { Input, Label } from '@/components/ui/input';
+import { Label } from '@/components/ui/input';
+import { DatePicker } from '@/components/ui/date-picker';
 import { PageLoading } from '@/components/ui/page-loading';
 import { TableWrap, Td, Th, Tr } from '@/components/ui/table';
 import { apiFetch } from '@/lib/api';
@@ -22,7 +23,8 @@ interface HistoryRow {
 function daysAgo(n: number): string {
   const d = new Date();
   d.setDate(d.getDate() - n);
-  return d.toISOString().slice(0, 10);
+  const pad = (x: number) => String(x).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 /** Lịch sử quân số theo ngày + xu hướng 30 ngày. */
@@ -46,11 +48,11 @@ export default function LichSuQuanSoPage() {
           <>
             <div>
               <Label htmlFor="from">Từ ngày</Label>
-              <Input id="from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" />
+              <DatePicker id="from" value={from} max={to} onChange={setFrom} className="w-[276px] max-w-full" aria-label="Từ ngày" />
             </div>
             <div>
               <Label htmlFor="to">Đến ngày</Label>
-              <Input id="to" type="date" value={to} max={todayISO()} onChange={(e) => setTo(e.target.value)} className="w-40" />
+              <DatePicker id="to" value={to} min={from} max={todayISO()} onChange={setTo} className="w-[276px] max-w-full" aria-label="Đến ngày" />
             </div>
           </>
         }

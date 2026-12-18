@@ -1,12 +1,13 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Building2, CalendarDays, Copy, Lock, PenLine, Save, Trash2, UserCheck, UserMinus, UserPlus, Users } from 'lucide-react';
+import { AlertTriangle, Building2, Copy, Lock, PenLine, Save, Trash2, UserCheck, UserMinus, UserPlus, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Card, CardBody, EmptyState } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input, Label, Select } from '@/components/ui/input';
+import { Input, Label } from '@/components/ui/input';
+import { DatePicker } from '@/components/ui/date-picker';
 import { SearchSelect } from '@/components/ui/search-select';
 import { PageLoading } from '@/components/ui/page-loading';
 import { apiFetch } from '@/lib/api';
@@ -203,26 +204,21 @@ export default function NhapQuanSoPage() {
             <h1 className="mt-0.5 text-[17px] font-semibold leading-snug tracking-[-0.2px]">Nhập quân số hôm nay</h1>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--muted-foreground)]">
-              <CalendarDays className="h-4 w-4 text-[var(--accent-foreground)]" />
-              <Input type="date" value={date} max={day.today} onChange={(e) => setDate(e.target.value)} className="h-9 w-40" aria-label="Ngày nhập" />
-            </label>
+            <DatePicker value={date} max={day.today} onChange={setDate} className="w-[276px] max-w-full" aria-label="Ngày nhập" />
             {day.departments.length > 1 ? (
-              <label className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--muted-foreground)]">
-                <Building2 className="h-4 w-4 text-[var(--accent-foreground)]" />
-                <Select
-                  value={dept.departmentId}
-                  onChange={(e) => setDepartmentId(Number(e.target.value))}
-                  className="h-9 w-56"
+              <div className="flex items-center gap-1.5">
+                <Building2 className="h-4 w-4 shrink-0 text-[var(--accent-foreground)]" />
+                <SearchSelect
+                  value={String(dept.departmentId)}
+                  required
                   aria-label="Khoa/phòng"
-                >
-                  {day.departments.map((d) => (
-                    <option key={d.departmentId} value={d.departmentId}>
-                      {d.name}
-                    </option>
-                  ))}
-                </Select>
-              </label>
+                  placeholder="Chọn khoa/phòng…"
+                  searchPlaceholder="Gõ mã hoặc tên khoa để tìm…"
+                  className="h-9 w-72 max-w-[calc(100vw-120px)]"
+                  options={day.departments.map((d) => ({ value: String(d.departmentId), label: d.name }))}
+                  onChange={(v) => { if (v) setDepartmentId(Number(v)); }}
+                />
+              </div>
             ) : (
               <span className="inline-flex h-9 items-center gap-1.5 rounded border border-[var(--border-light)] bg-[var(--muted)]/60 px-3 text-[13px] font-medium">
                 <Building2 className="h-4 w-4 text-[var(--accent-foreground)]" />
@@ -276,7 +272,7 @@ export default function NhapQuanSoPage() {
       <Card className="overflow-hidden">
         <SectionStrip
           icon={<Users className="h-5 w-5" />}
-          title="1 · Quân số theo loại nhân viên"
+          title="1. Nhập Quân số"
           actions={
             prefillQuery.data?.previousDate ? (
               <Button
@@ -354,7 +350,7 @@ export default function NhapQuanSoPage() {
       <Card className="overflow-hidden">
         <SectionStrip
           icon={<UserMinus className="h-5 w-5" />}
-          title="2 · Vắng mặt theo lý do"
+          title="2 · Vắng mặt"
         />
         <CardBody className="grid gap-3 py-4 pl-5 pr-4 sm:pl-7 lg:grid-cols-2 xl:grid-cols-3">
           {day.categories.map((cat, catIndex) => {

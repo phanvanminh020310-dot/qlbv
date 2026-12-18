@@ -9,6 +9,7 @@ import { PrintButton, screenPrintOption } from '@/components/printing/print-butt
 import { Badge, Card, EmptyState } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input, Label, Select } from '@/components/ui/input';
+import { DatePicker } from '@/components/ui/date-picker';
 import { PageLoading } from '@/components/ui/page-loading';
 import { apiFetch, downloadFile } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -79,7 +80,7 @@ export default function TongHopQuanSoPage() {
         }
         actions={
           <>
-            <Input type="date" value={date} max={day.today} onChange={(e) => setDate(e.target.value)} className="w-40" />
+            <DatePicker value={date} max={day.today} onChange={setDate} className="w-[276px] max-w-full" aria-label="Ngày tổng hợp" />
             {can('daily-strength.export') && (
               <>
                 <Button
