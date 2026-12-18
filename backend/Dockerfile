@@ -36,7 +36,7 @@ ENV NODE_ENV=production
 # tar: archive STORAGE_DIR đi kèm mỗi bộ sao lưu. postgresql17-client chỉ để
 # kéo thư viện phụ thuộc của libpq (krb5/ldap/zstd/lz4); binary pg_dump/
 # pg_restore + libpq thật được chép đè từ stage pgclient (bản 16) ở dưới.
-RUN apk add --no-cache tini fontconfig ttf-dejavu tar postgresql17-client zstd && fc-cache -f
+RUN apk add --no-cache tini fontconfig ttf-dejavu tar postgresql17-client zstd krb5-libs libldap lz4-libs && fc-cache -f
 COPY --from=pgclient /usr/local/bin/pg_dump /usr/local/bin/pg_restore /usr/local/bin/
 COPY --from=pgclient /usr/local/lib/libpq.so.5* /usr/local/lib/
 COPY --from=build /app/node_modules ./node_modules
