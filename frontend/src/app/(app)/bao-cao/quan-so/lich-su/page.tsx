@@ -8,7 +8,8 @@ import { Card, EmptyState } from '@/components/ui/card';
 import { Label } from '@/components/ui/input';
 import { DatePicker } from '@/components/ui/date-picker';
 import { PageLoading } from '@/components/ui/page-loading';
-import { TableWrap, Td, Th, Tr } from '@/components/ui/table';
+import { Td, Th, Tr } from '@/components/ui/table';
+import { TableScrollFrame } from '@/components/ui/table-scroll-frame';
 import { apiFetch } from '@/lib/api';
 import { formatDate, todayISO } from '@/lib/utils';
 
@@ -72,8 +73,8 @@ export default function LichSuQuanSoPage() {
               </div>
             ))}
           </div>
-          <TableWrap>
-            <table className="w-full">
+          <TableScrollFrame viewportClassName="max-h-[calc(100dvh-16rem)]">
+            <table className="w-full border-collapse text-[13px]">
               <thead>
                 <tr>
                   <Th>Ngày</Th>
@@ -101,7 +102,7 @@ export default function LichSuQuanSoPage() {
                 ))}
               </tbody>
             </table>
-          </TableWrap>
+          </TableScrollFrame>
         </Card>
       )}
     </div>

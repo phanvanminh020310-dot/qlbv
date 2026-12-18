@@ -17,6 +17,7 @@ import { ASSET_CONDITION, ASSET_STATUS, type AssetRow, bookFieldValue, money, mo
 import { useAuth } from '@/lib/auth';
 import { cn, formatDate } from '@/lib/utils';
 import { SearchableSelect } from '@/components/ui/search-select';
+import { TableScrollFrame } from '@/components/ui/table-scroll-frame';
 
 const AssetFormDialog = dynamic(() => import('@/components/assets/asset-form').then(m => m.AssetFormDialog));
 const AssetImportDialog = dynamic(() => import('@/components/assets/asset-import').then(m => m.AssetImportDialog));
@@ -424,7 +425,7 @@ function ListContent() {
       ) : null}
 
       {/* ---------------------------------------------------------- Bảng */}
-      <Card className="overflow-hidden">
+      <Card className="overflow-clip">
         <div className="flex items-center justify-between border-b px-3 py-2">
           <div className="text-xs text-[var(--muted-foreground)]">
             {isFetching ? 'Đang tải…' : `${data?.total ?? 0} tài sản`} · trang {page}/{totalPages}
@@ -448,7 +449,7 @@ function ListContent() {
             ) : null}
           </div>
         </div>
-        <div className="thin-scroll overflow-x-auto">
+        <TableScrollFrame viewportClassName="max-h-[calc(100dvh-15rem)]">
           <table className="w-full text-sm">
             <thead className="bg-[var(--muted)] text-left text-xs text-[var(--muted-foreground)]">
               <tr>
@@ -569,7 +570,7 @@ function ListContent() {
               ) : null}
             </tbody>
           </table>
-        </div>
+        </TableScrollFrame>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2 text-xs">
           <div className="flex items-center gap-2">
             Hiển thị

@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input, Label, Select } from '@/components/ui/input';
 import { DatePicker } from '@/components/ui/date-picker';
 import { PageLoading } from '@/components/ui/page-loading';
+import { TableScrollFrame } from '@/components/ui/table-scroll-frame';
 import { apiFetch, downloadFile } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import type { DayStrength } from '@/lib/quan-so';
@@ -151,7 +152,7 @@ export default function TongHopQuanSoPage() {
       )}
 
       <Card>
-        <div id="quan-so-print" className="overflow-x-auto">
+        <TableScrollFrame id="quan-so-print" viewportClassName="max-h-[calc(100dvh-15rem)]">
           <table className="w-full border-collapse text-[12.5px]">
             <thead>
               <tr className="bg-[var(--bg-surface-secondary)]">
@@ -232,7 +233,7 @@ export default function TongHopQuanSoPage() {
               </tr>
             </tbody>
           </table>
-        </div>
+        </TableScrollFrame>
       </Card>
       <p className="text-xs text-muted-foreground">
         Dòng quân số có mặt chỉ hiện trên màn hình, không in/xuất vào mẫu giống sổ. Bản in A3 ngang và Excel giữ bố cục sổ giấy.
