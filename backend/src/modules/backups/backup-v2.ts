@@ -75,7 +75,7 @@ function runPg(
       reject(
         new Error(
           error.code === 'ENOENT'
-            ? `Máy chủ thiếu công cụ ${command} (cần postgresql16-client trong ảnh API)`
+            ? `Máy chủ thiếu công cụ ${command} (cần postgresql-client trong ảnh API)`
             : `${command} không khởi động được: ${error.message}`,
         ),
       );
