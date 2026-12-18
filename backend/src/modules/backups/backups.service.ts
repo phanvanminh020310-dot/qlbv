@@ -36,15 +36,32 @@ import {
   cleanupStorageWriteTemporaryArtifacts,
   importPortableBundle,
   manifestFileName,
+  pgdumpArtifactName,
+  readManifestIfPresent,
   restoreStorageArchive,
   rotateBackups,
   storageArchiveFileName,
   validateStorageArchive,
   verifyBackupBundle,
   writeBackup,
+  writeBackupBundle,
+  writeJsonAtomically,
   writeStorageArchive,
+  type BackupManifestV2,
   type SqlExecutor,
 } from './backup-writer';
+import {
+  cleanPgRestoreMessage,
+  computeBackupStatus,
+  decryptFileTo,
+  encryptStream,
+  pgRestoreListCount,
+  pgToolsStatus,
+  runPgRestore,
+  upgradeBundleToV2,
+  PgToolError,
+} from './backup-v2';
+import { spawn } from 'child_process';
 import { preflightSchemaCompatibility, validateBackupForRestore } from './backup-validator';
 import { AuditService } from '../audit/audit.service';
 import { SchedulerService } from '../scheduler/scheduler.service';
@@ -155,15 +172,24 @@ export class BackupsService {
         const storageName = storageArchiveFileName(f);
         const storagePath = path.join(this.dir, storageName);
         const storageSize = fs.existsSync(storagePath) ? fs.statSync(storagePath).size : 0;
+        const pgdumpPath = path.join(this.dir, pgdumpArtifactName(f));
+        const pgdumpSize = fs.existsSync(pgdumpPath) ? fs.statSync(pgdumpPath).size : 0;
+        const manifest = readManifestIfPresent(this.dir, f);
+        const verification = manifest?.version === 2 ? (manifest.verification ?? null) : null;
         return {
           name: f,
           // size là bộ đầy đủ để dashboard phản ánh đúng chỗ đĩa, không chỉ JSON CSDL.
-          size: st.size + storageSize,
+          size: st.size + storageSize + pgdumpSize,
           databaseSize: st.size,
+          pgdumpSize,
+          // v2-pgdump: có phần pg_dump custom-zstd; json: định dạng cũ vẫn phục hồi được
+          format: pgdumpSize > 0 && manifest?.version === 2 ? 'v2-pgdump' : 'json',
+          verificationStatus: verification?.status ?? null,
+          verificationCheckedAt: verification?.checkedAt ?? null,
           storageName: storageSize ? storageName : null,
           storageSize,
           storageIncluded: storageSize > 0,
-          createdAt: st.mtime.toISOString(),
+          createdAt: manifest?.createdAt ?? st.mtime.toISOString(),
           kind: f.includes('truoc-phuc-hoi') ? 'pre-restore' : f.includes('tai-len') ? 'uploaded' : 'normal',
           // Bản cũ (JSON không nén, trước bản vá) chỉ chứa 17 bảng danh mục → không phục hồi được
           legacy: !f.endsWith('.gz'),
@@ -219,33 +245,146 @@ export class BackupsService {
   /** Thông tin chi tiết một bản sao lưu: thời điểm, số dòng từng bảng, có phục hồi được không */
   async detail(name: string) {
     const full = this.resolve(name);
-    const data = await this.load(full);
-    const counts: Record<string, number> = {};
-    for (const [t, rows] of Object.entries(data.tables)) counts[t] = Array.isArray(rows) ? rows.length : 0;
-    const check = this.restorable(data);
-    const storageName = storageArchiveFileName(path.basename(full));
+    const base = path.basename(full);
+    const manifest = readManifestIfPresent(this.dir, base);
+    const storageName = storageArchiveFileName(base);
     const storagePath = path.join(this.dir, storageName);
     const storageSize = fs.existsSync(storagePath) ? fs.statSync(storagePath).size : 0;
+    const pgdumpPath = path.join(this.dir, pgdumpArtifactName(base));
+    const pgdumpSize = fs.existsSync(pgdumpPath) ? fs.statSync(pgdumpPath).size : 0;
+    const isV2 = manifest?.version === 2 && pgdumpSize > 0;
+    // Bundle v2: counts nằm trong manifest nên không phải nạp toàn bộ JSON vào RAM để xem chi tiết.
+    let counts: Record<string, number>;
+    let createdAt: string;
+    let version: number;
+    let check: { ok: boolean; reason?: string };
+    if (isV2 && manifest.database.counts) {
+      counts = manifest.database.counts;
+      createdAt = manifest.createdAt;
+      version = 2;
+      check = { ok: true };
+    } else {
+      const data = await this.load(full);
+      counts = {};
+      for (const [t, rows] of Object.entries(data.tables)) counts[t] = Array.isArray(rows) ? rows.length : 0;
+      createdAt = data.createdAt ?? fs.statSync(full).mtime.toISOString();
+      version = data.version ?? 1;
+      check = isV2 ? { ok: true } : this.restorable(data);
+    }
     return {
-      name: path.basename(full),
-      size: fs.statSync(full).size + storageSize,
+      name: base,
+      size: fs.statSync(full).size + storageSize + pgdumpSize,
       databaseSize: fs.statSync(full).size,
-      createdAt: data.createdAt ?? fs.statSync(full).mtime.toISOString(),
-      format: data.format ?? 'qlbs-backup',
-      version: data.version ?? 1,
+      pgdumpSize,
+      format: isV2 ? 'v2-pgdump' : 'json',
+      createdAt,
+      version,
       tables: Object.keys(counts).length,
-      totalRows: Object.values(counts).reduce((s, n) => s + n, 0),
+      totalRows: Object.values(counts).reduce((sum, n) => sum + n, 0),
       counts,
+      migrations: manifest?.version === 2 ? manifest.schema.migrations : undefined,
+      verification: manifest?.version === 2 ? (manifest.verification ?? null) : null,
       storage: {
         included: storageSize > 0,
         // Chỉ bộ có manifest SHA-256 mới được đóng/tải một-file và nhập lại qua giao diện.
-        portable: storageSize > 0 && fs.existsSync(path.join(this.dir, manifestFileName(path.basename(full)))),
+        portable: storageSize > 0 && fs.existsSync(path.join(this.dir, manifestFileName(base))),
         fileName: storageSize ? storageName : null,
         size: storageSize,
       },
       restorable: check.ok,
       reason: check.reason,
     };
+  }
+
+  /**
+   * Trạng thái sao lưu cho trang quản trị: bản gần nhất, dung lượng, định dạng,
+   * kết quả kiểm chứng, cảnh báo quá hạn (chống hỏng âm thầm kiểu GitLab 2017).
+   */
+  async status() {
+    const list = await this.list();
+    const latestItem = list.items.find((item) => item.kind !== 'pre-restore' && !item.legacy) ?? null;
+    const status = computeBackupStatus({
+      latest: latestItem
+        ? {
+            name: latestItem.name,
+            createdAt: latestItem.createdAt,
+            size: latestItem.size,
+            format: latestItem.format,
+            verificationStatus: latestItem.verificationStatus,
+            verificationCheckedAt: latestItem.verificationCheckedAt,
+          }
+        : null,
+      total: list.total,
+      totalSize: list.totalSize,
+      diskFree: list.diskFree,
+      overdueHours: config.backup.overdueHours,
+    });
+    return {
+      ...status,
+      encryptionConfigured: Boolean(config.backup.encryptionKey),
+      pgTools: pgToolsStatus(),
+      restoring: this.restoring,
+    };
+  }
+
+  /** Kiểm chứng toàn vẹn một bộ: SHA-256 từng phần + pg_restore --list; ghi kết quả vào manifest v2. */
+  async verify(name: string, user: AccessContext) {
+    const full = this.resolve(name);
+    const base = path.basename(full);
+    if (!fs.existsSync(path.join(this.dir, manifestFileName(base)))) {
+      throw new BadRequestException('Bản sao lưu định dạng cũ không có manifest SHA-256 nên không kiểm chứng được. Hãy tạo bản sao lưu mới.');
+    }
+    const checkedAt = new Date().toISOString();
+    try {
+      const manifest = await verifyBackupBundle(this.dir, base);
+      let detail = 'SHA-256 khớp mọi thành phần';
+      if (manifest.version === 2) {
+        const tocEntries = await pgRestoreListCount(config.database.url, path.join(this.dir, manifest.pgdump.fileName));
+        detail += `; mục lục pg_dump đọc được (${tocEntries} đối tượng)`;
+        const updated: BackupManifestV2 = {
+          ...manifest,
+          verification: { status: 'ok', checkedAt, method: 'SHA-256 từng phần + pg_restore --list', detail },
+        };
+        writeJsonAtomically(path.join(this.dir, manifestFileName(base)), updated);
+      }
+      await this.audit.log({
+        userId: user.id,
+        username: user.username,
+        fullName: user.fullName,
+        action: 'VERIFY',
+        module: 'BACKUP',
+        entity: 'backup_file',
+        entityId: base,
+        description: `Kiểm chứng toàn vẹn bộ sao lưu ${base}: đạt (${detail})`,
+      });
+      return { message: `Kiểm chứng đạt: ${detail}`, status: 'ok' as const, checkedAt, detail };
+    } catch (error) {
+      const manifest = readManifestIfPresent(this.dir, base);
+      if (manifest?.version === 2) {
+        writeJsonAtomically(path.join(this.dir, manifestFileName(base)), {
+          ...manifest,
+          verification: {
+            status: 'failed',
+            checkedAt,
+            method: 'SHA-256 từng phần + pg_restore --list',
+            detail: error instanceof Error ? error.message : 'Kiểm chứng thất bại',
+          },
+        } satisfies BackupManifestV2);
+      }
+      await this.audit.log({
+        userId: user.id,
+        username: user.username,
+        fullName: user.fullName,
+        action: 'VERIFY',
+        module: 'BACKUP',
+        entity: 'backup_file',
+        entityId: base,
+        description: `Kiểm chứng toàn vẹn bộ sao lưu ${base}: THẤT BẠI`,
+      });
+      throw new BadRequestException(
+        `Kiểm chứng thất bại: ${error instanceof Error ? error.message : 'bộ sao lưu có thể bị hỏng'}. Đừng dùng bản này để phục hồi; hãy tạo bản sao lưu mới.`,
+      );
+    }
   }
 
   private restorable(data: BackupFile): { ok: boolean; reason?: string } {
@@ -277,12 +416,20 @@ export class BackupsService {
     return { stream: fs.createReadStream(storagePath), fileName: storageName, size: fs.statSync(storagePath).size };
   }
 
-  /** Một file .bundle.tar.gz tự đủ để cất ngoài máy chủ và nhập lại đầy đủ sau này. */
+  /**
+   * Một file di động tự đủ để cất ngoài máy chủ và nhập lại đầy đủ sau này.
+   * Khi cấu hình BACKUP_ENCRYPTION_KEY, file xuất ra được mã hoá AES-256-GCM
+   * (.bundle.tar.gz.enc); máy nhập lại phải cấu hình cùng khoá.
+   */
   async downloadPortableBundle(name: string): Promise<{ stream: Readable; fileName: string }> {
     const full = this.resolve(name);
     try {
       await verifyBackupBundle(this.dir, path.basename(full));
-      return createPortableBundleStream(this.dir, path.basename(full));
+      const bundle = createPortableBundleStream(this.dir, path.basename(full));
+      if (config.backup.encryptionKey) {
+        return { stream: encryptStream(bundle.stream, config.backup.encryptionKey), fileName: `${bundle.fileName}.enc` };
+      }
+      return bundle;
     } catch (error) {
       throw new BadRequestException(error instanceof Error ? error.message : 'Không thể đóng gói bộ backup');
     }
@@ -416,8 +563,15 @@ export class BackupsService {
    */
   async uploadPortableBundle(stream: Readable, originalName: string, user: AccessContext) {
     fs.mkdirSync(this.dir, { recursive: true });
-    if (!String(originalName ?? '').toLowerCase().endsWith('.bundle.tar.gz')) {
-      throw new BadRequestException('Chỉ nhận tệp .bundle.tar.gz được tải từ QLBS');
+    const lowerName = String(originalName ?? '').toLowerCase();
+    const encrypted = lowerName.endsWith('.bundle.tar.gz.enc');
+    if (!encrypted && !lowerName.endsWith('.bundle.tar.gz')) {
+      throw new BadRequestException('Chỉ nhận tệp .bundle.tar.gz (hoặc bản đã mã hoá .bundle.tar.gz.enc) được tải từ QLBS');
+    }
+    if (encrypted && !config.backup.encryptionKey) {
+      throw new BadRequestException(
+        'Tệp bundle đã mã hoá nhưng máy này chưa cấu hình BACKUP_ENCRYPTION_KEY. Hãy cấu hình cùng khoá với máy đã tạo tệp rồi tải lên lại.',
+      );
     }
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const temporary = path.join(this.dir, `.upload-${stamp}.bundle.partial`);
@@ -428,10 +582,24 @@ export class BackupsService {
       if (received > maxBytes) stream.destroy(new Error('Gói backup vượt quá 20 GiB'));
     });
     const finalName = backupFileName('tai-len-day-du');
+    const decrypted = `${temporary}.decrypted`;
     try {
       await pipeline(stream, fs.createWriteStream(temporary, { mode: 0o600 }));
       if (received === 0) throw new BadRequestException('Tệp rỗng');
-      await importPortableBundle(temporary, this.dir, finalName);
+      let bundlePath = temporary;
+      if (encrypted) {
+        try {
+          await decryptFileTo(temporary, decrypted, config.backup.encryptionKey);
+        } catch (error) {
+          throw new BadRequestException(error instanceof Error ? error.message : 'Không giải mã được bundle');
+        }
+        bundlePath = decrypted;
+      }
+      try {
+        await importPortableBundle(bundlePath, this.dir, finalName);
+      } catch (error) {
+        throw new BadRequestException(error instanceof Error ? error.message : 'Gói backup không hợp lệ');
+      }
       let info;
       try {
         info = await this.detail(finalName);
@@ -452,6 +620,7 @@ export class BackupsService {
       return { message: `Đã tải lên và kiểm tra bộ backup đầy đủ ${originalName}`, ...info };
     } finally {
       fs.rmSync(temporary, { force: true });
+      fs.rmSync(decrypted, { force: true });
     }
   }
 
@@ -465,6 +634,12 @@ export class BackupsService {
       throw new ConflictException('Đang có một lần phục hồi khác chạy, vui lòng đợi');
     }
     const full = this.resolve(name);
+    // Bundle v2 (có phần pg_dump): phục hồi streaming bằng pg_restore.
+    // Bundle cũ JSON.gz đi đường phục hồi cũ nguyên trạng ở dưới.
+    const manifest = readManifestIfPresent(this.dir, path.basename(full));
+    if (manifest?.version === 2 && fs.existsSync(path.join(this.dir, manifest.pgdump.fileName))) {
+      return this.restoreV2(full, manifest, user, meta);
+    }
     this.restoring = true;
     const started = Date.now();
     let heldStorageArchive: string | null = null;
@@ -584,36 +759,7 @@ export class BackupsService {
         }
       }
 
-      // 5) Xoá cache nghiệp vụ (giữ phiên đăng nhập và hàng đợi)
-      for (const p of CACHE_PREFIXES) await this.cache.delByPrefix(p).catch(() => 0);
-
-      // Tự động khôi phục toàn bộ tệp ảnh chân dung sinh trắc học ra thư mục uploads/faces từ CSDL vừa phục hồi
-      try {
-        const bios = await this.db.db
-          .select({ userId: userBiometrics.userId, avatarData: userBiometrics.avatarData })
-          .from(userBiometrics);
-        const facesDir = path.join(config.storage.dir, 'faces');
-        fs.mkdirSync(facesDir, { recursive: true });
-        let restoredAvatars = 0;
-        for (const b of bios) {
-          if (b.avatarData) {
-            let raw = b.avatarData;
-            if (raw.includes(',')) raw = raw.split(',')[1];
-            if (raw) {
-              fs.writeFileSync(path.join(facesDir, `user_${b.userId}_avatar.jpg`), Buffer.from(raw, 'base64'));
-              restoredAvatars++;
-            }
-          }
-        }
-        if (restoredAvatars > 0) {
-          this.logger.log(`Đã tự động khôi phục ${restoredAvatars} tệp ảnh chân dung sinh trắc học ra đĩa.`);
-        }
-      } catch (err) {
-        this.logger.warn(`Lỗi khôi phục tệp ảnh sinh trắc học ra đĩa sau khi phục hồi: ${err}`);
-      }
-
-      // Lịch chạy định kỳ có thể khác trong bản sao lưu → đăng ký lại
-      await this.scheduler.syncSchedules().catch((err: Error) => this.logger.warn(`Đồng bộ lịch tác vụ: ${err.message}`));
+      await this.afterRestore();
 
       // Xoay vòng theo cấu hình chung; không bao giờ xoá bản an toàn vừa tạo.
       const keep = await this.settings.backupKeepCount();
@@ -643,8 +789,252 @@ export class BackupsService {
     }
   }
 
+  /** Sau phục hồi (cả hai đường): xoá cache nghiệp vụ, dựng lại ảnh khuôn mặt, đồng bộ lịch. */
+  private async afterRestore(): Promise<void> {
+    for (const p of CACHE_PREFIXES) await this.cache.delByPrefix(p).catch(() => 0);
+    try {
+      const bios = await this.db.db
+        .select({ userId: userBiometrics.userId, avatarData: userBiometrics.avatarData })
+        .from(userBiometrics);
+      const facesDir = path.join(config.storage.dir, 'faces');
+      fs.mkdirSync(facesDir, { recursive: true });
+      let restoredAvatars = 0;
+      for (const b of bios) {
+        if (b.avatarData) {
+          let raw = b.avatarData;
+          if (raw.includes(',')) raw = raw.split(',')[1];
+          if (raw) {
+            fs.writeFileSync(path.join(facesDir, `user_${b.userId}_avatar.jpg`), Buffer.from(raw, 'base64'));
+            restoredAvatars++;
+          }
+        }
+      }
+      if (restoredAvatars > 0) {
+        this.logger.log(`Đã tự động khôi phục ${restoredAvatars} tệp ảnh chân dung sinh trắc học ra đĩa.`);
+      }
+    } catch (err) {
+      this.logger.warn(`Lỗi khôi phục tệp ảnh sinh trắc học ra đĩa sau khi phục hồi: ${err}`);
+    }
+    await this.scheduler.syncSchedules().catch((err: Error) => this.logger.warn(`Đồng bộ lịch tác vụ: ${err.message}`));
+  }
+
+  /** Migration đang áp dụng trên máy đích (rỗng nếu chưa có bảng lịch sử). */
+  private async appliedMigrations(): Promise<string[]> {
+    try {
+      const res = (await this.db.db.execute(sql.raw('select name from "_qlbs_migrations" order by name'))) as {
+        rows?: { name: string }[];
+      };
+      return (res.rows ?? []).map((row) => row.name);
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Phục hồi bundle v2 bằng pg_restore streaming (không nạp RAM):
+   * kiểm chứng SHA-256 + preflight schema trước bảo trì, chụp bản an toàn
+   * đầy đủ (JSON + pg_dump + storage) trước khi ghi, pg_restore trong một
+   * giao dịch nên lỗi là quay lui toàn bộ. Bản sao lưu cũ hơn máy đích thì
+   * chạy lại migration còn thiếu ngay sau phục hồi để schema khớp mã nguồn.
+   */
+  private async restoreV2(
+    full: string,
+    manifest: BackupManifestV2,
+    user: AccessContext,
+    meta: { ip?: string; userAgent?: string },
+  ) {
+    const sourceName = path.basename(full);
+    this.restoring = true;
+    const started = Date.now();
+    let heldStorageArchive: string | null = null;
+    let heldDump: string | null = null;
+    try {
+      try {
+        await verifyBackupBundle(this.dir, sourceName);
+      } catch (error) {
+        throw new BadRequestException(
+          `Chưa thể phục hồi: ${error instanceof Error ? error.message : 'bộ sao lưu không toàn vẹn'}. Dữ liệu hiện tại chưa thay đổi. Hãy chọn bản khác hoặc tạo bản sao lưu mới.`,
+        );
+      }
+      const appliedBefore = await this.appliedMigrations();
+      await this.preflightRestore({ tables: {} }, manifest.schema.migrations);
+      const sourceStoragePath = path.join(this.dir, storageArchiveFileName(sourceName));
+      const hasStorageArchive = fs.existsSync(sourceStoragePath);
+      if (hasStorageArchive) {
+        await validateStorageArchive(sourceStoragePath);
+        heldStorageArchive = this.holdStorageArchive(sourceStoragePath);
+        await validateStorageArchive(heldStorageArchive);
+      }
+      const dumpPath = path.join(this.dir, manifest.pgdump.fileName);
+      // Giữ inode pg_dump nguồn như archive storage, tránh xoay vòng xoá giữa chừng.
+      heldDump = this.holdStorageArchive(dumpPath);
+      try {
+        await pgRestoreListCount(config.database.url, heldDump);
+      } catch (error) {
+        fs.rmSync(heldDump, { force: true });
+        heldDump = null;
+        this.logger.error(`pg_restore --list không đọc được ${manifest.pgdump.fileName}: ${error instanceof PgToolError ? error.stderr.slice(0, 500) : String(error)}`);
+        throw new BadRequestException(
+          'Chưa thể phục hồi: phần pg_dump của bản sao lưu bị hỏng hoặc thuộc phiên bản PostgreSQL không tương thích. Dữ liệu hiện tại chưa thay đổi. Hãy chọn bản sao lưu khác.',
+        );
+      }
+
+      await this.maintenance.start(
+        'restore',
+        'Hệ thống đang phục hồi dữ liệu từ bản sao lưu — thao tác tạm dừng trong ít phút. Trang sẽ tự tải lại khi xong.',
+        user.fullName || user.username,
+      );
+      const stillRunning = await this.maintenance.drain(10_000);
+      if (stillRunning > 0) this.logger.warn(`Còn ${stillRunning} yêu cầu ghi chưa xong sau 10 giây — tiếp tục phục hồi v2`);
+
+      // Bản an toàn đầy đủ trước phục hồi (hiện trong danh sách, phục hồi lại được bằng cả hai đường).
+      const safetyName = backupFileName('truoc-phuc-hoi');
+      const safetyStoragePath = path.join(this.dir, storageArchiveFileName(safetyName));
+      try {
+        const safety = await this.db.db.transaction(
+          async (tx) => {
+            const exec = tx as unknown as SqlExecutor;
+            const snapRes = (await exec.execute(sql.raw('select pg_export_snapshot() as snapshot, version() as version'))) as {
+              rows?: { snapshot: string; version: string }[];
+            };
+            const created = await writeBackupBundle(exec, {
+              backupsDir: this.dir,
+              storageDir: config.storage.dir,
+              fileName: safetyName,
+            });
+            await upgradeBundleToV2({
+              backupsDir: this.dir,
+              fileName: safetyName,
+              databaseUrl: config.database.url,
+              snapshot: snapRes.rows?.[0]?.snapshot,
+              migrations: appliedBefore,
+              postgresVersion: snapRes.rows?.[0]?.version,
+              counts: created.database.counts,
+              totalRows: created.database.totalRows,
+            });
+            return created;
+          },
+          { isolationLevel: 'repeatable read', accessMode: 'read only' },
+        );
+        this.logger.log(`Bản an toàn trước phục hồi v2: ${safetyName} (${safety.database.totalRows} dòng)`);
+      } catch (error) {
+        for (const artifact of bundleArtifactNames(safetyName)) fs.rmSync(path.join(this.dir, artifact), { force: true });
+        fs.rmSync(heldDump, { force: true });
+        heldDump = null;
+        this.logger.error(`Không tạo được bản an toàn trước phục hồi: ${error instanceof PgToolError ? error.stderr.slice(0, 500) : String(error)}`);
+        throw new ServiceUnavailableException(
+          'Chưa thể phục hồi vì không tạo được bản sao lưu an toàn của dữ liệu hiện tại. Dữ liệu chưa thay đổi — hãy kiểm tra dung lượng đĩa/nhật ký rồi thử lại.',
+        );
+      }
+
+      try {
+        await runPgRestore(config.database.url, heldDump!);
+      } catch (error) {
+        this.logger.error(
+          `pg_restore thất bại, giao dịch đã quay lui: ${error instanceof PgToolError ? error.stderr.slice(0, 1000) : String(error)}`,
+        );
+        throw new BadRequestException(cleanPgRestoreMessage(error));
+      } finally {
+        fs.rmSync(heldDump, { force: true });
+        heldDump = null;
+      }
+
+      // Bản sao lưu cũ hơn máy đích: schema vừa bị đưa về cũ, chạy migration còn
+      // thiếu ngay để khớp mã nguồn đang chạy (không đợi khởi động lại API).
+      const missingMigrations = appliedBefore.filter((name) => !manifest.schema.migrations.includes(name));
+      let migrationNote = '';
+      if (missingMigrations.length) {
+        const migrated = await this.runMigrations();
+        migrationNote = migrated
+          ? ` Đã chạy lại ${missingMigrations.length} migration còn thiếu để schema khớp phiên bản hiện tại.`
+          : ` Lưu ý: chưa chạy được ${missingMigrations.length} migration còn thiếu — hãy khởi động lại API (hoặc chạy cập nhật) ngay để schema khớp mã nguồn.`;
+        if (!migrated) this.logger.error(`Chạy migration sau phục hồi v2 thất bại: ${missingMigrations.join(', ')}`);
+      }
+
+      let storageRestored = false;
+      if (hasStorageArchive) {
+        try {
+          await restoreStorageArchive(heldStorageArchive!, config.storage.dir);
+          storageRestored = true;
+        } catch (err) {
+          this.logger.error(`Không thể phục hồi STORAGE_DIR từ ${sourceName}: ${err instanceof Error ? err.message : String(err)}`);
+          let storageRolledBack = false;
+          let databaseRolledBack = false;
+          try {
+            await restoreStorageArchive(safetyStoragePath, config.storage.dir);
+            storageRolledBack = true;
+          } catch (rollbackErr) {
+            this.logger.error(`Không thể trả STORAGE_DIR an toàn: ${rollbackErr instanceof Error ? rollbackErr.message : String(rollbackErr)}`);
+          }
+          try {
+            await runPgRestore(config.database.url, path.join(this.dir, pgdumpArtifactName(safetyName)));
+            databaseRolledBack = true;
+          } catch (rollbackErr) {
+            this.logger.error(`Không thể trả CSDL an toàn: ${rollbackErr instanceof PgToolError ? rollbackErr.stderr.slice(0, 500) : String(rollbackErr)}`);
+          }
+          throw new ServiceUnavailableException(
+            storageRolledBack && databaseRolledBack
+              ? 'Không thể thay thế kho tệp từ backup; CSDL và kho tệp đã được trả lại trạng thái trước phục hồi. Hãy kiểm tra dung lượng/nhật ký rồi thử lại.'
+              : 'Không thể thay thế kho tệp và rollback chưa hoàn tất. Không thực hiện thao tác mới; hãy liên hệ quản trị viên để phục hồi lại từ bản an toàn.',
+          );
+        }
+      }
+
+      await this.afterRestore();
+      const keep = await this.settings.backupKeepCount();
+      rotateBackups(this.dir, keep, [safetyName]);
+
+      const counts = manifest.database.counts ?? {};
+      const tables = Object.values(counts).filter((n) => n > 0).length;
+      const rows = manifest.database.totalRows;
+      const durationMs = Date.now() - started;
+      const message =
+        `Đã phục hồi ${tables} bảng · ${rows.toLocaleString('vi-VN')} dòng${storageRestored ? ' · toàn bộ tệp lưu trữ đi kèm' : ''} ` +
+        `từ ${sourceName} bằng pg_restore (${(durationMs / 1000).toFixed(1)}s). Bản an toàn trước phục hồi: ${safetyName}.${migrationNote}`;
+      this.logger.warn(message);
+      await this.audit.log({
+        userId: user.id,
+        username: user.username,
+        fullName: user.fullName,
+        action: 'RESTORE',
+        module: 'BACKUP',
+        entity: 'database',
+        entityId: sourceName,
+        description: message,
+        afterData: { format: 'v2-pgdump', counts, storageRestored, missingMigrations },
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+      });
+      return { message, durationMs, safetyBackup: safetyName, storageRestored, tables, rows, counts, skipped: [], emptied: [] };
+    } finally {
+      if (heldStorageArchive) fs.rmSync(heldStorageArchive, { force: true });
+      if (heldDump) fs.rmSync(heldDump, { force: true });
+      this.restoring = false;
+      await this.maintenance.end();
+    }
+  }
+
+  /** Chạy scripts/migrate.ts như lúc khởi động API; trả false nếu thất bại (chi tiết ở nhật ký). */
+  private runMigrations(): Promise<boolean> {
+    return new Promise((resolve) => {
+      const child = spawn('npx', ['tsx', 'scripts/migrate.ts'], {
+        cwd: path.resolve(__dirname, '..', '..', '..'),
+        env: process.env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let output = '';
+      child.stdout.on('data', (chunk: Buffer) => { output += chunk.toString(); });
+      child.stderr.on('data', (chunk: Buffer) => { output += chunk.toString(); });
+      child.once('error', () => resolve(false));
+      child.once('close', (code) => {
+        if (code !== 0) this.logger.error(`migrate.ts sau phục hồi lỗi (mã ${code}): ${output.slice(-1000)}`);
+        resolve(code === 0);
+      });
+    });
+  }
+
   /** Kiểm tra tương thích schema máy đích với bản sao lưu, không ghi gì. */
-  private async preflightRestore(data: BackupFile): Promise<void> {
+  private async preflightRestore(data: BackupFile, backupMigrationsOverride?: string[]): Promise<void> {
     const rowsOf = <T>(res: unknown): T[] => ((res as { rows?: T[] }).rows ?? []) as T[];
     const constraintRows = rowsOf<{ conname: string }>(
       await this.db.db.execute(
@@ -660,11 +1050,11 @@ export class BackupsService {
     } catch {
       // Máy đích chưa có bảng lịch sử migration: bỏ qua so phiên bản, vẫn kiểm ràng buộc.
     }
-    const backupMigrations = Array.isArray(data.tables?._qlbs_migrations)
+    const backupMigrations = backupMigrationsOverride ?? (Array.isArray(data.tables?._qlbs_migrations)
       ? data.tables._qlbs_migrations
           .map((row) => (typeof row?.name === 'string' ? row.name : ''))
           .filter(Boolean)
-      : undefined;
+      : undefined);
     const report = preflightSchemaCompatibility({
       existingConstraints: constraintRows.map((r) => r.conname),
       appliedMigrations,

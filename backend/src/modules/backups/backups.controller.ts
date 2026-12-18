@@ -29,6 +29,13 @@ export class BackupsController {
     return this.service.list();
   }
 
+  @Get('status')
+  @RequirePermissions('backup.view')
+  @ApiOperation({ summary: 'Trạng thái sao lưu: bản gần nhất, định dạng, kiểm chứng, cảnh báo quá hạn' })
+  status() {
+    return this.service.status();
+  }
+
   @Post()
   @RequirePermissions('backup.create')
   @ApiOperation({ summary: 'Sao lưu ngay (ghi vào lịch sử chạy của tác vụ db.backup)' })
@@ -57,7 +64,7 @@ export class BackupsController {
 
   @Post('upload/bundle')
   @RequirePermissions('backup.restore')
-  @ApiOperation({ summary: 'Tải lên một bundle QLBS đầy đủ (.bundle.tar.gz) có kiểm tra SHA-256' })
+  @ApiOperation({ summary: 'Tải lên một bundle QLBS đầy đủ (.bundle.tar.gz hoặc .bundle.tar.gz.enc đã mã hoá) có kiểm tra SHA-256' })
   uploadPortableBundle(@Req() req: Request, @Query('name') name: string, @CurrentUser() user: AccessContext) {
     return this.service.uploadPortableBundle(req, name, user);
   }
@@ -75,7 +82,7 @@ export class BackupsController {
   async downloadPortableBundle(@Param('name') name: string, @Res({ passthrough: true }) res: Response) {
     const f = await this.service.downloadPortableBundle(name);
     res.set({
-      'Content-Type': 'application/gzip',
+      'Content-Type': f.fileName.endsWith('.enc') ? 'application/octet-stream' : 'application/gzip',
       'Content-Disposition': `attachment; filename="${encodeURIComponent(f.fileName)}"`,
       'Cache-Control': 'no-store',
     });
@@ -108,6 +115,13 @@ export class BackupsController {
       'Cache-Control': 'no-store',
     });
     return new StreamableFile(f.stream);
+  }
+
+  @Post(':name/verify')
+  @RequirePermissions('backup.view')
+  @ApiOperation({ summary: 'Kiểm chứng toàn vẹn một bộ sao lưu (SHA-256 từng phần + mục lục pg_dump)' })
+  verify(@Param('name') name: string, @CurrentUser() user: AccessContext) {
+    return this.service.verify(name, user);
   }
 
   @Delete(':name')

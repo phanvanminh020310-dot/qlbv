@@ -35,6 +35,20 @@ interface BackupItem {
   createdAt: string;
   kind: 'normal' | 'pre-restore' | 'uploaded';
   legacy: boolean;
+  format: 'v2-pgdump' | 'json';
+  pgdumpSize: number;
+  verificationStatus: 'ok' | 'failed' | 'unchecked' | null;
+  verificationCheckedAt: string | null;
+}
+
+interface BackupStatus {
+  latest: { name: string; createdAt: string; size: number; format: string; verificationStatus: string | null; verificationCheckedAt: string | null } | null;
+  latestAgeHours: number | null;
+  overdue: boolean;
+  overdueHours: number;
+  warnings: string[];
+  encryptionConfigured: boolean;
+  pgTools: { pgDump: string | null; pgRestore: string | null };
 }
 
 interface BackupList {
@@ -51,6 +65,9 @@ interface BackupDetail {
   name: string;
   size: number;
   databaseSize: number;
+  pgdumpSize: number;
+  format: 'v2-pgdump' | 'json';
+  verification: { status: string; checkedAt: string; method: string; detail?: string } | null;
   createdAt: string;
   version: number;
   tables: number;
@@ -133,6 +150,11 @@ export default function BackupsPage() {
     queryFn: () => apiFetch<BackupList>('/backups'),
   });
 
+  const { data: status } = useQuery({
+    queryKey: ['backups-status'],
+    queryFn: () => apiFetch<BackupStatus>('/backups/status'),
+  });
+
   const activeDetail = detailName ?? restoreName;
   const { data: detail, isLoading: detailLoading, error: detailError, refetch: refetchDetail, isFetching: detailFetching } = useQuery({
     queryKey: ['backup-detail', activeDetail],
@@ -140,7 +162,10 @@ export default function BackupsPage() {
     queryFn: () => apiFetch<BackupDetail>(`/backups/${encodeURIComponent(activeDetail!)}`),
   });
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['backups'] });
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: ['backups'] });
+    await queryClient.invalidateQueries({ queryKey: ['backups-status'] });
+  };
 
   const create = useMutation({
     mutationFn: () => apiFetch<{ message: string }>('/backups', { method: 'POST' }),
@@ -163,9 +188,20 @@ export default function BackupsPage() {
     onError: (err) => toast.error((err as Error).message, { id: "backup-cleanup", duration: 10000 }),
   });
 
+  const verify = useMutation({
+    mutationFn: (name: string) => apiFetch<{ message: string }>(`/backups/${encodeURIComponent(name)}/verify`, { method: 'POST' }),
+    onMutate: () => toast.loading('Đang kiểm chứng toàn vẹn (SHA-256 + mục lục pg_dump)…', { id: 'backup-verify' }),
+    onSuccess: async (res) => {
+      toast.success(res.message, { id: 'backup-verify', duration: 8000 });
+      await refresh();
+      await queryClient.invalidateQueries({ queryKey: ['backup-detail'] });
+    },
+    onError: (err) => toast.error((err as Error).message, { id: 'backup-verify', duration: 10000 }),
+  });
+
   const upload = useMutation({
     mutationFn: (file: File) => {
-      const isPortableBundle = file.name.toLowerCase().endsWith('.bundle.tar.gz');
+      const isPortableBundle = file.name.toLowerCase().includes('.bundle.tar.gz');
       return apiFetch<{ message: string; name: string }>(
         `${isPortableBundle ? '/backups/upload/bundle' : '/backups/upload'}?name=${encodeURIComponent(file.name)}`,
         { method: 'POST', body: file },
@@ -240,7 +276,10 @@ export default function BackupsPage() {
 
   const downloadPortableBundle = async (name: string) => {
     try {
-      await downloadFile(`/backups/${encodeURIComponent(name)}/bundle/download`, `${name.replace(/\.json(?:\.gz)?$/, '')}.bundle.tar.gz`);
+      await downloadFile(
+        `/backups/${encodeURIComponent(name)}/bundle/download`,
+        `${name.replace(/\.json(?:\.gz)?$/, '')}.bundle.tar.gz${status?.encryptionConfigured ? '.enc' : ''}`,
+      );
     } catch (err) {
       toast.error((err as Error).message);
     }
@@ -268,7 +307,7 @@ export default function BackupsPage() {
                 <input
                   ref={fileInput}
                   type="file"
-                  accept=".bundle.tar.gz,.gz,.json,application/gzip,application/json"
+                  accept=".bundle.tar.gz,.bundle.tar.gz.enc,.gz,.json,application/gzip,application/json"
                   className="hidden"
                   onChange={onPickFile}
                 />
@@ -286,20 +325,66 @@ export default function BackupsPage() {
         }
       />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Card className="px-4 py-3">
-          <div className="text-xs text-[var(--muted-foreground)]">Số bản sao lưu</div>
-          <div className="text-lg font-semibold">{data ? formatNumber(data.total) : '—'}</div>
+          <div className="text-xs text-[var(--muted-foreground)]">Bản gần nhất</div>
+          <div className={`text-lg font-semibold ${status?.overdue ? 'text-[var(--danger)]' : ''}`}>
+            {status?.latest ? formatDateTime(status.latest.createdAt) : 'Chưa có'}
+          </div>
+          <div className="text-xs text-[var(--muted-foreground)]">
+            {status?.latest
+              ? `${status.latestAgeHours !== null ? `${status.latestAgeHours.toFixed(1)} giờ trước · ` : ''}${status.latest.format === 'v2-pgdump' ? 'Định dạng mới pg_dump' : 'Định dạng JSON cũ'} · ${formatSize(status.latest.size)}`
+              : 'Bấm “Sao lưu ngay” để tạo bản đầu tiên'}
+          </div>
         </Card>
         <Card className="px-4 py-3">
-          <div className="text-xs text-[var(--muted-foreground)]">Dung lượng đang dùng</div>
-          <div className="text-lg font-semibold">{data ? formatSize(data.totalSize) : '—'}</div>
+          <div className="text-xs text-[var(--muted-foreground)]">Kiểm chứng bản gần nhất</div>
+          <div className="text-lg font-semibold">
+            {status?.latest?.verificationStatus === 'ok'
+              ? 'Đạt'
+              : status?.latest?.verificationStatus === 'failed'
+                ? 'Thất bại'
+                : 'Chưa kiểm chứng'}
+          </div>
+          <div className="text-xs text-[var(--muted-foreground)]">
+            {status?.latest?.verificationCheckedAt
+              ? `SHA-256 + mục lục pg_dump · ${formatDateTime(status.latest.verificationCheckedAt)}`
+              : 'Mở chi tiết một bộ và bấm “Kiểm chứng”'}
+          </div>
+        </Card>
+        <Card className="px-4 py-3">
+          <div className="text-xs text-[var(--muted-foreground)]">Số bản · dung lượng đang dùng</div>
+          <div className="text-lg font-semibold">{data ? `${formatNumber(data.total)} bản · ${formatSize(data.totalSize)}` : '—'}</div>
+          <div className="text-xs text-[var(--muted-foreground)]">
+            {status?.encryptionConfigured ? 'Bundle tải về được mã hoá AES-256-GCM (.enc)' : 'Bundle tải về chưa mã hoá (chưa cấu hình khoá)'}
+          </div>
         </Card>
         <Card className="px-4 py-3">
           <div className="text-xs text-[var(--muted-foreground)]">Ổ đĩa còn trống</div>
           <div className="text-lg font-semibold">{data ? formatSize(data.diskFree) : '—'}</div>
+          <div className="text-xs text-[var(--muted-foreground)]">
+            {status?.pgTools?.pgDump ? 'Công cụ pg_dump sẵn sàng trên máy chủ' : 'Máy chủ thiếu pg_dump — bản mới vẫn ở định dạng JSON'}
+          </div>
         </Card>
       </div>
+
+      {status && status.warnings.length > 0 ? (
+        <div
+          role="alert"
+          className={`mb-4 flex gap-2 rounded-[var(--radius-card)] border px-4 py-3 text-sm ${
+            status.overdue
+              ? 'border-red-300/70 bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-200'
+              : 'border-amber-300/60 bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200'
+          }`}
+        >
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+          <ul className="list-disc space-y-0.5 pl-4">
+            {status.warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       <div className="mb-4 flex gap-2 rounded-[var(--radius-card)] border border-amber-300/60 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
         <ShieldCheck className="mt-0.5 size-4 shrink-0" />
@@ -355,7 +440,16 @@ export default function BackupsPage() {
                     <Td>
                       <span className="font-mono text-xs break-all">{item.name}</span>
                       <div className={`mt-0.5 text-[10px] ${item.storageIncluded ? 'text-[var(--accent-foreground)] dark:text-[var(--primary)]' : 'text-[var(--muted-foreground)]'}`}>
-                        {item.storageIncluded ? `Đầy đủ: CSDL + tệp lưu trữ (${formatSize(item.storageSize)})` : 'Chỉ có phần CSDL / định dạng cũ'}
+                        {item.storageIncluded
+                          ? item.format === 'v2-pgdump'
+                            ? `Đầy đủ v2: pg_dump (${formatSize(item.pgdumpSize)}) + JSON + tệp lưu trữ (${formatSize(item.storageSize)})`
+                            : `Đầy đủ: CSDL JSON + tệp lưu trữ (${formatSize(item.storageSize)})`
+                          : 'Chỉ có phần CSDL / định dạng cũ'}
+                        {item.verificationStatus === 'ok'
+                          ? ' · kiểm chứng đạt'
+                          : item.verificationStatus === 'failed'
+                            ? ' · kiểm chứng THẤT BẠI'
+                            : ''}
                       </div>
                     </Td>
                     <Td>
@@ -408,6 +502,9 @@ export default function BackupsPage() {
         footer={
           detailName ? (
             <>
+              <Button variant="outline" onClick={() => verify.mutate(detailName)} loading={verify.isPending}>
+                <ShieldCheck /> Kiểm chứng
+              </Button>
               <Button variant="outline" onClick={() => download(detailName)}>
                 <Download /> Tải CSDL
               </Button>
@@ -576,7 +673,12 @@ function DetailBody({
       </div>
       {detail.storage.included ? (
         <div className="rounded-lg border border-[var(--primary)]/30 bg-[var(--primary)]/10 p-2 text-xs text-[var(--foreground)] dark:bg-[var(--primary)]/20">
-          Bộ đầy đủ: CSDL ({formatSize(detail.databaseSize)}) và tệp lưu trữ ({formatSize(detail.storage.size)}) gồm file HSBA, phông tải lên và ảnh khuôn mặt.
+          {detail.format === 'v2-pgdump'
+            ? `Bộ đầy đủ v2: pg_dump custom nén zstd (${formatSize(detail.pgdumpSize)}) + JSON tương thích (${formatSize(detail.databaseSize)}) + tệp lưu trữ (${formatSize(detail.storage.size)}). Phục hồi bằng pg_restore, kiểm chứng SHA-256 từng phần.`
+            : `Bộ đầy đủ: CSDL JSON (${formatSize(detail.databaseSize)}) và tệp lưu trữ (${formatSize(detail.storage.size)}) gồm file HSBA, phông tải lên và ảnh khuôn mặt.`}
+          {detail.verification
+            ? ` Kiểm chứng gần nhất: ${detail.verification.status === 'ok' ? 'đạt' : detail.verification.status} lúc ${formatDateTime(detail.verification.checkedAt)}.`
+            : ' Chưa kiểm chứng toàn vẹn.'}
         </div>
       ) : (
         <div className="rounded-lg border border-amber-300/70 bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">

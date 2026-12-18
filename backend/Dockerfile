@@ -27,8 +27,10 @@ FROM node:22-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 # fontconfig + dejavu để PDF/bản in có đủ ký tự tiếng Việt khi dùng font hệ thống
-# tar được dùng để tạo/phục hồi archive STORAGE_DIR đi kèm mỗi bộ sao lưu đầy đủ.
-RUN apk add --no-cache tini fontconfig ttf-dejavu tar && fc-cache -f
+# tar: archive STORAGE_DIR đi kèm mỗi bộ sao lưu. postgresql16-client (pg_dump/
+# pg_restore cùng phiên bản máy chủ postgres:16) + zstd: bundle sao lưu v2
+# (pg_dump custom nén zstd, phục hồi streaming bằng pg_restore).
+RUN apk add --no-cache tini fontconfig ttf-dejavu tar postgresql16-client zstd && fc-cache -f
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/drizzle ./drizzle

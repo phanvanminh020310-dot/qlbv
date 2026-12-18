@@ -27,6 +27,7 @@ import {
   writeBackupBundle,
   type SqlExecutor,
 } from '../backups/backup-writer';
+import { upgradeBundleToV2 } from '../backups/backup-v2';
 
 export interface HandlerDeps {
   db: DbService;
@@ -238,25 +239,69 @@ export function builtinHandlers(deps: HandlerDeps): Map<string, JobHandler> {
     const dir = config.storage.backupsDir;
     const fileName = backupFileName(String((ctx?.payload as { label?: unknown } | undefined)?.label ?? ''));
     const keep = await settings.backupKeepCount();
+    /*
+     * Bundle v2: phần JSON.gz cũ và phần pg_dump custom-zstd sinh trong CÙNG
+     * một giao dịch repeatable-read; pg_dump dùng --snapshot xuất từ giao dịch
+     * nên hai phần là cùng một ảnh chụp nhất quán. Thiếu pg_dump trên máy chủ
+     * (ảnh API cũ) thì giữ bundle v1 và ghi cảnh báo, không làm hỏng sao lưu.
+     */
+    let pgdumpSize = 0;
+    let format = 'json';
     const bundle = await db.db.transaction(
-      async (tx) => writeBackupBundle(tx as unknown as SqlExecutor, {
-        backupsDir: dir,
-        storageDir: config.storage.dir,
-        fileName,
-      }),
+      async (tx) => {
+        const exec = tx as unknown as SqlExecutor;
+        const snapRes = (await exec.execute(sql.raw('select pg_export_snapshot() as snapshot, version() as version'))) as {
+          rows?: { snapshot: string; version: string }[];
+        };
+        const created = await writeBackupBundle(exec, {
+          backupsDir: dir,
+          storageDir: config.storage.dir,
+          fileName,
+        });
+        try {
+          let migrations: string[] = [];
+          try {
+            const migRes = (await exec.execute(sql.raw('select name from "_qlbs_migrations" order by name'))) as {
+              rows?: { name: string }[];
+            };
+            migrations = (migRes.rows ?? []).map((row) => row.name);
+          } catch {
+            /* chưa có bảng lịch sử migration: manifest ghi danh sách rỗng */
+          }
+          const upgraded = await upgradeBundleToV2({
+            backupsDir: dir,
+            fileName,
+            databaseUrl: config.database.url,
+            snapshot: snapRes.rows?.[0]?.snapshot,
+            migrations,
+            postgresVersion: snapRes.rows?.[0]?.version,
+            counts: created.database.counts,
+            totalRows: created.database.totalRows,
+          });
+          pgdumpSize = upgraded.pgdumpSize;
+          format = 'v2-pgdump';
+        } catch (error) {
+          logger.warn(
+            `Chưa sinh được phần pg_dump cho ${fileName} (giữ bundle JSON cũ): ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+        return created;
+      },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );
 
     // Chỉ xoay vòng sau khi cả CSDL lẫn archive uploads đã hoàn tất.
     const removed = rotateBackups(dir, keep, [fileName]);
-    const sizeText = formatBytes(bundle.database.size + bundle.storage.size);
+    const sizeText = formatBytes(bundle.database.size + bundle.storage.size + pgdumpSize);
     logger.log(
-      `Sao lưu đầy đủ: ${fileName} — ${Object.keys(bundle.database.counts).length} bảng, ${bundle.database.totalRows} dòng, ${bundle.storage.files} tệp lưu trữ, ${sizeText}`,
+      `Sao lưu đầy đủ (${format}): ${fileName} — ${Object.keys(bundle.database.counts).length} bảng, ${bundle.database.totalRows} dòng, ${bundle.storage.files} tệp lưu trữ, ${sizeText}`,
     );
     return {
-      message: `Đã sao lưu ${Object.keys(bundle.database.counts).length} bảng · ${bundle.database.totalRows.toLocaleString('vi-VN')} dòng · ${bundle.storage.files} tệp lưu trữ · ${sizeText}${removed.length ? ` (đã xoá ${removed.length} bộ cũ, giữ ${keep})` : ` (giữ ${keep} bộ mới nhất)`}`,
+      message: `Đã sao lưu ${Object.keys(bundle.database.counts).length} bảng · ${bundle.database.totalRows.toLocaleString('vi-VN')} dòng · ${bundle.storage.files} tệp lưu trữ · ${sizeText}${format === 'v2-pgdump' ? ' · định dạng mới pg_dump' : ''}${removed.length ? ` (đã xoá ${removed.length} bộ cũ, giữ ${keep})` : ` (giữ ${keep} bộ mới nhất)`}`,
       fileName,
+      format,
       size: bundle.database.size,
+      pgdumpSize,
       storageSize: bundle.storage.size,
       storageFileName: bundle.storage.fileName,
       storageFiles: bundle.storage.files,

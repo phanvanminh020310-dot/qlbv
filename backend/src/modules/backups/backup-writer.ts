@@ -25,6 +25,7 @@ const PAGE = 2000;
 /** Tệp dữ liệu chính — danh sách trên giao diện vẫn chỉ hiển thị tệp này. */
 export const BACKUP_FILE_RE = /^qlbs-(?!.*\.manifest\.json$)[A-Za-z0-9._-]+\.json(\.gz)?$/;
 const STORAGE_ARCHIVE_RE = /^qlbs-[A-Za-z0-9._-]+\.storage\.tar\.gz$/;
+const PGDUMP_RE = /^qlbs-[A-Za-z0-9._-]+\.database\.pgdump$/;
 const MANIFEST_RE = /^qlbs-[A-Za-z0-9._-]+\.manifest\.json$/;
 const TEMP_ARTIFACT_RE = /^(?:qlbs-[A-Za-z0-9._-]+|\.upload-[A-Za-z0-9._-]+)(?:\.[A-Za-z0-9_-]+)*\.(?:partial|building|tmp)$/;
 /** Hard-link/copy giữ archive nguồn trong lúc restore nếu một backup chạy dở đã xoay vòng file gốc. */
@@ -39,6 +40,27 @@ export interface BackupManifest {
   database: { fileName: string; size: number; sha256: string; tables: number; totalRows: number };
   storage: { fileName: string; size: number; sha256: string; files: number };
 }
+
+/** Manifest bundle v2: thêm phần pg_dump custom-zstd, metadata schema và kết quả kiểm chứng. */
+export interface BackupManifestV2 {
+  format: 'qlbs-backup-bundle';
+  version: 2;
+  createdAt: string;
+  database: { fileName: string; size: number; sha256: string; tables: number; totalRows: number; counts?: Record<string, number> };
+  pgdump: {
+    fileName: string;
+    size: number;
+    sha256: string;
+    format: 'pg_dump-custom';
+    compression: 'zstd';
+    tocEntries?: number;
+  };
+  storage: { fileName: string; size: number; sha256: string; files: number };
+  schema: { migrations: string[]; postgresVersion?: string };
+  verification?: { status: 'ok' | 'failed' | 'unchecked'; checkedAt: string; method: string; detail?: string };
+}
+
+export type AnyBackupManifest = BackupManifest | BackupManifestV2;
 
 export interface BackupBundleResult {
   fileName: string;
@@ -76,8 +98,12 @@ export function portableBundleFileName(fileName: string): string {
   return `${backupStem(fileName)}.bundle.tar.gz`;
 }
 
+export function pgdumpArtifactName(fileName: string): string {
+  return `${backupStem(fileName)}.database.pgdump`;
+}
+
 export function bundleArtifactNames(fileName: string): string[] {
-  return [fileName, storageArchiveFileName(fileName), manifestFileName(fileName)];
+  return [fileName, pgdumpArtifactName(fileName), storageArchiveFileName(fileName), manifestFileName(fileName)];
 }
 
 function run(command: string, args: string[]): Promise<void> {
@@ -108,7 +134,7 @@ function runCapture(command: string, args: string[]): Promise<string> {
   });
 }
 
-async function sha256(fullPath: string): Promise<string> {
+export async function sha256File(fullPath: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const hash = createHash('sha256');
     const input = fs.createReadStream(fullPath);
@@ -129,7 +155,7 @@ function countFiles(dir: string): number {
   return count;
 }
 
-function writeJsonAtomically(fullPath: string, value: unknown): void {
+export function writeJsonAtomically(fullPath: string, value: unknown): void {
   const temporary = `${fullPath}.partial`;
   fs.writeFileSync(temporary, JSON.stringify(value, null, 2), { encoding: 'utf8', mode: 0o600 });
   fs.renameSync(temporary, fullPath);
@@ -333,14 +359,14 @@ export async function writeBackupBundle(
       database: {
         fileName,
         size: database.size,
-        sha256: await sha256(databasePath),
+        sha256: await sha256File(databasePath),
         tables: Object.keys(database.counts).length,
         totalRows: database.totalRows,
       },
       storage: {
         fileName: storageName,
         size: storage.size,
-        sha256: await sha256(storagePath),
+        sha256: await sha256File(storagePath),
         files: storage.files,
       },
     };
@@ -353,52 +379,70 @@ export async function writeBackupBundle(
   }
 }
 
-function parseManifest(fullPath: string): BackupManifest {
+export function parseManifest(fullPath: string): AnyBackupManifest {
   let data: unknown;
   try {
     data = JSON.parse(fs.readFileSync(fullPath, 'utf8'));
   } catch {
     throw new Error('Manifest của bộ backup không hợp lệ');
   }
-  const manifest = data as Partial<BackupManifest>;
+  const manifest = data as Partial<Omit<BackupManifestV2, 'version'>> & { version?: number };
   const validHash = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{64}$/i.test(value);
   if (
-    manifest.format !== 'qlbs-backup-bundle' || manifest.version !== 1
+    manifest.format !== 'qlbs-backup-bundle' || (manifest.version !== 1 && manifest.version !== 2)
     || !manifest.database || !manifest.storage
     || typeof manifest.database.fileName !== 'string' || typeof manifest.storage.fileName !== 'string'
     || !validHash(manifest.database.sha256) || !validHash(manifest.storage.sha256)
+    || (manifest.version === 2 && (!manifest.pgdump || typeof manifest.pgdump.fileName !== 'string' || !validHash(manifest.pgdump.sha256)))
   ) {
     throw new Error('Manifest của bộ backup thiếu thông tin kiểm tra toàn vẹn');
   }
-  return manifest as BackupManifest;
+  return manifest as AnyBackupManifest;
 }
 
-/** Kiểm tra manifest SHA-256 của bộ full backup trước khi tải/nhập/phục hồi. */
-export async function verifyBackupBundle(backupsDir: string, fileName: string): Promise<BackupManifest> {
-  const manifestName = manifestFileName(fileName);
-  const manifest = parseManifest(path.join(backupsDir, manifestName));
+/** Kiểm tra manifest SHA-256 mọi thành phần của bộ backup trước khi tải/nhập/phục hồi. */
+export async function verifyBackupBundle(backupsDir: string, fileName: string): Promise<AnyBackupManifest> {
+  const manifest = parseManifest(path.join(backupsDir, manifestFileName(fileName)));
   const storageName = storageArchiveFileName(fileName);
   if (manifest.database.fileName !== fileName || manifest.storage.fileName !== storageName) {
     throw new Error('Manifest không khớp tên các thành phần của bộ backup');
   }
-  const databasePath = path.join(backupsDir, fileName);
-  const storagePath = path.join(backupsDir, storageName);
-  if (!fs.existsSync(databasePath) || !fs.existsSync(storagePath)) {
-    throw new Error('Bộ backup thiếu CSDL hoặc archive storage đi kèm');
+  const parts: { name: string; sha256: string }[] = [
+    { name: fileName, sha256: manifest.database.sha256 },
+    { name: storageName, sha256: manifest.storage.sha256 },
+  ];
+  if (manifest.version === 2) {
+    if (manifest.pgdump.fileName !== pgdumpArtifactName(fileName)) {
+      throw new Error('Manifest không khớp tên các thành phần của bộ backup');
+    }
+    parts.push({ name: manifest.pgdump.fileName, sha256: manifest.pgdump.sha256 });
   }
-  const [databaseHash, storageHash] = await Promise.all([sha256(databasePath), sha256(storagePath)]);
-  if (databaseHash !== manifest.database.sha256 || storageHash !== manifest.storage.sha256) {
-    throw new Error('Kiểm tra SHA-256 thất bại: bộ backup có thể bị hỏng hoặc bị thay đổi');
+  for (const part of parts) {
+    const full = path.join(backupsDir, part.name);
+    if (!fs.existsSync(full)) throw new Error('Bộ backup thiếu một thành phần đi kèm (CSDL, pg_dump hoặc archive storage)');
+    if ((await sha256File(full)) !== part.sha256) {
+      throw new Error('Kiểm tra SHA-256 thất bại: bộ backup có thể bị hỏng hoặc bị thay đổi');
+    }
   }
   return manifest;
 }
 
+/** Đọc manifest nếu có (không kiểm hash) — dùng cho danh sách/trạng thái, lỗi thì coi như chưa có. */
+export function readManifestIfPresent(backupsDir: string, fileName: string): AnyBackupManifest | null {
+  try {
+    return parseManifest(path.join(backupsDir, manifestFileName(fileName)));
+  } catch {
+    return null;
+  }
+}
+
 /** Tạo stream .bundle.tar.gz để sao chép ra ổ ngoài mà không tạo thêm file lớn trên máy chủ. */
 export function createPortableBundleStream(backupsDir: string, fileName: string): { stream: Readable; fileName: string } {
-  const artifacts = bundleArtifactNames(fileName);
-  if (artifacts.some((name) => !fs.existsSync(path.join(backupsDir, name)))) {
+  const required = [fileName, storageArchiveFileName(fileName), manifestFileName(fileName)];
+  if (required.some((name) => !fs.existsSync(path.join(backupsDir, name)))) {
     throw new Error('Bộ backup chưa đủ CSDL, archive storage và manifest để tải dạng di động');
   }
+  const artifacts = bundleArtifactNames(fileName).filter((name) => fs.existsSync(path.join(backupsDir, name)));
   const child = spawn('tar', ['-C', backupsDir, '-czf', '-', ...artifacts], { stdio: ['ignore', 'pipe', 'pipe'] });
   const stream = child.stdout;
   let stderr = '';
@@ -434,22 +478,34 @@ export async function importPortableBundle(
     const sourceName = sourceDatabase[0]!;
     const sourceStorage = storageArchiveFileName(sourceName);
     const sourceManifest = manifestFileName(sourceName);
+    const sourcePgdump = pgdumpArtifactName(sourceName);
+    const allowed = new Set([sourceName, sourceStorage, sourceManifest, sourcePgdump]);
     if (
-      sourceFiles.length !== 3
-      || !sourceFiles.includes(sourceStorage)
+      !sourceFiles.includes(sourceStorage)
       || !sourceFiles.includes(sourceManifest)
+      || sourceFiles.some((name) => !allowed.has(name))
     ) throw new Error('Gói di động thiếu tệp storage/manifest đi kèm hoặc chứa tệp không được phép');
 
     const manifest = parseManifest(path.join(stage, sourceManifest));
     if (manifest.database.fileName !== sourceName || manifest.storage.fileName !== sourceStorage) {
       throw new Error('Manifest không khớp tên tệp trong gói di động');
     }
-    const [databaseHash, storageHash] = await Promise.all([
-      sha256(path.join(stage, sourceName)),
-      sha256(path.join(stage, sourceStorage)),
-    ]);
-    if (databaseHash !== manifest.database.sha256 || storageHash !== manifest.storage.sha256) {
-      throw new Error('Kiểm tra SHA-256 thất bại: gói backup có thể bị hỏng hoặc không đồng bộ');
+    const parts: { name: string; sha256: string }[] = [
+      { name: sourceName, sha256: manifest.database.sha256 },
+      { name: sourceStorage, sha256: manifest.storage.sha256 },
+    ];
+    if (manifest.version === 2) {
+      if (manifest.pgdump.fileName !== sourcePgdump || !sourceFiles.includes(sourcePgdump)) {
+        throw new Error('Gói di động thiếu phần pg_dump của bundle v2');
+      }
+      parts.push({ name: sourcePgdump, sha256: manifest.pgdump.sha256 });
+    } else if (sourceFiles.includes(sourcePgdump)) {
+      throw new Error('Gói di động chứa pg_dump nhưng manifest là định dạng cũ');
+    }
+    for (const part of parts) {
+      if ((await sha256File(path.join(stage, part.name))) !== part.sha256) {
+        throw new Error('Kiểm tra SHA-256 thất bại: gói backup có thể bị hỏng hoặc không đồng bộ');
+      }
     }
     await validateStorageArchive(path.join(stage, sourceStorage));
 
@@ -459,11 +515,23 @@ export async function importPortableBundle(
     fs.copyFileSync(path.join(stage, sourceStorage), path.join(backupsDir, targetStorage));
     fs.chmodSync(path.join(backupsDir, targetFileName), 0o600);
     fs.chmodSync(path.join(backupsDir, targetStorage), 0o600);
-    writeJsonAtomically(path.join(backupsDir, targetManifest), {
-      ...manifest,
-      database: { ...manifest.database, fileName: targetFileName },
-      storage: { ...manifest.storage, fileName: targetStorage },
-    } satisfies BackupManifest);
+    if (manifest.version === 2) {
+      const targetPgdump = pgdumpArtifactName(targetFileName);
+      fs.copyFileSync(path.join(stage, sourcePgdump), path.join(backupsDir, targetPgdump));
+      fs.chmodSync(path.join(backupsDir, targetPgdump), 0o600);
+      writeJsonAtomically(path.join(backupsDir, targetManifest), {
+        ...manifest,
+        database: { ...manifest.database, fileName: targetFileName },
+        pgdump: { ...manifest.pgdump, fileName: targetPgdump },
+        storage: { ...manifest.storage, fileName: targetStorage },
+      } satisfies BackupManifestV2);
+    } else {
+      writeJsonAtomically(path.join(backupsDir, targetManifest), {
+        ...manifest,
+        database: { ...manifest.database, fileName: targetFileName },
+        storage: { ...manifest.storage, fileName: targetStorage },
+      } satisfies BackupManifest);
+    }
   } catch (error) {
     for (const artifact of targets) fs.rmSync(path.join(backupsDir, artifact), { force: true });
     throw error;
@@ -511,8 +579,8 @@ export function cleanupBackupTemporaryArtifacts(dir: string, olderThanMs: number
     // không dọn nhầm trong lần phục hồi đang chạy.
     const artifactAge = now - (isRestoreSourceHold ? stat.ctimeMs : stat.mtimeMs);
     if ((!stat.isFile() && !isAllowedStageDirectory) || artifactAge < olderThanMs) continue;
-    const orphanSidecar = (STORAGE_ARCHIVE_RE.test(name) || MANIFEST_RE.test(name))
-      && !hasPrimary.has(name.replace(/\.(?:storage\.tar\.gz|manifest\.json)$/, ''));
+    const orphanSidecar = (STORAGE_ARCHIVE_RE.test(name) || MANIFEST_RE.test(name) || PGDUMP_RE.test(name))
+      && !hasPrimary.has(name.replace(/\.(?:storage\.tar\.gz|manifest\.json|database\.pgdump)$/, ''));
     if (!isAllowedTemporary && !isAllowedStageDirectory && !isRestoreSourceHold && !orphanSidecar) continue;
     try {
       if (stat.isDirectory()) fs.rmSync(full, { recursive: true, force: true });

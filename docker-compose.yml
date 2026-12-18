@@ -85,6 +85,8 @@ services:
       STORAGE_DIR: /app/uploads
       EXPORTS_DIR: /app/backups/exports
       BACKUPS_DIR: /app/backups
+      # Khoá mã hoá bundle di động (tuỳ chọn, xem .env.example); trống = không mã hoá
+      BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY:-}
       AI_SERVICE_URL: ${AI_SERVICE_URL:-${BIOMETRIC_AI_SERVICE_URL:-http://localhost:8001}}
       BIOMETRIC_AI_SERVICE_URL: ${AI_SERVICE_URL:-${BIOMETRIC_AI_SERVICE_URL:-http://localhost:8001}}
       AI_SERVICE_API_KEY: ${AI_SERVICE_API_KEY:-}

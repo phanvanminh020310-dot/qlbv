@@ -124,6 +124,18 @@ export const config = {
     retentionDays: num(process.env.STORAGE_RETENTION_DAYS, 30),
   },
 
+  backup: {
+    /**
+     * Khoá mã hoá AES-256-GCM cho file bundle di động (.bundle.tar.gz.enc).
+     * Trống = tải bundle không mã hoá như trước. Đặt khoá 32 byte base64
+     * (openssl rand -base64 32) hoặc cụm mật khẩu dài; hai máy phải cùng khoá
+     * mới giải mã được của nhau. Mất khoá = mất khả năng giải mã file .enc.
+     */
+    encryptionKey: process.env.BACKUP_ENCRYPTION_KEY ?? '',
+    /** Ngưỡng cảnh báo sao lưu quá hạn trên trang trạng thái (giờ). */
+    overdueHours: num(process.env.BACKUP_OVERDUE_HOURS, 30),
+  },
+
   seed: {
     adminUser: process.env.SEED_ADMIN_USER ?? 'admin',
     adminPass: process.env.SEED_ADMIN_PASS ?? 'Admin@123',
