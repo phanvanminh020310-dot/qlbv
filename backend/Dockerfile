@@ -44,7 +44,7 @@ COPY --from=build /app/tsconfig.json ./tsconfig.json
 
 # Git/worktree trên VPS có thể để file migration mới ở mode 0600. API chạy user node,
 # vì vậy luôn chuẩn hoá quyền đọc sau COPY để migration không crash vì EACCES.
-RUN chmod -R a+rX /app/drizzle /app/scripts /app/src \
+RUN chmod -R a+rX /app/drizzle /app/scripts /app/src /app/package.json /app/tsconfig.json \
     && mkdir -p /app/uploads /app/backups \
     && chown -R node:node /app/uploads /app/backups
 
