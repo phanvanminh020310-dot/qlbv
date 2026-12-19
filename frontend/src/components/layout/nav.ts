@@ -189,10 +189,23 @@ export const NAV_GROUPS: NavGroup[] = [
         label: 'Tổ chức & danh mục',
         icon: FolderTree,
         children: [
-          { href: '/quan-tri/khoa-phong', label: 'Khoa phòng', icon: Building2, permission: 'department.view' },
-          { href: '/quan-tri/chuc-danh', label: 'Chức danh chuyên môn', icon: BadgeCheck, permission: 'job_title.view' },
-          { href: '/quan-tri/chuc-vu', label: 'Chức vụ kiêm nhiệm', icon: BadgeCheck, permission: 'management_position.view' },
-          { href: '/quan-tri/loai-nhan-vien', label: 'Loại nhân viên', icon: BadgeCheck, permission: 'employee_type.view' },
+          {
+            label: 'Danh mục chung',
+            icon: FolderTree,
+            children: [
+              { href: '/quan-tri/khoa-phong', label: 'Khoa phòng', icon: Building2, permission: 'department.view' },
+              { href: '/quan-tri/chuc-danh', label: 'Chức danh chuyên môn', icon: BadgeCheck, permission: 'job_title.view' },
+              { href: '/quan-tri/chuc-vu', label: 'Chức vụ kiêm nhiệm', icon: BadgeCheck, permission: 'management_position.view' },
+              { href: '/quan-tri/loai-nhan-vien', label: 'Loại nhân viên', icon: BadgeCheck, permission: 'employee_type.view' },
+            ],
+          },
+          {
+            label: 'Danh mục BHYT',
+            icon: ClipboardList,
+            children: [
+              { href: '/quan-tri/ma-icd10', label: 'Mã ICD10', icon: ClipboardList, permission: 'bhyt.icd10.view' },
+            ],
+          },
         ],
       },
       {

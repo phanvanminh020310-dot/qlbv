@@ -17,3 +17,4 @@ export * from './integration';
 export * from './kiosk-attendance';
 export * from './tasks';
 export * from './asset-enterprise';
+export * from './bhyt';

@@ -59,6 +59,9 @@ export const PERMISSIONS: PermissionSeed[] = [
   P('employee_type', 'create', 'Thêm loại nhân viên'),
   P('employee_type', 'update', 'Sửa loại nhân viên'),
   P('employee_type', 'delete', 'Xoá loại nhân viên'),
+  P('bhyt.icd10', 'view', 'Xem danh mục Mã ICD10'),
+  P('bhyt.icd10', 'manage', 'Quản trị danh mục Mã ICD10'),
+  P('bhyt.icd10', 'export', 'Xuất danh mục Mã ICD10'),
 
   // Người dùng
   P('user', 'view', 'Xem danh sách người dùng'),
@@ -278,6 +281,7 @@ export const ROLES: RoleSeed[] = [
       'job_title.view', 'job_title.create', 'job_title.update', 'job_title.delete',
       'management_position.view', 'management_position.create', 'management_position.update', 'management_position.delete',
       'employee_type.view', 'employee_type.create', 'employee_type.update', 'employee_type.delete',
+      'bhyt.icd10.view', 'bhyt.icd10.manage', 'bhyt.icd10.export',
       'user.view', 'user.create', 'user.update', 'user.delete',
       'user.reset-password', 'user.assign-role', 'user.import', 'user.export',
       'role.view', 'role.create', 'role.update', 'role.delete',
