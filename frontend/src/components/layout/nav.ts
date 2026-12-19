@@ -111,6 +111,14 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    label: 'BHYT',
+    icon: ShieldCheck,
+    items: [
+      { href: '/bhyt', label: 'Phiên làm việc', icon: FileSpreadsheet, anyPermissions: ['bhyt.view', 'bhyt.manage', 'bhyt.doctor', 'bhyt.assign', 'bhyt.reconcile'] },
+      { href: '/bhyt?tab=tong', label: 'Danh sách ca tổng', icon: ClipboardList, anyPermissions: ['bhyt.view', 'bhyt.manage', 'bhyt.doctor', 'bhyt.assign', 'bhyt.reconcile'] },
+    ],
+  },
+  {
     label: 'Báo cáo khoa',
     icon: BarChart3,
     items: [

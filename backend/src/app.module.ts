@@ -47,6 +47,7 @@ import { KioskModule } from './modules/kiosk/kiosk.module';
 import { SqlConsoleModule } from './modules/sql-console/sql-console.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { Icd10Module } from './modules/icd10/icd10.module';
+import { BhytModule } from './modules/bhyt/bhyt.module';
 
 const envFile = [
   path.resolve(process.cwd(), '.env'),
@@ -77,6 +78,7 @@ const envFile = [
     ManagementPositionsModule,
     EmployeeTypesModule,
     Icd10Module,
+    BhytModule,
     SettingsModule,
     UtilitiesModule,
     BackupsModule,

@@ -16,6 +16,8 @@ export class Icd10Controller {
   chapters() { return this.service.chapters(); }
   @AuthenticatedOnly() @Get('search')
   search(@Query('q') q = '', @Query('limit') limit = '20') { return this.service.search(q, Number(limit)); }
+  @AuthenticatedOnly() @Post('lookup-batch')
+  lookupBatch(@Body() dto: any) { return this.service.lookupBatch(dto.codes ?? []); }
   @AuthenticatedOnly() @Get('lookup/:code')
   lookup(@Param('code') code: string) { return this.service.lookup(code); }
   @Get('export') @RequirePermissions('bhyt.icd10.export')

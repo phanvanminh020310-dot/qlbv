@@ -1,0 +1,806 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { and, asc, desc, eq, ilike, isNull, or, sql, type SQL } from 'drizzle-orm';
+import * as ExcelJS from 'exceljs';
+import * as JSZip from 'jszip';
+import { buildPage } from '../../common/dto/query.dto';
+import type { AccessContext } from '../../common/types/access-context';
+import { DbService } from '../../db/db.service';
+import {
+  bhytCaseEvents,
+  bhytCases,
+  bhytImportConfigs,
+  bhytSessions,
+  departments,
+  permissions,
+  rolePermissions,
+  roles,
+  userRoles,
+  users,
+} from '../../db/schema';
+import { NotificationCenterService } from '../notifications/notification-center.service';
+import {
+  ACTION_LABELS,
+  BHYT_STATUS_LABELS,
+  DEFAULT_MAPPING,
+  DEFAULT_SHEET,
+  canDoAction,
+  caseDedupeKey,
+  detectMapping,
+  hasPerm,
+  isDoctorScoped,
+  sanitizeMapping,
+  transitionTarget,
+  type BhytAction,
+  type BhytField,
+  type BhytStatus,
+  type ColumnMapping,
+} from './bhyt.logic';
+
+const MAX_FILE_BYTES = 15 * 1024 * 1024;
+const MAX_ROWS = 20000;
+
+type CaseRow = typeof bhytCases.$inferSelect;
+
+@Injectable()
+export class BhytService {
+  constructor(
+    private readonly db: DbService,
+    private readonly notifyCenter: NotificationCenterService,
+  ) {}
+
+  /* ---------------------------------------------------------- Phạm vi dữ liệu */
+  private scopeCond(user: AccessContext): SQL | undefined {
+    return isDoctorScoped(user) ? eq(bhytCases.assigneeId, user.id) : undefined;
+  }
+
+  private assertManage(user: AccessContext) {
+    if (!hasPerm(user, 'bhyt.manage')) throw new ForbiddenException('Cần quyền BHYT quản trị (bhyt.manage)');
+  }
+
+  /* --------------------------------------------------------------- Phiên */
+  async listSessions(user: AccessContext) {
+    const scoped = isDoctorScoped(user);
+    const counts = await this.db.db
+      .select({
+        sessionId: bhytCases.sessionId,
+        status: bhytCases.status,
+        total: sql<number>`count(*)::int`,
+      })
+      .from(bhytCases)
+      .where(scoped ? eq(bhytCases.assigneeId, user.id) : undefined)
+      .groupBy(bhytCases.sessionId, bhytCases.status);
+    const bySession = new Map<number, Record<string, number>>();
+    for (const c of counts) {
+      const m = bySession.get(c.sessionId) ?? {};
+      m[c.status] = c.total;
+      bySession.set(c.sessionId, m);
+    }
+    const rows = await this.db.db
+      .select({
+        id: bhytSessions.id,
+        name: bhytSessions.name,
+        note: bhytSessions.note,
+        fileName: bhytSessions.fileName,
+        sheetName: bhytSessions.sheetName,
+        importedAt: bhytSessions.importedAt,
+        totalCases: bhytSessions.totalCases,
+        createdBy: bhytSessions.createdBy,
+        createdAt: bhytSessions.createdAt,
+        updatedAt: bhytSessions.updatedAt,
+        createdByName: users.fullName,
+      })
+      .from(bhytSessions)
+      .leftJoin(users, eq(users.id, bhytSessions.createdBy))
+      .orderBy(desc(bhytSessions.createdAt));
+    return rows
+      .filter((r) => !scoped || bySession.has(r.id))
+      .map((r) => {
+        const statusCounts = bySession.get(r.id) ?? {};
+        const visibleTotal = Object.values(statusCounts).reduce((a, b) => a + b, 0);
+        return { ...r, statusCounts, visibleTotal };
+      });
+  }
+
+  async createSession(user: AccessContext, dto: any) {
+    this.assertManage(user);
+    const name = String(dto?.name ?? '').trim();
+    if (!name) throw new BadRequestException('Nhập tên phiên làm việc');
+    const [row] = await this.db.db
+      .insert(bhytSessions)
+      .values({ name, note: String(dto?.note ?? '').trim(), createdBy: user.id })
+      .returning();
+    return row;
+  }
+
+  async updateSession(user: AccessContext, id: number, dto: any) {
+    this.assertManage(user);
+    const name = String(dto?.name ?? '').trim();
+    if (!name) throw new BadRequestException('Nhập tên phiên làm việc');
+    const [row] = await this.db.db
+      .update(bhytSessions)
+      .set({ name, note: String(dto?.note ?? '').trim(), updatedAt: new Date() })
+      .where(eq(bhytSessions.id, id))
+      .returning();
+    if (!row) throw new NotFoundException('Không tìm thấy phiên làm việc');
+    return row;
+  }
+
+  async deleteSession(user: AccessContext, id: number) {
+    this.assertManage(user);
+    const [{ total } = { total: 0 }] = await this.db.db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(bhytCases)
+      .where(eq(bhytCases.sessionId, id));
+    if (total > 0) {
+      throw new ConflictException(`Phiên đang có ${total} ca — không xoá để tránh mất dữ liệu xử lý`);
+    }
+    const [row] = await this.db.db.delete(bhytSessions).where(eq(bhytSessions.id, id)).returning();
+    if (!row) throw new NotFoundException('Không tìm thấy phiên làm việc');
+    return { message: `Đã xoá phiên "${row.name}"` };
+  }
+
+  /* ---------------------------------------------------- Cấu hình nhập Excel */
+  async getImportConfig(user: AccessContext) {
+    const [mine] = await this.db.db
+      .select()
+      .from(bhytImportConfigs)
+      .where(eq(bhytImportConfigs.userId, user.id))
+      .limit(1);
+    const [global] = await this.db.db
+      .select()
+      .from(bhytImportConfigs)
+      .where(isNull(bhytImportConfigs.userId))
+      .limit(1);
+    const pick = mine ?? global;
+    return {
+      sheetName: pick?.sheetName || DEFAULT_SHEET,
+      columnMapping: sanitizeMapping(pick?.columnMapping ?? DEFAULT_MAPPING),
+      source: mine ? 'mine' : global ? 'global' : 'default',
+      hasMine: !!mine,
+      hasGlobal: !!global,
+    };
+  }
+
+  async saveImportConfig(user: AccessContext, dto: any) {
+    const scope = dto?.scope === 'global' ? 'global' : 'mine';
+    if (scope === 'global') this.assertManage(user);
+    else if (!hasPerm(user, 'bhyt.manage') && !hasPerm(user, 'bhyt.assign')) {
+      throw new ForbiddenException('Cần quyền BHYT để lưu cấu hình nhập');
+    }
+    const sheetName = String(dto?.sheetName ?? DEFAULT_SHEET).trim() || DEFAULT_SHEET;
+    const columnMapping = sanitizeMapping(dto?.columnMapping);
+    const userId = scope === 'global' ? null : user.id;
+    const cond = userId === null ? isNull(bhytImportConfigs.userId) : eq(bhytImportConfigs.userId, userId);
+    const [existing] = await this.db.db.select().from(bhytImportConfigs).where(cond).limit(1);
+    if (existing) {
+      const [row] = await this.db.db
+        .update(bhytImportConfigs)
+        .set({ sheetName, columnMapping, updatedAt: new Date() })
+        .where(eq(bhytImportConfigs.id, existing.id))
+        .returning();
+      return { ...row, scope };
+    }
+    const [row] = await this.db.db
+      .insert(bhytImportConfigs)
+      .values({ userId, sheetName, columnMapping })
+      .returning();
+    return { ...row, scope };
+  }
+
+  /* ------------------------------------------------------------- Đọc Excel */
+  private async loadWorkbook(dto: any): Promise<{ wb: ExcelJS.Workbook; fileName: string }> {
+    const b64 = String(dto?.contentBase64 ?? '');
+    if (!b64) throw new BadRequestException('Chưa chọn file Excel');
+    if (b64.length > MAX_FILE_BYTES * 1.4) throw new BadRequestException('File vượt quá 15 MB');
+    const buf = Buffer.from(b64, 'base64');
+    if (buf.length === 0 || buf.length > MAX_FILE_BYTES) {
+      throw new BadRequestException('File trống hoặc vượt quá 15 MB');
+    }
+    const wb = new ExcelJS.Workbook();
+    try {
+      await wb.xlsx.load(buf as any);
+    } catch {
+      // File xuất từ HIS dùng tiền tố namespace (x:workbook, x:sheet…) khiến ExcelJS
+      // không nhận diện được sheet — chuẩn hoá bỏ tiền tố trong zip rồi đọc lại.
+      try {
+        const normalized = await this.normalizeXlsxNamespaces(buf);
+        await wb.xlsx.load(normalized as any);
+      } catch {
+        throw new BadRequestException('Không đọc được file — hãy chọn file Excel .xlsx hợp lệ');
+      }
+    }
+    return { wb, fileName: String(dto?.fileName ?? 'file.xlsx') };
+  }
+
+  private async normalizeXlsxNamespaces(buf: Buffer): Promise<Buffer> {
+    const zip = await JSZip.loadAsync(buf);
+    for (const name of Object.keys(zip.files)) {
+      if (!name.endsWith('.xml') || !(name.startsWith('xl/') || name === 'docProps/app.xml')) continue;
+      const file = zip.file(name);
+      if (!file) continue;
+      const xml = (await file.async('string'))
+        .replace(/^\uFEFF/, '')
+        .replace(/<(\/?)[A-Za-z0-9_]+:/g, '<$1')
+        .replace(/\sxmlns:(?!r=)[A-Za-z0-9_]+="[^"]*"/g, '');
+      zip.file(name, xml);
+    }
+    return zip.generateAsync({ type: 'nodebuffer' });
+  }
+
+  private sheetRows(ws: ExcelJS.Worksheet): { headers: string[]; rows: string[][] } {
+    const cellText = (v: unknown): string => {
+      if (v === null || v === undefined) return '';
+      if (typeof v === 'object') {
+        const o = v as any;
+        if (o.richText) return o.richText.map((t: any) => t.text).join('');
+        if (o.text) return String(o.text);
+        if (o.result !== undefined) return String(o.result ?? '');
+        if (o instanceof Date) return o.toISOString().slice(0, 10);
+        return '';
+      }
+      return String(v);
+    };
+    const all: string[][] = [];
+    ws.eachRow({ includeEmpty: false }, (row) => {
+      const vals: string[] = [];
+      const max = Math.max(row.cellCount, 1);
+      for (let c = 1; c <= max; c++) vals.push(cellText(row.getCell(c).value).trim());
+      all.push(vals);
+    });
+    const headers = (all[0] ?? []).map((h, i) => h || `Cột ${i + 1}`);
+    const rows = all.slice(1).filter((r) => r.some((c) => c !== ''));
+    return { headers, rows };
+  }
+
+  /** Liệt kê sheet + tiêu đề + xem trước thô + ánh xạ gợi ý (theo cấu hình đã lưu). */
+  async inspectExcel(user: AccessContext, dto: any) {
+    this.assertManage(user);
+    const { wb, fileName } = await this.loadWorkbook(dto);
+    const config = await this.getImportConfig(user);
+    const sheets = wb.worksheets.map((ws) => {
+      const { headers, rows } = this.sheetRows(ws);
+      return {
+        name: ws.name,
+        headers,
+        rowCount: rows.length,
+        preview: rows.slice(0, 10),
+        suggestedMapping: detectMapping(headers, config.columnMapping),
+      };
+    });
+    if (!sheets.length) throw new BadRequestException('File không có sheet nào');
+    const preferred =
+      sheets.find((s) => s.name === config.sheetName) ??
+      sheets.find((s) => s.name === DEFAULT_SHEET) ??
+      sheets[0];
+    return { fileName, sheets, preferredSheet: preferred.name, config };
+  }
+
+  private parseMappedRows(
+    headers: string[],
+    rows: string[][],
+    mapping: ColumnMapping,
+  ): { valid: Record<BhytField, string>[]; invalid: { row: number; reason: string }[] } {
+    const idx = {} as Record<BhytField, number>;
+    (Object.keys(mapping) as BhytField[]).forEach((f) => {
+      idx[f] = mapping[f] ? headers.indexOf(mapping[f]) : -1;
+    });
+    if (idx.maLk < 0) throw new BadRequestException('Chưa ánh xạ cột Mã KCB (MA_LK) — cột bắt buộc');
+    const valid: Record<BhytField, string>[] = [];
+    const invalid: { row: number; reason: string }[] = [];
+    rows.slice(0, MAX_ROWS).forEach((r, i) => {
+      const rec = {} as Record<BhytField, string>;
+      (Object.keys(mapping) as BhytField[]).forEach((f) => {
+        rec[f] = idx[f] >= 0 ? (r[idx[f]] ?? '').trim() : '';
+      });
+      if (!rec.maLk) invalid.push({ row: i + 2, reason: 'Thiếu mã KCB (MA_LK)' });
+      else valid.push(rec);
+    });
+    return { valid, invalid };
+  }
+
+  /** Xem trước nhập: đếm nạp được / trùng trong phiên / lỗi + 50 dòng đầu đã ánh xạ. */
+  async previewImport(user: AccessContext, dto: any) {
+    this.assertManage(user);
+    const { wb } = await this.loadWorkbook(dto);
+    const sheetName = String(dto?.sheetName ?? '');
+    const ws = wb.getWorksheet(sheetName) ?? wb.worksheets[0];
+    if (!ws) throw new BadRequestException('Không tìm thấy sheet');
+    const { headers, rows } = this.sheetRows(ws);
+    const mapping = sanitizeMapping(dto?.columnMapping);
+    const { valid, invalid } = this.parseMappedRows(headers, rows, mapping);
+    const sessionId = Number(dto?.sessionId) || null;
+    const existingKeys = sessionId ? await this.existingKeys(sessionId) : new Set<string>();
+    const seen = new Set<string>();
+    let duplicates = 0;
+    for (const r of valid) {
+      const k = caseDedupeKey(r);
+      if (seen.has(k) || existingKeys.has(k)) duplicates++;
+      else seen.add(k);
+    }
+    return {
+      sheetName: ws.name,
+      totalRows: rows.length,
+      importable: valid.length - duplicates,
+      duplicates,
+      invalid: invalid.length,
+      invalidRows: invalid.slice(0, 20),
+      preview: valid.slice(0, 50),
+    };
+  }
+
+  private async existingKeys(sessionId: number): Promise<Set<string>> {
+    const rows = await this.db.db
+      .select({
+        maLk: bhytCases.maLk, maThuoc: bhytCases.maThuoc, tenHoatChat: bhytCases.tenHoatChat,
+        tenThuoc: bhytCases.tenThuoc, maBenhHis: bhytCases.maBenhHis,
+        maBenhYeuCau: bhytCases.maBenhYeuCau, maLoi: bhytCases.maLoi,
+      })
+      .from(bhytCases)
+      .where(eq(bhytCases.sessionId, sessionId));
+    return new Set(rows.map(caseDedupeKey));
+  }
+
+  /**
+   * Nhập Excel vào phiên có sẵn, hoặc tạo phiên mới theo tên file/tên nhập.
+   * Một transaction, chèn theo lô 500; dòng giống hệt ca đã có trong phiên bị bỏ qua.
+   */
+  async importExcel(user: AccessContext, dto: any) {
+    this.assertManage(user);
+    const { wb, fileName } = await this.loadWorkbook(dto);
+    const sheetName = String(dto?.sheetName ?? '');
+    const ws = wb.getWorksheet(sheetName) ?? wb.worksheets[0];
+    if (!ws) throw new BadRequestException('Không tìm thấy sheet');
+    const { headers, rows } = this.sheetRows(ws);
+    const mapping = sanitizeMapping(dto?.columnMapping);
+    const { valid, invalid } = this.parseMappedRows(headers, rows, mapping);
+
+    const result = await this.db.db.transaction(async (tx) => {
+      let sessionId = Number(dto?.sessionId) || null;
+      if (sessionId) {
+        const [s] = await tx.select({ id: bhytSessions.id }).from(bhytSessions)
+          .where(eq(bhytSessions.id, sessionId)).limit(1);
+        if (!s) throw new NotFoundException('Không tìm thấy phiên làm việc');
+      } else {
+        const name =
+          String(dto?.sessionName ?? '').trim() ||
+          fileName.replace(/\.(xlsx|xls)$/i, '') ||
+          'Phiên BHYT';
+        const [s] = await tx
+          .insert(bhytSessions)
+          .values({ name, createdBy: user.id })
+          .returning({ id: bhytSessions.id });
+        sessionId = s.id;
+      }
+      const existing = new Set(
+        (
+          await tx
+            .select({
+              maLk: bhytCases.maLk, maThuoc: bhytCases.maThuoc, tenHoatChat: bhytCases.tenHoatChat,
+              tenThuoc: bhytCases.tenThuoc, maBenhHis: bhytCases.maBenhHis,
+              maBenhYeuCau: bhytCases.maBenhYeuCau, maLoi: bhytCases.maLoi,
+            })
+            .from(bhytCases)
+            .where(eq(bhytCases.sessionId, sessionId))
+        ).map(caseDedupeKey),
+      );
+      const seen = new Set<string>();
+      const toInsert: Record<BhytField, string>[] = [];
+      let duplicates = 0;
+      for (const r of valid) {
+        const k = caseDedupeKey(r);
+        if (seen.has(k) || existing.has(k)) duplicates++;
+        else {
+          seen.add(k);
+          toInsert.push(r);
+        }
+      }
+      const now = new Date();
+      for (let i = 0; i < toInsert.length; i += 500) {
+        const batch = toInsert.slice(i, i + 500);
+        const inserted = await tx
+          .insert(bhytCases)
+          .values(
+            batch.map((r) => ({
+              sessionId: sessionId!,
+              maLk: r.maLk,
+              maThuoc: r.maThuoc,
+              tenHoatChat: r.tenHoatChat,
+              tenThuoc: r.tenThuoc,
+              maBenhHis: r.maBenhHis,
+              maBenhYeuCau: r.maBenhYeuCau,
+              maLoi: r.maLoi,
+              status: 'DANG_XU_LY',
+            })),
+          )
+          .returning({ id: bhytCases.id });
+        await tx.insert(bhytCaseEvents).values(
+          inserted.map((c) => ({
+            caseId: c.id,
+            eventType: 'IMPORT',
+            toStatus: 'DANG_XU_LY',
+            actorId: user.id,
+            actorName: user.fullName,
+            note: `Nhập từ ${fileName} · sheet ${ws.name}`,
+          })),
+        );
+      }
+      const [{ total } = { total: 0 }] = await tx
+        .select({ total: sql<number>`count(*)::int` })
+        .from(bhytCases)
+        .where(eq(bhytCases.sessionId, sessionId));
+      await tx
+        .update(bhytSessions)
+        .set({ fileName, sheetName: ws.name, importedAt: now, totalCases: total, updatedAt: now })
+        .where(eq(bhytSessions.id, sessionId));
+      if (dto?.saveConfig) {
+        await this.saveImportConfigInTx(tx, user, {
+          scope: dto.saveConfig === 'global' ? 'global' : 'mine',
+          sheetName: ws.name,
+          columnMapping: mapping,
+        });
+      }
+      return {
+        sessionId,
+        sheetName: ws.name,
+        fileName,
+        importedAt: now,
+        totalRows: rows.length,
+        imported: toInsert.length,
+        duplicates,
+        invalid: invalid.length,
+        invalidRows: invalid.slice(0, 20),
+        sessionTotalCases: total,
+      };
+    });
+    return result;
+  }
+
+  private async saveImportConfigInTx(tx: any, user: AccessContext, dto: any) {
+    const userId = dto.scope === 'global' ? null : user.id;
+    const cond = userId === null ? isNull(bhytImportConfigs.userId) : eq(bhytImportConfigs.userId, userId);
+    const [existing] = await tx.select().from(bhytImportConfigs).where(cond).limit(1);
+    if (existing) {
+      await tx
+        .update(bhytImportConfigs)
+        .set({ sheetName: dto.sheetName, columnMapping: dto.columnMapping, updatedAt: new Date() })
+        .where(eq(bhytImportConfigs.id, existing.id));
+    } else {
+      await tx.insert(bhytImportConfigs).values({
+        userId,
+        sheetName: dto.sheetName,
+        columnMapping: dto.columnMapping,
+      });
+    }
+  }
+
+  /* ---------------------------------------------------------- Danh sách ca */
+  async listCases(user: AccessContext, q: any) {
+    const where: SQL[] = [];
+    const scope = this.scopeCond(user);
+    if (scope) where.push(scope);
+    if (q.sessionId) where.push(eq(bhytCases.sessionId, Number(q.sessionId)));
+    if (q.status) where.push(eq(bhytCases.status, String(q.status)));
+    if (q.maLoi) where.push(eq(bhytCases.maLoi, String(q.maLoi)));
+    if (q.assigneeId === 'none') where.push(isNull(bhytCases.assigneeId));
+    else if (q.assigneeId && !isDoctorScoped(user)) {
+      where.push(eq(bhytCases.assigneeId, Number(q.assigneeId)));
+    }
+    const term = String(q.q ?? '').trim().replace(/[%_\\]/g, '\\$&');
+    if (term) {
+      where.push(
+        or(
+          ilike(bhytCases.maLk, `%${term}%`),
+          ilike(bhytCases.maThuoc, `%${term}%`),
+          ilike(bhytCases.tenThuoc, `%${term}%`),
+          ilike(bhytCases.tenHoatChat, `%${term}%`),
+        ) as SQL,
+      );
+    }
+    const cond = where.length ? and(...where) : undefined;
+    const [{ total } = { total: 0 }] = await this.db.db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(bhytCases)
+      .where(cond);
+    const page = Math.max(1, Number(q.page ?? 1));
+    const pageSize = Math.min(200, Math.max(1, Number(q.pageSize ?? 50)));
+    const rows = await this.db.db
+      .select({
+        id: bhytCases.id,
+        sessionId: bhytCases.sessionId,
+        sessionName: bhytSessions.name,
+        maLk: bhytCases.maLk,
+        maThuoc: bhytCases.maThuoc,
+        tenHoatChat: bhytCases.tenHoatChat,
+        tenThuoc: bhytCases.tenThuoc,
+        maLoi: bhytCases.maLoi,
+        status: bhytCases.status,
+        assigneeId: bhytCases.assigneeId,
+        assigneeName: users.fullName,
+        createdAt: bhytCases.createdAt,
+        updatedAt: bhytCases.updatedAt,
+      })
+      .from(bhytCases)
+      .leftJoin(bhytSessions, eq(bhytSessions.id, bhytCases.sessionId))
+      .leftJoin(users, eq(users.id, bhytCases.assigneeId))
+      .where(cond)
+      .orderBy(desc(bhytCases.createdAt), desc(bhytCases.id))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize);
+    return buildPage(
+      rows.map((r) => ({ ...r, statusLabel: BHYT_STATUS_LABELS[r.status as BhytStatus] ?? r.status })),
+      total,
+      page,
+      pageSize,
+    );
+  }
+
+  /** Số ca theo trạng thái + danh sách mã lỗi (trong phạm vi người dùng) cho bộ lọc kiểu Excel. */
+  async stats(user: AccessContext, q: any = {}) {
+    const where: SQL[] = [];
+    const scope = this.scopeCond(user);
+    if (scope) where.push(scope);
+    if (q.sessionId) where.push(eq(bhytCases.sessionId, Number(q.sessionId)));
+    const cond = where.length ? and(...where) : undefined;
+    const byStatus = await this.db.db
+      .select({ status: bhytCases.status, total: sql<number>`count(*)::int` })
+      .from(bhytCases)
+      .where(cond)
+      .groupBy(bhytCases.status);
+    const errorCodes = await this.db.db
+      .select({ maLoi: bhytCases.maLoi, total: sql<number>`count(*)::int` })
+      .from(bhytCases)
+      .where(cond)
+      .groupBy(bhytCases.maLoi)
+      .orderBy(asc(bhytCases.maLoi));
+    const statusCounts: Record<string, number> = {};
+    let total = 0;
+    for (const r of byStatus) {
+      statusCounts[r.status] = r.total;
+      total += r.total;
+    }
+    return { total, statusCounts, errorCodes: errorCodes.filter((e) => e.maLoi) };
+  }
+
+  private async loadCase(user: AccessContext, id: number): Promise<CaseRow> {
+    const [row] = await this.db.db.select().from(bhytCases).where(eq(bhytCases.id, id)).limit(1);
+    if (!row) throw new NotFoundException('Không tìm thấy ca BHYT');
+    if (isDoctorScoped(user) && row.assigneeId !== user.id) {
+      throw new ForbiddenException('Ca này không được gán cho bạn');
+    }
+    return row;
+  }
+
+  async caseDetail(user: AccessContext, id: number) {
+    const row = await this.loadCase(user, id);
+    const [session] = await this.db.db
+      .select({ id: bhytSessions.id, name: bhytSessions.name, fileName: bhytSessions.fileName, sheetName: bhytSessions.sheetName, importedAt: bhytSessions.importedAt })
+      .from(bhytSessions)
+      .where(eq(bhytSessions.id, row.sessionId))
+      .limit(1);
+    const nameOf = async (uid: number | null) => {
+      if (!uid) return null;
+      const [u] = await this.db.db
+        .select({ id: users.id, fullName: users.fullName, title: users.title })
+        .from(users)
+        .where(eq(users.id, uid))
+        .limit(1);
+      return u ?? null;
+    };
+    const events = await this.db.db
+      .select()
+      .from(bhytCaseEvents)
+      .where(eq(bhytCaseEvents.caseId, id))
+      .orderBy(asc(bhytCaseEvents.createdAt), asc(bhytCaseEvents.id));
+    const actions = (['confirm-error', 'fix-done', 'reconcile', 'revert'] as BhytAction[]).filter((a) =>
+      canDoAction(user, a, row),
+    );
+    return {
+      ...row,
+      statusLabel: BHYT_STATUS_LABELS[row.status as BhytStatus] ?? row.status,
+      session: session ?? null,
+      assignee: await nameOf(row.assigneeId),
+      assignedByUser: await nameOf(row.assignedBy),
+      confirmedErrorByUser: await nameOf(row.confirmedErrorBy),
+      fixedByUser: await nameOf(row.fixedBy),
+      reconciledByUser: await nameOf(row.reconciledBy),
+      events: events.map((e) => ({
+        ...e,
+        fromStatusLabel: e.fromStatus ? (BHYT_STATUS_LABELS[e.fromStatus as BhytStatus] ?? e.fromStatus) : null,
+        toStatusLabel: e.toStatus ? (BHYT_STATUS_LABELS[e.toStatus as BhytStatus] ?? e.toStatus) : null,
+      })),
+      availableActions: actions,
+      canAssign: hasPerm(user, 'bhyt.assign') || hasPerm(user, 'bhyt.manage'),
+    };
+  }
+
+  /** Danh sách nhân viên để gán (SearchSelect phía client lọc không dấu). */
+  async assignees(user: AccessContext) {
+    if (!hasPerm(user, 'bhyt.assign') && !hasPerm(user, 'bhyt.manage')) {
+      throw new ForbiddenException('Cần quyền gán ca BHYT');
+    }
+    const rows = await this.db.db
+      .select({
+        id: users.id,
+        fullName: users.fullName,
+        username: users.username,
+        title: users.title,
+        departmentName: departments.name,
+      })
+      .from(users)
+      .leftJoin(departments, eq(departments.id, users.departmentId))
+      .where(and(eq(users.active, true), isNull(users.deletedAt)))
+      .orderBy(asc(users.fullName))
+      .limit(1000);
+    const doctorIds = new Set(
+      (
+        await this.db.db
+          .select({ userId: userRoles.userId })
+          .from(userRoles)
+          .innerJoin(roles, eq(roles.id, userRoles.roleId))
+          .innerJoin(rolePermissions, eq(rolePermissions.roleId, roles.id))
+          .innerJoin(permissions, eq(permissions.id, rolePermissions.permissionId))
+          .where(eq(permissions.code, 'bhyt.doctor'))
+      ).map((r) => r.userId),
+    );
+    return rows
+      .map((r) => ({ ...r, isDoctor: doctorIds.has(r.id) }))
+      .sort((a, b) => Number(b.isDoctor) - Number(a.isDoctor) || a.fullName.localeCompare(b.fullName, 'vi'));
+  }
+
+  async assignCase(user: AccessContext, id: number, dto: any) {
+    if (!hasPerm(user, 'bhyt.assign') && !hasPerm(user, 'bhyt.manage')) {
+      throw new ForbiddenException('Cần quyền gán ca BHYT (bhyt.assign)');
+    }
+    const row = await this.loadCase(user, id);
+    const assigneeId = dto?.assigneeId ? Number(dto.assigneeId) : null;
+    let assigneeName = '';
+    if (assigneeId) {
+      const [u] = await this.db.db
+        .select({ id: users.id, fullName: users.fullName, active: users.active })
+        .from(users)
+        .where(eq(users.id, assigneeId))
+        .limit(1);
+      if (!u || !u.active) throw new BadRequestException('Nhân viên được gán không tồn tại hoặc đã ngừng dùng');
+      assigneeName = u.fullName;
+    }
+    const now = new Date();
+    await this.db.db.transaction(async (tx) => {
+      await tx
+        .update(bhytCases)
+        .set({ assigneeId, assignedAt: assigneeId ? now : null, assignedBy: user.id, updatedAt: now })
+        .where(eq(bhytCases.id, id));
+      await tx.insert(bhytCaseEvents).values({
+        caseId: id,
+        eventType: assigneeId ? 'ASSIGN' : 'UNASSIGN',
+        fromStatus: row.status,
+        toStatus: row.status,
+        assigneeId,
+        actorId: user.id,
+        actorName: user.fullName,
+        note: String(dto?.note ?? '').trim() || (assigneeId ? `Gán cho ${assigneeName}` : 'Bỏ gán nhân viên'),
+      });
+    });
+    if (assigneeId && assigneeId !== user.id) {
+      await this.notifyCenter.notify([assigneeId], {
+        title: 'Ca BHYT mới được gán cho bạn',
+        body: `Mã KCB ${row.maLk}${row.maThuoc ? ` · thuốc ${row.maThuoc}` : ''}${row.maLoi ? ` · mã lỗi ${row.maLoi}` : ''} — ${BHYT_STATUS_LABELS[row.status as BhytStatus] ?? row.status}`,
+        level: 'INFO',
+        link: `/bhyt?case=${id}`,
+        module: 'BHYT',
+        entityId: String(id),
+      });
+    }
+    return this.caseDetail(user, id);
+  }
+
+  /** Người dùng có quyền bhyt.manage (để thông báo khi bác sĩ sửa hoàn tất). */
+  private async manageUserIds(excludeId: number): Promise<number[]> {
+    const rows = await this.db.db
+      .select({ userId: userRoles.userId })
+      .from(userRoles)
+      .innerJoin(roles, eq(roles.id, userRoles.roleId))
+      .innerJoin(rolePermissions, eq(rolePermissions.roleId, roles.id))
+      .innerJoin(permissions, eq(permissions.id, rolePermissions.permissionId))
+      .innerJoin(users, eq(users.id, userRoles.userId))
+      .where(and(eq(permissions.code, 'bhyt.manage'), eq(users.active, true)));
+    return [...new Set(rows.map((r) => r.userId))].filter((id) => id !== excludeId);
+  }
+
+  async transition(user: AccessContext, id: number, dto: any) {
+    const action = String(dto?.action ?? '') as BhytAction;
+    if (!['confirm-error', 'fix-done', 'reconcile', 'revert'].includes(action)) {
+      throw new BadRequestException('Hành động không hợp lệ');
+    }
+    const row = await this.loadCase(user, id);
+    const target = transitionTarget(row.status, action);
+    if (!target) {
+      throw new ConflictException(
+        `Không thể "${ACTION_LABELS[action]}" khi ca đang ở trạng thái "${BHYT_STATUS_LABELS[row.status as BhytStatus] ?? row.status}"`,
+      );
+    }
+    if (!canDoAction(user, action, row)) {
+      throw new ForbiddenException(
+        action === 'revert'
+          ? 'Chỉ quyền BHYT quản trị mới hoàn lùi được'
+          : action === 'reconcile'
+            ? 'Cần quyền đối chiếu BHYT (bhyt.reconcile)'
+            : 'Chỉ bác sĩ được gán ca hoặc quyền BHYT quản trị mới thao tác bước này',
+      );
+    }
+    const now = new Date();
+    const patch: Partial<CaseRow> = { status: target, updatedAt: now };
+    // Dấu thời gian từng bước: tiến thì ghi, hoàn lùi thì xoá dấu của bước vừa lùi.
+    if (action === 'confirm-error') { patch.confirmedErrorAt = now; patch.confirmedErrorBy = user.id; }
+    if (action === 'fix-done') { patch.fixedAt = now; patch.fixedBy = user.id; }
+    if (action === 'reconcile') { patch.reconciledAt = now; patch.reconciledBy = user.id; }
+    if (action === 'revert') {
+      if (row.status === 'DA_XAC_NHAN_LOI') { patch.confirmedErrorAt = null; patch.confirmedErrorBy = null; }
+      if (row.status === 'CHO_DOI_CHIEU') { patch.fixedAt = null; patch.fixedBy = null; }
+      if (row.status === 'DA_KET_THUC') { patch.reconciledAt = null; patch.reconciledBy = null; }
+    }
+    const note = String(dto?.note ?? '').trim();
+    await this.db.db.transaction(async (tx) => {
+      await tx.update(bhytCases).set(patch).where(eq(bhytCases.id, id));
+      await tx.insert(bhytCaseEvents).values({
+        caseId: id,
+        eventType: action === 'revert' ? 'REVERT' : 'STATUS',
+        fromStatus: row.status,
+        toStatus: target,
+        assigneeId: row.assigneeId,
+        actorId: user.id,
+        actorName: user.fullName,
+        note: note || ACTION_LABELS[action],
+      });
+    });
+    if (action === 'fix-done') {
+      const recipients = await this.manageUserIds(user.id);
+      await this.notifyCenter.notify(recipients, {
+        title: 'Ca BHYT đã sửa hoàn tất — chờ đối chiếu',
+        body: `Mã KCB ${row.maLk}${row.maThuoc ? ` · thuốc ${row.maThuoc}` : ''} do ${user.fullName} sửa hoàn tất`,
+        level: 'SUCCESS',
+        link: `/bhyt?case=${id}`,
+        module: 'BHYT',
+        entityId: String(id),
+      });
+    }
+    if (action === 'revert' && row.assigneeId && row.assigneeId !== user.id) {
+      await this.notifyCenter.notify([row.assigneeId], {
+        title: 'Ca BHYT được hoàn lùi',
+        body: `Mã KCB ${row.maLk} lùi về "${BHYT_STATUS_LABELS[target]}" bởi ${user.fullName}`,
+        level: 'WARNING',
+        link: `/bhyt?case=${id}`,
+        module: 'BHYT',
+        entityId: String(id),
+      });
+    }
+    return this.caseDetail(user, id);
+  }
+
+  async updateNote(user: AccessContext, id: number, dto: any) {
+    const row = await this.loadCase(user, id);
+    if (!hasPerm(user, 'bhyt.manage') && row.assigneeId !== user.id) {
+      throw new ForbiddenException('Chỉ người được gán ca hoặc quyền BHYT quản trị mới ghi chú');
+    }
+    const note = String(dto?.note ?? '').trim();
+    await this.db.db.transaction(async (tx) => {
+      await tx.update(bhytCases).set({ note, updatedAt: new Date() }).where(eq(bhytCases.id, id));
+      await tx.insert(bhytCaseEvents).values({
+        caseId: id,
+        eventType: 'NOTE',
+        fromStatus: row.status,
+        toStatus: row.status,
+        assigneeId: row.assigneeId,
+        actorId: user.id,
+        actorName: user.fullName,
+        note: note || '(xoá ghi chú)',
+      });
+    });
+    return this.caseDetail(user, id);
+  }
+}

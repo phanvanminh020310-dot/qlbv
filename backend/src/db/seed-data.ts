@@ -62,6 +62,11 @@ export const PERMISSIONS: PermissionSeed[] = [
   P('bhyt.icd10', 'view', 'Xem danh mục Mã ICD10'),
   P('bhyt.icd10', 'manage', 'Quản trị danh mục Mã ICD10'),
   P('bhyt.icd10', 'export', 'Xuất danh mục Mã ICD10'),
+  P('bhyt', 'view', 'Xem phân hệ BHYT'),
+  P('bhyt', 'manage', 'Quản trị BHYT'),
+  P('bhyt', 'assign', 'Gán ca BHYT'),
+  P('bhyt', 'doctor', 'BHYT-BS xử lý ca được gán'),
+  P('bhyt', 'reconcile', 'Đối chiếu BHYT'),
 
   // Người dùng
   P('user', 'view', 'Xem danh sách người dùng'),
@@ -282,6 +287,7 @@ export const ROLES: RoleSeed[] = [
       'management_position.view', 'management_position.create', 'management_position.update', 'management_position.delete',
       'employee_type.view', 'employee_type.create', 'employee_type.update', 'employee_type.delete',
       'bhyt.icd10.view', 'bhyt.icd10.manage', 'bhyt.icd10.export',
+      'bhyt.view', 'bhyt.manage', 'bhyt.assign', 'bhyt.reconcile',
       'user.view', 'user.create', 'user.update', 'user.delete',
       'user.reset-password', 'user.assign-role', 'user.import', 'user.export',
       'role.view', 'role.create', 'role.update', 'role.delete',
@@ -381,6 +387,7 @@ export const ROLES: RoleSeed[] = [
       'hsba.request.view', 'hsba.request.view-all',
       'hsba.request.sign-insurance', 'hsba.request.return', 'hsba.request.comment',
       'hsba.request.export', 'hsba.request.print',
+      'bhyt.view', 'bhyt.manage', 'bhyt.assign', 'bhyt.reconcile', 'bhyt.icd10.view',
       'report.view.view', 'report.export.excel',
       'utility.view',
     ],
@@ -596,6 +603,34 @@ export const ROLES: RoleSeed[] = [
     color: '#16a34a',
     isSystem: true,
     permissions: ['duty.view'],
+  },
+  {
+    code: 'BHYT',
+    name: 'BHYT (CNTT / BHYT / Dược-TB)',
+    description: 'Phân hệ BHYT: tạo phiên làm việc, nhập Excel cảnh báo, gán ca cho bác sĩ, đối chiếu và hoàn lùi mọi bước',
+    dataScope: 'ALL',
+    priority: 30,
+    color: '#0e7490',
+    isSystem: true,
+    permissions: [
+      'dashboard.view',
+      'bhyt.view', 'bhyt.manage', 'bhyt.assign', 'bhyt.reconcile', 'bhyt.icd10.view',
+      'utility.view',
+    ],
+  },
+  {
+    code: 'BHYT_BS',
+    name: 'BHYT-BS (bác sĩ xử lý ca)',
+    description: 'Chỉ thấy và thao tác ca BHYT được gán cho mình: xác nhận lỗi, sửa hoàn tất',
+    dataScope: 'OWN',
+    priority: 60,
+    color: '#15803d',
+    isSystem: true,
+    permissions: [
+      'dashboard.view',
+      'bhyt.view', 'bhyt.doctor', 'bhyt.icd10.view',
+      'utility.view',
+    ],
   },
 ];
 

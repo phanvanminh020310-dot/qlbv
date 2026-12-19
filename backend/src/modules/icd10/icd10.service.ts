@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, desc, eq, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import { buildPage } from '../../common/dto/query.dto';
 import { DbService } from '../../db/db.service';
 import { auditLogs, icd10Codes } from '../../db/schema';
@@ -39,6 +39,20 @@ export class Icd10Service {
       .where(eq(icd10Codes.codeNormalized, normalized)).limit(1);
     if (!row) throw new NotFoundException(`Không tìm thấy mã ICD10 "${code}"`);
     return row;
+  }
+  /** Tra cứu nhiều mã một lượt (chi tiết ca BHYT): trả cả mã không có trong danh mục. */
+  async lookupBatch(codesIn: string[]) {
+    const codes = [...new Set((codesIn ?? []).map((c) => String(c).trim().toUpperCase().replace(/[†*]$/, '')).filter(Boolean))].slice(0, 200);
+    if (!codes.length) return [];
+    const rows = await this.db.db.select({ code: icd10Codes.code, codeNormalized: icd10Codes.codeNormalized,
+      name: icd10Codes.name, chapterCode: icd10Codes.chapterCode, chapterName: icd10Codes.chapterName,
+      isLeaf: icd10Codes.isLeaf, active: icd10Codes.active })
+      .from(icd10Codes).where(inArray(icd10Codes.codeNormalized, codes));
+    const byCode = new Map(rows.map((r) => [r.codeNormalized, r]));
+    return codes.map((code) => {
+      const r = byCode.get(code);
+      return r ? { ...r, code, found: true } : { code, found: false, name: null };
+    });
   }
   /** Gợi ý nhanh cho ô chọn liên kết: ưu tiên mã khớp chính xác/tiền tố, rồi tên không dấu. */
   search(q: string, limit = 20) {

@@ -1,0 +1,800 @@
+'use client';
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, FileSpreadsheet, FilterX,
+  History, Pencil, Plus, RotateCcw, Search, Trash2, Upload, UserCheck,
+} from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
+import { PageHeader } from '@/components/shared/page-header';
+import { Button } from '@/components/ui/button';
+import { Badge, Card, EmptyState, Skeleton } from '@/components/ui/card';
+import { Dialog } from '@/components/ui/dialog';
+import { Input, Select, Textarea } from '@/components/ui/input';
+import { PageLoading } from '@/components/ui/page-loading';
+import { SearchSelect } from '@/components/ui/search-select';
+import { TableScrollFrame } from '@/components/ui/table-scroll-frame';
+import { apiFetch } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { formatDateTime, formatNumber } from '@/lib/utils';
+
+/* ------------------------------------------------------------------ Hằng số */
+const STATUSES = [
+  { value: 'DANG_XU_LY', label: 'Đang xử lý', tone: 'warning' as const },
+  { value: 'DA_XAC_NHAN_LOI', label: 'Đã xác nhận lỗi', tone: 'danger' as const },
+  { value: 'CHO_DOI_CHIEU', label: 'Chờ đối chiếu', tone: 'info' as const },
+  { value: 'DA_KET_THUC', label: 'Đã kết thúc ca', tone: 'success' as const },
+];
+const statusOf = (s: string) => STATUSES.find((x) => x.value === s) ?? { value: s, label: s, tone: 'muted' as const };
+
+const FIELDS = [
+  { key: 'maLk', label: 'Mã KCB (MA_LK) *' },
+  { key: 'maThuoc', label: 'Mã thuốc' },
+  { key: 'tenHoatChat', label: 'Tên hoạt chất' },
+  { key: 'tenThuoc', label: 'Tên thuốc' },
+  { key: 'maBenhHis', label: 'Mã bệnh HIS' },
+  { key: 'maBenhYeuCau', label: 'Mã bệnh yêu cầu' },
+  { key: 'maLoi', label: 'Mã lỗi' },
+] as const;
+type FieldKey = (typeof FIELDS)[number]['key'];
+type Mapping = Record<FieldKey, string>;
+
+interface Session {
+  id: number; name: string; note: string; fileName: string; sheetName: string;
+  importedAt: string | null; totalCases: number; visibleTotal: number;
+  statusCounts: Record<string, number>; createdByName: string | null; createdAt: string;
+}
+interface CaseRow {
+  id: number; sessionId: number; sessionName: string | null; maLk: string; maThuoc: string;
+  tenHoatChat: string; tenThuoc: string; maLoi: string; status: string; statusLabel: string;
+  assigneeId: number | null; assigneeName: string | null; createdAt: string;
+}
+interface Page<T> { items: T[]; total: number; page: number; pageSize: number; totalPages: number; }
+
+const fileToBase64 = async (file: File): Promise<string> => {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return btoa(bin);
+};
+
+/* ------------------------------------------- Mã bệnh ICD10: chip + chú thích */
+/** Cache tên bệnh theo mã chuẩn hoá — không tải toàn bộ danh mục, tra theo lô khi mở chi tiết. */
+const icdCache = new Map<string, { found: boolean; name: string | null; chapterName?: string }>();
+const normalizeCode = (c: string) => c.trim().toUpperCase().replace(/[†*]$/, '');
+const splitCodes = (raw: string) => raw.split(';').map((c) => c.trim()).filter(Boolean);
+
+async function prefetchIcd(codes: string[]): Promise<void> {
+  const missing = [...new Set(codes.map(normalizeCode))].filter((c) => c && !icdCache.has(c));
+  if (!missing.length) return;
+  try {
+    const rows = await apiFetch<any[]>('/icd10-codes/lookup-batch', { method: 'POST', body: { codes: missing } });
+    for (const r of rows) icdCache.set(r.code, { found: !!r.found, name: r.name ?? null, chapterName: r.chapterName });
+  } catch {
+    for (const c of missing) icdCache.set(c, { found: false, name: null });
+  }
+}
+
+function IcdCodes({ raw }: { raw: string }) {
+  const codes = splitCodes(raw ?? '');
+  const [, force] = useState(0);
+  const [selected, setSelected] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    prefetchIcd(codes).then(() => { if (alive) force((n) => n + 1); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [raw]);
+  if (!codes.length) return <span className="text-[var(--muted-foreground)]">—</span>;
+  const sel = selected ? icdCache.get(normalizeCode(selected)) : undefined;
+  return (
+    <span className="block">
+      <span className="flex flex-wrap gap-1">
+        {codes.map((code, i) => {
+          const info = icdCache.get(normalizeCode(code));
+          const active = selected === code;
+          return (
+            <button key={`${code}-${i}`} type="button"
+              title={info?.found ? `${code} — ${info.name}` : info ? 'Không có trong danh mục ICD10' : 'Đang tra cứu…'}
+              onClick={() => setSelected(active ? null : code)}
+              className={`rounded border px-1.5 py-0.5 font-mono text-[12px] font-semibold transition-colors ${
+                active
+                  ? 'border-[var(--primary)] bg-[var(--primary-lt)] text-[var(--accent-foreground)] underline decoration-2 underline-offset-2'
+                  : 'border-[var(--border)] bg-[var(--muted)]/60 hover:border-[var(--primary)] hover:text-[var(--accent-foreground)]'
+              }`}>
+              {code}
+            </button>
+          );
+        })}
+      </span>
+      {selected && (
+        <span className="mt-1.5 block rounded border border-[var(--border)] bg-[var(--muted)]/50 px-2 py-1 text-[12.5px]">
+          <b className="font-mono underline decoration-[var(--primary)] decoration-2 underline-offset-2">{selected}</b>
+          {' — '}
+          {sel === undefined ? 'Đang tra cứu danh mục ICD10…'
+            : sel.found ? <>{sel.name}{sel.chapterName ? <span className="text-[var(--muted-foreground)]"> · {sel.chapterName}</span> : null}</>
+            : <span className="text-red-600 dark:text-red-400">Không có trong danh mục ICD10</span>}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/* ------------------------------------------------------------ Hộp thoại nhập Excel */
+function ImportDialog({ open, session, onClose, onDone }: {
+  open: boolean; session: Session | null; onClose: () => void; onDone: (sessionId: number) => void;
+}) {
+  const [fileName, setFileName] = useState('');
+  const [contentBase64, setContentBase64] = useState('');
+  const [inspect, setInspect] = useState<any>(null);
+  const [sheetName, setSheetName] = useState('');
+  const [mapping, setMapping] = useState<Mapping | null>(null);
+  const [preview, setPreview] = useState<any>(null);
+  const [sessionName, setSessionName] = useState('');
+  const [saveConfig, setSaveConfig] = useState<'' | 'mine' | 'global'>('mine');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) {
+      setFileName(''); setContentBase64(''); setInspect(null); setSheetName('');
+      setMapping(null); setPreview(null); setSessionName('');
+    }
+  }, [open]);
+
+  const sheet = inspect?.sheets?.find((s: any) => s.name === sheetName);
+
+  const onFile = async (file: File) => {
+    setBusy(true);
+    try {
+      const b64 = await fileToBase64(file);
+      const data = await apiFetch<any>('/bhyt/import/inspect', {
+        method: 'POST', body: { fileName: file.name, contentBase64: b64 },
+      });
+      setFileName(file.name); setContentBase64(b64); setInspect(data);
+      setSheetName(data.preferredSheet);
+      const sh = data.sheets.find((s: any) => s.name === data.preferredSheet);
+      setMapping(sh?.suggestedMapping ?? null);
+      setSessionName(session ? '' : file.name.replace(/\.(xlsx|xls)$/i, ''));
+      setPreview(null);
+    } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+  };
+
+  const changeSheet = (name: string) => {
+    setSheetName(name); setPreview(null);
+    const sh = inspect?.sheets?.find((s: any) => s.name === name);
+    if (sh) setMapping(sh.suggestedMapping);
+  };
+
+  const doPreview = async () => {
+    setBusy(true);
+    try {
+      setPreview(await apiFetch('/bhyt/import/preview', {
+        method: 'POST',
+        body: { contentBase64, sheetName, columnMapping: mapping, sessionId: session?.id },
+      }));
+    } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+  };
+
+  const doImport = async () => {
+    setBusy(true);
+    try {
+      const r = await apiFetch<any>('/bhyt/import/apply', {
+        method: 'POST',
+        body: {
+          fileName, contentBase64, sheetName, columnMapping: mapping,
+          sessionId: session?.id, sessionName: session ? undefined : sessionName,
+          saveConfig: saveConfig || undefined,
+        },
+      });
+      toast.success(`Nhập xong: ${r.imported} ca mới, ${r.duplicates} trùng, ${r.invalid} dòng lỗi`);
+      onDone(r.sessionId);
+      onClose();
+    } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+  };
+
+  return (
+    <Dialog open={open} onClose={onClose} size="xl"
+      title={session ? `Nhập Excel vào phiên "${session.name}"` : 'Nhập Excel cảnh báo BHYT'}
+      footer={<div className="flex flex-wrap justify-end gap-2">
+        <Button variant="outline" onClick={onClose}>Hủy</Button>
+        {inspect && <Button variant="outline" disabled={busy || !mapping?.maLk} onClick={doPreview}>Xem trước</Button>}
+        {inspect && <Button disabled={busy || !mapping?.maLk} onClick={doImport}><Upload /> Nhập vào phiên</Button>}
+      </div>}>
+      <div className="space-y-4 text-sm">
+        <label className="flex cursor-pointer items-center gap-2 rounded border border-dashed border-[var(--border)] px-3 py-3 hover:bg-[var(--muted)]/50">
+          <FileSpreadsheet className="h-5 w-5 text-[var(--accent-foreground)]" />
+          <span>{fileName || 'Chọn file Excel (.xlsx) — vd file danh mục cảnh báo WARN_DM07'}</span>
+          <input type="file" accept=".xlsx,.xls" className="hidden"
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) void onFile(f); e.target.value = ''; }} />
+        </label>
+        {busy && !inspect && <p className="text-[var(--muted-foreground)]">Đang đọc file…</p>}
+        {inspect && (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <div className="mb-1 text-[12px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Sheet dữ liệu</div>
+                <SearchSelect value={sheetName} onChange={changeSheet} required
+                  searchPlaceholder="Gõ tìm sheet…"
+                  options={inspect.sheets.map((s: any) => ({
+                    value: s.name, label: s.name, hint: `${formatNumber(s.rowCount)} dòng dữ liệu`,
+                  }))} />
+              </div>
+              {!session && (
+                <div>
+                  <div className="mb-1 text-[12px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Tên phiên làm việc</div>
+                  <Input value={sessionName} onChange={(e) => setSessionName(e.target.value)}
+                    placeholder="Mặc định theo tên file" />
+                </div>
+              )}
+            </div>
+            {sheet && mapping && (
+              <div>
+                <div className="mb-1 text-[12px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
+                  Ánh xạ cột (tự nhận diện, chỉnh lại nếu file đổi tiêu đề)
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {FIELDS.map((f) => (
+                    <div key={f.key} className="flex items-center gap-2">
+                      <span className="w-36 shrink-0 text-[13px]">{f.label}</span>
+                      <div className="min-w-0 flex-1">
+                        <SearchSelect value={mapping[f.key]} searchPlaceholder="Gõ tìm cột…"
+                          placeholder="— Không dùng —"
+                          onChange={(v) => { setMapping({ ...mapping, [f.key]: v }); setPreview(null); }}
+                          options={sheet.headers.map((h: string) => ({ value: h, label: h }))} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {!mapping.maLk && <p className="mt-1 text-[13px] text-red-600 dark:text-red-400">Chưa ánh xạ cột Mã KCB (MA_LK) — cột bắt buộc.</p>}
+              </div>
+            )}
+            <label className="flex flex-wrap items-center gap-2 text-[13px]">
+              <span>Lưu sheet + ánh xạ làm mặc định:</span>
+              <Select className="w-52" value={saveConfig} onChange={(e) => setSaveConfig(e.target.value as any)}>
+                <option value="mine">Cho riêng tôi</option>
+                <option value="global">Cho toàn hệ thống</option>
+                <option value="">Không lưu</option>
+              </Select>
+              {inspect.config && <span className="text-[var(--muted-foreground)]">
+                (mặc định hiện tại: {inspect.config.sheetName} · {inspect.config.source === 'mine' ? 'của tôi' : inspect.config.source === 'global' ? 'toàn hệ thống' : 'hệ thống'})
+              </span>}
+            </label>
+            {preview && (
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-2">
+                  <Badge tone="success">Nạp được {formatNumber(preview.importable)}</Badge>
+                  <Badge tone="warning">Trùng {formatNumber(preview.duplicates)}</Badge>
+                  <Badge tone="danger">Dòng lỗi {formatNumber(preview.invalid)}</Badge>
+                  <span className="text-[var(--muted-foreground)]">Tổng {formatNumber(preview.totalRows)} dòng · sheet {preview.sheetName}</span>
+                </div>
+                {preview.invalidRows?.length > 0 && (
+                  <p className="text-[13px] text-red-600 dark:text-red-400">
+                    Dòng lỗi: {preview.invalidRows.map((r: any) => `${r.row} (${r.reason})`).join(', ')}
+                  </p>
+                )}
+                <div className="max-h-64 overflow-auto rounded border border-[var(--border)]">
+                  <table className="w-full min-w-[640px] text-[12.5px]">
+                    <thead><tr className="border-b border-[var(--border)] text-left text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">
+                      <th className="px-2 py-1.5">Mã KCB</th><th className="px-2 py-1.5">Mã thuốc</th>
+                      <th className="px-2 py-1.5">Tên thuốc</th><th className="px-2 py-1.5">Mã bệnh HIS</th>
+                      <th className="px-2 py-1.5">Mã bệnh YC</th><th className="px-2 py-1.5">Mã lỗi</th>
+                    </tr></thead>
+                    <tbody>{preview.preview.map((r: any, i: number) => (
+                      <tr key={i} className="border-b border-[var(--border)]/60">
+                        <td className="px-2 py-1 font-mono">{r.maLk}</td><td className="px-2 py-1 font-mono">{r.maThuoc}</td>
+                        <td className="px-2 py-1">{r.tenThuoc}</td><td className="px-2 py-1 font-mono">{r.maBenhHis}</td>
+                        <td className="px-2 py-1 font-mono">{r.maBenhYeuCau}</td><td className="px-2 py-1 font-mono">{r.maLoi}</td>
+                      </tr>))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+/* ------------------------------------------------------------ Chi tiết ca */
+const ACTION_UI: Record<string, { label: string; variant: 'default' | 'success' | 'outline' }> = {
+  'confirm-error': { label: 'Xác nhận lỗi', variant: 'default' },
+  'fix-done': { label: 'Sửa hoàn tất', variant: 'success' },
+  reconcile: { label: 'Xác nhận đối chiếu', variant: 'success' },
+  revert: { label: 'Hoàn lùi', variant: 'outline' },
+};
+
+function CaseDetailDialog({ caseId, onClose }: { caseId: number | null; onClose: () => void }) {
+  const qc = useQueryClient();
+  const detail = useQuery({
+    queryKey: ['bhyt-case', caseId], enabled: !!caseId,
+    queryFn: () => apiFetch<any>(`/bhyt/cases/${caseId}`),
+  });
+  const d = detail.data;
+  const canAssign = !!d?.canAssign;
+  const assignees = useQuery({
+    queryKey: ['bhyt-assignees'], enabled: !!caseId && canAssign,
+    queryFn: () => apiFetch<any[]>('/bhyt/assignees'),
+  });
+  const [assigneeId, setAssigneeId] = useState('');
+  const [note, setNote] = useState('');
+  const [actionNote, setActionNote] = useState('');
+  useEffect(() => {
+    if (d) { setAssigneeId(d.assigneeId ? String(d.assigneeId) : ''); setNote(d.note ?? ''); setActionNote(''); }
+  }, [d?.id, d?.assigneeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (d) void prefetchIcd([...splitCodes(d.maBenhHis ?? ''), ...splitCodes(d.maBenhYeuCau ?? '')]);
+  }, [d?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const invalidate = () => {
+    qc.invalidateQueries({ queryKey: ['bhyt-case', caseId] });
+    qc.invalidateQueries({ queryKey: ['bhyt-cases'] });
+    qc.invalidateQueries({ queryKey: ['bhyt-stats'] });
+    qc.invalidateQueries({ queryKey: ['bhyt-sessions'] });
+  };
+  const assignMut = useMutation({
+    mutationFn: () => apiFetch(`/bhyt/cases/${caseId}/assign`, {
+      method: 'POST', body: { assigneeId: assigneeId ? Number(assigneeId) : null },
+    }),
+    onSuccess: () => { toast.success('Đã cập nhật người xử lý'); invalidate(); },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const transitionMut = useMutation({
+    mutationFn: (action: string) => apiFetch(`/bhyt/cases/${caseId}/transition`, {
+      method: 'POST', body: { action, note: actionNote.trim() },
+    }),
+    onSuccess: (_r, action) => { toast.success(`Đã ${ACTION_UI[action].label.toLowerCase()}`); setActionNote(''); invalidate(); },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const noteMut = useMutation({
+    mutationFn: () => apiFetch(`/bhyt/cases/${caseId}/note`, { method: 'PATCH', body: { note } }),
+    onSuccess: () => { toast.success('Đã lưu ghi chú'); invalidate(); },
+    onError: (e) => toast.error((e as Error).message),
+  });
+
+  const info: [string, React.ReactNode][] = d ? [
+    ['Mã KCB (MA_LK)', <span key="lk" className="font-mono font-semibold">{d.maLk}</span>],
+    ['Mã thuốc', <span key="mt" className="font-mono">{d.maThuoc || '—'}</span>],
+    ['Tên hoạt chất', d.tenHoatChat || '—'],
+    ['Tên thuốc', d.tenThuoc || '—'],
+    ['Mã bệnh HIS', <IcdCodes key="his" raw={d.maBenhHis} />],
+    ['Mã bệnh yêu cầu', <IcdCodes key="yc" raw={d.maBenhYeuCau} />],
+    ['Mã lỗi', <span key="ml" className="font-mono font-semibold">{d.maLoi || '—'}</span>],
+    ['Trạng thái', <Badge key="st" tone={statusOf(d.status).tone}>{d.statusLabel}</Badge>],
+    ['Phiên làm việc', d.session ? `${d.session.name}${d.session.sheetName ? ` · sheet ${d.session.sheetName}` : ''}` : '—'],
+    ['Ngày giờ nhập', formatDateTime(d.session?.importedAt ?? d.createdAt)],
+    ['Người xử lý', d.assignee ? `${d.assignee.fullName}${d.assignee.title ? ` · ${d.assignee.title}` : ''}` : 'Chưa gán'],
+    ['Gán lúc', d.assignedAt ? `${formatDateTime(d.assignedAt)}${d.assignedByUser ? ` · bởi ${d.assignedByUser.fullName}` : ''}` : '—'],
+    ['Xác nhận lỗi', d.confirmedErrorAt ? `${formatDateTime(d.confirmedErrorAt)}${d.confirmedErrorByUser ? ` · ${d.confirmedErrorByUser.fullName}` : ''}` : '—'],
+    ['Sửa hoàn tất', d.fixedAt ? `${formatDateTime(d.fixedAt)}${d.fixedByUser ? ` · ${d.fixedByUser.fullName}` : ''}` : '—'],
+    ['Xác nhận đối chiếu', d.reconciledAt ? `${formatDateTime(d.reconciledAt)}${d.reconciledByUser ? ` · ${d.reconciledByUser.fullName}` : ''}` : '—'],
+  ] : [];
+
+  return (
+    <Dialog open={!!caseId} onClose={onClose} size="lg"
+      title={d ? `Chi tiết ca BHYT — ${d.maLk}` : 'Chi tiết ca BHYT'}
+      footer={<div className="flex flex-wrap items-center justify-end gap-2">
+        {d?.availableActions?.includes('revert') && (
+          <Button variant="outline" disabled={transitionMut.isPending}
+            onClick={() => transitionMut.mutate('revert')}><RotateCcw /> Hoàn lùi</Button>
+        )}
+        {(d?.availableActions ?? []).filter((a: string) => a !== 'revert').map((a: string) => (
+          <Button key={a} variant={ACTION_UI[a].variant} disabled={transitionMut.isPending}
+            onClick={() => transitionMut.mutate(a)}><CheckCircle2 /> {ACTION_UI[a].label}</Button>
+        ))}
+        <Button variant="outline" onClick={onClose}>Đóng</Button>
+      </div>}>
+      {detail.isLoading ? <div className="space-y-2">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-8 w-full" />)}</div>
+      : detail.isError ? <EmptyState title="Không mở được ca" description={(detail.error as Error).message} />
+      : d && (
+        <div className="space-y-4 text-sm">
+          <dl className="grid gap-x-4 gap-y-2.5 sm:grid-cols-2">
+            {info.map(([k, v]) => (
+              <div key={k} className="min-w-0">
+                <dt className="text-[11px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">{k}</dt>
+                <dd className="mt-0.5 font-medium">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-[12.5px] text-[var(--muted-foreground)]">
+            Bấm vào từng mã bệnh để xem tên bệnh theo danh mục ICD10.
+          </p>
+          {canAssign && (
+            <div className="rounded border border-[var(--border)] p-3">
+              <div className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
+                <UserCheck className="h-4 w-4" /> Gán nhân viên xử lý
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <div className="min-w-56 flex-1">
+                  <SearchSelect value={assigneeId} onChange={setAssigneeId}
+                    placeholder="— Chưa gán —" searchPlaceholder="Gõ tìm nhân viên (không dấu)…"
+                    options={(assignees.data ?? []).map((u) => ({
+                      value: String(u.id),
+                      label: `${u.fullName}${u.isDoctor ? ' · BHYT-BS' : ''}`,
+                      hint: [u.title, u.departmentName, u.username].filter(Boolean).join(' · '),
+                    }))} />
+                </div>
+                <Button disabled={assignMut.isPending || assigneeId === String(d.assigneeId ?? '')}
+                  onClick={() => assignMut.mutate()}>Lưu gán</Button>
+              </div>
+            </div>
+          )}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <div className="mb-1 text-[12px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Ghi chú ca</div>
+              <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ghi chú xử lý…" />
+              <Button className="mt-1.5" variant="outline" size="sm"
+                disabled={noteMut.isPending || note === (d.note ?? '')} onClick={() => noteMut.mutate()}>Lưu ghi chú</Button>
+            </div>
+            <div>
+              <div className="mb-1 text-[12px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Lý do / ghi chú bước chuyển</div>
+              <Textarea rows={2} value={actionNote} onChange={(e) => setActionNote(e.target.value)}
+                placeholder="Áp dụng khi bấm Xác nhận lỗi / Sửa hoàn tất / Đối chiếu / Hoàn lùi…" />
+            </div>
+          </div>
+          <div>
+            <div className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
+              <History className="h-4 w-4" /> Lịch sử ca
+            </div>
+            <div className="max-h-52 space-y-1 overflow-auto">
+              {(d.events ?? []).slice().reverse().map((e: any) => (
+                <div key={e.id} className="flex flex-wrap gap-x-2 border-b border-[var(--border)]/60 py-1 text-[12.5px]">
+                  <span className="text-[var(--muted-foreground)]">{formatDateTime(e.createdAt)}</span>
+                  <span className="font-medium">{e.actorName || 'Hệ thống'}</span>
+                  <span>
+                    {e.fromStatusLabel && e.toStatusLabel && e.fromStatus !== e.toStatus
+                      ? `${e.fromStatusLabel} → ${e.toStatusLabel}` : ''}
+                    {e.note ? `${e.fromStatus !== e.toStatus ? ' · ' : ''}${e.note}` : ''}
+                  </span>
+                </div>
+              ))}
+              {!d.events?.length && <p className="text-[var(--muted-foreground)]">Chưa có lịch sử.</p>}
+            </div>
+          </div>
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+/* ------------------------------------------------------------ Danh sách ca (bộ lọc kiểu Excel) */
+function CaseList({ sessionId, showSessionColumn, onOpenCase }: {
+  sessionId: number | null; showSessionColumn?: boolean; onOpenCase: (id: number) => void;
+}) {
+  const can = useAuth((s) => s.can);
+  const canFilterAssignee = can('bhyt.manage') || can('bhyt.assign');
+  const [status, setStatus] = useState('');
+  const [maLoi, setMaLoi] = useState('');
+  const [assigneeId, setAssigneeId] = useState('');
+  const [q, setQ] = useState('');
+  const [debounced, setDebounced] = useState('');
+  const [page, setPage] = useState(1);
+  useEffect(() => { const t = setTimeout(() => { setDebounced(q); setPage(1); }, 300); return () => clearTimeout(t); }, [q]);
+  useEffect(() => { setPage(1); }, [sessionId]);
+
+  const statsParams = new URLSearchParams();
+  if (sessionId) statsParams.set('sessionId', String(sessionId));
+  const stats = useQuery({
+    queryKey: ['bhyt-stats', statsParams.toString()],
+    queryFn: () => apiFetch<any>(`/bhyt/stats?${statsParams}`),
+  });
+  const assignees = useQuery({
+    queryKey: ['bhyt-assignees'], enabled: canFilterAssignee,
+    queryFn: () => apiFetch<any[]>('/bhyt/assignees'),
+  });
+
+  const params = new URLSearchParams({ page: String(page), pageSize: '50' });
+  if (sessionId) params.set('sessionId', String(sessionId));
+  if (status) params.set('status', status);
+  if (maLoi) params.set('maLoi', maLoi);
+  if (assigneeId) params.set('assigneeId', assigneeId);
+  if (debounced) params.set('q', debounced);
+  const list = useQuery({
+    queryKey: ['bhyt-cases', params.toString()],
+    queryFn: () => apiFetch<Page<CaseRow>>(`/bhyt/cases?${params}`),
+  });
+  const counts = stats.data?.statusCounts ?? {};
+  const hasFilter = !!(status || maLoi || assigneeId || debounced);
+
+  return (
+    <Card>
+      <div className="flex flex-wrap gap-1.5 border-b border-[var(--border)] p-3">
+        <button type="button" onClick={() => { setStatus(''); setPage(1); }}
+          className={`rounded-full border px-3 py-1 text-[12.5px] font-medium ${!status ? 'border-[var(--primary)] bg-[var(--primary-lt)] text-[var(--accent-foreground)]' : 'border-[var(--border)] hover:bg-[var(--muted)]'}`}>
+          Tất cả · {formatNumber(stats.data?.total ?? 0)}
+        </button>
+        {STATUSES.map((s) => (
+          <button key={s.value} type="button" onClick={() => { setStatus(s.value); setPage(1); }}
+            className={`rounded-full border px-3 py-1 text-[12.5px] font-medium ${status === s.value ? 'border-[var(--primary)] bg-[var(--primary-lt)] text-[var(--accent-foreground)]' : 'border-[var(--border)] hover:bg-[var(--muted)]'}`}>
+            {s.label} · {formatNumber(counts[s.value] ?? 0)}
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-2 border-b border-[var(--border)] p-3">
+        <div className="relative min-w-52 flex-1">
+          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-[var(--muted-foreground)]" />
+          <Input className="pl-8" placeholder="Tìm mã KCB, mã thuốc, tên thuốc / hoạt chất…"
+            value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        <div className="w-48">
+          <SearchSelect value={maLoi} placeholder="Tất cả mã lỗi" searchPlaceholder="Gõ tìm mã lỗi…"
+            onChange={(v) => { setMaLoi(v); setPage(1); }}
+            options={(stats.data?.errorCodes ?? []).map((e: any) => ({
+              value: e.maLoi, label: e.maLoi, hint: `${formatNumber(e.total)} ca`,
+            }))} />
+        </div>
+        {canFilterAssignee && (
+          <div className="w-56">
+            <SearchSelect value={assigneeId} placeholder="Tất cả nhân viên" searchPlaceholder="Gõ tìm nhân viên…"
+              onChange={(v) => { setAssigneeId(v); setPage(1); }}
+              options={[
+                { value: 'none', label: 'Chưa gán nhân viên' },
+                ...(assignees.data ?? []).map((u) => ({
+                  value: String(u.id), label: u.fullName,
+                  hint: [u.title, u.departmentName].filter(Boolean).join(' · '),
+                })),
+              ]} />
+          </div>
+        )}
+        {hasFilter && (
+          <Button variant="outline" onClick={() => { setStatus(''); setMaLoi(''); setAssigneeId(''); setQ(''); setPage(1); }}>
+            <FilterX /> Xoá lọc
+          </Button>
+        )}
+      </div>
+      {list.isLoading ? <div className="space-y-2 p-4">{[1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-9 w-full" />)}</div>
+      : !list.data?.items.length ? (
+        <EmptyState title="Không có ca phù hợp"
+          description={hasFilter ? 'Thử đổi bộ lọc hoặc từ khoá.' : 'Chưa có ca nào — nhập Excel vào phiên làm việc để bắt đầu.'} />
+      ) : (
+        <TableScrollFrame>
+          <table className="w-full min-w-[820px] text-sm">
+            <thead><tr className="border-b border-[var(--border)] text-left text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">
+              <th className="px-4 py-2.5">Mã KCB</th>
+              <th className="px-4 py-2.5">Mã thuốc</th>
+              <th className="px-4 py-2.5">Tên hoạt chất</th>
+              <th className="px-4 py-2.5">Tên thuốc</th>
+              <th className="px-4 py-2.5">Mã lỗi</th>
+              <th className="px-4 py-2.5">Nhân viên</th>
+              {showSessionColumn && <th className="px-4 py-2.5">Phiên</th>}
+              <th className="px-4 py-2.5">Trạng thái</th>
+            </tr></thead>
+            <tbody>
+              {list.data.items.map((r) => (
+                <tr key={r.id} onClick={() => onOpenCase(r.id)} tabIndex={0}
+                  onKeyDown={(e) => { if (e.key === 'Enter') onOpenCase(r.id); }}
+                  className="cursor-pointer border-b border-[var(--border)] hover:bg-[var(--muted)]/50">
+                  <td className="px-4 py-2 font-mono text-[13px] font-semibold text-[var(--accent-foreground)]">{r.maLk}</td>
+                  <td className="px-4 py-2 font-mono text-[13px]">{r.maThuoc || '—'}</td>
+                  <td className="px-4 py-2">{r.tenHoatChat || '—'}</td>
+                  <td className="px-4 py-2">{r.tenThuoc || '—'}</td>
+                  <td className="px-4 py-2 font-mono text-[13px] font-semibold">{r.maLoi || '—'}</td>
+                  <td className="px-4 py-2">{r.assigneeName ?? <span className="text-[var(--muted-foreground)]">Chưa gán</span>}</td>
+                  {showSessionColumn && <td className="px-4 py-2 text-[13px]">{r.sessionName ?? '—'}</td>}
+                  <td className="px-4 py-2"><Badge tone={statusOf(r.status).tone}>{r.statusLabel}</Badge></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScrollFrame>
+      )}
+      {list.data && list.data.totalPages > 1 && (
+        <div className="flex items-center justify-between p-3 text-sm">
+          <span className="text-[var(--muted-foreground)]">
+            Trang {list.data.page}/{list.data.totalPages} · {formatNumber(list.data.total)} ca
+          </span>
+          <div className="flex gap-2">
+            <Button variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft /> Trước</Button>
+            <Button variant="outline" disabled={page >= list.data.totalPages} onClick={() => setPage(page + 1)}>Sau <ChevronRight /></Button>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------ Trang chính */
+function BhytContent() {
+  const params = useSearchParams();
+  const can = useAuth((s) => s.can);
+  const qc = useQueryClient();
+  const canManage = can('bhyt.manage');
+  const isDoctor = can('bhyt.doctor') && !canManage;
+  const [tab, setTab] = useState<'phien' | 'tong'>(params.get('tab') === 'tong' ? 'tong' : 'phien');
+  const [selectedSessionId, setSelectedSessionId] = useState<number | null>(
+    params.get('session') ? Number(params.get('session')) : null,
+  );
+  const [caseId, setCaseId] = useState<number | null>(params.get('case') ? Number(params.get('case')) : null);
+  const [sessionForm, setSessionForm] = useState<{ id?: number; name: string; note: string } | null>(null);
+  const [importTarget, setImportTarget] = useState<Session | null | undefined>(undefined);
+  const [deleteTarget, setDeleteTarget] = useState<Session | null>(null);
+
+  useEffect(() => { setTab(params.get('tab') === 'tong' ? 'tong' : 'phien'); }, [params]);
+  useEffect(() => {
+    const c = params.get('case');
+    if (c) setCaseId(Number(c));
+  }, [params]);
+  const sessions = useQuery({
+    queryKey: ['bhyt-sessions'],
+    queryFn: () => apiFetch<Session[]>('/bhyt/sessions'),
+  });
+  const selectedSession = useMemo(
+    () => (sessions.data ?? []).find((s) => s.id === selectedSessionId) ?? null,
+    [sessions.data, selectedSessionId],
+  );
+
+  const invalidateAll = () => {
+    qc.invalidateQueries({ queryKey: ['bhyt-sessions'] });
+    qc.invalidateQueries({ queryKey: ['bhyt-cases'] });
+    qc.invalidateQueries({ queryKey: ['bhyt-stats'] });
+  };
+  const sessionMut = useMutation({
+    mutationFn: (f: NonNullable<typeof sessionForm>) => f.id
+      ? apiFetch(`/bhyt/sessions/${f.id}`, { method: 'PUT', body: f })
+      : apiFetch('/bhyt/sessions', { method: 'POST', body: f }),
+    onSuccess: () => { toast.success('Đã lưu phiên làm việc'); setSessionForm(null); invalidateAll(); },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const deleteMut = useMutation({
+    mutationFn: (s: Session) => apiFetch(`/bhyt/sessions/${s.id}`, { method: 'DELETE' }),
+    onSuccess: () => { toast.success('Đã xoá phiên'); setDeleteTarget(null); setSelectedSessionId(null); invalidateAll(); },
+    onError: (e) => toast.error((e as Error).message),
+  });
+
+  if (sessions.isLoading) return <PageLoading label="Đang tải phân hệ BHYT…" />;
+
+  return (
+    <>
+      <PageHeader title="BHYT — Xử lý cảnh báo danh mục"
+        description={isDoctor
+          ? 'Ca lỗi BHYT được gán cho bạn: xác nhận lỗi, sửa hoàn tất.'
+          : 'Phiên làm việc nhập Excel cảnh báo, gán ca cho bác sĩ, đối chiếu kết thúc ca.'}
+        actions={canManage ? <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setSessionForm({ name: '', note: '' })}><Plus /> Tạo phiên</Button>
+          <Button onClick={() => setImportTarget(null)}><Upload /> Nhập Excel</Button>
+        </div> : undefined} />
+
+      <div className="mb-4 flex flex-wrap gap-1.5">
+        {([['phien', 'Phiên làm việc'], ['tong', 'Danh sách tổng']] as const).map(([v, label]) => (
+          <button key={v} type="button" onClick={() => setTab(v)}
+            className={`rounded-full border px-4 py-1.5 text-[13px] font-medium ${tab === v ? 'border-[var(--primary)] bg-[var(--primary-lt)] text-[var(--accent-foreground)]' : 'border-[var(--border)] hover:bg-[var(--muted)]'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'tong' ? (
+        <CaseList sessionId={null} showSessionColumn onOpenCase={setCaseId} />
+      ) : (
+        <div className="space-y-4">
+          <Card>
+            <div className="border-b border-[var(--border)] p-3 text-[13px] font-semibold">
+              Phiên làm việc ({formatNumber(sessions.data?.length ?? 0)})
+              <span className="ml-2 font-normal text-[var(--muted-foreground)]">Ấn vào phiên để xem danh sách ca / nhập Excel</span>
+            </div>
+            {!sessions.data?.length ? (
+              <EmptyState title="Chưa có phiên làm việc"
+                description={canManage ? 'Tạo phiên trước, hoặc nhập Excel để phiên tự tạo theo tên file.' : 'Chưa có ca nào được gán cho bạn.'} />
+            ) : (
+              <TableScrollFrame>
+                <table className="w-full min-w-[860px] text-sm">
+                  <thead><tr className="border-b border-[var(--border)] text-left text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">
+                    <th className="px-4 py-2.5">Phiên làm việc</th>
+                    <th className="px-4 py-2.5">File / sheet</th>
+                    <th className="px-4 py-2.5">Ngày giờ nhập</th>
+                    <th className="px-4 py-2.5">Tiến độ ca</th>
+                    <th className="px-4 py-2.5 text-right">Thao tác</th>
+                  </tr></thead>
+                  <tbody>
+                    {sessions.data.map((s) => (
+                      <tr key={s.id} onClick={() => setSelectedSessionId(s.id === selectedSessionId ? null : s.id)}
+                        className={`cursor-pointer border-b border-[var(--border)] hover:bg-[var(--muted)]/50 ${s.id === selectedSessionId ? 'bg-[var(--primary-lt)]/60' : ''}`}>
+                        <td className="px-4 py-2">
+                          <div className="font-semibold">{s.name}</div>
+                          <div className="text-[12px] text-[var(--muted-foreground)]">
+                            {s.createdByName ? `Tạo bởi ${s.createdByName} · ` : ''}{formatDateTime(s.createdAt)}
+                            {s.note ? ` · ${s.note}` : ''}
+                          </div>
+                        </td>
+                        <td className="px-4 py-2 text-[13px]">
+                          {s.fileName ? <>{s.fileName}<div className="text-[12px] text-[var(--muted-foreground)]">Sheet {s.sheetName}</div></> : 'Chưa nhập file'}
+                        </td>
+                        <td className="px-4 py-2 text-[13px]">{formatDateTime(s.importedAt)}</td>
+                        <td className="px-4 py-2">
+                          <div className="flex flex-wrap gap-1">
+                            <Badge tone="muted">Tổng {formatNumber(s.visibleTotal)}</Badge>
+                            {STATUSES.map((st) => (s.statusCounts[st.value] ?? 0) > 0 && (
+                              <Badge key={st.value} tone={st.tone}>{st.label} {formatNumber(s.statusCounts[st.value])}</Badge>
+                            ))}
+                          </div>
+                        </td>
+                        <td className="px-4 py-2" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex justify-end gap-1">
+                            <Button variant="ghost" size="sm" title="Xem danh sách ca"
+                              onClick={() => setSelectedSessionId(s.id)}><ClipboardList /></Button>
+                            {canManage && <>
+                              <Button variant="ghost" size="sm" title="Nhập Excel vào phiên này"
+                                onClick={() => setImportTarget(s)}><Upload /></Button>
+                              <Button variant="ghost" size="sm" title="Sửa phiên"
+                                onClick={() => setSessionForm({ id: s.id, name: s.name, note: s.note })}><Pencil /></Button>
+                              <Button variant="ghost" size="sm" title="Xoá phiên (chỉ phiên trống)"
+                                onClick={() => setDeleteTarget(s)}><Trash2 className="text-red-600" /></Button>
+                            </>}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableScrollFrame>
+            )}
+          </Card>
+
+          {selectedSession && (
+            <div>
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <h2 className="text-[15px] font-semibold">Danh sách ca — {selectedSession.name}</h2>
+                {canManage && (
+                  <Button variant="outline" size="sm" onClick={() => setImportTarget(selectedSession)}>
+                    <Upload /> Nhập Excel vào phiên
+                  </Button>
+                )}
+              </div>
+              <CaseList sessionId={selectedSession.id} onOpenCase={setCaseId} />
+            </div>
+          )}
+        </div>
+      )}
+
+      <CaseDetailDialog caseId={caseId} onClose={() => setCaseId(null)} />
+      <ImportDialog open={importTarget !== undefined} session={importTarget ?? null}
+        onClose={() => setImportTarget(undefined)}
+        onDone={(sessionId) => { setTab('phien'); setSelectedSessionId(sessionId); invalidateAll(); }} />
+
+      <Dialog open={!!sessionForm} onClose={() => setSessionForm(null)}
+        title={sessionForm?.id ? 'Sửa phiên làm việc' : 'Tạo phiên làm việc'}
+        footer={<div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={() => setSessionForm(null)}>Hủy</Button>
+          <Button disabled={!sessionForm?.name.trim() || sessionMut.isPending}
+            onClick={() => sessionForm && sessionMut.mutate(sessionForm)}>Lưu</Button>
+        </div>}>
+        {sessionForm && <div className="space-y-3">
+          <label className="block text-sm">Tên phiên
+            <Input className="mt-1" value={sessionForm.name} autoFocus
+              placeholder="VD: Cảnh báo danh mục 15-12-2026"
+              onChange={(e) => setSessionForm({ ...sessionForm, name: e.target.value })} />
+          </label>
+          <label className="block text-sm">Ghi chú
+            <Textarea className="mt-1" rows={2} value={sessionForm.note}
+              onChange={(e) => setSessionForm({ ...sessionForm, note: e.target.value })} />
+          </label>
+          <p className="text-[13px] text-[var(--muted-foreground)]">
+            Tạo phiên trước rồi ấn vào phiên để nhập Excel, hoặc nhập Excel trực tiếp để phiên tự tạo theo tên file.
+          </p>
+        </div>}
+      </Dialog>
+
+      <Dialog open={!!deleteTarget} onClose={() => setDeleteTarget(null)} title="Xoá phiên làm việc?"
+        footer={<div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={() => setDeleteTarget(null)}>Hủy</Button>
+          <Button variant="danger" disabled={deleteMut.isPending}
+            onClick={() => deleteTarget && deleteMut.mutate(deleteTarget)}>Xoá phiên</Button>
+        </div>}>
+        <p className="text-sm">
+          Xoá phiên <b>{deleteTarget?.name}</b>? Chỉ xoá được phiên chưa có ca nào để tránh mất dữ liệu xử lý.
+        </p>
+      </Dialog>
+    </>
+  );
+}
+
+export default function BhytPage() {
+  return (
+    <Suspense fallback={<PageLoading label="Đang tải phân hệ BHYT…" />}>
+      <BhytContent />
+    </Suspense>
+  );
+}
