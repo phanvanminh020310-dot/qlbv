@@ -22,12 +22,13 @@ import {
   backupFileName,
   cleanupBackupTemporaryArtifacts,
   cleanupStorageWriteTemporaryArtifacts,
+  compactBundleFileName,
   formatBytes,
   rotateBackups,
   writeBackupBundle,
   type SqlExecutor,
 } from '../backups/backup-writer';
-import { upgradeBundleToV2 } from '../backups/backup-v2';
+import { createCompactBundle, pgToolsStatus, upgradeBundleToV2 } from '../backups/backup-v2';
 
 export interface HandlerDeps {
   db: DbService;
@@ -231,22 +232,65 @@ export function builtinHandlers(deps: HandlerDeps): Map<string, JobHandler> {
       throw new Error('Đang phục hồi dữ liệu; sao lưu định kỳ được hoãn để không xoay vòng/xóa nhầm bộ backup đang phục hồi.');
     }
     /*
-     * Bộ sao lưu đầy đủ: mọi bảng public (tự bao phủ bảng của tính năng/migration
-     * tương lai) + toàn bộ STORAGE_DIR (HSBA, phông, ảnh khuôn mặt). Tất cả được
-     * staging trước khi công bố tên chính thức, nên backup lỗi không trở thành điểm
-     * khôi phục thiếu dữ liệu và cũng không kích hoạt xoay vòng xóa bản tốt.
+     * Bộ sao lưu đầy đủ gọn v3 `.qlbsbak.tar.zst`: pg_dump custom-zstd (mọi
+     * bảng public + schema, tự bao phủ bảng của tính năng/migration tương
+     * lai) + toàn bộ STORAGE_DIR nén zstd (HSBA, phông, ảnh khuôn mặt) +
+     * manifest. KHÔNG sinh JSON.gz trùng dữ liệu như v2 song song. Mọi
+     * thành phần staging trước, manifest công bố sau cùng nên backup lỗi
+     * không trở thành điểm khôi phục thiếu dữ liệu và không kích hoạt xoay
+     * vòng xóa bản tốt.
+     *
+     * Thiếu pg_dump trên máy chủ (ảnh API cũ) thì rơi về bundle JSON cũ kèm
+     * cảnh báo rõ trong nhật ký/kết quả, không làm hỏng sao lưu.
      */
     const dir = config.storage.backupsDir;
-    const fileName = backupFileName(String((ctx?.payload as { label?: unknown } | undefined)?.label ?? ''));
+    const label = String((ctx?.payload as { label?: unknown } | undefined)?.label ?? '');
     const keep = await settings.backupKeepCount();
-    /*
-     * Bundle v2: phần JSON.gz cũ và phần pg_dump custom-zstd sinh trong CÙNG
-     * một giao dịch repeatable-read; pg_dump dùng --snapshot xuất từ giao dịch
-     * nên hai phần là cùng một ảnh chụp nhất quán. Thiếu pg_dump trên máy chủ
-     * (ảnh API cũ) thì giữ bundle v1 và ghi cảnh báo, không làm hỏng sao lưu.
-     */
-    let pgdumpSize = 0;
-    let format = 'json';
+
+    if (pgToolsStatus().pgDump) {
+      const fileName = compactBundleFileName(label);
+      const bundle = await db.db.transaction(
+        async (tx) => {
+          const exec = tx as unknown as SqlExecutor;
+          return createCompactBundle({
+            backupsDir: dir,
+            storageDir: config.storage.dir,
+            fileName,
+            databaseUrl: config.database.url,
+            exec,
+          });
+        },
+        { isolationLevel: 'repeatable read', accessMode: 'read only' },
+      );
+      // Chỉ xoay vòng sau khi cả CSDL lẫn archive uploads đã hoàn tất.
+      const removed = rotateBackups(dir, keep, [fileName]);
+      const sizeText = formatBytes(bundle.totalSize);
+      logger.log(
+        `Sao lưu đầy đủ gọn (v3-compact): ${fileName} — ${bundle.tables} bảng, ${bundle.totalRows} dòng, ` +
+          `pg_dump ${formatBytes(bundle.pgdumpSize)} + tệp lưu trữ ${formatBytes(bundle.storageSize)} ` +
+          `(${bundle.storageFiles} tệp) + manifest ${formatBytes(bundle.manifestSize)} = ${sizeText}`,
+      );
+      return {
+        message:
+          `Đã sao lưu ${bundle.tables} bảng · ${bundle.totalRows.toLocaleString('vi-VN')} dòng · ${bundle.storageFiles} tệp lưu trữ · ` +
+          `bộ gọn ${sizeText} (CSDL pg_dump ${formatBytes(bundle.pgdumpSize)} + tệp ${formatBytes(bundle.storageSize)}, không còn JSON trùng)` +
+          `${removed.length ? ` (đã xoá ${removed.length} bộ cũ, giữ ${keep})` : ` (giữ ${keep} bộ mới nhất)`}`,
+        fileName,
+        format: 'v3-compact',
+        size: bundle.totalSize,
+        jsonSize: 0,
+        pgdumpSize: bundle.pgdumpSize,
+        storageSize: bundle.storageSize,
+        storageFiles: bundle.storageFiles,
+        manifestSize: bundle.manifestSize,
+        totalRows: bundle.totalRows,
+        counts: bundle.counts,
+        removed,
+      };
+    }
+
+    logger.warn('Máy chủ thiếu pg_dump nên sao lưu tạm ở định dạng JSON cũ — hãy cập nhật ảnh API để dùng bộ gọn .qlbsbak.tar.zst');
+    const fileName = backupFileName(label);
     const bundle = await db.db.transaction(
       async (tx) => {
         const exec = tx as unknown as SqlExecutor;
@@ -268,7 +312,7 @@ export function builtinHandlers(deps: HandlerDeps): Map<string, JobHandler> {
           } catch {
             /* chưa có bảng lịch sử migration: manifest ghi danh sách rỗng */
           }
-          const upgraded = await upgradeBundleToV2({
+          await upgradeBundleToV2({
             backupsDir: dir,
             fileName,
             databaseUrl: config.database.url,
@@ -278,8 +322,6 @@ export function builtinHandlers(deps: HandlerDeps): Map<string, JobHandler> {
             counts: created.database.counts,
             totalRows: created.database.totalRows,
           });
-          pgdumpSize = upgraded.pgdumpSize;
-          format = 'v2-pgdump';
         } catch (error) {
           logger.warn(
             `Chưa sinh được phần pg_dump cho ${fileName} (giữ bundle JSON cũ): ${error instanceof Error ? error.message : String(error)}`,
@@ -289,19 +331,18 @@ export function builtinHandlers(deps: HandlerDeps): Map<string, JobHandler> {
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );
-
-    // Chỉ xoay vòng sau khi cả CSDL lẫn archive uploads đã hoàn tất.
     const removed = rotateBackups(dir, keep, [fileName]);
-    const sizeText = formatBytes(bundle.database.size + bundle.storage.size + pgdumpSize);
+    const sizeText = formatBytes(bundle.database.size + bundle.storage.size);
     logger.log(
-      `Sao lưu đầy đủ (${format}): ${fileName} — ${Object.keys(bundle.database.counts).length} bảng, ${bundle.database.totalRows} dòng, ${bundle.storage.files} tệp lưu trữ, ${sizeText}`,
+      `Sao lưu đầy đủ (json dự phòng): ${fileName} — ${Object.keys(bundle.database.counts).length} bảng, ${bundle.database.totalRows} dòng, ${bundle.storage.files} tệp lưu trữ, ${sizeText}`,
     );
     return {
-      message: `Đã sao lưu ${Object.keys(bundle.database.counts).length} bảng · ${bundle.database.totalRows.toLocaleString('vi-VN')} dòng · ${bundle.storage.files} tệp lưu trữ · ${sizeText}${format === 'v2-pgdump' ? ' · định dạng mới pg_dump' : ''}${removed.length ? ` (đã xoá ${removed.length} bộ cũ, giữ ${keep})` : ` (giữ ${keep} bộ mới nhất)`}`,
+      message: `Đã sao lưu ${Object.keys(bundle.database.counts).length} bảng · ${bundle.database.totalRows.toLocaleString('vi-VN')} dòng · ${bundle.storage.files} tệp lưu trữ · ${sizeText} · định dạng JSON cũ (máy chủ thiếu pg_dump)${removed.length ? ` (đã xoá ${removed.length} bộ cũ, giữ ${keep})` : ` (giữ ${keep} bộ mới nhất)`}`,
       fileName,
-      format,
-      size: bundle.database.size,
-      pgdumpSize,
+      format: 'json',
+      size: bundle.database.size + bundle.storage.size,
+      jsonSize: bundle.database.size,
+      pgdumpSize: 0,
       storageSize: bundle.storage.size,
       storageFileName: bundle.storage.fileName,
       storageFiles: bundle.storage.files,

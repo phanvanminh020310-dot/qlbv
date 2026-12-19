@@ -64,7 +64,7 @@ export class BackupsController {
 
   @Post('upload/bundle')
   @RequirePermissions('backup.restore')
-  @ApiOperation({ summary: 'Tải lên một bundle QLBS đầy đủ (.bundle.tar.gz hoặc .bundle.tar.gz.enc đã mã hoá) có kiểm tra SHA-256' })
+  @ApiOperation({ summary: 'Tải lên một bộ sao lưu đầy đủ (.qlbsbak.tar.zst, .bundle.tar.gz cũ, hoặc bản .enc đã mã hoá) có kiểm tra SHA-256' })
   uploadPortableBundle(@Req() req: Request, @Query('name') name: string, @CurrentUser() user: AccessContext) {
     return this.service.uploadPortableBundle(req, name, user);
   }
@@ -82,7 +82,11 @@ export class BackupsController {
   async downloadPortableBundle(@Param('name') name: string, @Res({ passthrough: true }) res: Response) {
     const f = await this.service.downloadPortableBundle(name);
     res.set({
-      'Content-Type': f.fileName.endsWith('.enc') ? 'application/octet-stream' : 'application/gzip',
+      'Content-Type': f.fileName.endsWith('.enc')
+        ? 'application/octet-stream'
+        : f.fileName.endsWith('.zst')
+          ? 'application/zstd'
+          : 'application/gzip',
       'Content-Disposition': `attachment; filename="${encodeURIComponent(f.fileName)}"`,
       'Cache-Control': 'no-store',
     });
@@ -95,7 +99,7 @@ export class BackupsController {
   downloadStorage(@Param('name') name: string, @Res({ passthrough: true }) res: Response) {
     const f = this.service.downloadStorage(name);
     res.set({
-      'Content-Type': 'application/gzip',
+      'Content-Type': f.fileName.endsWith('.zst') ? 'application/zstd' : 'application/gzip',
       'Content-Length': String(f.size),
       'Content-Disposition': `attachment; filename="${encodeURIComponent(f.fileName)}"`,
       'Cache-Control': 'no-store',
@@ -109,7 +113,7 @@ export class BackupsController {
   download(@Param('name') name: string, @Res({ passthrough: true }) res: Response) {
     const f = this.service.download(name);
     res.set({
-      'Content-Type': 'application/gzip',
+      'Content-Type': f.fileName.endsWith('.pgdump') ? 'application/octet-stream' : 'application/gzip',
       'Content-Length': String(f.size),
       'Content-Disposition': `attachment; filename="${encodeURIComponent(f.fileName)}"`,
       'Cache-Control': 'no-store',

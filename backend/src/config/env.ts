@@ -126,7 +126,7 @@ export const config = {
 
   backup: {
     /**
-     * Khoá mã hoá AES-256-GCM cho file bundle di động (.bundle.tar.gz.enc).
+     * Khoá mã hoá AES-256-GCM cho file bộ sao lưu di động (.qlbsbak.tar.zst.enc / .bundle.tar.gz.enc cũ).
      * Trống = tải bundle không mã hoá như trước. Đặt khoá 32 byte base64
      * (openssl rand -base64 32) hoặc cụm mật khẩu dài; hai máy phải cùng khoá
      * mới giải mã được của nhau. Mất khoá = mất khả năng giải mã file .enc.

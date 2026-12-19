@@ -102,10 +102,10 @@ Những điều cần biết về chứng chỉ:
 - Nếu dán sai token và muốn được hỏi lại: chạy `sudo rm -f /etc/qlbs/secrets/cloudflare-dns.ini`, rồi chạy lại `update.sh`. Sau 5 lần xác minh thất bại trong 1 giờ, Let's Encrypt chặn tạm, cần chờ 1 giờ.
 
 ### A7. Nạp dữ liệu thử để kiểm tra VPS mới
-1. **VPS cũ:** vào *Sao lưu & phục hồi* → **Sao lưu ngay**. Mở chi tiết bản vừa tạo → **Tải bộ đầy đủ (`.bundle.tar.gz`)**.
+1. **VPS cũ:** vào *Sao lưu & phục hồi* → **Sao lưu ngay**. Mở chi tiết bản vừa tạo → **Tải bộ đầy đủ (`.qlbsbak.tar.zst`; bộ cũ là `.bundle.tar.gz`)**.
    - Không dùng tệp `.json.gz`, vì tệp đó chỉ có CSDL, thiếu HSBA, ảnh khuôn mặt và phông chữ.
 2. **VPS mới:** mở theo IP `https://172.16.13.76:3000`, không mở theo tên miền vì tên miền vẫn trỏ VPS cũ. Đăng nhập bằng admin tạm của bước A3.
-3. Bấm **Tải lên backup / bundle**, chọn tệp `.bundle.tar.gz`. Sau đó bấm **Phục hồi** ở dòng vừa tải lên và gõ chữ xác nhận.
+3. Bấm **Tải lên backup / bundle**, chọn tệp `.qlbsbak.tar.zst` (hoặc `.bundle.tar.gz` cũ). Sau đó bấm **Phục hồi** ở dòng vừa tải lên và gõ chữ xác nhận.
 4. Trang tự tải lại. Từ đây đăng nhập bằng **tài khoản của VPS cũ**.
 5. **Tắt Telegram ngay trên VPS mới:** *Cấu hình hệ thống* → nhóm *Thông báo* → tắt **"Gửi thông báo qua Telegram Bot"** → Lưu.
    - Nếu không tắt, hai máy cùng chạy một bot: Telegram báo lỗi 409 và nhân viên nhận tin trùng.

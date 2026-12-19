@@ -1,12 +1,13 @@
 /**
  * Sao lưu & phục hồi đầy đủ từ giao diện.
  *
- * - Mỗi backup mới có JSON CSDL + archive STORAGE_DIR (tệp HSBA, phông, ảnh mặt)
- *   trong BACKUPS_DIR (Docker: ./data/backups trên máy chủ).
+ * - Bộ mới là bộ gọn v3 `.qlbsbak.tar.zst`: pg_dump custom-zstd + archive
+ *   STORAGE_DIR tar.zst (tệp HSBA, phông, ảnh mặt) + manifest, không sinh
+ *   JSON trùng. Bộ v2 song song (JSON+pg_dump) và bộ JSON cũ vẫn đọc/phục
+ *   hồi tương thích ngược.
  * - Phục hồi CSDL chạy trong MỘT giao dịch; archive storage được kiểm tra trước,
- *   phục hồi trong maintenance và luôn có archive an toàn trước phục hồi.
- * - Backup JSON cũ/tải lên vẫn được đọc tương thích; ảnh khuôn mặt vẫn được dựng
- *   lại từ avatar_data trong CSDL như cơ chế trước đây.
+ *   phục hồi trong maintenance và luôn có bản an toàn trước phục hồi.
+ * - Ảnh khuôn mặt vẫn được dựng lại từ avatar_data trong CSDL như cơ chế trước đây.
  */
 import {
   BadRequestException,
@@ -29,12 +30,16 @@ import { CacheService } from '../../infra/cache/cache.service';
 import { MaintenanceService } from '../../infra/maintenance/maintenance.service';
 import { QueueService } from '../../infra/queue/queue.service';
 import {
+  allBundleArtifactNames,
   backupFileName,
-  bundleArtifactNames,
+  compactBundleFileName,
   createPortableBundleStream,
   cleanupBackupTemporaryArtifacts,
   cleanupStorageWriteTemporaryArtifacts,
+  discoverBackupBundles,
+  existingStorageArchiveName,
   importPortableBundle,
+  isCompactBundleName,
   manifestFileName,
   pgdumpArtifactName,
   readManifestIfPresent,
@@ -44,21 +49,21 @@ import {
   validateStorageArchive,
   verifyBackupBundle,
   writeBackup,
-  writeBackupBundle,
   writeJsonAtomically,
   writeStorageArchive,
   type BackupManifestV2,
+  type BackupManifestV3,
   type SqlExecutor,
 } from './backup-writer';
 import {
   cleanPgRestoreMessage,
   computeBackupStatus,
+  createCompactBundle,
   decryptFileTo,
   encryptStream,
   pgRestoreListCount,
   pgToolsStatus,
   runPgRestore,
-  upgradeBundleToV2,
   PgToolError,
 } from './backup-v2';
 import { spawn } from 'child_process';
@@ -68,8 +73,8 @@ import { SchedulerService } from '../scheduler/scheduler.service';
 import { SettingsService } from '../settings/settings.service';
 import type { AccessContext } from '../../common/types/access-context';
 
-/** Tên tệp hợp lệ (chặn đi ra ngoài thư mục sao lưu) */
-const FILE_RE = /^qlbs-(?!.*\.manifest\.json$)[A-Za-z0-9._-]+\.json(\.gz)?$/;
+/** Tên bộ sao lưu hợp lệ (chặn đi ra ngoài thư mục sao lưu): gọn v3 hoặc JSON cũ. */
+const FILE_RE = /^qlbs-(?!.*\.manifest\.json$)[A-Za-z0-9._-]+(?:\.json(?:\.gz)?|\.qlbsbak\.tar\.zst)$/;
 /** Bảng không bao giờ ghi đè khi phục hồi: lịch sử migration phải khớp với mã nguồn hiện tại */
 const NEVER_RESTORE = new Set(['_qlbs_migrations']);
 /** Cụm từ người dùng phải gõ để xác nhận phục hồi */
@@ -135,13 +140,40 @@ export class BackupsService {
     return config.storage.backupsDir;
   }
 
-  /** Đường dẫn tuyệt đối an toàn của một tệp sao lưu */
+  /**
+   * Đường dẫn tuyệt đối an toàn của một bộ sao lưu. Bộ gọn không có tệp
+   * trùng tên gói trên đĩa nên tồn tại được xác nhận bằng manifest v3.
+   */
   private resolve(name: string): string {
     const base = path.basename(String(name ?? ''));
     if (!FILE_RE.test(base)) throw new BadRequestException('Tên tệp sao lưu không hợp lệ');
     const full = path.join(this.dir, base);
-    if (!fs.existsSync(full)) throw new NotFoundException(`Không tìm thấy bản sao lưu ${base}`);
+    const exists = isCompactBundleName(base)
+      ? fs.existsSync(path.join(this.dir, manifestFileName(base)))
+      : fs.existsSync(full);
+    if (!exists) throw new NotFoundException(`Không tìm thấy bản sao lưu ${base}`);
     return full;
+  }
+
+  /** Dung lượng từng thành phần của một bộ (0 nếu thành phần không có). */
+  private componentSizes(name: string) {
+    const sizeOf = (artifact: string) => {
+      const full = path.join(this.dir, artifact);
+      return fs.existsSync(full) ? fs.statSync(full).size : 0;
+    };
+    const storageName = existingStorageArchiveName(this.dir, name);
+    const jsonSize = isCompactBundleName(name) ? 0 : sizeOf(name);
+    const pgdumpSize = sizeOf(pgdumpArtifactName(name));
+    const storageSize = storageName ? sizeOf(storageName) : 0;
+    const manifestSize = sizeOf(manifestFileName(name));
+    return {
+      jsonSize,
+      pgdumpSize,
+      storageName,
+      storageSize,
+      manifestSize,
+      totalSize: jsonSize + pgdumpSize + storageSize + manifestSize,
+    };
   }
 
   /**
@@ -164,39 +196,38 @@ export class BackupsService {
 
   async list() {
     fs.mkdirSync(this.dir, { recursive: true });
-    const items = fs
-      .readdirSync(this.dir)
-      .filter((f) => FILE_RE.test(f))
-      .map((f) => {
-        const st = fs.statSync(path.join(this.dir, f));
-        const storageName = storageArchiveFileName(f);
-        const storagePath = path.join(this.dir, storageName);
-        const storageSize = fs.existsSync(storagePath) ? fs.statSync(storagePath).size : 0;
-        const pgdumpPath = path.join(this.dir, pgdumpArtifactName(f));
-        const pgdumpSize = fs.existsSync(pgdumpPath) ? fs.statSync(pgdumpPath).size : 0;
-        const manifest = readManifestIfPresent(this.dir, f);
-        const verification = manifest?.version === 2 ? (manifest.verification ?? null) : null;
-        return {
-          name: f,
-          // size là bộ đầy đủ để dashboard phản ánh đúng chỗ đĩa, không chỉ JSON CSDL.
-          size: st.size + storageSize + pgdumpSize,
-          databaseSize: st.size,
-          pgdumpSize,
-          // v2-pgdump: có phần pg_dump custom-zstd; json: định dạng cũ vẫn phục hồi được
-          format: pgdumpSize > 0 && manifest?.version === 2 ? 'v2-pgdump' : 'json',
-          verificationStatus: verification?.status ?? null,
-          verificationCheckedAt: verification?.checkedAt ?? null,
-          storageName: storageSize ? storageName : null,
-          storageSize,
-          storageIncluded: storageSize > 0,
-          createdAt: manifest?.createdAt ?? st.mtime.toISOString(),
-          kind: f.includes('truoc-phuc-hoi') ? 'pre-restore' : f.includes('tai-len') ? 'uploaded' : 'normal',
-          // Bản cũ (JSON không nén, trước bản vá) chỉ chứa 17 bảng danh mục → không phục hồi được
-          legacy: !f.endsWith('.gz'),
-        };
-      })
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    const totalSize = items.reduce((s, i) => s + i.size, 0);
+    const items = discoverBackupBundles(this.dir).map((bundle) => {
+      const f = bundle.name;
+      const sizes = this.componentSizes(f);
+      const manifest = bundle.manifest;
+      const verification = manifest && manifest.version !== 1 ? (manifest.verification ?? null) : null;
+      return {
+        name: f,
+        // size là bộ đầy đủ mọi thành phần để phản ánh đúng chỗ đĩa.
+        size: sizes.totalSize,
+        // databaseSize giữ tương thích cũ = phần JSON (bộ gọn bằng 0).
+        databaseSize: sizes.jsonSize,
+        jsonSize: sizes.jsonSize,
+        pgdumpSize: sizes.pgdumpSize,
+        manifestSize: sizes.manifestSize,
+        // v3-compact: bộ gọn pg_dump+storage zstd; v2-pgdump: song song JSON+pg_dump; json: cũ.
+        format: bundle.compact
+          ? 'v3-compact'
+          : sizes.pgdumpSize > 0 && manifest?.version === 2
+            ? 'v2-pgdump'
+            : 'json',
+        verificationStatus: verification?.status ?? null,
+        verificationCheckedAt: verification?.checkedAt ?? null,
+        storageName: sizes.storageSize ? sizes.storageName : null,
+        storageSize: sizes.storageSize,
+        storageIncluded: sizes.storageSize > 0,
+        createdAt: manifest?.createdAt ?? new Date(bundle.sortTimeMs).toISOString(),
+        kind: f.includes('truoc-phuc-hoi') ? 'pre-restore' : f.includes('tai-len') ? 'uploaded' : 'normal',
+        // Bản cũ (JSON không nén, trước bản vá) chỉ chứa 17 bảng danh mục → không phục hồi được
+        legacy: !bundle.compact && !f.endsWith('.gz'),
+      };
+    });
+    const totalSize = items.reduce((sum, item) => sum + item.size, 0);
     let diskFree: number | null = null;
     try {
       const st = fs.statfsSync(this.dir);
@@ -242,54 +273,55 @@ export class BackupsService {
     return data;
   }
 
-  /** Thông tin chi tiết một bản sao lưu: thời điểm, số dòng từng bảng, có phục hồi được không */
+  /** Thông tin chi tiết một bản sao lưu: thời điểm, số dòng từng bảng, dung lượng từng thành phần, có phục hồi được không */
   async detail(name: string) {
     const full = this.resolve(name);
     const base = path.basename(full);
     const manifest = readManifestIfPresent(this.dir, base);
-    const storageName = storageArchiveFileName(base);
-    const storagePath = path.join(this.dir, storageName);
-    const storageSize = fs.existsSync(storagePath) ? fs.statSync(storagePath).size : 0;
-    const pgdumpPath = path.join(this.dir, pgdumpArtifactName(base));
-    const pgdumpSize = fs.existsSync(pgdumpPath) ? fs.statSync(pgdumpPath).size : 0;
-    const isV2 = manifest?.version === 2 && pgdumpSize > 0;
-    // Bundle v2: counts nằm trong manifest nên không phải nạp toàn bộ JSON vào RAM để xem chi tiết.
+    const sizes = this.componentSizes(base);
+    const compact = isCompactBundleName(base);
+    const isPgDump = (manifest?.version === 2 || manifest?.version === 3) && sizes.pgdumpSize > 0;
+    // Bộ pg_dump: counts nằm trong manifest nên không phải nạp toàn bộ JSON vào RAM để xem chi tiết.
     let counts: Record<string, number>;
     let createdAt: string;
     let version: number;
     let check: { ok: boolean; reason?: string };
-    if (isV2 && manifest.database.counts) {
+    if (isPgDump && manifest.database.counts) {
       counts = manifest.database.counts;
       createdAt = manifest.createdAt;
-      version = 2;
+      version = manifest.version;
       check = { ok: true };
+    } else if (compact) {
+      throw new BadRequestException('Bộ sao lưu gọn thiếu manifest/counts hoặc phần pg_dump — hãy bấm Kiểm chứng hoặc chọn bản khác.');
     } else {
       const data = await this.load(full);
       counts = {};
       for (const [t, rows] of Object.entries(data.tables)) counts[t] = Array.isArray(rows) ? rows.length : 0;
       createdAt = data.createdAt ?? fs.statSync(full).mtime.toISOString();
       version = data.version ?? 1;
-      check = isV2 ? { ok: true } : this.restorable(data);
+      check = isPgDump ? { ok: true } : this.restorable(data);
     }
     return {
       name: base,
-      size: fs.statSync(full).size + storageSize + pgdumpSize,
-      databaseSize: fs.statSync(full).size,
-      pgdumpSize,
-      format: isV2 ? 'v2-pgdump' : 'json',
+      size: sizes.totalSize,
+      databaseSize: sizes.jsonSize,
+      jsonSize: sizes.jsonSize,
+      pgdumpSize: sizes.pgdumpSize,
+      manifestSize: sizes.manifestSize,
+      format: compact ? 'v3-compact' : isPgDump ? 'v2-pgdump' : 'json',
       createdAt,
       version,
       tables: Object.keys(counts).length,
       totalRows: Object.values(counts).reduce((sum, n) => sum + n, 0),
       counts,
-      migrations: manifest?.version === 2 ? manifest.schema.migrations : undefined,
-      verification: manifest?.version === 2 ? (manifest.verification ?? null) : null,
+      migrations: manifest && manifest.version !== 1 ? manifest.schema.migrations : undefined,
+      verification: manifest && manifest.version !== 1 ? (manifest.verification ?? null) : null,
       storage: {
-        included: storageSize > 0,
+        included: sizes.storageSize > 0,
         // Chỉ bộ có manifest SHA-256 mới được đóng/tải một-file và nhập lại qua giao diện.
-        portable: storageSize > 0 && fs.existsSync(path.join(this.dir, manifestFileName(base))),
-        fileName: storageSize ? storageName : null,
-        size: storageSize,
+        portable: sizes.storageSize > 0 && fs.existsSync(path.join(this.dir, manifestFileName(base))),
+        fileName: sizes.storageSize ? sizes.storageName : null,
+        size: sizes.storageSize,
       },
       restorable: check.ok,
       reason: check.reason,
@@ -338,10 +370,10 @@ export class BackupsService {
     try {
       const manifest = await verifyBackupBundle(this.dir, base);
       let detail = 'SHA-256 khớp mọi thành phần';
-      if (manifest.version === 2) {
+      if (manifest.version === 2 || manifest.version === 3) {
         const tocEntries = await pgRestoreListCount(config.database.url, path.join(this.dir, manifest.pgdump.fileName));
         detail += `; mục lục pg_dump đọc được (${tocEntries} đối tượng)`;
-        const updated: BackupManifestV2 = {
+        const updated: BackupManifestV2 | BackupManifestV3 = {
           ...manifest,
           verification: { status: 'ok', checkedAt, method: 'SHA-256 từng phần + pg_restore --list', detail },
         };
@@ -360,7 +392,7 @@ export class BackupsService {
       return { message: `Kiểm chứng đạt: ${detail}`, status: 'ok' as const, checkedAt, detail };
     } catch (error) {
       const manifest = readManifestIfPresent(this.dir, base);
-      if (manifest?.version === 2) {
+      if (manifest?.version === 2 || manifest?.version === 3) {
         writeJsonAtomically(path.join(this.dir, manifestFileName(base)), {
           ...manifest,
           verification: {
@@ -369,7 +401,7 @@ export class BackupsService {
             method: 'SHA-256 từng phần + pg_restore --list',
             detail: error instanceof Error ? error.message : 'Kiểm chứng thất bại',
           },
-        } satisfies BackupManifestV2);
+        } satisfies BackupManifestV2 | BackupManifestV3);
       }
       await this.audit.log({
         userId: user.id,
@@ -403,23 +435,28 @@ export class BackupsService {
     return { ok: true };
   }
 
+  /** Tải phần CSDL: bộ gọn là tệp pg_dump, bộ cũ là JSON.gz. */
   download(name: string): { stream: fs.ReadStream; fileName: string; size: number } {
     const full = this.resolve(name);
-    return { stream: fs.createReadStream(full), fileName: path.basename(full), size: fs.statSync(full).size };
+    const base = path.basename(full);
+    const target = isCompactBundleName(base) ? path.join(this.dir, pgdumpArtifactName(base)) : full;
+    if (!fs.existsSync(target)) throw new NotFoundException('Bản sao lưu này thiếu phần CSDL');
+    return { stream: fs.createReadStream(target), fileName: path.basename(target), size: fs.statSync(target).size };
   }
 
   downloadStorage(name: string): { stream: fs.ReadStream; fileName: string; size: number } {
     const full = this.resolve(name);
-    const storageName = storageArchiveFileName(path.basename(full));
+    const storageName = existingStorageArchiveName(this.dir, path.basename(full));
+    if (!storageName) throw new NotFoundException('Bản sao lưu này chưa có gói tệp lưu trữ đi kèm');
     const storagePath = path.join(this.dir, storageName);
-    if (!fs.existsSync(storagePath)) throw new NotFoundException('Bản sao lưu này chưa có gói tệp lưu trữ đi kèm');
     return { stream: fs.createReadStream(storagePath), fileName: storageName, size: fs.statSync(storagePath).size };
   }
 
   /**
-   * Một file di động tự đủ để cất ngoài máy chủ và nhập lại đầy đủ sau này.
-   * Khi cấu hình BACKUP_ENCRYPTION_KEY, file xuất ra được mã hoá AES-256-GCM
-   * (.bundle.tar.gz.enc); máy nhập lại phải cấu hình cùng khoá.
+   * Một file di động tự đủ để cất ngoài máy chủ và nhập lại đầy đủ sau này
+   * (bộ gọn `.qlbsbak.tar.zst`, bộ cũ `.bundle.tar.gz`). Khi cấu hình
+   * BACKUP_ENCRYPTION_KEY, file xuất ra được mã hoá AES-256-GCM (thêm đuôi
+   * `.enc`); máy nhập lại phải cấu hình cùng khoá.
    */
   async downloadPortableBundle(name: string): Promise<{ stream: Readable; fileName: string }> {
     const full = this.resolve(name);
@@ -487,7 +524,7 @@ export class BackupsService {
   remove(name: string, user: AccessContext) {
     const full = this.resolve(name);
     const base = path.basename(full);
-    for (const artifact of bundleArtifactNames(base)) fs.rmSync(path.join(this.dir, artifact), { force: true });
+    for (const artifact of allBundleArtifactNames(base)) fs.rmSync(path.join(this.dir, artifact), { force: true });
     void this.audit.log({
       userId: user.id,
       username: user.username,
@@ -558,15 +595,19 @@ export class BackupsService {
   }
 
   /**
-   * Nhập một gói .bundle.tar.gz do nút “Tải bộ đầy đủ” tạo. Khác với JSON cũ,
-   * endpoint này bắt buộc manifest SHA-256 cho cả CSDL và storage trước khi nhận.
+   * Nhập một gói di động do nút “Tải bộ đầy đủ” tạo: bộ gọn
+   * `.qlbsbak.tar.zst` hoặc bộ cũ `.bundle.tar.gz` (kèm bản `.enc` đã mã
+   * hoá). Khác với JSON cũ, endpoint này bắt buộc manifest SHA-256 cho mọi
+   * thành phần trước khi nhận.
    */
   async uploadPortableBundle(stream: Readable, originalName: string, user: AccessContext) {
     fs.mkdirSync(this.dir, { recursive: true });
     const lowerName = String(originalName ?? '').toLowerCase();
-    const encrypted = lowerName.endsWith('.bundle.tar.gz.enc');
-    if (!encrypted && !lowerName.endsWith('.bundle.tar.gz')) {
-      throw new BadRequestException('Chỉ nhận tệp .bundle.tar.gz (hoặc bản đã mã hoá .bundle.tar.gz.enc) được tải từ QLBS');
+    const encrypted = lowerName.endsWith('.qlbsbak.tar.zst.enc') || lowerName.endsWith('.bundle.tar.gz.enc');
+    if (!encrypted && !lowerName.endsWith('.qlbsbak.tar.zst') && !lowerName.endsWith('.bundle.tar.gz')) {
+      throw new BadRequestException(
+        'Chỉ nhận tệp .qlbsbak.tar.zst (hoặc .bundle.tar.gz cũ, và bản đã mã hoá thêm đuôi .enc) được tải từ QLBS',
+      );
     }
     if (encrypted && !config.backup.encryptionKey) {
       throw new BadRequestException(
@@ -581,7 +622,7 @@ export class BackupsService {
       received += chunk.length;
       if (received > maxBytes) stream.destroy(new Error('Gói backup vượt quá 20 GiB'));
     });
-    const finalName = backupFileName('tai-len-day-du');
+    let finalName = '';
     const decrypted = `${temporary}.decrypted`;
     try {
       await pipeline(stream, fs.createWriteStream(temporary, { mode: 0o600 }));
@@ -596,7 +637,8 @@ export class BackupsService {
         bundlePath = decrypted;
       }
       try {
-        await importPortableBundle(bundlePath, this.dir, finalName);
+        // Loại bộ (gọn/cũ) do manifest trong gói quyết định, không theo đuôi tệp tải lên.
+        finalName = await importPortableBundle(bundlePath, this.dir);
       } catch (error) {
         throw new BadRequestException(error instanceof Error ? error.message : 'Gói backup không hợp lệ');
       }
@@ -604,7 +646,7 @@ export class BackupsService {
       try {
         info = await this.detail(finalName);
       } catch (error) {
-        for (const artifact of bundleArtifactNames(finalName)) fs.rmSync(path.join(this.dir, artifact), { force: true });
+        for (const artifact of allBundleArtifactNames(finalName)) fs.rmSync(path.join(this.dir, artifact), { force: true });
         throw error;
       }
       void this.audit.log({
@@ -634,11 +676,19 @@ export class BackupsService {
       throw new ConflictException('Đang có một lần phục hồi khác chạy, vui lòng đợi');
     }
     const full = this.resolve(name);
-    // Bundle v2 (có phần pg_dump): phục hồi streaming bằng pg_restore.
-    // Bundle cũ JSON.gz đi đường phục hồi cũ nguyên trạng ở dưới.
+    // Bộ gọn v3 và bộ v2 song song (có phần pg_dump): phục hồi streaming
+    // bằng pg_restore. Bộ cũ JSON.gz đi đường phục hồi cũ nguyên trạng.
     const manifest = readManifestIfPresent(this.dir, path.basename(full));
-    if (manifest?.version === 2 && fs.existsSync(path.join(this.dir, manifest.pgdump.fileName))) {
-      return this.restoreV2(full, manifest, user, meta);
+    if (
+      (manifest?.version === 2 || manifest?.version === 3)
+      && fs.existsSync(path.join(this.dir, manifest.pgdump.fileName))
+    ) {
+      return this.restorePgDumpBundle(full, manifest, user, meta);
+    }
+    if (isCompactBundleName(path.basename(full))) {
+      throw new BadRequestException(
+        'Bộ sao lưu gọn thiếu manifest hoặc phần pg_dump nên không phục hồi được. Dữ liệu hiện tại chưa thay đổi — hãy chọn bản khác.',
+      );
     }
     this.restoring = true;
     const started = Date.now();
@@ -655,7 +705,7 @@ export class BackupsService {
       // Backup từ phiên bản mới có archive toàn bộ uploads. Bản cũ vẫn phục hồi
       // như trước (dữ liệu khuôn mặt nằm trong DB và được dựng lại ở bước cuối).
       const sourceName = path.basename(full);
-      const sourceStoragePath = path.join(this.dir, storageArchiveFileName(sourceName));
+      const sourceStoragePath = path.join(this.dir, existingStorageArchiveName(this.dir, sourceName) ?? storageArchiveFileName(sourceName));
       const hasStorageArchive = fs.existsSync(sourceStoragePath);
       if (hasStorageArchive) {
         // Bundle mới phải qua SHA-256; backup legacy/pre-restore chưa có manifest vẫn được
@@ -831,15 +881,15 @@ export class BackupsService {
   }
 
   /**
-   * Phục hồi bundle v2 bằng pg_restore streaming (không nạp RAM):
-   * kiểm chứng SHA-256 + preflight schema trước bảo trì, chụp bản an toàn
-   * đầy đủ (JSON + pg_dump + storage) trước khi ghi, pg_restore trong một
-   * giao dịch nên lỗi là quay lui toàn bộ. Bản sao lưu cũ hơn máy đích thì
-   * chạy lại migration còn thiếu ngay sau phục hồi để schema khớp mã nguồn.
+   * Phục hồi bộ pg_dump (gọn v3 hoặc v2 song song) bằng pg_restore
+   * streaming (không nạp RAM): kiểm chứng SHA-256 + preflight schema trước
+   * bảo trì, chụp bản an toàn gọn đầy đủ trước khi ghi, pg_restore trong
+   * một giao dịch nên lỗi là quay lui toàn bộ. Bản sao lưu cũ hơn máy đích
+   * thì chạy lại migration còn thiếu ngay sau phục hồi để schema khớp mã nguồn.
    */
-  private async restoreV2(
+  private async restorePgDumpBundle(
     full: string,
-    manifest: BackupManifestV2,
+    manifest: BackupManifestV2 | BackupManifestV3,
     user: AccessContext,
     meta: { ip?: string; userAgent?: string },
   ) {
@@ -858,7 +908,7 @@ export class BackupsService {
       }
       const appliedBefore = await this.appliedMigrations();
       await this.preflightRestore({ tables: {} }, manifest.schema.migrations);
-      const sourceStoragePath = path.join(this.dir, storageArchiveFileName(sourceName));
+      const sourceStoragePath = path.join(this.dir, manifest.storage.fileName);
       const hasStorageArchive = fs.existsSync(sourceStoragePath);
       if (hasStorageArchive) {
         await validateStorageArchive(sourceStoragePath);
@@ -885,40 +935,28 @@ export class BackupsService {
         user.fullName || user.username,
       );
       const stillRunning = await this.maintenance.drain(10_000);
-      if (stillRunning > 0) this.logger.warn(`Còn ${stillRunning} yêu cầu ghi chưa xong sau 10 giây — tiếp tục phục hồi v2`);
+      if (stillRunning > 0) this.logger.warn(`Còn ${stillRunning} yêu cầu ghi chưa xong sau 10 giây — tiếp tục phục hồi pg_dump`);
 
-      // Bản an toàn đầy đủ trước phục hồi (hiện trong danh sách, phục hồi lại được bằng cả hai đường).
-      const safetyName = backupFileName('truoc-phuc-hoi');
+      // Bản an toàn gọn đầy đủ trước phục hồi (hiện trong danh sách, phục hồi lại được).
+      const safetyName = compactBundleFileName('truoc-phuc-hoi');
       const safetyStoragePath = path.join(this.dir, storageArchiveFileName(safetyName));
       try {
         const safety = await this.db.db.transaction(
           async (tx) => {
             const exec = tx as unknown as SqlExecutor;
-            const snapRes = (await exec.execute(sql.raw('select pg_export_snapshot() as snapshot, version() as version'))) as {
-              rows?: { snapshot: string; version: string }[];
-            };
-            const created = await writeBackupBundle(exec, {
+            return createCompactBundle({
               backupsDir: this.dir,
               storageDir: config.storage.dir,
               fileName: safetyName,
-            });
-            await upgradeBundleToV2({
-              backupsDir: this.dir,
-              fileName: safetyName,
               databaseUrl: config.database.url,
-              snapshot: snapRes.rows?.[0]?.snapshot,
-              migrations: appliedBefore,
-              postgresVersion: snapRes.rows?.[0]?.version,
-              counts: created.database.counts,
-              totalRows: created.database.totalRows,
+              exec,
             });
-            return created;
           },
           { isolationLevel: 'repeatable read', accessMode: 'read only' },
         );
-        this.logger.log(`Bản an toàn trước phục hồi v2: ${safetyName} (${safety.database.totalRows} dòng)`);
+        this.logger.log(`Bản an toàn trước phục hồi: ${safetyName} (${safety.totalRows} dòng)`);
       } catch (error) {
-        for (const artifact of bundleArtifactNames(safetyName)) fs.rmSync(path.join(this.dir, artifact), { force: true });
+        for (const artifact of allBundleArtifactNames(safetyName)) fs.rmSync(path.join(this.dir, artifact), { force: true });
         fs.rmSync(heldDump, { force: true });
         heldDump = null;
         this.logger.error(`Không tạo được bản an toàn trước phục hồi: ${error instanceof PgToolError ? error.stderr.slice(0, 500) : String(error)}`);
@@ -948,7 +986,7 @@ export class BackupsService {
         migrationNote = migrated
           ? ` Đã chạy lại ${missingMigrations.length} migration còn thiếu để schema khớp phiên bản hiện tại.`
           : ` Lưu ý: chưa chạy được ${missingMigrations.length} migration còn thiếu — hãy khởi động lại API (hoặc chạy cập nhật) ngay để schema khớp mã nguồn.`;
-        if (!migrated) this.logger.error(`Chạy migration sau phục hồi v2 thất bại: ${missingMigrations.join(', ')}`);
+        if (!migrated) this.logger.error(`Chạy migration sau phục hồi pg_dump thất bại: ${missingMigrations.join(', ')}`);
       }
 
       let storageRestored = false;
@@ -1001,7 +1039,7 @@ export class BackupsService {
         entity: 'database',
         entityId: sourceName,
         description: message,
-        afterData: { format: 'v2-pgdump', counts, storageRestored, missingMigrations },
+        afterData: { format: manifest.version === 3 ? 'v3-compact' : 'v2-pgdump', counts, storageRestored, missingMigrations },
         ip: meta.ip,
         userAgent: meta.userAgent,
       });

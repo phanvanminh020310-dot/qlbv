@@ -61,7 +61,7 @@ const HANDLER_DESCRIPTIONS: Record<string, string> = {
   'audit.digest': 'Tổng hợp số liệu thao tác trong 24 giờ qua',
   'report.daily-digest': 'Liệt kê các khoa chưa nhập số liệu báo cáo trong ngày',
   'report.snapshot': 'Kiểm tra và chốt số liệu báo cáo của kỳ đã kết thúc',
-  'db.backup': 'Sao lưu logic toàn bộ CSDL ra tệp JSON trong thư mục backups',
+  'db.backup': 'Sao lưu gọn toàn bộ CSDL (pg_dump zstd) + tệp lưu trữ thành bộ .qlbsbak.tar.zst trong thư mục backups',
   'jobs.stats': 'Thống kê số tác vụ định kỳ đang bật',
 };
 

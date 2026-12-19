@@ -1,16 +1,19 @@
 /**
- * Bundle sao lưu v2 (giai đoạn 1 theo phương án sao lưu 18/12/2026, mục 5.2):
- * lõi CSDL là `pg_dump` custom nén zstd (giữ nguyên kiểu dữ liệu + schema,
- * sinh/phục hồi streaming, không nạp RAM), tệp đính kèm tar.gz như trước,
- * manifest SHA-256 từng phần kèm metadata migration. Phần JSON.gz cũ vẫn
- * được sinh song song trong giai đoạn chuyển đổi và đường phục hồi cũ giữ
- * nguyên cho bundle cũ.
+ * Bundle sao lưu pg_dump (phương án sao lưu 18/12/2026, mục 5.2): lõi CSDL
+ * là `pg_dump` custom nén zstd (giữ nguyên kiểu dữ liệu + schema,
+ * sinh/phục hồi streaming, không nạp RAM), manifest SHA-256 từng phần kèm
+ * metadata migration.
  *
- * File di động (.bundle.tar.gz) có thể mã hoá AES-256-GCM khi cấu hình
- * BACKUP_ENCRYPTION_KEY (khoá 32 byte base64/hex, hoặc cụm mật khẩu được
- * băm SHA-256 thành khoá). Không tự chế thuật toán: dùng AES-GCM của
- * Node/OpenSSL, IV ngẫu nhiên 12 byte, thẻ xác thực 16 byte ở cuối tệp.
- * Mất khoá = không giải mã được file .enc.
+ * Bộ gọn v3 (`.qlbsbak.tar.zst`) là định dạng sinh mới duy nhất: pg_dump
+ * zstd + archive tệp tar.zst + manifest, không còn JSON.gz sinh song song
+ * như v2 giai đoạn chuyển đổi (JSON trùng toàn bộ dữ liệu khiến một bộ
+ * phình 47 MB → 67 MB). Bộ v2 song song và bộ JSON cũ vẫn phục hồi được.
+ *
+ * File di động (.qlbsbak.tar.zst / .bundle.tar.gz cũ) có thể mã hoá
+ * AES-256-GCM khi cấu hình BACKUP_ENCRYPTION_KEY (khoá 32 byte base64/hex,
+ * hoặc cụm mật khẩu được băm SHA-256 thành khoá). Không tự chế thuật toán:
+ * dùng AES-GCM của Node/OpenSSL, IV ngẫu nhiên 12 byte, thẻ xác thực 16
+ * byte ở cuối tệp. Mất khoá = không giải mã được file .enc.
  */
 import { spawn, spawnSync } from 'child_process';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto';
@@ -18,13 +21,21 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Transform, type Readable } from 'stream';
 import { pipeline } from 'stream/promises';
+import { sql } from 'drizzle-orm';
 import {
+  allBundleArtifactNames,
   backupStem,
+  isCompactBundleName,
   manifestFileName,
+  pgdumpArtifactName,
   sha256File,
+  storageArchiveFileName,
   writeJsonAtomically,
+  writeStorageArchive,
   type BackupManifest,
   type BackupManifestV2,
+  type BackupManifestV3,
+  type SqlExecutor,
 } from './backup-writer';
 
 export function pgdumpFileName(fileName: string): string {
@@ -157,7 +168,9 @@ export async function writePgDump(
       'pg_dump',
       [
         '-h', conn.host, '-p', conn.port, '-U', conn.user, '-d', conn.database,
-        '-Fc', '-Z', 'zstd:3', '--no-owner', '--no-privileges',
+        // zstd:9 đo thật trên dexx nhỏ hơn zstd:3 ~0,3 MB và chỉ chậm thêm ~2 giây;
+        // zstd:19 nhỏ thêm ~0,1 MB nhưng mất ~36 giây nên không dùng.
+        '-Fc', '-Z', 'zstd:9', '--no-owner', '--no-privileges',
         ...(options.snapshot ? [`--snapshot=${options.snapshot}`] : []),
         '-f', tmpPath,
       ],
@@ -247,6 +260,142 @@ export async function upgradeBundleToV2(options: {
   return { manifest, pgdumpSize: pgdump.size };
 }
 
+export interface CompactBundleResult {
+  fileName: string;
+  counts: Record<string, number>;
+  totalRows: number;
+  tables: number;
+  pgdumpSize: number;
+  storageSize: number;
+  storageFiles: number;
+  manifestSize: number;
+  /** Tổng dung lượng bộ gọn trên đĩa (pg_dump + tệp lưu trữ + manifest). */
+  totalSize: number;
+  manifest: BackupManifestV3;
+}
+
+/**
+ * Đếm dòng mọi bảng public trong giao dịch đang mở (cùng snapshot với
+ * pg_dump) — thay cho counts vốn lấy từ quá trình ghi JSON trước đây.
+ * Một truy vấn UNION ALL, không nạp dữ liệu vào RAM.
+ */
+export async function countPublicTables(exec: SqlExecutor): Promise<{ counts: Record<string, number>; totalRows: number }> {
+  const res = await exec.execute(
+    sql.raw(
+      "select table_name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' order by table_name",
+    ),
+  );
+  const tables = ((res as { rows?: { table_name: string }[] }).rows ?? [])
+    .map((row) => row.table_name)
+    .filter((table) => /^[a-z_][a-z0-9_]*$/.test(table));
+  const counts: Record<string, number> = {};
+  if (tables.length) {
+    const union = tables.map((table) => `select '${table}' as t, count(*)::bigint as n from "${table}"`).join(' union all ');
+    const counted = await exec.execute(sql.raw(union));
+    for (const row of ((counted as { rows?: { t: string; n: string | number }[] }).rows ?? [])) {
+      counts[row.t] = Number(row.n);
+    }
+  }
+  for (const table of tables) counts[table] ??= 0;
+  return { counts, totalRows: Object.values(counts).reduce((sum, n) => sum + n, 0) };
+}
+
+/**
+ * Tạo bộ sao lưu gọn v3 trong giao dịch repeatable-read của người gọi:
+ * snapshot xuất từ giao dịch cho pg_dump, counts/migrations đọc cùng
+ * snapshot, archive tệp nén zstd, manifest v3 công bố sau cùng (danh sách
+ * chỉ thấy bộ khi đã đủ thành phần). Không sinh JSON.
+ */
+export async function createCompactBundle(options: {
+  backupsDir: string;
+  storageDir: string;
+  fileName: string;
+  databaseUrl: string;
+  exec: SqlExecutor;
+}): Promise<CompactBundleResult> {
+  const { backupsDir, storageDir, fileName, exec } = options;
+  if (!isCompactBundleName(fileName)) throw new Error(`Tên bộ sao lưu gọn không hợp lệ: ${fileName}`);
+  fs.mkdirSync(backupsDir, { recursive: true });
+  const pgdumpName = pgdumpArtifactName(fileName);
+  const storageName = storageArchiveFileName(fileName);
+  const manifestName = manifestFileName(fileName);
+  const pgdumpStaging = path.join(backupsDir, `${pgdumpName}.building`);
+  const storageStaging = path.join(backupsDir, `${storageName}.building`);
+  try {
+    const snapRes = (await exec.execute(sql.raw('select pg_export_snapshot() as snapshot, version() as version'))) as {
+      rows?: { snapshot: string; version: string }[];
+    };
+    const { counts, totalRows } = await countPublicTables(exec);
+    let migrations: string[] = [];
+    try {
+      const migRes = (await exec.execute(sql.raw('select name from "_qlbs_migrations" order by name'))) as {
+        rows?: { name: string }[];
+      };
+      migrations = (migRes.rows ?? []).map((row) => row.name);
+    } catch {
+      /* chưa có bảng lịch sử migration: manifest ghi danh sách rỗng */
+    }
+    const pgdump = await writePgDump(options.databaseUrl, pgdumpStaging, {
+      snapshot: snapRes.rows?.[0]?.snapshot,
+    });
+    const storage = await writeStorageArchive(storageDir, storageStaging, { compression: 'zstd' });
+    // Thành phần xuất hiện trước manifest: manifest là dấu công bố bộ đầy đủ.
+    fs.renameSync(storageStaging, path.join(backupsDir, storageName));
+    fs.renameSync(pgdumpStaging, path.join(backupsDir, pgdumpName));
+    const manifest: BackupManifestV3 = {
+      format: 'qlbs-backup-bundle',
+      version: 3,
+      createdAt: new Date().toISOString(),
+      database: { tables: Object.keys(counts).length, totalRows, counts },
+      pgdump: {
+        fileName: pgdumpName,
+        size: pgdump.size,
+        sha256: pgdump.sha256,
+        format: 'pg_dump-custom',
+        compression: 'zstd',
+        tocEntries: pgdump.tocEntries,
+      },
+      storage: {
+        fileName: storageName,
+        size: storage.size,
+        sha256: await sha256File(path.join(backupsDir, storageName)),
+        files: storage.files,
+        compression: 'zstd',
+      },
+      schema: { migrations, postgresVersion: snapRes.rows?.[0]?.version },
+      verification: {
+        status: 'ok',
+        checkedAt: new Date().toISOString(),
+        method: 'SHA-256 từng phần + pg_restore --list',
+        detail: `Mục lục pg_dump đọc được (${pgdump.tocEntries} đối tượng)`,
+      },
+    };
+    writeJsonAtomically(path.join(backupsDir, manifestName), manifest);
+    const manifestSize = fs.statSync(path.join(backupsDir, manifestName)).size;
+    return {
+      fileName,
+      counts,
+      totalRows,
+      tables: Object.keys(counts).length,
+      pgdumpSize: pgdump.size,
+      storageSize: storage.size,
+      storageFiles: storage.files,
+      manifestSize,
+      totalSize: pgdump.size + storage.size + manifestSize,
+      manifest,
+    };
+  } catch (error) {
+    for (const artifact of [
+      pgdumpStaging, `${pgdumpStaging}.partial`, storageStaging, `${storageStaging}.partial`,
+      ...allBundleArtifactNames(fileName).map((name) => path.join(backupsDir, name)),
+      path.join(backupsDir, `${manifestName}.partial`),
+    ]) {
+      fs.rmSync(artifact, { force: true });
+    }
+    throw error;
+  }
+}
+
 /* ---------------------------------------------------------- Mã hoá di động */
 
 const ENCRYPTION_MAGIC = Buffer.from('QLBSENC1', 'ascii'); // 8 byte + IV 12 byte, thẻ GCM 16 byte cuối tệp
@@ -307,7 +456,7 @@ export async function decryptFileTo(encryptedPath: string, targetPath: string, c
     fs.closeSync(fd);
   }
   if (!header.subarray(0, ENCRYPTION_MAGIC.length).equals(ENCRYPTION_MAGIC)) {
-    throw new Error('Tệp không phải bundle QLBS đã mã hoá (.bundle.tar.gz.enc)');
+    throw new Error('Tệp không phải bộ sao lưu QLBS đã mã hoá (.qlbsbak.tar.zst.enc / .bundle.tar.gz.enc)');
   }
   const decipher = createDecipheriv('aes-256-gcm', key, header.subarray(ENCRYPTION_MAGIC.length));
   decipher.setAuthTag(tag);

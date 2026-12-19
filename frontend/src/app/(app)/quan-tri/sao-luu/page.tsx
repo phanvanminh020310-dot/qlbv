@@ -26,16 +26,18 @@ import { formatDateTime, formatNumber } from '@/lib/utils';
 
 interface BackupItem {
   name: string;
-  /** Tổng dung lượng bộ backup: JSON CSDL + archive uploads nếu có. */
+  /** Tổng dung lượng mọi thành phần của bộ backup. */
   size: number;
   databaseSize: number;
+  jsonSize: number;
+  manifestSize: number;
   storageName: string | null;
   storageSize: number;
   storageIncluded: boolean;
   createdAt: string;
   kind: 'normal' | 'pre-restore' | 'uploaded';
   legacy: boolean;
-  format: 'v2-pgdump' | 'json';
+  format: 'v3-compact' | 'v2-pgdump' | 'json';
   pgdumpSize: number;
   verificationStatus: 'ok' | 'failed' | 'unchecked' | null;
   verificationCheckedAt: string | null;
@@ -65,8 +67,10 @@ interface BackupDetail {
   name: string;
   size: number;
   databaseSize: number;
+  jsonSize: number;
+  manifestSize: number;
   pgdumpSize: number;
-  format: 'v2-pgdump' | 'json';
+  format: 'v3-compact' | 'v2-pgdump' | 'json';
   verification: { status: string; checkedAt: string; method: string; detail?: string } | null;
   createdAt: string;
   version: number;
@@ -121,6 +125,34 @@ function formatSize(bytes?: number | null): string {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
   if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+/** Dòng thành phần + dung lượng từng phần, để thấy rõ bộ gọn không còn JSON trùng. */
+function componentSummary(item: {
+  format: 'v3-compact' | 'v2-pgdump' | 'json';
+  jsonSize: number;
+  pgdumpSize: number;
+  storageSize: number;
+  storageIncluded?: boolean;
+  manifestSize: number;
+}): string {
+  const manifest = item.manifestSize ? ` + manifest ${formatSize(item.manifestSize)}` : '';
+  if (item.format === 'v3-compact') {
+    return `Bộ gọn: CSDL pg_dump zstd ${formatSize(item.pgdumpSize)} + tệp lưu trữ zstd ${formatSize(item.storageSize)}${manifest} — không JSON trùng`;
+  }
+  if (item.format === 'v2-pgdump') {
+    return `Bộ song song cũ: pg_dump ${formatSize(item.pgdumpSize)} + JSON ${formatSize(item.jsonSize)} + tệp lưu trữ ${formatSize(item.storageSize)}${manifest}`;
+  }
+  if (item.storageIncluded || item.storageSize > 0) {
+    return `Bộ cũ: CSDL JSON ${formatSize(item.jsonSize)} + tệp lưu trữ ${formatSize(item.storageSize)}${manifest}`;
+  }
+  return 'Chỉ có phần CSDL / định dạng cũ';
+}
+
+function formatLabel(format: string): string {
+  if (format === 'v3-compact') return 'Bộ gọn .qlbsbak.tar.zst';
+  if (format === 'v2-pgdump') return 'Bộ song song JSON + pg_dump (cũ)';
+  return 'Định dạng JSON cũ';
 }
 
 function KindBadge({ item }: { item: BackupItem }) {
@@ -201,7 +233,8 @@ export default function BackupsPage() {
 
   const upload = useMutation({
     mutationFn: (file: File) => {
-      const isPortableBundle = file.name.toLowerCase().includes('.bundle.tar.gz');
+      const lowerName = file.name.toLowerCase();
+      const isPortableBundle = lowerName.includes('.qlbsbak.tar.zst') || lowerName.includes('.bundle.tar.gz');
       return apiFetch<{ message: string; name: string }>(
         `${isPortableBundle ? '/backups/upload/bundle' : '/backups/upload'}?name=${encodeURIComponent(file.name)}`,
         { method: 'POST', body: file },
@@ -276,9 +309,12 @@ export default function BackupsPage() {
 
   const downloadPortableBundle = async (name: string) => {
     try {
+      const portableName = name.endsWith('.qlbsbak.tar.zst')
+        ? name
+        : `${name.replace(/\.json(?:\.gz)?$/, '')}.bundle.tar.gz`;
       await downloadFile(
         `/backups/${encodeURIComponent(name)}/bundle/download`,
-        `${name.replace(/\.json(?:\.gz)?$/, '')}.bundle.tar.gz${status?.encryptionConfigured ? '.enc' : ''}`,
+        `${portableName}${status?.encryptionConfigured ? '.enc' : ''}`,
       );
     } catch (err) {
       toast.error((err as Error).message);
@@ -307,7 +343,7 @@ export default function BackupsPage() {
                 <input
                   ref={fileInput}
                   type="file"
-                  accept=".bundle.tar.gz,.bundle.tar.gz.enc,.gz,.json,application/gzip,application/json"
+                  accept=".qlbsbak.tar.zst,.qlbsbak.tar.zst.enc,.bundle.tar.gz,.bundle.tar.gz.enc,.gz,.json,application/zstd,application/gzip,application/json"
                   className="hidden"
                   onChange={onPickFile}
                 />
@@ -333,7 +369,7 @@ export default function BackupsPage() {
           </div>
           <div className="text-xs text-[var(--muted-foreground)]">
             {status?.latest
-              ? `${status.latestAgeHours !== null ? `${status.latestAgeHours.toFixed(1)} giờ trước · ` : ''}${status.latest.format === 'v2-pgdump' ? 'Định dạng mới pg_dump' : 'Định dạng JSON cũ'} · ${formatSize(status.latest.size)}`
+              ? `${status.latestAgeHours !== null ? `${status.latestAgeHours.toFixed(1)} giờ trước · ` : ''}${formatLabel(status.latest.format)} · ${formatSize(status.latest.size)}`
               : 'Bấm “Sao lưu ngay” để tạo bản đầu tiên'}
           </div>
         </Card>
@@ -363,7 +399,7 @@ export default function BackupsPage() {
           <div className="text-xs text-[var(--muted-foreground)]">Ổ đĩa còn trống</div>
           <div className="text-lg font-semibold">{data ? formatSize(data.diskFree) : '—'}</div>
           <div className="text-xs text-[var(--muted-foreground)]">
-            {status?.pgTools?.pgDump ? 'Công cụ pg_dump sẵn sàng trên máy chủ' : 'Máy chủ thiếu pg_dump — bản mới vẫn ở định dạng JSON'}
+            {status?.pgTools?.pgDump ? 'Công cụ pg_dump sẵn sàng — bộ mới là bộ gọn .qlbsbak.tar.zst' : 'Máy chủ thiếu pg_dump — bản mới tạm ở định dạng JSON cũ'}
           </div>
         </Card>
       </div>
@@ -391,10 +427,10 @@ export default function BackupsPage() {
         <div className="space-y-1">
           <div>
             Bản sao lưu được lưu trên chính máy chủ (thư mục <code className="font-mono text-xs">{data?.dir ?? '…'}</code>
-). Nếu máy chủ hỏng ổ đĩa, các bản này cũng mất — mở chi tiết một bộ đầy đủ, chọn <b>Tải bộ đầy đủ</b> (.bundle.tar.gz) và cất ở nơi khác. Tệp đó có thể tải lên lại để phục hồi cả CSDL lẫn tệp lưu trữ.
+). Nếu máy chủ hỏng ổ đĩa, các bản này cũng mất — mở chi tiết một bộ đầy đủ, chọn <b>Tải bộ đầy đủ</b> và cất ở nơi khác. Tệp đó có thể tải lên lại để phục hồi cả CSDL lẫn tệp lưu trữ.
           </div>
           <div className="text-xs opacity-80">
-            Mỗi bộ mới gồm CSDL và tệp lưu trữ (HSBA, phông, ảnh khuôn mặt). Hệ thống chạy lúc 23:30 hằng ngày, đang giữ {data?.retention?.keepCount ?? 3} bộ mới nhất; chỉnh tại <i>Cấu hình hệ thống → Sao lưu & lưu trữ</i>.
+            Bộ mới là <b>bộ gọn .qlbsbak.tar.zst</b>: chỉ gồm CSDL pg_dump nén zstd + tệp lưu trữ nén zstd (HSBA, phông, ảnh khuôn mặt) + manifest — không còn sinh JSON trùng như bộ song song cũ, nên nhẹ hơn khoảng một phần ba. Bộ cũ .json.gz/.bundle.tar.gz vẫn phục hồi và tải lên được. Hệ thống chạy lúc 23:30 hằng ngày, đang giữ {data?.retention?.keepCount ?? 3} bộ mới nhất; chỉnh tại <i>Cấu hình hệ thống → Sao lưu & lưu trữ</i>.
           </div>
         </div>
       </div>
@@ -440,11 +476,7 @@ export default function BackupsPage() {
                     <Td>
                       <span className="font-mono text-xs break-all">{item.name}</span>
                       <div className={`mt-0.5 text-[10px] ${item.storageIncluded ? 'text-[var(--accent-foreground)] dark:text-[var(--primary)]' : 'text-[var(--muted-foreground)]'}`}>
-                        {item.storageIncluded
-                          ? item.format === 'v2-pgdump'
-                            ? `Đầy đủ v2: pg_dump (${formatSize(item.pgdumpSize)}) + JSON + tệp lưu trữ (${formatSize(item.storageSize)})`
-                            : `Đầy đủ: CSDL JSON + tệp lưu trữ (${formatSize(item.storageSize)})`
-                          : 'Chỉ có phần CSDL / định dạng cũ'}
+                        {componentSummary(item)}
                         {item.verificationStatus === 'ok'
                           ? ' · kiểm chứng đạt'
                           : item.verificationStatus === 'failed'
@@ -673,9 +705,11 @@ function DetailBody({
       </div>
       {detail.storage.included ? (
         <div className="rounded-lg border border-[var(--primary)]/30 bg-[var(--primary)]/10 p-2 text-xs text-[var(--foreground)] dark:bg-[var(--primary)]/20">
-          {detail.format === 'v2-pgdump'
-            ? `Bộ đầy đủ v2: pg_dump custom nén zstd (${formatSize(detail.pgdumpSize)}) + JSON tương thích (${formatSize(detail.databaseSize)}) + tệp lưu trữ (${formatSize(detail.storage.size)}). Phục hồi bằng pg_restore, kiểm chứng SHA-256 từng phần.`
-            : `Bộ đầy đủ: CSDL JSON (${formatSize(detail.databaseSize)}) và tệp lưu trữ (${formatSize(detail.storage.size)}) gồm file HSBA, phông tải lên và ảnh khuôn mặt.`}
+          {detail.format === 'v3-compact'
+            ? `Bộ gọn .qlbsbak.tar.zst — thành phần: CSDL pg_dump custom nén zstd ${formatSize(detail.pgdumpSize)} + tệp lưu trữ nén zstd ${formatSize(detail.storage.size)} (HSBA, phông, ảnh khuôn mặt) + manifest ${formatSize(detail.manifestSize)} = ${formatSize(detail.size)}. Không có JSON trùng. Phục hồi bằng pg_restore, kiểm chứng SHA-256 từng phần.`
+            : detail.format === 'v2-pgdump'
+              ? `Bộ song song cũ — thành phần: pg_dump custom nén zstd ${formatSize(detail.pgdumpSize)} + JSON ${formatSize(detail.jsonSize)} + tệp lưu trữ ${formatSize(detail.storage.size)} + manifest ${formatSize(detail.manifestSize)} = ${formatSize(detail.size)}. Bộ mới không còn sinh phần JSON này. Phục hồi bằng pg_restore, kiểm chứng SHA-256 từng phần.`
+              : `Bộ cũ — thành phần: CSDL JSON ${formatSize(detail.jsonSize)} + tệp lưu trữ ${formatSize(detail.storage.size)} (HSBA, phông tải lên, ảnh khuôn mặt)${detail.manifestSize ? ` + manifest ${formatSize(detail.manifestSize)}` : ''} = ${formatSize(detail.size)}.`}
           {detail.verification
             ? ` Kiểm chứng gần nhất: ${detail.verification.status === 'ok' ? 'đạt' : detail.verification.status} lúc ${formatDateTime(detail.verification.checkedAt)}.`
             : ' Chưa kiểm chứng toàn vẹn.'}

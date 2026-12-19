@@ -1,10 +1,15 @@
 /**
  * Ghi / xoay vòng bộ sao lưu QLBS.
  *
- * Mỗi bộ sao lưu mới gồm dữ liệu PostgreSQL (JSON gzip), toàn bộ STORAGE_DIR
- * (uploads/faces, tệp HSBA, phông tùy chỉnh…) và manifest. Chỉ các tên tệp
- * do QLBS tạo mới nằm trong phạm vi xoay vòng/xoá rác; không bao giờ quét hay
- * xoá tùy tiện thư mục uploads.
+ * Bộ gọn hiện hành (v3, tên `.qlbsbak.tar.zst`): chỉ gồm pg_dump custom nén
+ * zstd + archive tệp lưu trữ tar.zst + manifest — KHÔNG còn sinh JSON.gz
+ * trùng dữ liệu như giai đoạn chuyển đổi v2 song song. Trên đĩa ba thành
+ * phần nằm cạnh nhau theo cùng stem; khi tải bộ đầy đủ chúng được đóng
+ * thành đúng một tệp `.qlbsbak.tar.zst`. Bộ cũ `.json.gz` (v1 JSON, v2
+ * JSON+pg_dump song song, gói di động `.bundle.tar.gz`) vẫn đọc/kiểm
+ * chứng/nhập/phục hồi tương thích ngược. Chỉ các tên tệp do QLBS tạo mới
+ * nằm trong phạm vi xoay vòng/xoá rác; không bao giờ quét hay xoá tùy tiện
+ * thư mục uploads.
  */
 import { spawn } from 'child_process';
 import { createHash } from 'crypto';
@@ -22,9 +27,15 @@ export interface SqlExecutor {
 
 const PAGE = 2000;
 
-/** Tệp dữ liệu chính — danh sách trên giao diện vẫn chỉ hiển thị tệp này. */
-export const BACKUP_FILE_RE = /^qlbs-(?!.*\.manifest\.json$)[A-Za-z0-9._-]+\.json(\.gz)?$/;
-const STORAGE_ARCHIVE_RE = /^qlbs-[A-Za-z0-9._-]+\.storage\.tar\.gz$/;
+/**
+ * Tên bộ sao lưu hiển thị trên giao diện: bộ gọn v3 `.qlbsbak.tar.zst`
+ * hoặc bộ cũ `.json(.gz)`. Với bộ gọn đây là tên của gói di động một tệp;
+ * trên đĩa các thành phần nằm cạnh nhau theo stem (pg_dump + storage
+ * tar.zst + manifest), không có tệp trùng tên gói.
+ */
+export const BACKUP_FILE_RE = /^qlbs-(?!.*\.manifest\.json$)[A-Za-z0-9._-]+(?:\.json(?:\.gz)?|\.qlbsbak\.tar\.zst)$/;
+export const COMPACT_BUNDLE_SUFFIX = '.qlbsbak.tar.zst';
+const STORAGE_ARCHIVE_RE = /^qlbs-[A-Za-z0-9._-]+\.storage\.tar\.(?:gz|zst)$/;
 const PGDUMP_RE = /^qlbs-[A-Za-z0-9._-]+\.database\.pgdump$/;
 const MANIFEST_RE = /^qlbs-[A-Za-z0-9._-]+\.manifest\.json$/;
 const TEMP_ARTIFACT_RE = /^(?:qlbs-[A-Za-z0-9._-]+|\.upload-[A-Za-z0-9._-]+)(?:\.[A-Za-z0-9_-]+)*\.(?:partial|building|tmp)$/;
@@ -60,7 +71,30 @@ export interface BackupManifestV2 {
   verification?: { status: 'ok' | 'failed' | 'unchecked'; checkedAt: string; method: string; detail?: string };
 }
 
-export type AnyBackupManifest = BackupManifest | BackupManifestV2;
+/**
+ * Manifest bundle gọn v3: không còn phần JSON nên `database` chỉ giữ số
+ * liệu đối chiếu (bảng/dòng/counts); lõi CSDL là pg_dump, tệp lưu trữ nén
+ * zstd thay gzip.
+ */
+export interface BackupManifestV3 {
+  format: 'qlbs-backup-bundle';
+  version: 3;
+  createdAt: string;
+  database: { tables: number; totalRows: number; counts: Record<string, number> };
+  pgdump: {
+    fileName: string;
+    size: number;
+    sha256: string;
+    format: 'pg_dump-custom';
+    compression: 'zstd';
+    tocEntries?: number;
+  };
+  storage: { fileName: string; size: number; sha256: string; files: number; compression: 'zstd' };
+  schema: { migrations: string[]; postgresVersion?: string };
+  verification?: { status: 'ok' | 'failed' | 'unchecked'; checkedAt: string; method: string; detail?: string };
+}
+
+export type AnyBackupManifest = BackupManifest | BackupManifestV2 | BackupManifestV3;
 
 export interface BackupBundleResult {
   fileName: string;
@@ -69,41 +103,135 @@ export interface BackupBundleResult {
   manifestFileName: string;
 }
 
-export function backupFileName(label?: string): string {
+function backupStampLabel(label?: string): string {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const clean = String(label ?? '')
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 40);
-  return `qlbs-${stamp}${clean ? `-${clean}` : ''}.json.gz`;
+  return `qlbs-${stamp}${clean ? `-${clean}` : ''}`;
 }
 
-/** Cùng stem với JSON chính để xoay vòng luôn xoá đủ dữ liệu + tệp đính kèm. */
+/** Tên bộ cũ JSON.gz — chỉ còn dùng cho tải lên JSON và bản an toàn của đường phục hồi cũ. */
+export function backupFileName(label?: string): string {
+  return `${backupStampLabel(label)}.json.gz`;
+}
+
+/** Tên bộ gọn v3: một gói `.qlbsbak.tar.zst` khi tải về/tải lên. */
+export function compactBundleFileName(label?: string): string {
+  return `${backupStampLabel(label)}${COMPACT_BUNDLE_SUFFIX}`;
+}
+
+export function isCompactBundleName(fileName: string): boolean {
+  return fileName.endsWith(COMPACT_BUNDLE_SUFFIX);
+}
+
+/** Stem chung của mọi thành phần để xoay vòng luôn xoá đủ dữ liệu + tệp đính kèm. */
 export function backupStem(fileName: string): string {
   if (!BACKUP_FILE_RE.test(fileName)) throw new Error(`Tên bản sao lưu không hợp lệ: ${fileName}`);
-  return fileName.replace(/\.json(?:\.gz)?$/, '');
+  return fileName.replace(/(?:\.json(?:\.gz)?|\.qlbsbak\.tar\.zst)$/, '');
 }
 
+/** Archive tệp lưu trữ: bộ gọn nén zstd, bộ cũ gzip như trước. */
 export function storageArchiveFileName(fileName: string): string {
-  return `${backupStem(fileName)}.storage.tar.gz`;
+  return `${backupStem(fileName)}.storage.tar.${isCompactBundleName(fileName) ? 'zst' : 'gz'}`;
+}
+
+/** Tên archive storage thực có trên đĩa (chịu được cả hai đuôi khi đối chiếu bộ cũ/mới). */
+export function existingStorageArchiveName(backupsDir: string, fileName: string): string | null {
+  const stem = backupStem(fileName);
+  for (const candidate of [`${stem}.storage.tar.zst`, `${stem}.storage.tar.gz`]) {
+    if (fs.existsSync(path.join(backupsDir, candidate))) return candidate;
+  }
+  return null;
 }
 
 export function manifestFileName(fileName: string): string {
   return `${backupStem(fileName)}.manifest.json`;
 }
 
-/** Một tệp vận chuyển ngoài máy chủ: chứa JSON CSDL + archive storage + manifest hash. */
+/**
+ * Một tệp vận chuyển ngoài máy chủ: bộ gọn chính là `.qlbsbak.tar.zst`
+ * (pg_dump + storage tar.zst + manifest); bộ cũ đóng `.bundle.tar.gz`.
+ */
 export function portableBundleFileName(fileName: string): string {
-  return `${backupStem(fileName)}.bundle.tar.gz`;
+  return isCompactBundleName(fileName) ? fileName : `${backupStem(fileName)}.bundle.tar.gz`;
 }
 
 export function pgdumpArtifactName(fileName: string): string {
   return `${backupStem(fileName)}.database.pgdump`;
 }
 
+/** Thành phần chuẩn trên đĩa của một bộ (bộ gọn không có tệp trùng tên gói). */
 export function bundleArtifactNames(fileName: string): string[] {
+  if (isCompactBundleName(fileName)) {
+    return [pgdumpArtifactName(fileName), storageArchiveFileName(fileName), manifestFileName(fileName)];
+  }
   return [fileName, pgdumpArtifactName(fileName), storageArchiveFileName(fileName), manifestFileName(fileName)];
+}
+
+/** Mọi tên có thể thuộc một bộ (kể cả đuôi storage còn lại) — dùng khi xoá/xoay vòng. */
+export function allBundleArtifactNames(fileName: string): string[] {
+  const stem = backupStem(fileName);
+  return [
+    fileName,
+    `${stem}.database.pgdump`,
+    `${stem}.storage.tar.gz`,
+    `${stem}.storage.tar.zst`,
+    `${stem}.manifest.json`,
+  ];
+}
+
+export interface DiscoveredBackupBundle {
+  /** Tên hiển thị: `.qlbsbak.tar.zst` (gọn) hoặc `.json(.gz)` (cũ). */
+  name: string;
+  stem: string;
+  compact: boolean;
+  manifest: AnyBackupManifest | null;
+  /** Mốc sắp xếp xoay vòng: createdAt trong manifest nếu đọc được, else mtime tệp chính/manifest. */
+  sortTimeMs: number;
+}
+
+/**
+ * Liệt kê mọi bộ sao lưu trong thư mục: bộ cũ nhận diện bằng tệp JSON
+ * chính, bộ gọn bằng manifest v3 (không có tệp JSON). Stem nào đã có JSON
+ * thì là bộ cũ kể cả khi manifest là v2 song song.
+ */
+export function discoverBackupBundles(dir: string): DiscoveredBackupBundle[] {
+  if (!fs.existsSync(dir)) return [];
+  const entries = fs.readdirSync(dir);
+  const bundles = new Map<string, DiscoveredBackupBundle>();
+  for (const name of entries) {
+    if (!BACKUP_FILE_RE.test(name) || isCompactBundleName(name)) continue;
+    const stem = backupStem(name);
+    const manifest = readManifestIfPresent(dir, name);
+    bundles.set(stem, {
+      name,
+      stem,
+      compact: false,
+      manifest,
+      // Tệp JSON chính không bao giờ bị ghi lại nên mtime là mốc tạo thật.
+      sortTimeMs: fs.statSync(path.join(dir, name)).mtimeMs,
+    });
+  }
+  for (const name of entries) {
+    if (!MANIFEST_RE.test(name)) continue;
+    const stem = name.replace(/\.manifest\.json$/, '');
+    if (bundles.has(stem)) continue;
+    const compactName = `${stem}${COMPACT_BUNDLE_SUFFIX}`;
+    const manifest = readManifestIfPresent(dir, compactName);
+    if (manifest?.version !== 3) continue;
+    const createdMs = Date.parse(manifest.createdAt);
+    bundles.set(stem, {
+      name: compactName,
+      stem,
+      compact: true,
+      manifest,
+      sortTimeMs: Number.isFinite(createdMs) ? createdMs : fs.statSync(path.join(dir, name)).mtimeMs,
+    });
+  }
+  return [...bundles.values()].sort((a, b) => b.sortTimeMs - a.sortTimeMs);
 }
 
 function run(command: string, args: string[]): Promise<void> {
@@ -117,6 +245,80 @@ function run(command: string, args: string[]): Promise<void> {
       else reject(new Error(`${command} ${args[0] ?? ''} thất bại${stderr.trim() ? `: ${stderr.trim()}` : ''}`));
     });
   });
+}
+
+/**
+ * Chạy pipeline hai lệnh (vd `tar -cf - . | zstd -9`) không qua shell:
+ * stdout của lệnh đầu nối stdin lệnh sau, lỗi bất kỳ phía nào đều reject.
+ * Khi `captureStdout` thì trả stdout của lệnh cuối dạng text.
+ */
+function runPipeline(
+  first: { command: string; args: string[] },
+  second: { command: string; args: string[] },
+  options: { captureStdout?: boolean } = {},
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const a = spawn(first.command, first.args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const b = spawn(second.command, second.args, { stdio: ['pipe', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+    const fail = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      a.kill();
+      b.kill();
+      reject(error);
+    };
+    a.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString(); });
+    b.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString(); });
+    a.stdout.on('data', (chunk: Buffer) => {
+      if (!b.stdin.write(chunk)) {
+        a.stdout.pause();
+        b.stdin.once('drain', () => a.stdout.resume());
+      }
+    });
+    a.stdout.on('end', () => b.stdin.end());
+    b.stdin.on('error', () => { /* phía sau đã chết; lỗi thật lấy từ mã thoát */ });
+    if (options.captureStdout) {
+      b.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString(); });
+    } else {
+      b.stdout.resume();
+    }
+    a.once('error', fail);
+    b.once('error', fail);
+    let aCode: number | null = null;
+    let bCode: number | null = null;
+    const maybeDone = () => {
+      if (settled || aCode === null || bCode === null) return;
+      settled = true;
+      if (aCode === 0 && bCode === 0) resolve(stdout);
+      else reject(new Error(`${first.command} | ${second.command} thất bại${stderr.trim() ? `: ${stderr.trim().slice(0, 500)}` : ''}`));
+    };
+    a.once('close', (code) => { aCode = code ?? 1; maybeDone(); });
+    b.once('close', (code) => { bCode = code ?? 1; maybeDone(); });
+  });
+}
+
+/** Định dạng nén của archive theo magic byte (chịu được tên `.hold`/staging không đuôi chuẩn). */
+export function archiveCompression(archivePath: string): 'gzip' | 'zstd' {
+  const fd = fs.openSync(archivePath, 'r');
+  const head = Buffer.alloc(4);
+  try {
+    fs.readSync(fd, head, 0, 4, 0);
+  } finally {
+    fs.closeSync(fd);
+  }
+  if (head[0] === 0x1f && head[1] === 0x8b) return 'gzip';
+  if (head.equals(Buffer.from([0x28, 0xb5, 0x2f, 0xfd]))) return 'zstd';
+  throw new Error('Archive không phải định dạng gzip/zstd của QLBS');
+}
+
+/** Lệnh giải nén archive ra stdout theo định dạng thật của tệp. */
+function decompressCommand(archivePath: string): { command: string; args: string[] } {
+  return archiveCompression(archivePath) === 'zstd'
+    ? { command: 'zstd', args: ['-dc', archivePath] }
+    : { command: 'gzip', args: ['-dc', archivePath] };
 }
 
 function runCapture(command: string, args: string[]): Promise<string> {
@@ -235,8 +437,16 @@ export async function writeBackup(
   return { counts, totalRows, size: fs.statSync(fullPath).size };
 }
 
-/** Nén đầy đủ STORAGE_DIR; tar được gọi bằng argv, không dùng shell. */
-export async function writeStorageArchive(storageDir: string, archivePath: string): Promise<{ size: number; files: number }> {
+/**
+ * Nén đầy đủ STORAGE_DIR; tar/zstd/gzip gọi bằng argv, không dùng shell.
+ * Bộ gọn dùng zstd mức 9 (đo thật trên dexx: nhỏ hơn gzip ~0,5 MB, nhanh
+ * hơn); mặc định gzip cho đường cũ/bản an toàn của phục hồi JSON.
+ */
+export async function writeStorageArchive(
+  storageDir: string,
+  archivePath: string,
+  options: { compression?: 'gzip' | 'zstd' } = {},
+): Promise<{ size: number; files: number }> {
   fs.mkdirSync(storageDir, { recursive: true });
   fs.mkdirSync(path.dirname(archivePath), { recursive: true });
   const tmpPath = `${archivePath}.partial`;
@@ -245,7 +455,14 @@ export async function writeStorageArchive(storageDir: string, archivePath: strin
     // Không tạo bộ backup không thể phục hồi an toàn khi STORAGE_DIR bị đặt symlink/special file.
     assertRegularStorageTree(storageDir);
     // tar lưu đường dẫn tương đối từ STORAGE_DIR, nhờ đó không thể ghi đè ra ngoài khi phục hồi.
-    await run('tar', ['-C', storageDir, '-czf', tmpPath, '.']);
+    if (options.compression === 'zstd') {
+      await runPipeline(
+        { command: 'tar', args: ['-C', storageDir, '-cf', '-', '.'] },
+        { command: 'zstd', args: ['-q', '-9', '-f', '-o', tmpPath] },
+      );
+    } else {
+      await run('tar', ['-C', storageDir, '-czf', tmpPath, '.']);
+    }
     fs.chmodSync(tmpPath, 0o600);
     fs.renameSync(tmpPath, archivePath);
     return { size: fs.statSync(archivePath).size, files: countFiles(storageDir) };
@@ -287,11 +504,12 @@ function assertRegularStorageTree(dir: string): void {
   }
 }
 
-/** Kiểm tra archive trước khi phục hồi CSDL để backup hỏng không thể làm nửa chừng. */
+/** Kiểm tra archive (gzip cũ hoặc zstd mới) trước khi phục hồi CSDL để backup hỏng không thể làm nửa chừng. */
 export async function validateStorageArchive(archivePath: string): Promise<void> {
+  const decompress = decompressCommand(archivePath);
   const [listing, verboseListing] = await Promise.all([
-    runCapture('tar', ['-tzf', archivePath]),
-    runCapture('tar', ['-tvzf', archivePath]),
+    runPipeline(decompress, { command: 'tar', args: ['-tf', '-'] }, { captureStdout: true }),
+    runPipeline(decompress, { command: 'tar', args: ['-tvf', '-'] }, { captureStdout: true }),
   ]);
   assertSafeArchiveEntries(listing.split(/\r?\n/));
   assertSafeArchiveTypes(verboseListing.split(/\r?\n/));
@@ -309,7 +527,7 @@ export async function restoreStorageArchive(archivePath: string, storageDir: str
   fs.rmSync(stage, { recursive: true, force: true });
   fs.mkdirSync(stage, { recursive: true, mode: 0o700 });
   try {
-    await run('tar', ['-xzf', archivePath, '-C', stage]);
+    await runPipeline(decompressCommand(archivePath), { command: 'tar', args: ['-xf', '-', '-C', stage] });
     assertRegularStorageTree(stage);
     fs.mkdirSync(storageDir, { recursive: true });
     // Không xóa chính mount root; chỉ xóa nội dung để bind mount Docker vẫn nguyên.
@@ -386,15 +604,24 @@ export function parseManifest(fullPath: string): AnyBackupManifest {
   } catch {
     throw new Error('Manifest của bộ backup không hợp lệ');
   }
-  const manifest = data as Partial<Omit<BackupManifestV2, 'version'>> & { version?: number };
+  const manifest = data as Partial<Omit<BackupManifestV2, 'version'>> & {
+    version?: number;
+    database?: { fileName?: unknown; sha256?: unknown; counts?: unknown };
+  };
   const validHash = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{64}$/i.test(value);
-  if (
-    manifest.format !== 'qlbs-backup-bundle' || (manifest.version !== 1 && manifest.version !== 2)
-    || !manifest.database || !manifest.storage
-    || typeof manifest.database.fileName !== 'string' || typeof manifest.storage.fileName !== 'string'
-    || !validHash(manifest.database.sha256) || !validHash(manifest.storage.sha256)
-    || (manifest.version === 2 && (!manifest.pgdump || typeof manifest.pgdump.fileName !== 'string' || !validHash(manifest.pgdump.sha256)))
-  ) {
+  const baseOk =
+    manifest.format === 'qlbs-backup-bundle'
+    && (manifest.version === 1 || manifest.version === 2 || manifest.version === 3)
+    && !!manifest.database && !!manifest.storage
+    && typeof manifest.storage.fileName === 'string'
+    && validHash(manifest.storage.sha256);
+  // v1/v2: phần JSON có tệp + hash riêng. v3 gọn: không JSON, bắt buộc pg_dump + counts.
+  const databaseOk = manifest.version === 3
+    ? !!manifest.database?.counts && typeof manifest.database.counts === 'object'
+    : typeof manifest.database?.fileName === 'string' && validHash(manifest.database.sha256);
+  const pgdumpOk = manifest.version === 1
+    || (!!manifest.pgdump && typeof manifest.pgdump.fileName === 'string' && validHash(manifest.pgdump.sha256));
+  if (!baseOk || !databaseOk || !pgdumpOk) {
     throw new Error('Manifest của bộ backup thiếu thông tin kiểm tra toàn vẹn');
   }
   return manifest as AnyBackupManifest;
@@ -404,14 +631,23 @@ export function parseManifest(fullPath: string): AnyBackupManifest {
 export async function verifyBackupBundle(backupsDir: string, fileName: string): Promise<AnyBackupManifest> {
   const manifest = parseManifest(path.join(backupsDir, manifestFileName(fileName)));
   const storageName = storageArchiveFileName(fileName);
-  if (manifest.database.fileName !== fileName || manifest.storage.fileName !== storageName) {
+  if (manifest.storage.fileName !== storageName) {
     throw new Error('Manifest không khớp tên các thành phần của bộ backup');
   }
   const parts: { name: string; sha256: string }[] = [
-    { name: fileName, sha256: manifest.database.sha256 },
     { name: storageName, sha256: manifest.storage.sha256 },
   ];
-  if (manifest.version === 2) {
+  if (manifest.version === 3) {
+    if (!isCompactBundleName(fileName)) {
+      throw new Error('Manifest không khớp tên các thành phần của bộ backup');
+    }
+  } else {
+    if (manifest.database.fileName !== fileName) {
+      throw new Error('Manifest không khớp tên các thành phần của bộ backup');
+    }
+    parts.push({ name: fileName, sha256: manifest.database.sha256 });
+  }
+  if (manifest.version === 2 || manifest.version === 3) {
     if (manifest.pgdump.fileName !== pgdumpArtifactName(fileName)) {
       throw new Error('Manifest không khớp tên các thành phần của bộ backup');
     }
@@ -436,71 +672,129 @@ export function readManifestIfPresent(backupsDir: string, fileName: string): Any
   }
 }
 
-/** Tạo stream .bundle.tar.gz để sao chép ra ổ ngoài mà không tạo thêm file lớn trên máy chủ. */
+/**
+ * Tạo stream gói di động một tệp để sao chép ra ổ ngoài mà không tạo thêm
+ * file lớn trên máy chủ: bộ gọn đóng `.qlbsbak.tar.zst` (tar + zstd-9,
+ * thành phần bên trong vốn đã nén nên lớp ngoài chủ yếu để gom một tệp),
+ * bộ cũ đóng `.bundle.tar.gz` như trước.
+ */
 export function createPortableBundleStream(backupsDir: string, fileName: string): { stream: Readable; fileName: string } {
-  const required = [fileName, storageArchiveFileName(fileName), manifestFileName(fileName)];
+  const required = isCompactBundleName(fileName)
+    ? [pgdumpArtifactName(fileName), storageArchiveFileName(fileName), manifestFileName(fileName)]
+    : [fileName, storageArchiveFileName(fileName), manifestFileName(fileName)];
   if (required.some((name) => !fs.existsSync(path.join(backupsDir, name)))) {
     throw new Error('Bộ backup chưa đủ CSDL, archive storage và manifest để tải dạng di động');
   }
   const artifacts = bundleArtifactNames(fileName).filter((name) => fs.existsSync(path.join(backupsDir, name)));
-  const child = spawn('tar', ['-C', backupsDir, '-czf', '-', ...artifacts], { stdio: ['ignore', 'pipe', 'pipe'] });
-  const stream = child.stdout;
+  if (!isCompactBundleName(fileName)) {
+    const child = spawn('tar', ['-C', backupsDir, '-czf', '-', ...artifacts], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const stream = child.stdout;
+    let stderr = '';
+    child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString(); });
+    child.once('error', (error) => stream.destroy(error));
+    child.once('close', (code) => {
+      if (code !== 0) stream.destroy(new Error(`Không thể đóng gói bộ backup${stderr.trim() ? `: ${stderr.trim()}` : ''}`));
+    });
+    return { stream, fileName: portableBundleFileName(fileName) };
+  }
+  const tar = spawn('tar', ['-C', backupsDir, '-cf', '-', ...artifacts], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const zstd = spawn('zstd', ['-q', '-9', '-c'], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const stream = zstd.stdout;
   let stderr = '';
-  child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString(); });
-  child.once('error', (error) => stream.destroy(error));
-  child.once('close', (code) => {
-    if (code !== 0) stream.destroy(new Error(`Không thể đóng gói bộ backup${stderr.trim() ? `: ${stderr.trim()}` : ''}`));
+  tar.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString(); });
+  zstd.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString(); });
+  tar.stdout.on('data', (chunk: Buffer) => {
+    if (!zstd.stdin.write(chunk)) {
+      tar.stdout.pause();
+      zstd.stdin.once('drain', () => tar.stdout.resume());
+    }
+  });
+  tar.stdout.on('end', () => zstd.stdin.end());
+  zstd.stdin.on('error', () => { /* lỗi thật lấy từ mã thoát */ });
+  tar.once('error', (error) => stream.destroy(error));
+  zstd.once('error', (error) => stream.destroy(error));
+  tar.once('close', (code) => {
+    if (code !== 0) stream.destroy(new Error(`Không thể đóng gói bộ backup${stderr.trim() ? `: ${stderr.trim().slice(0, 500)}` : ''}`));
+  });
+  zstd.once('close', (code) => {
+    if (code !== 0 && !stream.destroyed) stream.destroy(new Error(`Không thể đóng gói bộ backup${stderr.trim() ? `: ${stderr.trim().slice(0, 500)}` : ''}`));
   });
   return { stream, fileName: portableBundleFileName(fileName) };
 }
 
 /**
- * Nhập một .bundle.tar.gz đã tải từ QLBS. Archive ngoài được kiểm tra kiểu/path,
- * manifest SHA-256 phải khớp cả JSON CSDL lẫn storage trước khi công bố tên mới.
+ * Nhập một gói di động đã tải từ QLBS: bộ gọn `.qlbsbak.tar.zst` (manifest
+ * v3 + pg_dump + storage tar.zst) hoặc bộ cũ `.bundle.tar.gz` (JSON +
+ * storage tar.gz + manifest v1/v2, v2 thêm pg_dump). Archive ngoài được
+ * kiểm tra kiểu/path, manifest SHA-256 phải khớp mọi thành phần trước khi
+ * công bố tên mới. Trả về tên bộ đã nhập; `targetFileName` chỉ dùng khi
+ * cùng loại (gọn/cũ) với gói nguồn, không truyền thì tự đặt tên tải lên.
  */
 export async function importPortableBundle(
   portablePath: string,
   backupsDir: string,
-  targetFileName: string,
-): Promise<void> {
-  if (!BACKUP_FILE_RE.test(targetFileName)) throw new Error(`Tên bản sao lưu không hợp lệ: ${targetFileName}`);
+  targetFileName?: string,
+): Promise<string> {
+  if (targetFileName && !BACKUP_FILE_RE.test(targetFileName)) {
+    throw new Error(`Tên bản sao lưu không hợp lệ: ${targetFileName}`);
+  }
+  fs.mkdirSync(backupsDir, { recursive: true });
   await validateStorageArchive(portablePath);
   const stage = path.join(backupsDir, `qlbs-bundle-import-stage-${Date.now()}-${process.pid}.tmp`);
   fs.rmSync(stage, { recursive: true, force: true });
   fs.mkdirSync(stage, { recursive: true, mode: 0o700 });
-  const targets = bundleArtifactNames(targetFileName);
+  let finalName: string | null = null;
   try {
-    await run('tar', ['-xzf', portablePath, '-C', stage]);
+    await runPipeline(decompressCommand(portablePath), { command: 'tar', args: ['-xf', '-', '-C', stage] });
     assertRegularStorageTree(stage);
     const sourceFiles = fs.readdirSync(stage);
-    const sourceDatabase = sourceFiles.filter((name) => BACKUP_FILE_RE.test(name));
-    if (sourceDatabase.length !== 1) throw new Error('Gói di động phải có đúng một tệp CSDL QLBS');
-    const sourceName = sourceDatabase[0]!;
+    // Bộ gọn không có tệp JSON chính: nhận diện bằng đúng một manifest.
+    const sourceManifests = sourceFiles.filter((name) => MANIFEST_RE.test(name));
+    if (sourceManifests.length !== 1) throw new Error('Gói di động phải có đúng một manifest QLBS');
+    const sourceManifest = sourceManifests[0]!;
+    const sourceStem = sourceManifest.replace(/\.manifest\.json$/, '');
+    const manifest = parseManifest(path.join(stage, sourceManifest));
+    const compact = manifest.version === 3;
+    const sourceName = compact
+      ? `${sourceStem}${COMPACT_BUNDLE_SUFFIX}`
+      : (sourceFiles.find((name) => name === `${sourceStem}.json.gz` || name === `${sourceStem}.json`) ?? `${sourceStem}.json.gz`);
     const sourceStorage = storageArchiveFileName(sourceName);
-    const sourceManifest = manifestFileName(sourceName);
     const sourcePgdump = pgdumpArtifactName(sourceName);
-    const allowed = new Set([sourceName, sourceStorage, sourceManifest, sourcePgdump]);
+    const allowed = new Set(
+      compact
+        ? [sourcePgdump, sourceStorage, sourceManifest]
+        : [sourceName, sourceStorage, sourceManifest, sourcePgdump],
+    );
     if (
       !sourceFiles.includes(sourceStorage)
-      || !sourceFiles.includes(sourceManifest)
+      || (!compact && !sourceFiles.includes(sourceName))
       || sourceFiles.some((name) => !allowed.has(name))
-    ) throw new Error('Gói di động thiếu tệp storage/manifest đi kèm hoặc chứa tệp không được phép');
+    ) throw new Error('Gói di động thiếu thành phần đi kèm hoặc chứa tệp không được phép');
 
-    const manifest = parseManifest(path.join(stage, sourceManifest));
-    if (manifest.database.fileName !== sourceName || manifest.storage.fileName !== sourceStorage) {
+    if (manifest.storage.fileName !== sourceStorage) {
       throw new Error('Manifest không khớp tên tệp trong gói di động');
     }
     const parts: { name: string; sha256: string }[] = [
-      { name: sourceName, sha256: manifest.database.sha256 },
       { name: sourceStorage, sha256: manifest.storage.sha256 },
     ];
-    if (manifest.version === 2) {
+    if (manifest.version === 3) {
       if (manifest.pgdump.fileName !== sourcePgdump || !sourceFiles.includes(sourcePgdump)) {
-        throw new Error('Gói di động thiếu phần pg_dump của bundle v2');
+        throw new Error('Gói di động thiếu phần pg_dump của bộ gọn');
       }
       parts.push({ name: sourcePgdump, sha256: manifest.pgdump.sha256 });
-    } else if (sourceFiles.includes(sourcePgdump)) {
-      throw new Error('Gói di động chứa pg_dump nhưng manifest là định dạng cũ');
+    } else {
+      if (manifest.database.fileName !== sourceName) {
+        throw new Error('Manifest không khớp tên tệp trong gói di động');
+      }
+      parts.push({ name: sourceName, sha256: manifest.database.sha256 });
+      if (manifest.version === 2) {
+        if (manifest.pgdump.fileName !== sourcePgdump || !sourceFiles.includes(sourcePgdump)) {
+          throw new Error('Gói di động thiếu phần pg_dump của bundle v2');
+        }
+        parts.push({ name: sourcePgdump, sha256: manifest.pgdump.sha256 });
+      } else if (sourceFiles.includes(sourcePgdump)) {
+        throw new Error('Gói di động chứa pg_dump nhưng manifest là định dạng cũ');
+      }
     }
     for (const part of parts) {
       if ((await sha256File(path.join(stage, part.name))) !== part.sha256) {
@@ -509,52 +803,70 @@ export async function importPortableBundle(
     }
     await validateStorageArchive(path.join(stage, sourceStorage));
 
-    const targetStorage = storageArchiveFileName(targetFileName);
-    const targetManifest = manifestFileName(targetFileName);
-    fs.copyFileSync(path.join(stage, sourceName), path.join(backupsDir, targetFileName));
-    fs.copyFileSync(path.join(stage, sourceStorage), path.join(backupsDir, targetStorage));
-    fs.chmodSync(path.join(backupsDir, targetFileName), 0o600);
-    fs.chmodSync(path.join(backupsDir, targetStorage), 0o600);
-    if (manifest.version === 2) {
-      const targetPgdump = pgdumpArtifactName(targetFileName);
-      fs.copyFileSync(path.join(stage, sourcePgdump), path.join(backupsDir, targetPgdump));
-      fs.chmodSync(path.join(backupsDir, targetPgdump), 0o600);
+    finalName =
+      targetFileName && isCompactBundleName(targetFileName) === compact
+        ? targetFileName
+        : compact
+          ? compactBundleFileName('tai-len-day-du')
+          : backupFileName('tai-len-day-du');
+    const targetStorage = storageArchiveFileName(finalName);
+    const targetManifest = manifestFileName(finalName);
+    const copyPart = (source: string, target: string) => {
+      fs.copyFileSync(path.join(stage, source), path.join(backupsDir, target));
+      fs.chmodSync(path.join(backupsDir, target), 0o600);
+    };
+    // Manifest công bố sau cùng: danh sách chỉ thấy bộ khi đã đủ thành phần.
+    if (manifest.version === 3) {
+      const targetPgdump = pgdumpArtifactName(finalName);
+      copyPart(sourcePgdump, targetPgdump);
+      copyPart(sourceStorage, targetStorage);
       writeJsonAtomically(path.join(backupsDir, targetManifest), {
         ...manifest,
-        database: { ...manifest.database, fileName: targetFileName },
+        pgdump: { ...manifest.pgdump, fileName: targetPgdump },
+        storage: { ...manifest.storage, fileName: targetStorage },
+      } satisfies BackupManifestV3);
+    } else if (manifest.version === 2) {
+      const targetPgdump = pgdumpArtifactName(finalName);
+      copyPart(sourceName, finalName);
+      copyPart(sourcePgdump, targetPgdump);
+      copyPart(sourceStorage, targetStorage);
+      writeJsonAtomically(path.join(backupsDir, targetManifest), {
+        ...manifest,
+        database: { ...manifest.database, fileName: finalName },
         pgdump: { ...manifest.pgdump, fileName: targetPgdump },
         storage: { ...manifest.storage, fileName: targetStorage },
       } satisfies BackupManifestV2);
     } else {
+      copyPart(sourceName, finalName);
+      copyPart(sourceStorage, targetStorage);
       writeJsonAtomically(path.join(backupsDir, targetManifest), {
         ...manifest,
-        database: { ...manifest.database, fileName: targetFileName },
+        database: { ...manifest.database, fileName: finalName },
         storage: { ...manifest.storage, fileName: targetStorage },
       } satisfies BackupManifest);
     }
+    return finalName;
   } catch (error) {
-    for (const artifact of targets) fs.rmSync(path.join(backupsDir, artifact), { force: true });
+    if (finalName) {
+      for (const artifact of allBundleArtifactNames(finalName)) fs.rmSync(path.join(backupsDir, artifact), { force: true });
+    }
     throw error;
   } finally {
     fs.rmSync(stage, { recursive: true, force: true });
   }
 }
 
-/** Giữ lại `keep` bundle mới nhất, xóa đồng thời JSON + storage + manifest cùng stem. */
+/** Giữ lại `keep` bộ mới nhất (gọn lẫn cũ), xóa đồng thời mọi thành phần cùng stem. */
 export function rotateBackups(dir: string, keep: number, protect: string[] = []): string[] {
   if (!fs.existsSync(dir)) return [];
   const safeKeep = Math.max(1, Math.floor(Number.isFinite(keep) ? keep : 1));
-  const olds = fs
-    .readdirSync(dir)
-    .filter((f) => BACKUP_FILE_RE.test(f))
-    .map((f) => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs }))
-    .sort((a, b) => b.t - a.t)
+  const olds = discoverBackupBundles(dir)
     .slice(safeKeep)
-    .filter((o) => !protect.includes(o.f));
+    .filter((bundle) => !protect.includes(bundle.name));
   for (const old of olds) {
-    for (const artifact of bundleArtifactNames(old.f)) fs.rmSync(path.join(dir, artifact), { force: true });
+    for (const artifact of allBundleArtifactNames(old.name)) fs.rmSync(path.join(dir, artifact), { force: true });
   }
-  return olds.map((o) => o.f);
+  return olds.map((old) => old.name);
 }
 
 /** Dọn duy nhất file staging/orphan do backup bị ngắt; không chạm dữ liệu người dùng trong uploads. */
@@ -563,7 +875,8 @@ export function cleanupBackupTemporaryArtifacts(dir: string, olderThanMs: number
   let removed = 0;
   let freedBytes = 0;
   const now = Date.now();
-  const hasPrimary = new Set(fs.readdirSync(dir).filter((f) => BACKUP_FILE_RE.test(f)).map((f) => backupStem(f)));
+  // Bộ gọn nhận diện bằng manifest v3 nên thành phần của nó không phải mồ côi.
+  const hasPrimary = new Set(discoverBackupBundles(dir).map((bundle) => bundle.stem));
   for (const name of fs.readdirSync(dir)) {
     const full = path.join(dir, name);
     let stat: fs.Stats;
@@ -580,7 +893,7 @@ export function cleanupBackupTemporaryArtifacts(dir: string, olderThanMs: number
     const artifactAge = now - (isRestoreSourceHold ? stat.ctimeMs : stat.mtimeMs);
     if ((!stat.isFile() && !isAllowedStageDirectory) || artifactAge < olderThanMs) continue;
     const orphanSidecar = (STORAGE_ARCHIVE_RE.test(name) || MANIFEST_RE.test(name) || PGDUMP_RE.test(name))
-      && !hasPrimary.has(name.replace(/\.(?:storage\.tar\.gz|manifest\.json|database\.pgdump)$/, ''));
+      && !hasPrimary.has(name.replace(/\.(?:storage\.tar\.(?:gz|zst)|manifest\.json|database\.pgdump)$/, ''));
     if (!isAllowedTemporary && !isAllowedStageDirectory && !isRestoreSourceHold && !orphanSidecar) continue;
     try {
       if (stat.isDirectory()) fs.rmSync(full, { recursive: true, force: true });
