@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Put, Query, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put, Query, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import * as ExcelJS from 'exceljs';
@@ -19,8 +19,8 @@ export class Icd10Controller {
   @AuthenticatedOnly() @Get('lookup/:code')
   lookup(@Param('code') code: string) { return this.service.lookup(code); }
   @Get('export') @RequirePermissions('bhyt.icd10.export')
-  async export(@Res() res: Response) {
-    const rows = await this.service.exportRows();
+  async export(@Query() q: any, @Res() res: Response) {
+    const rows = await this.service.exportRows(q);
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Ma ICD10');
     ws.columns = [{ header: 'Mã ICD10', key: 'code', width: 16 }, { header: 'Tên bệnh', key: 'name', width: 90 },
@@ -31,6 +31,19 @@ export class Icd10Controller {
     res.setHeader('Content-Disposition', 'attachment; filename="danh-muc-icd10.xlsx"');
     await wb.xlsx.write(res); res.end();
   }
+  @Get(':id') @RequirePermissions('bhyt.icd10.view')
+  detail(@Param('id', ParseIntPipe) id: number) { return this.service.detail(id); }
+  @Post('import/preview') @RequirePermissions('bhyt.icd10.manage')
+  importPreview(@Body() dto: any) { return this.service.importPreview(dto.rows ?? []); }
+  @Post('import/apply') @RequirePermissions('bhyt.icd10.manage')
+  @Audit({ module: 'ADMIN', action: 'IMPORT', entity: 'icd10_code', description: 'Nhập danh mục ICD10 từ file' })
+  importApply(@Body() dto: any) { return this.service.importApply(dto.rows ?? []); }
+  @Patch(':id/status') @RequirePermissions('bhyt.icd10.manage')
+  @Audit({ module: 'ADMIN', action: 'UPDATE', entity: 'icd10_code', description: 'Cập nhật trạng thái mã ICD10' })
+  setStatus(@Param('id', ParseIntPipe) id: number, @Body() dto: any) { return this.service.setStatus(id, !!dto.active); }
+  @Delete(':id/permanent') @RequirePermissions('bhyt.icd10.manage')
+  @Audit({ module: 'ADMIN', action: 'DELETE', entity: 'icd10_code', description: 'Xóa hẳn mã ICD10' })
+  removePermanent(@Param('id', ParseIntPipe) id: number) { return this.service.removePermanent(id); }
   @Post() @RequirePermissions('bhyt.icd10.manage')
   @Audit({ module: 'ADMIN', action: 'CREATE', entity: 'icd10_code', description: 'Thêm mã ICD10' })
   create(@Body() dto: any) { return this.service.create(dto); }

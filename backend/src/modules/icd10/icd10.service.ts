@@ -1,8 +1,8 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
 import { buildPage } from '../../common/dto/query.dto';
 import { DbService } from '../../db/db.service';
-import { icd10Codes } from '../../db/schema';
+import { auditLogs, icd10Codes } from '../../db/schema';
 import { normalizeText, parseIcd10 } from './icd10.util';
 
 @Injectable()
@@ -62,6 +62,7 @@ export class Icd10Service {
     if (dup) throw new ConflictException(`Mã ICD10 "${parsed.codeNormalized}" đã tồn tại`);
     const [row] = await this.db.db.insert(icd10Codes)
       .values({ ...parsed, active: dto.active ?? true, source: 'Nhập tay', version: '' }).returning();
+    if (parsed.parentCode) await this.refreshLeaf(parsed.parentCode);
     return row;
   }
   async update(id: number, dto: any) {
@@ -69,9 +70,17 @@ export class Icd10Service {
     if (!cur) throw new NotFoundException('Không tìm thấy mã ICD10');
     const parsed = parseIcd10(String(dto.code ?? cur.code), String(dto.name ?? cur.name));
     if (!parsed) throw new BadRequestException('Mã ICD10 hoặc tên không hợp lệ');
+    const [dup] = await this.db.db.select({ id: icd10Codes.id }).from(icd10Codes)
+      .where(and(eq(icd10Codes.codeNormalized, parsed.codeNormalized), ne(icd10Codes.id, id))).limit(1);
+    if (dup) throw new ConflictException(`Mã ICD10 "${parsed.codeNormalized}" đã tồn tại`);
     const [row] = await this.db.db.update(icd10Codes)
-      .set({ ...parsed, ...(dto.active !== undefined ? { active: dto.active } : {}), updatedAt: new Date() })
+      .set({ ...parsed,
+        ...(dto.chapterCode ? { chapterCode: String(dto.chapterCode) } : {}),
+        ...(dto.chapterName ? { chapterName: String(dto.chapterName) } : {}),
+        ...(dto.active !== undefined ? { active: dto.active } : {}), updatedAt: new Date() })
       .where(eq(icd10Codes.id, id)).returning();
+    if (parsed.parentCode) await this.refreshLeaf(parsed.parentCode);
+    if (cur.parentCode && cur.parentCode !== parsed.parentCode) await this.refreshLeaf(cur.parentCode);
     return row;
   }
   async remove(id: number) {
@@ -80,9 +89,96 @@ export class Icd10Service {
     if (!row) throw new NotFoundException('Không tìm thấy mã ICD10');
     return { message: `Đã ngừng dùng mã ${row.code} (giữ dữ liệu để liên kết cũ không mất)` };
   }
-  async exportRows() {
+  async exportRows(q: any = {}) {
+    const where: SQL[] = [];
+    const term = String(q.q ?? '').trim();
+    if (term) { const n = normalizeText(term).replace(/[%_\\]/g, '\\$&');
+      where.push(or(ilike(icd10Codes.codeNormalized, `${term.toUpperCase()}%`), ilike(icd10Codes.nameNormalized, `%${n}%`)) as SQL); }
+    if (q.chapter) where.push(eq(icd10Codes.chapterCode, String(q.chapter)));
+    if (q.active !== undefined && q.active !== '') where.push(eq(icd10Codes.active, q.active === true || q.active === 'true'));
     return this.db.db.select({ code: icd10Codes.code, name: icd10Codes.name,
       chapter: icd10Codes.chapterCode, chapterName: icd10Codes.chapterName, active: icd10Codes.active })
-      .from(icd10Codes).orderBy(asc(icd10Codes.codeNormalized));
+      .from(icd10Codes).where(where.length ? and(...where) : undefined).orderBy(asc(icd10Codes.codeNormalized));
+  }
+  async detail(id: number) {
+    const [row] = await this.db.db.select().from(icd10Codes).where(eq(icd10Codes.id, id)).limit(1);
+    if (!row) throw new NotFoundException('Không tìm thấy mã ICD10');
+    const parent = row.parentCode ? (await this.db.db.select().from(icd10Codes)
+      .where(eq(icd10Codes.codeNormalized, row.parentCode)).limit(1))[0] ?? null : null;
+    const children = await this.db.db.select().from(icd10Codes)
+      .where(eq(icd10Codes.parentCode, row.codeNormalized)).orderBy(asc(icd10Codes.codeNormalized)).limit(200);
+    const history = await this.db.db.select({ id: auditLogs.id, action: auditLogs.action,
+      description: auditLogs.description, fullName: auditLogs.fullName, username: auditLogs.username, createdAt: auditLogs.createdAt })
+      .from(auditLogs).where(and(eq(auditLogs.entity, 'icd10_code'), eq(auditLogs.entityId, String(id))))
+      .orderBy(desc(auditLogs.createdAt)).limit(20);
+    return { ...row, parent, children, history };
+  }
+  async setStatus(id: number, active: boolean) {
+    const [row] = await this.db.db.update(icd10Codes).set({ active, updatedAt: new Date() })
+      .where(eq(icd10Codes.id, id)).returning();
+    if (!row) throw new NotFoundException('Không tìm thấy mã ICD10');
+    return row;
+  }
+  /** Xóa hẳn: chỉ khi không có mã con và không bảng nào tham chiếu (quét khóa ngoại động). */
+  async removePermanent(id: number) {
+    const [row] = await this.db.db.select().from(icd10Codes).where(eq(icd10Codes.id, id)).limit(1);
+    if (!row) throw new NotFoundException('Không tìm thấy mã ICD10');
+    const [{ n: childCount } = { n: 0 }] = await this.db.db.select({ n: sql<number>`count(*)::int` })
+      .from(icd10Codes).where(eq(icd10Codes.parentCode, row.codeNormalized));
+    if (childCount > 0) throw new ConflictException(`Mã ${row.code} có ${childCount} mã con, chỉ được ngừng dùng`);
+    const fks: any = await this.db.db.execute(sql`
+      select tc.table_name as tbl, kcu.column_name as col
+      from information_schema.table_constraints tc
+      join information_schema.key_column_usage kcu on tc.constraint_name = kcu.constraint_name
+      join information_schema.constraint_column_usage ccu on tc.constraint_name = ccu.constraint_name
+      where tc.constraint_type = 'FOREIGN KEY' and ccu.table_name = 'icd10_codes'`);
+    for (const fk of (fks.rows ?? fks)) {
+      const r: any = await this.db.db.execute(sql.raw(
+        `select count(*)::int as n from "${fk.tbl}" where "${fk.col}" = ${Number(id)}`));
+      const n = (r.rows ?? r)[0]?.n ?? 0;
+      if (n > 0) throw new ConflictException(`Mã ${row.code} đang được ${n} bản ghi ở bảng ${fk.tbl} tham chiếu, chỉ được ngừng dùng`);
+    }
+    await this.db.db.delete(icd10Codes).where(eq(icd10Codes.id, id));
+    if (row.parentCode) await this.refreshLeaf(row.parentCode);
+    return { message: `Đã xóa hẳn mã ${row.code}` };
+  }
+  private async refreshLeaf(codeNormalized: string) {
+    const [{ n } = { n: 0 }] = await this.db.db.select({ n: sql<number>`count(*)::int` })
+      .from(icd10Codes).where(eq(icd10Codes.parentCode, codeNormalized));
+    await this.db.db.update(icd10Codes).set({ isLeaf: n === 0 })
+      .where(eq(icd10Codes.codeNormalized, codeNormalized));
+  }
+  /** Xem trước nhập CSV/Excel: phân loại thêm mới / cập nhật / trùng trong file / lỗi. */
+  async importPreview(rowsIn: any[]) {
+    const seen = new Set<string>(); const items: any[] = [];
+    let create = 0, update = 0, dupInFile = 0, invalid = 0;
+    for (const [i, r] of (rowsIn ?? []).slice(0, 30000).entries()) {
+      const parsed = parseIcd10(String(r.code ?? ''), String(r.name ?? ''));
+      if (!parsed) { invalid++; items.push({ row: i + 1, code: r.code, name: r.name, status: 'invalid' }); continue; }
+      if (seen.has(parsed.codeNormalized)) { dupInFile++; items.push({ row: i + 1, ...parsed, status: 'dup-file' }); continue; }
+      seen.add(parsed.codeNormalized);
+      const [cur] = await this.db.db.select({ id: icd10Codes.id, name: icd10Codes.name }).from(icd10Codes)
+        .where(eq(icd10Codes.codeNormalized, parsed.codeNormalized)).limit(1);
+      if (cur) { update++; items.push({ row: i + 1, ...parsed, status: cur.name === parsed.name ? 'unchanged' : 'update' }); }
+      else { create++; items.push({ row: i + 1, ...parsed, status: 'create' }); }
+    }
+    return { total: items.length, create, update, dupInFile, invalid, items: items.slice(0, 200) };
+  }
+  async importApply(rowsIn: any[]) {
+    const seen = new Set<string>(); let created = 0, updated = 0, skipped = 0;
+    await this.db.db.transaction(async (tx) => {
+      for (const r of (rowsIn ?? []).slice(0, 30000)) {
+        const parsed = parseIcd10(String(r.code ?? ''), String(r.name ?? ''));
+        if (!parsed || seen.has(parsed.codeNormalized)) { skipped++; continue; }
+        seen.add(parsed.codeNormalized);
+        const res = await tx.insert(icd10Codes)
+          .values({ ...parsed, active: true, source: 'Nhập file', version: '' })
+          .onConflictDoUpdate({ target: icd10Codes.codeNormalized,
+            set: { code: parsed.code, name: parsed.name, nameNormalized: parsed.nameNormalized, updatedAt: new Date() } })
+          .returning({ id: icd10Codes.id, createdAt: icd10Codes.createdAt, updatedAt: icd10Codes.updatedAt });
+        if (res[0] && Math.abs(res[0].createdAt.getTime() - res[0].updatedAt.getTime()) < 1000) created++; else updated++;
+      }
+    });
+    return { created, updated, skipped };
   }
 }
