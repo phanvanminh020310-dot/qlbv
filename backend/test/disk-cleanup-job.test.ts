@@ -31,5 +31,6 @@ test('script dọn đĩa máy chủ giữ rollback và không xoá volume', () =
   const sh = fs.readFileSync(path.join(__dirname, '../../deploy/disk-cleanup.sh'), 'utf8');
   assert.match(sh, /KEEP_ROLLBACK=2/);
   assert.match(sh, /KEEP_IMAGES=3/);
+  assert.match(sh, /--max-used-space 10GB/);
   assert.doesNotMatch(sh, /volume (rm|prune)|system prune/);
 });

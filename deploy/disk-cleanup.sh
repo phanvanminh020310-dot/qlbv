@@ -31,6 +31,8 @@ done
 # 1) Build cache cũ — khoản phình chính mỗi lần build web/API.
 log "Build cache không dùng quá ${CACHE_UNTIL_HOURS} giờ:"
 run docker builder prune -f --filter "until=${CACHE_UNTIL_HOURS}h"
+log "Giới hạn tổng build cache tối đa 10 GB (phần cũ nhất bị dọn trước):"
+run docker builder prune -f --max-used-space 10GB
 
 # 2) Container rollback đã dừng của qlbs-web/qlbs-api: giữ 2 gần nhất mỗi loại.
 for svc in qlbs-web qlbs-api; do
