@@ -166,6 +166,50 @@ export function builtinHandlers(deps: HandlerDeps): Map<string, JobHandler> {
     };
   });
 
+  /* ---------------------------------------------------------- Dọn đĩa hệ thống */
+
+  /**
+   * Tác vụ hiển thị trong menu Tác vụ định kỳ: báo cáo dung lượng đĩa,
+   * dọn tệp kết xuất/tệp dở dang quá hạn và xoay vòng sao lưu theo chính sách.
+   * Không đụng uploads (HSBA/ảnh khuôn mặt), dữ liệu nghiệp vụ hay bản sao lưu
+   * trong số lượng giữ. Phần đệm build/image Docker do deploy/disk-cleanup.sh
+   * trên máy chủ xử lý vì ứng dụng không có quyền Docker.
+   * payload.dryRun=true chỉ xem trước, không xoá.
+   */
+  handlers.set('system.disk-cleanup', async (ctx: JobContext): Promise<JobResult> => {
+    if (maintenance.current()) {
+      throw new Error('Đang phục hồi dữ liệu; tác vụ dọn đĩa được hoãn để không đụng archive/staging đang sử dụng.');
+    }
+    const dryRun = ctx.payload?.['dryRun'] === true;
+    const [keep, exportDays, temporaryHours] = await Promise.all([
+      settings.backupKeepCount(),
+      settings.exportRetentionDays(),
+      settings.backupTemporaryRetentionHours(),
+    ]);
+    const disk = fs.statfsSync(config.storage.dir);
+    const totalBytes = Number(disk.blocks) * Number(disk.bsize);
+    const freeBytes = Number(disk.bavail) * Number(disk.bsize);
+    const usedPercent = totalBytes > 0 ? Math.round(((totalBytes - freeBytes) / totalBytes) * 1000) / 10 : 0;
+    if (dryRun) {
+      return {
+        message: `Xem trước dọn đĩa: đĩa dùng ${usedPercent}%, còn trống ${formatBytes(freeBytes)}; giữ ${keep} bộ sao lưu, tệp kết xuất quá ${exportDays} ngày và tệp dở dang quá ${temporaryHours} giờ sẽ được dọn khi chạy thật`,
+        dryRun: true, usedPercent, freeBytes, keep,
+      };
+    }
+    const exports = cleanupExpiredExports(config.storage.exportsDir, Date.now() - exportDays * 86_400_000);
+    const backupRemoved = rotateBackups(config.storage.backupsDir, keep);
+    const temporary = cleanupBackupTemporaryArtifacts(config.storage.backupsDir, temporaryHours * 3_600_000);
+    const storageTemporary = cleanupStorageWriteTemporaryArtifacts(config.storage.dir, temporaryHours * 3_600_000);
+    const freedBytes = exports.freedBytes + temporary.freedBytes + storageTemporary.freedBytes;
+    const warn = usedPercent >= 80 ? ` CẢNH BÁO đĩa đã dùng ${usedPercent}%.` : '';
+    return {
+      message: `Đã dọn đĩa: giải phóng ${formatBytes(freedBytes)} (${exports.removed} tệp kết xuất, ${temporary.removed + storageTemporary.removed} tệp dở dang, ${backupRemoved.length} bộ sao lưu cũ; giữ ${keep} bộ). Đĩa dùng ${usedPercent}%, còn trống ${formatBytes(freeBytes)}.${warn}`,
+      dryRun: false, usedPercent, freeBytes, freedBytes,
+      exportsRemoved: exports.removed, backupsRemoved: backupRemoved,
+      temporaryRemoved: temporary.removed + storageTemporary.removed, keep,
+    };
+  });
+
   /* ------------------------------------------------------------ Nhật ký */
 
   handlers.set('audit.digest', async (): Promise<JobResult> => {

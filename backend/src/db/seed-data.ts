@@ -758,6 +758,15 @@ export const SCHEDULED_JOBS = [
     active: true,
   },
   {
+    code: 'DON_DIA_HE_THONG',
+    name: 'Dọn đĩa hệ thống',
+    description: 'Chủ nhật 04:00: báo cáo dung lượng đĩa, dọn tệp kết xuất/tệp dở dang quá hạn và xoay vòng sao lưu theo chính sách giữ bản; không đụng tệp HSBA/ảnh khuôn mặt hay dữ liệu nghiệp vụ. Đệm build/image Docker cũ do script máy chủ deploy/disk-cleanup.sh dọn kèm',
+    handler: 'system.disk-cleanup',
+    cron: '0 4 * * 0',
+    payload: {},
+    active: true,
+  },
+  {
     code: 'DON_BO_DEM_TAM',
     name: 'Dọn bộ đệm tạm',
     description: 'Xóa các khóa cache tạm và cache làm nóng cũ; không xóa phiên đang hoạt động hay dữ liệu nghiệp vụ',
