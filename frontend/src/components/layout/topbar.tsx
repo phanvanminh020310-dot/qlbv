@@ -10,6 +10,12 @@ import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useRealtimeEvent } from '@/lib/realtime';
 import { cn, formatDateTime } from '@/lib/utils';
+import {
+  MENU_SEARCH_SCOPE,
+  resolveContextSearch,
+  searchMenuFunctions,
+  type ContextSearchItem,
+} from '@/lib/context-search';
 import type { Notification } from '@/types/api';
 
 /** Thanh trên cùng: tìm kiếm nhanh, thông báo, đổi giao diện sáng/tối, menu người dùng. */
@@ -26,15 +32,20 @@ export function Topbar({
   const pathname = usePathname();
   const user = useAuth((s) => s.user);
   const can = useAuth((s) => s.can);
-  const inAssets = pathname.startsWith('/tai-san');
+  const scope = resolveContextSearch(pathname);
   const canAsset = can('asset.view');
-  const canHsba = can('hsba.request.view');
   const logout = useAuth((s) => s.logout);
   const [dark, setDark] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [keyword, setKeyword] = useState('');
+  const [suggestions, setSuggestions] = useState<ContextSearchItem[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [highlight, setHighlight] = useState(-1);
+  const [searching, setSearching] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLFormElement>(null);
+  const searchSeq = useRef(0);
 
   useEffect(() => {
     const saved = window.localStorage.getItem('qlbs_theme');
@@ -46,6 +57,7 @@ export function Topbar({
   useEffect(() => {
     const onClickAway = (e: MouseEvent): void => {
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) setShowNotifications(false);
+      if (searchRef.current && !searchRef.current.contains(e.target as Node)) setShowSuggestions(false);
     };
     document.addEventListener('mousedown', onClickAway);
     return () => document.removeEventListener('mousedown', onClickAway);
@@ -78,18 +90,83 @@ export function Topbar({
   };
 
   /**
-   * Tìm kiếm nhanh theo ngữ cảnh:
-   * - Có quyền tài sản và chuỗi khớp đúng mã tài sản / mã vạch / serial (vd quét bằng máy quét) → mở thẳng hồ sơ.
-   * - Đang ở phân hệ tài sản (hoặc không có quyền HSBA) → tìm trong danh sách tài sản.
-   * - Còn lại → tìm phiếu sửa HSBA như trước.
+   * Tìm kiếm theo ngữ cảnh phân hệ: đang ở phân hệ nào tìm trong phân hệ đó
+   * (đăng ký ở lib/context-search.ts), ngoài phân hệ đã đăng ký thì tìm chức
+   * năng trong menu. Gợi ý gọi API danh sách sẵn có của phân hệ nên backend
+   * tự ép quyền + phạm vi dữ liệu (vd BHYT-BS chỉ thấy ca được gán cho mình).
    */
+  const scopeAllowed =
+    !scope?.anyPermissions || scope.anyPermissions.some((p) => can(p));
+  const searchHint = scope ? scope.placeholder : MENU_SEARCH_SCOPE.placeholder;
+
+  // Đổi phân hệ → xoá từ khoá/gợi ý của phân hệ cũ
+  useEffect(() => {
+    setKeyword('');
+    setSuggestions([]);
+    setShowSuggestions(false);
+    setHighlight(-1);
+  }, [pathname]);
+
+  // Gợi ý khi gõ, chờ 300ms; bỏ kết quả của lượt gõ cũ nếu về muộn
+  useEffect(() => {
+    const kw = keyword.trim();
+    if (kw.length < 2) {
+      setSuggestions([]);
+      setSearching(false);
+      return;
+    }
+    const seq = ++searchSeq.current;
+    setSearching(true);
+    const timer = setTimeout(() => {
+      const run = async (): Promise<ContextSearchItem[]> => {
+        if (!scope) {
+          return searchMenuFunctions(
+            kw,
+            can,
+            !!user?.isSuperAdmin || (user?.roles ?? []).includes('ADMIN'),
+          );
+        }
+        if (!scopeAllowed) return [];
+        return scope.search(kw);
+      };
+      run()
+        .then((rows) => {
+          if (searchSeq.current !== seq) return;
+          setSuggestions(rows);
+          setHighlight(rows.length ? 0 : -1);
+          setShowSuggestions(true);
+        })
+        .catch(() => {
+          if (searchSeq.current !== seq) return;
+          setSuggestions([]);
+          setShowSuggestions(true);
+        })
+        .finally(() => {
+          if (searchSeq.current === seq) setSearching(false);
+        });
+    }, 300);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keyword, pathname]);
+
+  const goSuggestion = (item: ContextSearchItem): void => {
+    setKeyword('');
+    setSuggestions([]);
+    setShowSuggestions(false);
+    router.push(item.href);
+  };
+
   const onSearch = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
     const kw = keyword.trim();
     if (!kw) return;
-    // Tra cứu nhanh mã tài sản: giới hạn 2 giây — nếu mạng/máy chủ chậm thì bỏ qua
-    // và rơi về tìm kiếm thường, không để thanh tìm kiếm "đơ" im lặng.
-    if (canAsset && !/\s/.test(kw) && kw.length >= 3) {
+    if (showSuggestions && highlight >= 0 && suggestions[highlight]) {
+      goSuggestion(suggestions[highlight]);
+      return;
+    }
+    // Trong phân hệ tài sản: chuỗi khớp đúng mã/mã vạch/serial (quét máy quét)
+    // mở thẳng hồ sơ; giới hạn 2 giây để thanh tìm kiếm không "đơ" im lặng.
+    if (scope?.key === 'assets' && canAsset && !/\s/.test(kw) && kw.length >= 3) {
       try {
         const hit = await Promise.race([
           apiFetch<{ id: number }>(`/assets/lookup/${encodeURIComponent(kw)}`),
@@ -97,6 +174,7 @@ export function Topbar({
         ]);
         if (hit?.id) {
           setKeyword('');
+          setShowSuggestions(false);
           router.push(`/tai-san/${hit.id}`);
           return;
         }
@@ -104,19 +182,37 @@ export function Topbar({
         /* không phải mã tài sản hoặc quá chậm → tìm theo từ khoá */
       }
     }
-    if (canAsset && (inAssets || !canHsba)) {
-      if (pathname === '/tai-san/danh-sach') window.dispatchEvent(new CustomEvent('qlbs:asset-search', { detail: kw }));
-      else router.push(`/tai-san/danh-sach?q=${encodeURIComponent(kw)}&status=`);
+    setShowSuggestions(false);
+    if (!scope) {
+      const first = searchMenuFunctions(
+        kw,
+        can,
+        !!user?.isSuperAdmin || (user?.roles ?? []).includes('ADMIN'),
+      )[0];
+      if (first) goSuggestion(first);
       return;
     }
-    router.push(`/ho-so-benh-an?q=${encodeURIComponent(kw)}`);
+    if (scope.key === 'assets' && pathname === '/tai-san/danh-sach') {
+      window.dispatchEvent(new CustomEvent('qlbs:asset-search', { detail: kw }));
+      return;
+    }
+    router.push(scope.listHref(kw));
   };
-  const searchHint =
-    canAsset && (inAssets || !canHsba)
-      ? 'Tìm tài sản theo mã, tên, serial… hoặc quét mã vạch/QR'
-      : canAsset
-        ? 'Tìm phiếu sửa HSBA (tên BN, mã KCB, thẻ BHYT) — quét mã tài sản để mở hồ sơ'
-        : 'Tìm phiếu sửa HSBA theo tên bệnh nhân, mã KCB, mã thẻ BHYT…';
+
+  const onSearchKeyDown = (e: React.KeyboardEvent): void => {
+    if (e.key === 'Escape') {
+      setShowSuggestions(false);
+      return;
+    }
+    if (!showSuggestions || suggestions.length === 0) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setHighlight((h) => Math.min(suggestions.length - 1, h + 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setHighlight((h) => Math.max(0, h - 1));
+    }
+  };
 
   const unread = notifications?.unread ?? 0;
 
@@ -137,15 +233,72 @@ export function Topbar({
         <PanelLeft className={cn('size-[18px] transition-transform duration-200', railCollapsed && 'rotate-180')} />
       </button>
 
-      <form onSubmit={(e) => void onSearch(e)} className="relative hidden w-60 shrink-0 md:block">
+      <form
+        ref={searchRef}
+        onSubmit={(e) => void onSearch(e)}
+        className="relative hidden w-72 shrink-0 md:block xl:w-80"
+      >
         <Search className="pointer-events-none absolute left-[9px] top-1/2 size-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
         <input
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
+          onFocus={() => keyword.trim().length >= 2 && setShowSuggestions(true)}
+          onKeyDown={onSearchKeyDown}
           placeholder={searchHint}
           title={searchHint}
+          role="combobox"
+          aria-expanded={showSuggestions}
+          aria-label={searchHint}
           className="h-8 w-full rounded-md border bg-[var(--background)] pl-8 pr-2.5 text-[13px] transition-[border-color,box-shadow] duration-150 placeholder:text-[var(--text-disabled)] focus:border-[var(--primary)] focus:shadow-[0_0_0_3px_var(--ring)] focus:outline-none"
         />
+        {showSuggestions && keyword.trim().length >= 2 ? (
+          <div className="absolute left-0 top-10 z-50 w-[420px] max-w-[calc(100vw-24px)] overflow-hidden rounded-md border bg-[var(--card)] shadow-[0_8px_24px_rgb(15_23_42/0.12)]">
+            <div className="border-b border-[var(--border-light)] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
+              {scope ? scope.label : MENU_SEARCH_SCOPE.label}
+            </div>
+            {searching ? (
+              <div className="px-3.5 py-4 text-[12.5px] text-[var(--muted-foreground)]">Đang tìm…</div>
+            ) : suggestions.length === 0 ? (
+              <div className="px-3.5 py-4 text-[12.5px] text-[var(--muted-foreground)]">
+                {scope && !scopeAllowed
+                  ? 'Bạn chưa có quyền tìm trong phân hệ này.'
+                  : 'Không có kết quả phù hợp. Nhấn Enter để mở danh sách của phân hệ.'}
+              </div>
+            ) : (
+              <ul role="listbox" className="max-h-80 overflow-y-auto py-1">
+                {suggestions.map((item, i) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={i === highlight}
+                      onMouseEnter={() => setHighlight(i)}
+                      onClick={() => goSuggestion(item)}
+                      className={cn(
+                        'flex w-full items-start justify-between gap-2 px-3.5 py-2 text-left',
+                        i === highlight && 'bg-[var(--muted)]',
+                      )}
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-[12.5px] font-medium">{item.title}</span>
+                        {item.subtitle ? (
+                          <span className="block truncate text-[11.5px] text-[var(--text-muted)]">
+                            {item.subtitle}
+                          </span>
+                        ) : null}
+                      </span>
+                      {item.badge ? (
+                        <span className="shrink-0 rounded-full bg-[var(--primary-lt)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--accent-foreground)]">
+                          {item.badge}
+                        </span>
+                      ) : null}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : null}
       </form>
 
       <div className="flex flex-1 items-center justify-end gap-0.5">

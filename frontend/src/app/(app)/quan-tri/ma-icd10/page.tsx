@@ -2,7 +2,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Copy, Download, Pencil, Plus, Power, Search, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { Badge, Card, EmptyState, Skeleton } from '@/components/ui/card';
@@ -18,6 +19,16 @@ interface Icd10Row { id: number; code: string; codeNormalized: string; name: str
 interface Page { items: Icd10Row[]; total: number; page: number; pageSize: number; totalPages: number; }
 
 export default function MaIcd10Page() {
+  return (
+    <Suspense fallback={null}>
+      <MaIcd10Content />
+    </Suspense>
+  );
+}
+
+function MaIcd10Content() {
+  const searchParams = useSearchParams();
+  const initialQ = searchParams.get('q') ?? '';
   const can = useAuth((s) => s.can);
   const qc = useQueryClient();
   const canManage = can('bhyt.icd10.manage');
@@ -57,7 +68,8 @@ export default function MaIcd10Page() {
     onSuccess: (d) => { toast.success(`Nhập xong: thêm ${d.created}, cập nhật ${d.updated}, bỏ qua ${d.skipped}`); setPreview(null); setImportRows([]); invalidate(); },
     onError: (e) => toast.error((e as Error).message),
   });
-  const [q, setQ] = useState(''); const [debounced, setDebounced] = useState('');
+  const [q, setQ] = useState(initialQ); const [debounced, setDebounced] = useState(initialQ);
+  useEffect(() => { setQ(initialQ); setDebounced(initialQ); }, [initialQ]);
   const [chapter, setChapter] = useState(''); const [active, setActive] = useState('true');
   const [page, setPage] = useState(1); const [sortBy, setSortBy] = useState('code');
   const [detail, setDetail] = useState<Icd10Row | null>(null);

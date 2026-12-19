@@ -461,19 +461,20 @@ function CaseDetailDialog({ caseId, onClose }: { caseId: number | null; onClose:
 }
 
 /* ------------------------------------------------------------ Danh sách ca (bộ lọc kiểu Excel) */
-function CaseList({ sessionId, showSessionColumn, onOpenCase }: {
-  sessionId: number | null; showSessionColumn?: boolean; onOpenCase: (id: number) => void;
+function CaseList({ sessionId, showSessionColumn, onOpenCase, initialQ = '' }: {
+  sessionId: number | null; showSessionColumn?: boolean; onOpenCase: (id: number) => void; initialQ?: string;
 }) {
   const can = useAuth((s) => s.can);
   const canFilterAssignee = can('bhyt.manage') || can('bhyt.assign');
   const [status, setStatus] = useState('');
   const [maLoi, setMaLoi] = useState('');
   const [assigneeId, setAssigneeId] = useState('');
-  const [q, setQ] = useState('');
-  const [debounced, setDebounced] = useState('');
+  const [q, setQ] = useState(initialQ);
+  const [debounced, setDebounced] = useState(initialQ);
   const [page, setPage] = useState(1);
   useEffect(() => { const t = setTimeout(() => { setDebounced(q); setPage(1); }, 300); return () => clearTimeout(t); }, [q]);
   useEffect(() => { setPage(1); }, [sessionId]);
+  useEffect(() => { setQ(initialQ); setDebounced(initialQ); setPage(1); }, [initialQ]);
 
   const statsParams = new URLSearchParams();
   if (sessionId) statsParams.set('sessionId', String(sessionId));
@@ -667,7 +668,7 @@ function BhytContent() {
       </div>
 
       {tab === 'tong' ? (
-        <CaseList sessionId={null} showSessionColumn onOpenCase={setCaseId} />
+        <CaseList initialQ={params.get('q') ?? ''} sessionId={null} showSessionColumn onOpenCase={setCaseId} />
       ) : (
         <div className="space-y-4">
           <Card>
@@ -743,7 +744,7 @@ function BhytContent() {
                   </Button>
                 )}
               </div>
-              <CaseList sessionId={selectedSession.id} onOpenCase={setCaseId} />
+              <CaseList initialQ={params.get('q') ?? ''} sessionId={selectedSession.id} onOpenCase={setCaseId} />
             </div>
           )}
         </div>
