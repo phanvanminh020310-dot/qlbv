@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Badge, Card, EmptyState, Skeleton } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/input';
+import { SearchSelect } from '@/components/ui/search-select';
 import { TableScrollFrame } from '@/components/ui/table-scroll-frame';
 import { apiFetch, downloadFile } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -87,10 +88,11 @@ export default function MaIcd10Page() {
       <div className="flex flex-wrap gap-2 border-b border-[var(--border)] p-3">
         <div className="relative min-w-56 flex-1"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-[var(--muted-foreground)]" />
           <Input className="pl-8" placeholder="Tìm theo mã (A00, J18…) hoặc tên bệnh không dấu…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-        <Select className="w-64" value={chapter} onChange={(e) => { setChapter(e.target.value); setPage(1); }}>
-          <option value="">Tất cả chương</option>
-          {(chapters.data ?? []).map((c) => <option key={c.chapterCode} value={c.chapterCode}>Chương {c.chapterCode} — {c.chapterName} ({formatNumber(c.total)})</option>)}
-        </Select>
+        <div className="w-72"><SearchSelect value={chapter} placeholder="Tất cả chương"
+          searchPlaceholder="Gõ tìm chương bệnh…"
+          onChange={(v) => { setChapter(v); setPage(1); }}
+          options={(chapters.data ?? []).map((c) => ({ value: c.chapterCode,
+            label: `Chương ${c.chapterCode} — ${c.chapterName}`, hint: `${formatNumber(c.total)} mã` }))} /></div>
         <Select className="w-40" value={active} onChange={(e) => { setActive(e.target.value); setPage(1); }}>
           <option value="true">Đang dùng</option><option value="false">Ngừng dùng</option><option value="">Tất cả</option>
         </Select>
