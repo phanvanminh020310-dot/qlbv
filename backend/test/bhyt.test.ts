@@ -50,7 +50,7 @@ test('BHYT tự nhận diện ánh xạ cột WARN_DM07 + ưu tiên cấu hình 
   const m = detectMapping(HEADERS);
   assert.deepEqual(m, {
     maLk: 'MA_LK', maThuoc: 'MA_THUOC', tenHoatChat: 'TEN_HOAT_CHAT', tenThuoc: 'TEN_THUOC',
-    maBenhHis: 'MÃ BỆNH HIS', maBenhYeuCau: 'MÃ BỆNH YÊU CẦU', maLoi: 'MÃ LỖI',
+    maBenhHis: 'MÃ BỆNH HIS', maBenhYeuCau: 'MÃ BỆNH YÊU CẦU', maLoi: 'MÃ LỖI', moTa: '',
   });
   const saved = detectMapping(['Mã KCB', 'Thuốc'], { maLk: 'Mã KCB', maThuoc: 'Thuốc' });
   assert.equal(saved.maLk, 'Mã KCB');
@@ -78,10 +78,12 @@ async function makeService() {
       (1,'bhyt1','Cán bộ BHYT',''), (7,'bs7','Bác sĩ Bảy','Bác sĩ'), (8,'bs8','Bác sĩ Tám','Bác sĩ');
     INSERT INTO roles (code, name) VALUES ('ADMIN','Quản trị'), ('BAO_HIEM','Bảo hiểm');
   `);
-  const migration = readFileSync(resolve(__dirname, '..', 'drizzle', '0069_phan_he_bhyt.sql'), 'utf8')
-    .replace(/--> statement-breakpoint/g, '');
-  await pg.exec(migration);
-  await pg.exec(migration); // chạy lại không lỗi
+  for (const file of ['0069_phan_he_bhyt.sql', '0070_bhyt_nhap_nhieu_sheet.sql']) {
+    const migration = readFileSync(resolve(__dirname, '..', 'drizzle', file), 'utf8')
+      .replace(/--> statement-breakpoint/g, '');
+    await pg.exec(migration);
+    await pg.exec(migration); // chạy lại không lỗi
+  }
   const db = drizzle(pg);
   const notified: { userIds: number[]; title: string }[] = [];
   const service = new BhytService({ db } as any, {
@@ -104,6 +106,16 @@ async function sampleExcelBase64(): Promise<string> {
   ws.addRow([2, 11, 'LK002', 'T02', 'Hoạt chất B', 'Thuốc B', 'A00.0', 'A00.0', 'DM07']);
   ws.addRow([3, 12, 'LK001', 'T01', 'Hoạt chất A', 'Thuốc A', 'J18.9;E11.9', 'J18.9', 'DM07']); // trùng hệt dòng 1
   ws.addRow([4, 13, '', 'T03', '', 'Thuốc C', '', '', 'DM07']); // thiếu MA_LK
+  const dm05 = wb.addWorksheet('WARN_DM05');
+  dm05.addRow(['STT', 'ROW_EXCEL', 'MA_LK', 'MA_THUOC', 'MO_TA']);
+  dm05.addRow([1, 20, 'LK001', 'T01', 'HAM_LUONG không khớp danh mục']);
+  dm05.addRow([2, 21, 'LK003', 'T04', 'HAM_LUONG không khớp danh mục']);
+  dm05.addRow([3, 22, 'LK003', 'T04', 'HAM_LUONG không khớp danh mục']); // trùng trong sheet
+  dm05.addRow([4, 23, '', 'T05', 'Thiếu mã hồ sơ']); // lỗi
+  const dm06 = wb.addWorksheet('WARN_DM06');
+  dm06.addRow(HEADERS);
+  dm06.addRow([1, 30, 'LK001', 'T01', 'Hoạt chất A', 'Thuốc A', 'J18.9;E11.9', 'J18.9', 'DM07']); // trùng hệt ca DM07
+  dm06.addRow([2, 31, 'LK004', 'T06', 'Hoạt chất D', 'Thuốc D', 'K52.9', 'K52.9', 'DM06']);
   const buf = await wb.xlsx.writeBuffer();
   return Buffer.from(buf as any).toString('base64');
 }
@@ -232,5 +244,83 @@ test('BHYT gán ca, bác sĩ chỉ thấy ca của mình, chuyển trạng thái
   assert.equal(detail.fixedAt, null);
   assert.ok(detail.events.length >= 6);
   assert.ok(detail.events.some((e: any) => e.eventType === 'REVERT'));
+  await pg.close();
+});
+
+test('BHYT nhập nhiều sheet một phiên: ánh xạ riêng, chống trùng giữa sheet, nguồn sheet, cấu hình danh sách', async () => {
+  const { pg, service } = await makeService();
+  const contentBase64 = await sampleExcelBase64();
+  const inspected = await service.inspectExcel(manager, { fileName: 'danhmuc.xlsx', contentBase64 });
+  const byName = Object.fromEntries(inspected.sheets.map((s: any) => [s.name, s]));
+  assert.equal(byName.WARN_DM05.suggestedMapping.maLk, 'MA_LK');
+  assert.equal(byName.WARN_DM05.suggestedMapping.moTa, 'MO_TA');
+  const selections = ['WARN_DM07', 'WARN_DM05', 'WARN_DM06'].map((sheetName) => ({
+    sheetName, columnMapping: byName[sheetName].suggestedMapping,
+  }));
+
+  const preview = await service.previewImport(manager, { contentBase64, sheets: selections });
+  assert.deepEqual(preview.sheets.map((s: any) => [s.sheetName, s.totalRows, s.importable, s.duplicates, s.invalid]), [
+    ['WARN_DM07', 4, 2, 1, 1],
+    ['WARN_DM05', 4, 2, 1, 1],
+    ['WARN_DM06', 2, 1, 1, 0],
+  ]);
+  assert.equal(preview.importable, 5);
+  assert.equal(preview.duplicates, 3);
+  assert.equal(preview.invalid, 2);
+  assert.ok(preview.invalidRows.every((r: any) => r.sheetName));
+
+  const imported = await service.importExcel(manager, {
+    fileName: 'danhmuc.xlsx', contentBase64, sheets: selections, saveConfig: 'global',
+    sessionName: 'Phiên thử nhiều sheet',
+  });
+  assert.equal(imported.imported, 5);
+  assert.deepEqual(imported.sheets.map((s: any) => [s.sheetName, s.imported, s.duplicates, s.invalid]), [
+    ['WARN_DM07', 2, 1, 1],
+    ['WARN_DM05', 2, 1, 1],
+    ['WARN_DM06', 1, 1, 0],
+  ]);
+  const sessions = await service.listSessions(manager);
+  assert.deepEqual(sessions[0].sheetNames, ['WARN_DM07', 'WARN_DM05', 'WARN_DM06']);
+  assert.equal(sessions[0].totalCases, 5);
+
+  const cases = await service.listCases(manager, { sessionId: imported.sessionId, pageSize: 50 });
+  const dm05Case = cases.items.find((c: any) => c.sourceSheet === 'WARN_DM05' && c.maLk === 'LK003');
+  assert.ok(dm05Case);
+  const detail = await service.caseDetail(manager, dm05Case!.id);
+  assert.equal(detail.sourceSheet, 'WARN_DM05');
+  assert.match(detail.moTa, /HAM_LUONG/);
+
+  // Cấu hình mặc định lưu cả danh sách sheet + ánh xạ riêng; inspect lần sau chọn sẵn các sheet đó
+  const config = await service.getImportConfig(manager);
+  assert.equal(config.source, 'global');
+  assert.deepEqual(config.sheets.map((s: any) => s.sheetName), ['WARN_DM07', 'WARN_DM05', 'WARN_DM06']);
+  assert.equal(config.sheets[1].columnMapping.moTa, 'MO_TA');
+  const again = await service.inspectExcel(manager, { fileName: 'danhmuc.xlsx', contentBase64 });
+  assert.deepEqual(again.preferredSheets, ['WARN_DM07', 'WARN_DM05', 'WARN_DM06']);
+
+  // Nhập lại cùng các sheet vào cùng phiên: không nhân đôi
+  const reimport = await service.importExcel(manager, {
+    sessionId: imported.sessionId, fileName: 'danhmuc.xlsx', contentBase64, sheets: selections,
+  });
+  assert.equal(reimport.imported, 0);
+  assert.equal(reimport.duplicates, 8);
+  await pg.close();
+});
+
+test('BHYT cấu hình cũ một sheet vẫn đọc/lưu tương thích', async () => {
+  const { pg, service } = await makeService();
+  await pg.query(
+    `INSERT INTO bhyt_import_configs (user_id, sheet_name, column_mapping, sheets)
+     VALUES (NULL, 'WARN_DM07', $1::jsonb, '[]'::jsonb)`,
+    [JSON.stringify({ maLk: 'MA_LK', maLoi: 'MÃ LỖI' })],
+  );
+  const config = await service.getImportConfig(manager);
+  assert.equal(config.sheetName, 'WARN_DM07');
+  assert.deepEqual(config.sheets.map((s: any) => s.sheetName), ['WARN_DM07']);
+  assert.equal(config.sheets[0].columnMapping.maLk, 'MA_LK');
+  const saved = await service.saveImportConfig(manager, {
+    scope: 'mine', sheetName: 'WARN_DM05', columnMapping: { maLk: 'MA_LK', moTa: 'MO_TA' },
+  });
+  assert.deepEqual(saved.sheets.map((s: any) => s.sheetName), ['WARN_DM05']);
   await pg.close();
 });

@@ -37,18 +37,20 @@ const FIELDS = [
   { key: 'maBenhHis', label: 'Mã bệnh HIS' },
   { key: 'maBenhYeuCau', label: 'Mã bệnh yêu cầu' },
   { key: 'maLoi', label: 'Mã lỗi' },
+  { key: 'moTa', label: 'Mô tả (MO_TA)' },
 ] as const;
 type FieldKey = (typeof FIELDS)[number]['key'];
 type Mapping = Record<FieldKey, string>;
 
 interface Session {
-  id: number; name: string; note: string; fileName: string; sheetName: string;
+  id: number; name: string; note: string; fileName: string; sheetName: string; sheetNames?: string[];
   importedAt: string | null; totalCases: number; visibleTotal: number;
   statusCounts: Record<string, number>; createdByName: string | null; createdAt: string;
 }
 interface CaseRow {
   id: number; sessionId: number; sessionName: string | null; maLk: string; maThuoc: string;
-  tenHoatChat: string; tenThuoc: string; maLoi: string; status: string; statusLabel: string;
+  tenHoatChat: string; tenThuoc: string; maLoi: string; moTa?: string; sourceSheet?: string;
+  status: string; statusLabel: string;
   assigneeId: number | null; assigneeName: string | null; createdAt: string;
 }
 interface Page<T> { items: T[]; total: number; page: number; pageSize: number; totalPages: number; }
@@ -129,8 +131,8 @@ function ImportDialog({ open, session, onClose, onDone }: {
   const [fileName, setFileName] = useState('');
   const [contentBase64, setContentBase64] = useState('');
   const [inspect, setInspect] = useState<any>(null);
-  const [sheetName, setSheetName] = useState('');
-  const [mapping, setMapping] = useState<Mapping | null>(null);
+  const [selectedSheets, setSelectedSheets] = useState<string[]>([]);
+  const [mappings, setMappings] = useState<Record<string, Mapping>>({});
   const [preview, setPreview] = useState<any>(null);
   const [sessionName, setSessionName] = useState('');
   const [saveConfig, setSaveConfig] = useState<'' | 'mine' | 'global'>('mine');
@@ -138,12 +140,14 @@ function ImportDialog({ open, session, onClose, onDone }: {
 
   useEffect(() => {
     if (!open) {
-      setFileName(''); setContentBase64(''); setInspect(null); setSheetName('');
-      setMapping(null); setPreview(null); setSessionName('');
+      setFileName(''); setContentBase64(''); setInspect(null); setSelectedSheets([]);
+      setMappings({}); setPreview(null); setSessionName('');
     }
   }, [open]);
 
-  const sheet = inspect?.sheets?.find((s: any) => s.name === sheetName);
+  const selections = selectedSheets.map((sheetName) => ({ sheetName, columnMapping: mappings[sheetName] }));
+  const missingMaLk = selectedSheets.filter((n) => !mappings[n]?.maLk);
+  const canSubmit = !!inspect && selectedSheets.length > 0 && missingMaLk.length === 0;
 
   const onFile = async (file: File) => {
     setBusy(true);
@@ -153,18 +157,19 @@ function ImportDialog({ open, session, onClose, onDone }: {
         method: 'POST', body: { fileName: file.name, contentBase64: b64 },
       });
       setFileName(file.name); setContentBase64(b64); setInspect(data);
-      setSheetName(data.preferredSheet);
-      const sh = data.sheets.find((s: any) => s.name === data.preferredSheet);
-      setMapping(sh?.suggestedMapping ?? null);
+      const preferred: string[] = data.preferredSheets?.length ? data.preferredSheets : [data.preferredSheet];
+      setSelectedSheets(preferred);
+      setMappings(Object.fromEntries(data.sheets.map((sh: any) => [sh.name, sh.suggestedMapping])));
       setSessionName(session ? '' : file.name.replace(/\.(xlsx|xls)$/i, ''));
       setPreview(null);
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
 
-  const changeSheet = (name: string) => {
-    setSheetName(name); setPreview(null);
-    const sh = inspect?.sheets?.find((s: any) => s.name === name);
-    if (sh) setMapping(sh.suggestedMapping);
+  const toggleSheet = (name: string, checked: boolean) => {
+    setPreview(null);
+    setSelectedSheets((prev) => checked
+      ? [...prev, name]
+      : prev.filter((n) => n !== name));
   };
 
   const doPreview = async () => {
@@ -172,7 +177,7 @@ function ImportDialog({ open, session, onClose, onDone }: {
     try {
       setPreview(await apiFetch('/bhyt/import/preview', {
         method: 'POST',
-        body: { contentBase64, sheetName, columnMapping: mapping, sessionId: session?.id },
+        body: { contentBase64, sheets: selections, sessionId: session?.id },
       }));
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
@@ -183,29 +188,33 @@ function ImportDialog({ open, session, onClose, onDone }: {
       const r = await apiFetch<any>('/bhyt/import/apply', {
         method: 'POST',
         body: {
-          fileName, contentBase64, sheetName, columnMapping: mapping,
+          fileName, contentBase64, sheets: selections,
           sessionId: session?.id, sessionName: session ? undefined : sessionName,
           saveConfig: saveConfig || undefined,
         },
       });
-      toast.success(`Nhập xong: ${r.imported} ca mới, ${r.duplicates} trùng, ${r.invalid} dòng lỗi`);
+      const perSheet = (r.sheets ?? []).map((x: any) => `${x.sheetName}: ${x.imported} ca`).join(' · ');
+      toast.success(`Nhập xong ${r.imported} ca mới, ${r.duplicates} trùng, ${r.invalid} dòng lỗi${perSheet ? ` (${perSheet})` : ''}`);
       onDone(r.sessionId);
       onClose();
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
+
+  const configSheets: string[] = inspect?.config?.sheets?.map((x: any) => x.sheetName)
+    ?? (inspect?.config?.sheetName ? [inspect.config.sheetName] : []);
 
   return (
     <Dialog open={open} onClose={onClose} size="xl"
       title={session ? `Nhập Excel vào phiên "${session.name}"` : 'Nhập Excel cảnh báo BHYT'}
       footer={<div className="flex flex-wrap justify-end gap-2">
         <Button variant="outline" onClick={onClose}>Hủy</Button>
-        {inspect && <Button variant="outline" disabled={busy || !mapping?.maLk} onClick={doPreview}>Xem trước</Button>}
-        {inspect && <Button disabled={busy || !mapping?.maLk} onClick={doImport}><Upload /> Nhập vào phiên</Button>}
+        {inspect && <Button variant="outline" disabled={busy || !canSubmit} onClick={doPreview}>Xem trước</Button>}
+        {inspect && <Button disabled={busy || !canSubmit} onClick={doImport}><Upload /> Nhập vào phiên</Button>}
       </div>}>
       <div className="space-y-4 text-sm">
         <label className="flex cursor-pointer items-center gap-2 rounded border border-dashed border-[var(--border)] px-3 py-3 hover:bg-[var(--muted)]/50">
           <FileSpreadsheet className="h-5 w-5 text-[var(--accent-foreground)]" />
-          <span>{fileName || 'Chọn file Excel (.xlsx) — vd file danh mục cảnh báo WARN_DM07'}</span>
+          <span>{fileName || 'Chọn file Excel (.xlsx) — có thể nhập nhiều sheet cùng lúc, vd WARN_DM05 + WARN_DM07'}</span>
           <input type="file" accept=".xlsx,.xls" className="hidden"
             onChange={(e) => { const f = e.target.files?.[0]; if (f) void onFile(f); e.target.value = ''; }} />
         </label>
@@ -214,51 +223,78 @@ function ImportDialog({ open, session, onClose, onDone }: {
           <>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <div className="mb-1 text-[12px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Sheet dữ liệu</div>
-                <SearchSelect value={sheetName} onChange={changeSheet} required
-                  searchPlaceholder="Gõ tìm sheet…"
-                  options={inspect.sheets.map((s: any) => ({
-                    value: s.name, label: s.name, hint: `${formatNumber(s.rowCount)} dòng dữ liệu`,
-                  }))} />
+                <div className="mb-1 text-[12px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
+                  Sheet dữ liệu — tích chọn một hoặc nhiều sheet ({selectedSheets.length} đã chọn)
+                </div>
+                <div className="max-h-44 space-y-1 overflow-auto rounded border border-[var(--border)] p-2">
+                  {inspect.sheets.map((sh: any) => (
+                    <label key={sh.name}
+                      className={`flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-[var(--muted)]/60 ${selectedSheets.includes(sh.name) ? 'bg-[var(--primary-lt)]/70' : ''}`}>
+                      <input type="checkbox" className="h-4 w-4 accent-[var(--primary)]"
+                        checked={selectedSheets.includes(sh.name)}
+                        onChange={(e) => toggleSheet(sh.name, e.target.checked)} />
+                      <span className="font-mono text-[13px] font-semibold">{sh.name}</span>
+                      <span className="text-[12px] text-[var(--muted-foreground)]">{formatNumber(sh.rowCount)} dòng dữ liệu</span>
+                    </label>
+                  ))}
+                </div>
+                {!selectedSheets.length && (
+                  <p className="mt-1 text-[13px] text-red-600 dark:text-red-400">Chưa chọn sheet nào để nhập.</p>
+                )}
               </div>
               {!session && (
                 <div>
                   <div className="mb-1 text-[12px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Tên phiên làm việc</div>
                   <Input value={sessionName} onChange={(e) => setSessionName(e.target.value)}
                     placeholder="Mặc định theo tên file" />
+                  <p className="mt-2 text-[12.5px] text-[var(--muted-foreground)]">
+                    Các sheet đã chọn nhập chung vào một phiên; mỗi ca ghi rõ sheet nguồn để lọc/đối chiếu.
+                  </p>
                 </div>
               )}
             </div>
-            {sheet && mapping && (
-              <div>
-                <div className="mb-1 text-[12px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
-                  Ánh xạ cột (tự nhận diện, chỉnh lại nếu file đổi tiêu đề)
-                </div>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {FIELDS.map((f) => (
-                    <div key={f.key} className="flex items-center gap-2">
-                      <span className="w-36 shrink-0 text-[13px]">{f.label}</span>
-                      <div className="min-w-0 flex-1">
-                        <SearchSelect value={mapping[f.key]} searchPlaceholder="Gõ tìm cột…"
-                          placeholder="— Không dùng —"
-                          onChange={(v) => { setMapping({ ...mapping, [f.key]: v }); setPreview(null); }}
-                          options={sheet.headers.map((h: string) => ({ value: h, label: h }))} />
+            {selectedSheets.map((sheetName, sheetIdx) => {
+              const sheet = inspect.sheets.find((sh: any) => sh.name === sheetName);
+              const mapping = mappings[sheetName];
+              if (!sheet || !mapping) return null;
+              return (
+                <details key={sheetName} open={sheetIdx === 0}
+                  className="rounded border border-[var(--border)]">
+                  <summary className="cursor-pointer px-3 py-2 text-[13px] font-semibold">
+                    Ánh xạ cột — <span className="font-mono">{sheetName}</span>
+                    <span className="ml-2 font-normal text-[var(--muted-foreground)]">
+                      {formatNumber(sheet.rowCount)} dòng · tự nhận diện, chỉnh lại nếu file đổi tiêu đề
+                    </span>
+                    {!mapping.maLk && <span className="ml-2 font-normal text-red-600 dark:text-red-400">chưa ánh xạ Mã KCB *</span>}
+                  </summary>
+                  <div className="grid gap-2 border-t border-[var(--border)] p-3 sm:grid-cols-2">
+                    {FIELDS.map((f) => (
+                      <div key={f.key} className="flex items-center gap-2">
+                        <span className="w-36 shrink-0 text-[13px]">{f.label}</span>
+                        <div className="min-w-0 flex-1">
+                          <SearchSelect value={mapping[f.key]} searchPlaceholder="Gõ tìm cột…"
+                            placeholder="— Không dùng —"
+                            onChange={(v) => {
+                              setMappings({ ...mappings, [sheetName]: { ...mapping, [f.key]: v } });
+                              setPreview(null);
+                            }}
+                            options={sheet.headers.map((h: string) => ({ value: h, label: h }))} />
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
-                {!mapping.maLk && <p className="mt-1 text-[13px] text-red-600 dark:text-red-400">Chưa ánh xạ cột Mã KCB (MA_LK) — cột bắt buộc.</p>}
-              </div>
-            )}
+                    ))}
+                  </div>
+                </details>
+              );
+            })}
             <label className="flex flex-wrap items-center gap-2 text-[13px]">
-              <span>Lưu sheet + ánh xạ làm mặc định:</span>
+              <span>Lưu danh sách sheet + ánh xạ làm mặc định:</span>
               <Select className="w-52" value={saveConfig} onChange={(e) => setSaveConfig(e.target.value as any)}>
                 <option value="mine">Cho riêng tôi</option>
                 <option value="global">Cho toàn hệ thống</option>
                 <option value="">Không lưu</option>
               </Select>
               {inspect.config && <span className="text-[var(--muted-foreground)]">
-                (mặc định hiện tại: {inspect.config.sheetName} · {inspect.config.source === 'mine' ? 'của tôi' : inspect.config.source === 'global' ? 'toàn hệ thống' : 'hệ thống'})
+                (mặc định hiện tại: {configSheets.join(', ')} · {inspect.config.source === 'mine' ? 'của tôi' : inspect.config.source === 'global' ? 'toàn hệ thống' : 'hệ thống'})
               </span>}
             </label>
             {preview && (
@@ -267,25 +303,46 @@ function ImportDialog({ open, session, onClose, onDone }: {
                   <Badge tone="success">Nạp được {formatNumber(preview.importable)}</Badge>
                   <Badge tone="warning">Trùng {formatNumber(preview.duplicates)}</Badge>
                   <Badge tone="danger">Dòng lỗi {formatNumber(preview.invalid)}</Badge>
-                  <span className="text-[var(--muted-foreground)]">Tổng {formatNumber(preview.totalRows)} dòng · sheet {preview.sheetName}</span>
+                  <span className="text-[var(--muted-foreground)]">Tổng {formatNumber(preview.totalRows)} dòng · {(preview.sheetNames ?? []).join(', ')}</span>
+                </div>
+                <div className="overflow-auto rounded border border-[var(--border)]">
+                  <table className="w-full min-w-[520px] text-[12.5px]">
+                    <thead><tr className="border-b border-[var(--border)] text-left text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">
+                      <th className="px-2 py-1.5">Sheet</th><th className="px-2 py-1.5">Tổng dòng</th>
+                      <th className="px-2 py-1.5">Nạp được</th><th className="px-2 py-1.5">Trùng</th>
+                      <th className="px-2 py-1.5">Dòng lỗi</th>
+                    </tr></thead>
+                    <tbody>{(preview.sheets ?? []).map((x: any) => (
+                      <tr key={x.sheetName} className="border-b border-[var(--border)]/60">
+                        <td className="px-2 py-1 font-mono font-semibold">{x.sheetName}</td>
+                        <td className="px-2 py-1">{formatNumber(x.totalRows)}</td>
+                        <td className="px-2 py-1 font-semibold text-[var(--accent-foreground)]">{formatNumber(x.importable)}</td>
+                        <td className="px-2 py-1">{formatNumber(x.duplicates)}</td>
+                        <td className="px-2 py-1">{formatNumber(x.invalid)}</td>
+                      </tr>))}
+                    </tbody>
+                  </table>
                 </div>
                 {preview.invalidRows?.length > 0 && (
                   <p className="text-[13px] text-red-600 dark:text-red-400">
-                    Dòng lỗi: {preview.invalidRows.map((r: any) => `${r.row} (${r.reason})`).join(', ')}
+                    Dòng lỗi: {preview.invalidRows.map((r: any) => `${r.sheetName ?? ''} dòng ${r.row} (${r.reason})`).join(', ')}
                   </p>
                 )}
                 <div className="max-h-64 overflow-auto rounded border border-[var(--border)]">
-                  <table className="w-full min-w-[640px] text-[12.5px]">
+                  <table className="w-full min-w-[720px] text-[12.5px]">
                     <thead><tr className="border-b border-[var(--border)] text-left text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">
-                      <th className="px-2 py-1.5">Mã KCB</th><th className="px-2 py-1.5">Mã thuốc</th>
-                      <th className="px-2 py-1.5">Tên thuốc</th><th className="px-2 py-1.5">Mã bệnh HIS</th>
-                      <th className="px-2 py-1.5">Mã bệnh YC</th><th className="px-2 py-1.5">Mã lỗi</th>
+                      <th className="px-2 py-1.5">Sheet nguồn</th><th className="px-2 py-1.5">Mã KCB</th>
+                      <th className="px-2 py-1.5">Mã thuốc</th><th className="px-2 py-1.5">Tên thuốc</th>
+                      <th className="px-2 py-1.5">Mã bệnh HIS</th><th className="px-2 py-1.5">Mã bệnh YC</th>
+                      <th className="px-2 py-1.5">Mã lỗi / Mô tả</th>
                     </tr></thead>
                     <tbody>{preview.preview.map((r: any, i: number) => (
                       <tr key={i} className="border-b border-[var(--border)]/60">
+                        <td className="px-2 py-1 font-mono">{r.sourceSheet}</td>
                         <td className="px-2 py-1 font-mono">{r.maLk}</td><td className="px-2 py-1 font-mono">{r.maThuoc}</td>
                         <td className="px-2 py-1">{r.tenThuoc}</td><td className="px-2 py-1 font-mono">{r.maBenhHis}</td>
-                        <td className="px-2 py-1 font-mono">{r.maBenhYeuCau}</td><td className="px-2 py-1 font-mono">{r.maLoi}</td>
+                        <td className="px-2 py-1 font-mono">{r.maBenhYeuCau}</td>
+                        <td className="px-2 py-1">{r.maLoi || r.moTa}</td>
                       </tr>))}
                     </tbody>
                   </table>
@@ -363,8 +420,10 @@ function CaseDetailDialog({ caseId, onClose }: { caseId: number | null; onClose:
     ['Mã bệnh HIS', <IcdCodes key="his" raw={d.maBenhHis} />],
     ['Mã bệnh yêu cầu', <IcdCodes key="yc" raw={d.maBenhYeuCau} />],
     ['Mã lỗi', <span key="ml" className="font-mono font-semibold">{d.maLoi || '—'}</span>],
+    ['Mô tả (MO_TA)', d.moTa || '—'],
+    ['Sheet nguồn', <span key="sheet" className="font-mono font-semibold">{d.sourceSheet || d.session?.sheetName || '—'}</span>],
     ['Trạng thái', <Badge key="st" tone={statusOf(d.status).tone}>{d.statusLabel}</Badge>],
-    ['Phiên làm việc', d.session ? `${d.session.name}${d.session.sheetName ? ` · sheet ${d.session.sheetName}` : ''}` : '—'],
+    ['Phiên làm việc', d.session ? `${d.session.name}${(d.session.sheetNames?.length ? d.session.sheetNames.join(', ') : d.session.sheetName) ? ` · sheet ${d.session.sheetNames?.length ? d.session.sheetNames.join(', ') : d.session.sheetName}` : ''}` : '—'],
     ['Ngày giờ nhập', formatDateTime(d.session?.importedAt ?? d.createdAt)],
     ['Người xử lý', d.assignee ? `${d.assignee.fullName}${d.assignee.title ? ` · ${d.assignee.title}` : ''}` : 'Chưa gán'],
     ['Gán lúc', d.assignedAt ? `${formatDateTime(d.assignedAt)}${d.assignedByUser ? ` · bởi ${d.assignedByUser.fullName}` : ''}` : '—'],
@@ -517,7 +576,7 @@ function CaseList({ sessionId, showSessionColumn, onOpenCase, initialQ = '' }: {
       <div className="flex flex-wrap gap-2 border-b border-[var(--border)] p-3">
         <div className="relative min-w-52 flex-1">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-[var(--muted-foreground)]" />
-          <Input className="pl-8" placeholder="Tìm mã KCB, mã thuốc, tên thuốc / hoạt chất…"
+          <Input className="pl-8" placeholder="Tìm mã KCB, mã thuốc, tên thuốc, mô tả, sheet nguồn…"
             value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <div className="w-48">
@@ -568,11 +627,17 @@ function CaseList({ sessionId, showSessionColumn, onOpenCase, initialQ = '' }: {
                 <tr key={r.id} onClick={() => onOpenCase(r.id)} tabIndex={0}
                   onKeyDown={(e) => { if (e.key === 'Enter') onOpenCase(r.id); }}
                   className="cursor-pointer border-b border-[var(--border)] hover:bg-[var(--muted)]/50">
-                  <td className="px-4 py-2 font-mono text-[13px] font-semibold text-[var(--accent-foreground)]">{r.maLk}</td>
+                  <td className="px-4 py-2">
+                    <div className="font-mono text-[13px] font-semibold text-[var(--accent-foreground)]">{r.maLk}</div>
+                    {r.sourceSheet && <div className="font-mono text-[11px] text-[var(--muted-foreground)]">{r.sourceSheet}</div>}
+                  </td>
                   <td className="px-4 py-2 font-mono text-[13px]">{r.maThuoc || '—'}</td>
                   <td className="px-4 py-2">{r.tenHoatChat || '—'}</td>
                   <td className="px-4 py-2">{r.tenThuoc || '—'}</td>
-                  <td className="px-4 py-2 font-mono text-[13px] font-semibold">{r.maLoi || '—'}</td>
+                  <td className="px-4 py-2">
+                    <div className="font-mono text-[13px] font-semibold">{r.maLoi || r.sourceSheet || '—'}</div>
+                    {r.moTa && <div className="max-w-56 truncate text-[12px] text-[var(--muted-foreground)]" title={r.moTa}>{r.moTa}</div>}
+                  </td>
                   <td className="px-4 py-2">{r.assigneeName ?? <span className="text-[var(--muted-foreground)]">Chưa gán</span>}</td>
                   {showSessionColumn && <td className="px-4 py-2 text-[13px]">{r.sessionName ?? '—'}</td>}
                   <td className="px-4 py-2"><Badge tone={statusOf(r.status).tone}>{r.statusLabel}</Badge></td>
@@ -701,7 +766,7 @@ function BhytContent() {
                           </div>
                         </td>
                         <td className="px-4 py-2 text-[13px]">
-                          {s.fileName ? <>{s.fileName}<div className="text-[12px] text-[var(--muted-foreground)]">Sheet {s.sheetName}</div></> : 'Chưa nhập file'}
+                          {s.fileName ? <>{s.fileName}<div className="text-[12px] text-[var(--muted-foreground)]">Sheet {s.sheetNames?.length ? s.sheetNames.join(', ') : s.sheetName}</div></> : 'Chưa nhập file'}
                         </td>
                         <td className="px-4 py-2 text-[13px]">{formatDateTime(s.importedAt)}</td>
                         <td className="px-4 py-2">

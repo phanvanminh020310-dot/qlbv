@@ -9,7 +9,9 @@
 
 ---
 
-## 0. TRẠNG THÁI MỚI NHẤT (cập nhật 19/12/2026 — đọc mục này trước)
+## 0. TRẠNG THÁI MỚI NHẤT (cập nhật 21/12/2026 — đọc mục này trước)
+
+- **BHYT nhập nhiều sheet cùng một file Excel (21/12/2026):** hộp nhập Excel tích chọn một hoặc nhiều sheet (vd WARN_DM05 + WARN_DM07) nhập chung một phiên; mỗi sheet ánh xạ cột riêng (tự nhận diện theo cấu hình đã lưu của sheet đó), xem trước tổng hợp theo từng sheet (tổng/nạp được/trùng/lỗi), chống trùng trong từng sheet + giữa các sheet + ca đã có trong phiên, báo cáo kết quả từng sheet. Migration `0070` chỉ thêm cột: `bhyt_cases.source_sheet` (sheet nguồn từng ca, điền ngược ca cũ từ phiên) + `mo_ta` (cột MO_TA của các sheet WARN_DM02–05, giữ mô tả lỗi và tránh gộp trùng sai), `bhyt_sessions.sheet_names`, `bhyt_import_configs.sheets` (danh sách sheet + ánh xạ mặc định; cấu hình cũ một sheet vẫn đọc/lưu tương thích, API cũ sheetName/columnMapping vẫn chạy). Danh sách ca hiện sheet nguồn dưới Mã KCB, chi tiết ca có Sheet nguồn + Mô tả, tìm kiếm gồm mô tả/sheet. File thật 15-12-2026: WARN_DM05 118 dòng → 54 ca (64 trùng), WARN_DM07 310 dòng → 209 ca (101 trùng), tổng 263 ca một phiên. Chỉ deploy dexx chờ duyệt, chưa cập nhật VPS qlbv.
 
 - **Tìm kiếm trên cùng theo ngữ cảnh phân hệ + gán BHYT-BS cho bác sĩ (19/12/2026 tối):** ô tìm kiếm topbar trước đây mặc định tìm phiếu HSBA ở mọi phân hệ (chỉ tài sản có nhánh riêng) — nay đăng ký ngữ cảnh theo route ở `frontend/src/lib/context-search.ts`: BHYT tìm ca (`/bhyt/cases`, backend ép BHYT-BS chỉ ca của mình), HSBA tìm phiếu, tài sản tìm tài sản (giữ quét mã mở thẳng hồ sơ), công việc/báo cáo/lịch khám/ICD10/người dùng/khoa phòng/thông báo tìm trong phân hệ đó, ngoài phân hệ đã đăng ký tìm chức năng trong menu theo quyền; placeholder đổi theo phân hệ, gợi ý debounce 300ms, phím mũi tên/Enter/Esc, Enter về danh sách của phân hệ kèm từ khoá (BHYT/ICD10 nhận `?q=`). Thêm phân hệ mới chỉ thêm một mục đăng ký. Vai trò `BHYT_BS` gán cộng thêm cho mọi nhân viên chức danh Bác Sỹ (không gỡ vai trò cũ) trên dexx rồi VPS qlbv; BHYT+ICD10+dropdown tối+tìm kiếm ngữ cảnh cập nhật VPS qlbv theo uỷ quyền chủ dự án, phiên BHYT thử trên dexx không đưa sang qlbv.
 
@@ -231,7 +233,7 @@
 
 ## 6. Việc đang mở / đề xuất
 
-- **Phân hệ BHYT (19/12/2026):** code+test+push xong, chưa deploy; chờ duyệt cập nhật dexx, gán vai trò BHYT cho tổ CNTT/BHYT/Dược-TB và BHYT_BS cho bác sĩ, nhập thử file cảnh báo thật rồi mới cập nhật VPS qlbv.
+- **BHYT nhập nhiều sheet (21/12/2026):** đã deploy dexx kèm phiên thử WARN_DM05+WARN_DM07, chờ người dùng duyệt mới cập nhật VPS qlbv. Phân hệ BHYT + ICD10 + tìm kiếm ngữ cảnh đã lên cả hai máy 19/12/2026; BHYT-BS đã gán 120 bác sĩ mỗi máy.
 
 - **Quân số hằng ngày (17–18/12/2026):** đã deploy dexx (gồm chọn ngày/khoa mới + tooltip menu 18/12), chờ người dùng kiểm tra OK mới cập nhật VPS qlbv; chạy song song sổ giấy 1–2 tuần đối chiếu trước khi bỏ sổ.
 

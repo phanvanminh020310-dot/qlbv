@@ -35,11 +35,13 @@ import {
   hasPerm,
   isDoctorScoped,
   sanitizeMapping,
+  sanitizeSheetConfigs,
   transitionTarget,
   type BhytAction,
   type BhytField,
   type BhytStatus,
   type ColumnMapping,
+  type SheetImportConfig,
 } from './bhyt.logic';
 
 const MAX_FILE_BYTES = 15 * 1024 * 1024;
@@ -88,6 +90,7 @@ export class BhytService {
         note: bhytSessions.note,
         fileName: bhytSessions.fileName,
         sheetName: bhytSessions.sheetName,
+        sheetNames: bhytSessions.sheetNames,
         importedAt: bhytSessions.importedAt,
         totalCases: bhytSessions.totalCases,
         createdBy: bhytSessions.createdBy,
@@ -146,6 +149,12 @@ export class BhytService {
   }
 
   /* ---------------------------------------------------- Cấu hình nhập Excel */
+  /** Danh sách sheet + ánh xạ của một dòng cấu hình; cấu hình cũ một sheet tự thành danh sách 1 phần tử. */
+  private configSheets(row: any): SheetImportConfig[] {
+    if (!row) return [{ sheetName: DEFAULT_SHEET, columnMapping: { ...DEFAULT_MAPPING } }];
+    return sanitizeSheetConfigs(row.sheets, row.sheetName || DEFAULT_SHEET, row.columnMapping);
+  }
+
   async getImportConfig(user: AccessContext) {
     const [mine] = await this.db.db
       .select()
@@ -158,9 +167,12 @@ export class BhytService {
       .where(isNull(bhytImportConfigs.userId))
       .limit(1);
     const pick = mine ?? global;
+    const sheets = this.configSheets(pick);
     return {
-      sheetName: pick?.sheetName || DEFAULT_SHEET,
-      columnMapping: sanitizeMapping(pick?.columnMapping ?? DEFAULT_MAPPING),
+      // sheetName/columnMapping = sheet đầu tiên, giữ tương thích giao diện/API cũ một sheet.
+      sheetName: sheets[0]?.sheetName || DEFAULT_SHEET,
+      columnMapping: sheets[0]?.columnMapping ?? sanitizeMapping(DEFAULT_MAPPING),
+      sheets,
       source: mine ? 'mine' : global ? 'global' : 'default',
       hasMine: !!mine,
       hasGlobal: !!global,
@@ -173,24 +185,26 @@ export class BhytService {
     else if (!hasPerm(user, 'bhyt.manage') && !hasPerm(user, 'bhyt.assign')) {
       throw new ForbiddenException('Cần quyền BHYT để lưu cấu hình nhập');
     }
-    const sheetName = String(dto?.sheetName ?? DEFAULT_SHEET).trim() || DEFAULT_SHEET;
-    const columnMapping = sanitizeMapping(dto?.columnMapping);
+    const sheets = sanitizeSheetConfigs(dto?.sheets, dto?.sheetName ?? DEFAULT_SHEET, dto?.columnMapping);
+    if (!sheets.length) throw new BadRequestException('Chưa chọn sheet nào để lưu cấu hình');
+    const sheetName = sheets[0].sheetName;
+    const columnMapping = sheets[0].columnMapping;
     const userId = scope === 'global' ? null : user.id;
     const cond = userId === null ? isNull(bhytImportConfigs.userId) : eq(bhytImportConfigs.userId, userId);
     const [existing] = await this.db.db.select().from(bhytImportConfigs).where(cond).limit(1);
     if (existing) {
       const [row] = await this.db.db
         .update(bhytImportConfigs)
-        .set({ sheetName, columnMapping, updatedAt: new Date() })
+        .set({ sheetName, columnMapping, sheets, updatedAt: new Date() })
         .where(eq(bhytImportConfigs.id, existing.id))
         .returning();
-      return { ...row, scope };
+      return { ...row, sheets, scope };
     }
     const [row] = await this.db.db
       .insert(bhytImportConfigs)
-      .values({ userId, sheetName, columnMapping })
+      .values({ userId, sheetName, columnMapping, sheets })
       .returning();
-    return { ...row, scope };
+    return { ...row, sheets, scope };
   }
 
   /* ------------------------------------------------------------- Đọc Excel */
@@ -258,11 +272,12 @@ export class BhytService {
     return { headers, rows };
   }
 
-  /** Liệt kê sheet + tiêu đề + xem trước thô + ánh xạ gợi ý (theo cấu hình đã lưu). */
+  /** Liệt kê sheet + tiêu đề + xem trước thô + ánh xạ gợi ý (theo cấu hình đã lưu, từng sheet). */
   async inspectExcel(user: AccessContext, dto: any) {
     this.assertManage(user);
     const { wb, fileName } = await this.loadWorkbook(dto);
     const config = await this.getImportConfig(user);
+    const savedBySheet = new Map(config.sheets.map((x) => [x.sheetName, x.columnMapping]));
     const sheets = wb.worksheets.map((ws) => {
       const { headers, rows } = this.sheetRows(ws);
       return {
@@ -270,27 +285,57 @@ export class BhytService {
         headers,
         rowCount: rows.length,
         preview: rows.slice(0, 10),
-        suggestedMapping: detectMapping(headers, config.columnMapping),
+        // Ánh xạ đã lưu riêng cho sheet này; chưa có thì dùng ánh xạ chung để tự nhận diện.
+        suggestedMapping: detectMapping(headers, savedBySheet.get(ws.name) ?? config.columnMapping),
       };
     });
     if (!sheets.length) throw new BadRequestException('File không có sheet nào');
-    const preferred =
-      sheets.find((s) => s.name === config.sheetName) ??
-      sheets.find((s) => s.name === DEFAULT_SHEET) ??
-      sheets[0];
-    return { fileName, sheets, preferredSheet: preferred.name, config };
+    const preferredSheets = config.sheets.map((x) => x.sheetName).filter((n) => sheets.some((sh) => sh.name === n));
+    if (!preferredSheets.length) {
+      preferredSheets.push(
+        (sheets.find((sh) => sh.name === DEFAULT_SHEET) ?? sheets[0]).name,
+      );
+    }
+    return { fileName, sheets, preferredSheet: preferredSheets[0], preferredSheets, config };
+  }
+
+  /**
+   * Các sheet người dùng chọn nhập (nhiều sheet cùng file), mỗi sheet ánh xạ riêng.
+   * Tương thích cũ: chỉ gửi sheetName + columnMapping thì coi như chọn một sheet.
+   * Sheet đã chọn mà không có trong file → báo lỗi rõ, không tự nhảy sang sheet khác.
+   */
+  private resolveSheetSelections(
+    wb: ExcelJS.Workbook,
+    dto: any,
+  ): { ws: ExcelJS.Worksheet; sheetName: string; mapping: ColumnMapping; headers: string[]; rows: string[][] }[] {
+    const selections = sanitizeSheetConfigs(dto?.sheets, dto?.sheetName, dto?.columnMapping);
+    if (!selections.length) throw new BadRequestException('Chưa chọn sheet nào để nhập');
+    return selections.map((sel) => {
+      const ws = wb.getWorksheet(sel.sheetName);
+      if (!ws) {
+        throw new BadRequestException(
+          `Không tìm thấy sheet "${sel.sheetName}" trong file (file có: ${wb.worksheets.map((w) => w.name).join(', ')})`,
+        );
+      }
+      const { headers, rows } = this.sheetRows(ws);
+      const mapping = Object.values(sel.columnMapping).some(Boolean)
+        ? sel.columnMapping
+        : detectMapping(headers, dto?.columnMapping);
+      return { ws, sheetName: ws.name, mapping, headers, rows };
+    });
   }
 
   private parseMappedRows(
     headers: string[],
     rows: string[][],
     mapping: ColumnMapping,
+    sheetName = '',
   ): { valid: Record<BhytField, string>[]; invalid: { row: number; reason: string }[] } {
     const idx = {} as Record<BhytField, number>;
     (Object.keys(mapping) as BhytField[]).forEach((f) => {
       idx[f] = mapping[f] ? headers.indexOf(mapping[f]) : -1;
     });
-    if (idx.maLk < 0) throw new BadRequestException('Chưa ánh xạ cột Mã KCB (MA_LK) — cột bắt buộc');
+    if (idx.maLk < 0) throw new BadRequestException(`Sheet "${sheetName}": chưa ánh xạ cột Mã KCB (MA_LK) — cột bắt buộc`);
     const valid: Record<BhytField, string>[] = [];
     const invalid: { row: number; reason: string }[] = [];
     rows.slice(0, MAX_ROWS).forEach((r, i) => {
@@ -304,33 +349,54 @@ export class BhytService {
     return { valid, invalid };
   }
 
-  /** Xem trước nhập: đếm nạp được / trùng trong phiên / lỗi + 50 dòng đầu đã ánh xạ. */
+  /**
+   * Xem trước nhập nhiều sheet: đếm nạp được / trùng / lỗi theo từng sheet và tổng.
+   * Chống trùng xét cả trong từng sheet, giữa các sheet đã chọn và ca đã có trong phiên.
+   */
   async previewImport(user: AccessContext, dto: any) {
     this.assertManage(user);
     const { wb } = await this.loadWorkbook(dto);
-    const sheetName = String(dto?.sheetName ?? '');
-    const ws = wb.getWorksheet(sheetName) ?? wb.worksheets[0];
-    if (!ws) throw new BadRequestException('Không tìm thấy sheet');
-    const { headers, rows } = this.sheetRows(ws);
-    const mapping = sanitizeMapping(dto?.columnMapping);
-    const { valid, invalid } = this.parseMappedRows(headers, rows, mapping);
+    const selections = this.resolveSheetSelections(wb, dto);
     const sessionId = Number(dto?.sessionId) || null;
     const existingKeys = sessionId ? await this.existingKeys(sessionId) : new Set<string>();
     const seen = new Set<string>();
-    let duplicates = 0;
-    for (const r of valid) {
-      const k = caseDedupeKey(r);
-      if (seen.has(k) || existingKeys.has(k)) duplicates++;
-      else seen.add(k);
+    const perSheet: any[] = [];
+    const preview: any[] = [];
+    const invalidRows: any[] = [];
+    for (const sel of selections) {
+      const { valid, invalid } = this.parseMappedRows(sel.headers, sel.rows, sel.mapping, sel.sheetName);
+      let duplicates = 0;
+      let importable = 0;
+      for (const r of valid) {
+        const k = caseDedupeKey(r);
+        if (seen.has(k) || existingKeys.has(k)) duplicates++;
+        else {
+          seen.add(k);
+          importable++;
+          if (preview.length < 50) preview.push({ ...r, sourceSheet: sel.sheetName });
+        }
+      }
+      perSheet.push({
+        sheetName: sel.sheetName,
+        totalRows: sel.rows.length,
+        importable,
+        duplicates,
+        invalid: invalid.length,
+        invalidRows: invalid.slice(0, 20).map((r) => ({ ...r, sheetName: sel.sheetName })),
+      });
+      invalidRows.push(...perSheet[perSheet.length - 1].invalidRows);
     }
+    const sum = (key: string) => perSheet.reduce((a, x) => a + x[key], 0);
     return {
-      sheetName: ws.name,
-      totalRows: rows.length,
-      importable: valid.length - duplicates,
-      duplicates,
-      invalid: invalid.length,
-      invalidRows: invalid.slice(0, 20),
-      preview: valid.slice(0, 50),
+      sheetName: selections.map((x) => x.sheetName).join(', '),
+      sheetNames: selections.map((x) => x.sheetName),
+      sheets: perSheet,
+      totalRows: sum('totalRows'),
+      importable: sum('importable'),
+      duplicates: sum('duplicates'),
+      invalid: sum('invalid'),
+      invalidRows: invalidRows.slice(0, 20),
+      preview,
     };
   }
 
@@ -339,7 +405,7 @@ export class BhytService {
       .select({
         maLk: bhytCases.maLk, maThuoc: bhytCases.maThuoc, tenHoatChat: bhytCases.tenHoatChat,
         tenThuoc: bhytCases.tenThuoc, maBenhHis: bhytCases.maBenhHis,
-        maBenhYeuCau: bhytCases.maBenhYeuCau, maLoi: bhytCases.maLoi,
+        maBenhYeuCau: bhytCases.maBenhYeuCau, maLoi: bhytCases.maLoi, moTa: bhytCases.moTa,
       })
       .from(bhytCases)
       .where(eq(bhytCases.sessionId, sessionId));
@@ -347,35 +413,36 @@ export class BhytService {
   }
 
   /**
-   * Nhập Excel vào phiên có sẵn, hoặc tạo phiên mới theo tên file/tên nhập.
-   * Một transaction, chèn theo lô 500; dòng giống hệt ca đã có trong phiên bị bỏ qua.
+   * Nhập nhiều sheet của cùng một file Excel vào một phiên có sẵn, hoặc tạo phiên mới.
+   * Một transaction, chèn theo lô 500; dòng giống hệt ca đã có trong phiên hoặc trùng
+   * giữa các sheet đã chọn bị bỏ qua; mỗi ca ghi nguồn sheet (source_sheet) + mô tả (mo_ta).
    */
   async importExcel(user: AccessContext, dto: any) {
     this.assertManage(user);
     const { wb, fileName } = await this.loadWorkbook(dto);
-    const sheetName = String(dto?.sheetName ?? '');
-    const ws = wb.getWorksheet(sheetName) ?? wb.worksheets[0];
-    if (!ws) throw new BadRequestException('Không tìm thấy sheet');
-    const { headers, rows } = this.sheetRows(ws);
-    const mapping = sanitizeMapping(dto?.columnMapping);
-    const { valid, invalid } = this.parseMappedRows(headers, rows, mapping);
+    const selections = this.resolveSheetSelections(wb, dto).map((sel) => ({
+      ...sel,
+      ...this.parseMappedRows(sel.headers, sel.rows, sel.mapping, sel.sheetName),
+    }));
 
     const result = await this.db.db.transaction(async (tx) => {
       let sessionId = Number(dto?.sessionId) || null;
+      let existingSheetNames: string[] = [];
       if (sessionId) {
-        const [s] = await tx.select({ id: bhytSessions.id }).from(bhytSessions)
-          .where(eq(bhytSessions.id, sessionId)).limit(1);
-        if (!s) throw new NotFoundException('Không tìm thấy phiên làm việc');
+        const [sess] = await tx.select({ id: bhytSessions.id, sheetNames: bhytSessions.sheetNames })
+          .from(bhytSessions).where(eq(bhytSessions.id, sessionId)).limit(1);
+        if (!sess) throw new NotFoundException('Không tìm thấy phiên làm việc');
+        existingSheetNames = Array.isArray(sess.sheetNames) ? (sess.sheetNames as string[]) : [];
       } else {
         const name =
           String(dto?.sessionName ?? '').trim() ||
           fileName.replace(/\.(xlsx|xls)$/i, '') ||
           'Phiên BHYT';
-        const [s] = await tx
+        const [sess] = await tx
           .insert(bhytSessions)
           .values({ name, createdBy: user.id })
           .returning({ id: bhytSessions.id });
-        sessionId = s.id;
+        sessionId = sess.id;
       }
       const existing = new Set(
         (
@@ -383,78 +450,96 @@ export class BhytService {
             .select({
               maLk: bhytCases.maLk, maThuoc: bhytCases.maThuoc, tenHoatChat: bhytCases.tenHoatChat,
               tenThuoc: bhytCases.tenThuoc, maBenhHis: bhytCases.maBenhHis,
-              maBenhYeuCau: bhytCases.maBenhYeuCau, maLoi: bhytCases.maLoi,
+              maBenhYeuCau: bhytCases.maBenhYeuCau, maLoi: bhytCases.maLoi, moTa: bhytCases.moTa,
             })
             .from(bhytCases)
             .where(eq(bhytCases.sessionId, sessionId))
         ).map(caseDedupeKey),
       );
       const seen = new Set<string>();
-      const toInsert: Record<BhytField, string>[] = [];
-      let duplicates = 0;
-      for (const r of valid) {
-        const k = caseDedupeKey(r);
-        if (seen.has(k) || existing.has(k)) duplicates++;
-        else {
-          seen.add(k);
-          toInsert.push(r);
-        }
-      }
       const now = new Date();
-      for (let i = 0; i < toInsert.length; i += 500) {
-        const batch = toInsert.slice(i, i + 500);
-        const inserted = await tx
-          .insert(bhytCases)
-          .values(
-            batch.map((r) => ({
-              sessionId: sessionId!,
-              maLk: r.maLk,
-              maThuoc: r.maThuoc,
-              tenHoatChat: r.tenHoatChat,
-              tenThuoc: r.tenThuoc,
-              maBenhHis: r.maBenhHis,
-              maBenhYeuCau: r.maBenhYeuCau,
-              maLoi: r.maLoi,
-              status: 'DANG_XU_LY',
+      const perSheet: any[] = [];
+      for (const sel of selections) {
+        const toInsert: Record<BhytField, string>[] = [];
+        let duplicates = 0;
+        for (const r of sel.valid) {
+          const k = caseDedupeKey(r);
+          if (seen.has(k) || existing.has(k)) duplicates++;
+          else {
+            seen.add(k);
+            toInsert.push(r);
+          }
+        }
+        for (let i = 0; i < toInsert.length; i += 500) {
+          const batch = toInsert.slice(i, i + 500);
+          const inserted = await tx
+            .insert(bhytCases)
+            .values(
+              batch.map((r) => ({
+                sessionId: sessionId!,
+                maLk: r.maLk,
+                maThuoc: r.maThuoc,
+                tenHoatChat: r.tenHoatChat,
+                tenThuoc: r.tenThuoc,
+                maBenhHis: r.maBenhHis,
+                maBenhYeuCau: r.maBenhYeuCau,
+                maLoi: r.maLoi,
+                moTa: r.moTa,
+                sourceSheet: sel.sheetName,
+                status: 'DANG_XU_LY',
+              })),
+            )
+            .returning({ id: bhytCases.id });
+          await tx.insert(bhytCaseEvents).values(
+            inserted.map((c) => ({
+              caseId: c.id,
+              eventType: 'IMPORT',
+              toStatus: 'DANG_XU_LY',
+              actorId: user.id,
+              actorName: user.fullName,
+              note: `Nhập từ ${fileName} · sheet ${sel.sheetName}`,
             })),
-          )
-          .returning({ id: bhytCases.id });
-        await tx.insert(bhytCaseEvents).values(
-          inserted.map((c) => ({
-            caseId: c.id,
-            eventType: 'IMPORT',
-            toStatus: 'DANG_XU_LY',
-            actorId: user.id,
-            actorName: user.fullName,
-            note: `Nhập từ ${fileName} · sheet ${ws.name}`,
-          })),
-        );
+          );
+        }
+        perSheet.push({
+          sheetName: sel.sheetName,
+          totalRows: sel.rows.length,
+          imported: toInsert.length,
+          duplicates,
+          invalid: sel.invalid.length,
+          invalidRows: sel.invalid.slice(0, 20).map((r) => ({ ...r, sheetName: sel.sheetName })),
+        });
       }
       const [{ total } = { total: 0 }] = await tx
         .select({ total: sql<number>`count(*)::int` })
         .from(bhytCases)
         .where(eq(bhytCases.sessionId, sessionId));
+      // Phiên nhập thêm sheet sau này: gộp danh sách sheet, không mất sheet đã nhập trước.
+      const sheetNames = [...existingSheetNames];
+      for (const sel of selections) if (!sheetNames.includes(sel.sheetName)) sheetNames.push(sel.sheetName);
       await tx
         .update(bhytSessions)
-        .set({ fileName, sheetName: ws.name, importedAt: now, totalCases: total, updatedAt: now })
+        .set({ fileName, sheetName: sheetNames.join(', '), sheetNames, importedAt: now, totalCases: total, updatedAt: now })
         .where(eq(bhytSessions.id, sessionId));
       if (dto?.saveConfig) {
         await this.saveImportConfigInTx(tx, user, {
           scope: dto.saveConfig === 'global' ? 'global' : 'mine',
-          sheetName: ws.name,
-          columnMapping: mapping,
+          sheets: selections.map((sel) => ({ sheetName: sel.sheetName, columnMapping: sel.mapping })),
         });
       }
+      const sum = (key: string) => perSheet.reduce((a, x) => a + x[key], 0);
       return {
         sessionId,
-        sheetName: ws.name,
+        sheetName: sheetNames.join(', '),
+        sheetNames,
+        sheets: perSheet,
         fileName,
         importedAt: now,
-        totalRows: rows.length,
-        imported: toInsert.length,
-        duplicates,
-        invalid: invalid.length,
-        invalidRows: invalid.slice(0, 20),
+        totalRows: sum('totalRows'),
+        imported: sum('imported'),
+        duplicates: sum('duplicates'),
+        invalid: sum('invalid'),
+        invalidRows: perSheet.flatMap((x) => x.invalidRows).slice(0, 20),
         sessionTotalCases: total,
       };
     });
@@ -462,20 +547,21 @@ export class BhytService {
   }
 
   private async saveImportConfigInTx(tx: any, user: AccessContext, dto: any) {
+    const sheets = sanitizeSheetConfigs(dto.sheets, dto.sheetName, dto.columnMapping);
+    if (!sheets.length) return;
     const userId = dto.scope === 'global' ? null : user.id;
     const cond = userId === null ? isNull(bhytImportConfigs.userId) : eq(bhytImportConfigs.userId, userId);
     const [existing] = await tx.select().from(bhytImportConfigs).where(cond).limit(1);
+    const values = {
+      sheetName: sheets[0].sheetName,
+      columnMapping: sheets[0].columnMapping,
+      sheets,
+      updatedAt: new Date(),
+    };
     if (existing) {
-      await tx
-        .update(bhytImportConfigs)
-        .set({ sheetName: dto.sheetName, columnMapping: dto.columnMapping, updatedAt: new Date() })
-        .where(eq(bhytImportConfigs.id, existing.id));
+      await tx.update(bhytImportConfigs).set(values).where(eq(bhytImportConfigs.id, existing.id));
     } else {
-      await tx.insert(bhytImportConfigs).values({
-        userId,
-        sheetName: dto.sheetName,
-        columnMapping: dto.columnMapping,
-      });
+      await tx.insert(bhytImportConfigs).values({ userId, ...values });
     }
   }
 
@@ -499,6 +585,8 @@ export class BhytService {
           ilike(bhytCases.maThuoc, `%${term}%`),
           ilike(bhytCases.tenThuoc, `%${term}%`),
           ilike(bhytCases.tenHoatChat, `%${term}%`),
+          ilike(bhytCases.moTa, `%${term}%`),
+          ilike(bhytCases.sourceSheet, `%${term}%`),
         ) as SQL,
       );
     }
@@ -519,6 +607,8 @@ export class BhytService {
         tenHoatChat: bhytCases.tenHoatChat,
         tenThuoc: bhytCases.tenThuoc,
         maLoi: bhytCases.maLoi,
+        moTa: bhytCases.moTa,
+        sourceSheet: bhytCases.sourceSheet,
         status: bhytCases.status,
         assigneeId: bhytCases.assigneeId,
         assigneeName: users.fullName,
@@ -579,7 +669,7 @@ export class BhytService {
   async caseDetail(user: AccessContext, id: number) {
     const row = await this.loadCase(user, id);
     const [session] = await this.db.db
-      .select({ id: bhytSessions.id, name: bhytSessions.name, fileName: bhytSessions.fileName, sheetName: bhytSessions.sheetName, importedAt: bhytSessions.importedAt })
+      .select({ id: bhytSessions.id, name: bhytSessions.name, fileName: bhytSessions.fileName, sheetName: bhytSessions.sheetName, sheetNames: bhytSessions.sheetNames, importedAt: bhytSessions.importedAt })
       .from(bhytSessions)
       .where(eq(bhytSessions.id, row.sessionId))
       .limit(1);

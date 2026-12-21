@@ -33,6 +33,7 @@ export const bhytSessions = pgTable('bhyt_sessions', {
   note: text('note').notNull().default(''),
   fileName: text('file_name').notNull().default(''),
   sheetName: text('sheet_name').notNull().default(''),
+  sheetNames: jsonb('sheet_names').notNull().default([]),
   importedAt: timestamp('imported_at', { withTimezone: true }),
   totalCases: integer('total_cases').notNull().default(0),
   createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
@@ -51,6 +52,8 @@ export const bhytCases = pgTable('bhyt_cases', {
   maBenhHis: text('ma_benh_his').notNull().default(''),
   maBenhYeuCau: text('ma_benh_yeu_cau').notNull().default(''),
   maLoi: text('ma_loi').notNull().default(''),
+  moTa: text('mo_ta').notNull().default(''),
+  sourceSheet: text('source_sheet').notNull().default(''),
   status: text('status').notNull().default('DANG_XU_LY'),
   assigneeId: integer('assignee_id').references(() => users.id, { onDelete: 'set null' }),
   assignedAt: timestamp('assigned_at', { withTimezone: true }),
@@ -70,6 +73,7 @@ export const bhytCases = pgTable('bhyt_cases', {
   index('bhyt_cases_ma_lk_idx').on(t.maLk),
   index('bhyt_cases_ma_loi_idx').on(t.maLoi),
   index('bhyt_cases_created_at_idx').on(t.createdAt),
+  index('bhyt_cases_session_source_sheet_idx').on(t.sessionId, t.sourceSheet),
 ]);
 
 /** Lịch sử ca: nhập, gán, chuyển trạng thái, hoàn lùi, ghi chú. */
@@ -92,6 +96,7 @@ export const bhytImportConfigs = pgTable('bhyt_import_configs', {
   userId: integer('user_id').references(() => users.id, { onDelete: 'cascade' }),
   sheetName: text('sheet_name').notNull().default('WARN_DM07'),
   columnMapping: jsonb('column_mapping').notNull().default({}),
+  sheets: jsonb('sheets').notNull().default([]),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });

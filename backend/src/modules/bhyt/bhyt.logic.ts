@@ -97,7 +97,7 @@ export function canDoAction(
 /* ------------------------------------------------------------ Ánh xạ cột Excel */
 
 export const BHYT_FIELDS = [
-  'maLk', 'maThuoc', 'tenHoatChat', 'tenThuoc', 'maBenhHis', 'maBenhYeuCau', 'maLoi',
+  'maLk', 'maThuoc', 'tenHoatChat', 'tenThuoc', 'maBenhHis', 'maBenhYeuCau', 'maLoi', 'moTa',
 ] as const;
 export type BhytField = (typeof BHYT_FIELDS)[number];
 
@@ -109,6 +109,7 @@ export const BHYT_FIELD_LABELS: Record<BhytField, string> = {
   maBenhHis: 'Mã bệnh HIS',
   maBenhYeuCau: 'Mã bệnh yêu cầu',
   maLoi: 'Mã lỗi',
+  moTa: 'Mô tả (MO_TA)',
 };
 
 /** Ánh xạ trường → tên cột trong file (chuỗi rỗng = không dùng). */
@@ -122,6 +123,7 @@ export const DEFAULT_MAPPING: ColumnMapping = {
   maBenhHis: 'MÃ BỆNH HIS',
   maBenhYeuCau: 'MÃ BỆNH YÊU CẦU',
   maLoi: 'MÃ LỖI',
+  moTa: 'MO_TA',
 };
 
 export const DEFAULT_SHEET = 'WARN_DM07';
@@ -144,6 +146,7 @@ const HEADER_ALIASES: Record<BhytField, string[]> = {
   maBenhHis: ['ma benh his', 'benh his', 'ma icd his', 'icd his'],
   maBenhYeuCau: ['ma benh yeu cau', 'benh yeu cau', 'ma icd yeu cau', 'ma benh dung'],
   maLoi: ['ma loi', 'ma ly do', 'loi'],
+  moTa: ['mo ta', 'mo ta loi', 'noi dung loi', 'noi dung'],
 };
 
 /**
@@ -185,3 +188,35 @@ export function sanitizeMapping(raw: unknown): ColumnMapping {
  */
 export const caseDedupeKey = (r: Record<BhytField, string>) =>
   BHYT_FIELDS.map((f) => (r[f] ?? '').trim().toUpperCase()).join('|');
+
+/** Một sheet được chọn nhập kèm ánh xạ cột riêng của sheet đó. */
+export interface SheetImportConfig {
+  sheetName: string;
+  columnMapping: ColumnMapping;
+}
+
+/**
+ * Chuẩn hoá danh sách sheet + ánh xạ (cấu hình mới nhiều sheet).
+ * Tương thích cấu hình cũ một sheet: raw rỗng/không hợp lệ thì dùng sheet + ánh xạ dự phòng.
+ * Bỏ sheet trùng tên, giữ thứ tự người dùng chọn.
+ */
+export function sanitizeSheetConfigs(
+  raw: unknown,
+  fallbackSheet?: string,
+  fallbackMapping?: Partial<ColumnMapping> | null,
+): SheetImportConfig[] {
+  const out: SheetImportConfig[] = [];
+  const seen = new Set<string>();
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      const sheetName = String((item as any)?.sheetName ?? (item as any)?.name ?? '').trim();
+      if (!sheetName || seen.has(sheetName)) continue;
+      seen.add(sheetName);
+      out.push({ sheetName, columnMapping: sanitizeMapping((item as any)?.columnMapping) });
+    }
+  }
+  if (!out.length && fallbackSheet?.trim()) {
+    out.push({ sheetName: fallbackSheet.trim(), columnMapping: sanitizeMapping(fallbackMapping) });
+  }
+  return out;
+}
