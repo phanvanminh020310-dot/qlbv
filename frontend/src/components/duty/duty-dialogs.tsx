@@ -72,7 +72,7 @@ export function useDutyActions() {
       "Đã đồng ý. Yêu cầu đang chờ Trưởng khoa/Điều phối duyệt",
     ),
     decline: run<{ id: number; note?: string }>((v) => dutyApi.declineRequest(v.id, v.note), "Đã từ chối yêu cầu"),
-    cancel: run<{ id: number }>((v) => dutyApi.cancelRequest(v.id), "Đã huỷ yêu cầu"),
+    cancel: run<{ id: number }>((v) => dutyApi.cancelRequest(v.id), "Đã thu hồi yêu cầu"),
     removeAbsence: run<{ id: number }>((v) => dutyApi.deleteAbsence(v.id), "Đã xoá ghi nhận nghỉ phép"),
   };
 }

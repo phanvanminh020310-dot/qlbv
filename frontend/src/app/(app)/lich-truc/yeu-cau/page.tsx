@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardBody, CardHeader, EmptyState, Skeleton } from "@/components/ui/card";
 import { Tabs } from "@/components/ui/tabs";
+import { confirmAction } from "@/components/ui/confirm-host";
 import { useRealtimeInvalidate } from "@/lib/realtime";
 import { useAuth } from "@/lib/auth";
 import { dutyApi, DUTY_KEYS, fmtDateTime, fmtDm, REQUEST_TYPE_LABEL, weekdayLabel, type RequestRow } from "@/lib/duty";
@@ -121,8 +122,9 @@ export default function YeuCauPage() {
             </Button>
           ) : null}
           {r.actions.canCancel ? (
-            <Button size="sm" variant="ghost" onClick={() => actions.cancel.mutate({ id: r.id })}>
-              Huỷ
+            <Button size="sm" variant="outline" className="border-rose-200 text-rose-700 hover:bg-rose-50" disabled={actions.cancel.isPending}
+              onClick={async () => { if (await confirmAction({ title: "Thu hồi yêu cầu đổi lịch", message: "Thu hồi yêu cầu đang chờ xử lý? Lịch khám giữ nguyên, yêu cầu chuyển sang Đã hủy và vẫn lưu trong lịch sử.", confirmText: "Thu hồi" })) actions.cancel.mutate({ id: r.id }); }}>
+              Thu hồi yêu cầu
             </Button>
           ) : null}
         </div>

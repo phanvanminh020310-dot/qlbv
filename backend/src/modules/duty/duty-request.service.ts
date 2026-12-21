@@ -354,7 +354,7 @@ export class DutyRequestService {
         await tx
           .update(dutyRequests)
           .set({ status: 'TU_CHOI', responseNote: 'Ca đã thay đổi trước khi phản hồi', targetRespondedAt: new Date(), updatedAt: new Date() })
-          .where(eq(dutyRequests.id, id));
+          .where(and(eq(dutyRequests.id, id), eq(dutyRequests.status, 'CHO_NGUOI_NHAN')));
         return { status: 'TU_CHOI' as const, reason: 'Ca đã thay đổi trước khi phản hồi' };
       }
       const a = await this.checkMove(tx, req.slotId, user.id, { filledDelta: -1, exclude: req.targetSlotId ? [req.targetSlotId] : [] });
@@ -364,14 +364,16 @@ export class DutyRequestService {
         await tx
           .update(dutyRequests)
           .set({ status: 'TU_CHOI', responseNote: `Không còn đủ điều kiện: ${bad}`, targetRespondedAt: new Date(), updatedAt: new Date() })
-          .where(eq(dutyRequests.id, id));
+          .where(and(eq(dutyRequests.id, id), eq(dutyRequests.status, 'CHO_NGUOI_NHAN')));
         return { status: 'TU_CHOI' as const, reason: bad };
       }
       if (period.rules.swapNeedsApproval) {
-        await tx
+        const accepted = await tx
           .update(dutyRequests)
           .set({ status: 'CHO_DUYET', targetRespondedAt: new Date(), updatedAt: new Date() })
-          .where(eq(dutyRequests.id, id));
+          .where(and(eq(dutyRequests.id, id), eq(dutyRequests.status, 'CHO_NGUOI_NHAN')))
+          .returning({ id: dutyRequests.id });
+        if (!accepted.length) throw new ConflictException('Yêu cầu đã thay đổi trạng thái');
         await this.core.log(tx, { periodId: req.periodId, slotId: req.slotId, requestId: id, action: 'REQUEST_ACCEPTED', actorId: user.id, userId: req.requesterId });
         return { status: 'CHO_DUYET' as const, reason: '' };
       }
@@ -423,8 +425,9 @@ export class DutyRequestService {
 
   async cancel(user: AccessContext, id: number) {
     const req = await this.getRequest(id);
-    if (req.requesterId !== user.id) throw new ForbiddenException('Chỉ người tạo yêu cầu mới huỷ được');
-    if (!OPEN_STATUSES.includes(req.status)) throw new ConflictException('Yêu cầu đã được xử lý, không thể huỷ');
+    if (req.requesterId !== user.id) throw new ForbiddenException('Chỉ người tạo yêu cầu mới thu hồi được');
+    if (!OPEN_STATUSES.includes(req.status)) throw new ConflictException('Yêu cầu đã được xử lý, không thể thu hồi');
+    const wasPendingApproval = req.status === 'CHO_DUYET';
     const cancelled = await this.db.db
       .update(dutyRequests)
       .set({ status: 'HUY', resolvedAt: new Date(), updatedAt: new Date() })
@@ -432,8 +435,17 @@ export class DutyRequestService {
       .returning({ id: dutyRequests.id });
     if (!cancelled.length) throw new ConflictException('Yêu cầu đã thay đổi trạng thái');
     await this.core.log(this.db.db, { periodId: req.periodId, slotId: req.slotId, requestId: id, action: 'REQUEST_CANCELLED', actorId: user.id });
-    if (req.targetUserId) {
-      this.core.notifyAfterCommit([req.targetUserId], { title: 'Đề nghị đổi ca đã được huỷ', body: `${user.fullName} đã huỷ đề nghị.`, level: 'INFO', link: '/lich-truc/cua-toi', module: 'DUTY', entityId: String(id) });
+    const recipients = new Set<number>();
+    if (req.targetUserId && req.targetUserId !== user.id) recipients.add(req.targetUserId);
+    if (req.replacementUserId && req.replacementUserId !== user.id) recipients.add(req.replacementUserId);
+    if (wasPendingApproval) {
+      const approverPerms = req.type === 'NGOAI_LE' ? ['duty.exception.resolve'] : ['duty.swap.approve', 'duty.manage-all'];
+      for (const holderId of await this.core.holderIds(approverPerms)) {
+        if (holderId !== user.id) recipients.add(holderId);
+      }
+    }
+    if (recipients.size) {
+      this.core.notifyAfterCommit([...recipients], { title: 'Yêu cầu đổi lịch khám đã được thu hồi', body: `${user.fullName} đã thu hồi yêu cầu đang chờ xử lý. Lịch khám giữ nguyên.`, level: 'INFO', link: '/lich-truc/yeu-cau', module: 'DUTY', entityId: String(id) });
     }
     this.core.emit('request', req.periodId);
     return { ok: true };

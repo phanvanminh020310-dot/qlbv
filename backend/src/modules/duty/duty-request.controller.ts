@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Audit, CurrentUser, RequirePermissions } from '../../common/decorators';
+import { Audit, AuthenticatedOnly, CurrentUser, RequirePermissions } from '../../common/decorators';
 import type { AccessContext } from '../../common/types/access-context';
 import { DepartmentChangeRequestDto, OverrideDto, RequestCreateDto, RequestQueryDto, RequestRespondDto } from './duty.dto';
 import { DutyRequestService } from './duty-request.service';
@@ -33,22 +33,22 @@ export class DutyRequestController {
   }
 
   @Post('requests/:id/accept')
-  @RequirePermissions('duty.register')
+  @AuthenticatedOnly() // quyền theo chủ sở hữu trong service: người tạo/người được đề nghị, bất kể vai trò tạo yêu cầu
   @Audit({ module: 'DUTY', action: 'ACCEPT', entity: 'duty_request', description: 'Đồng ý nhận/đổi ca' })
   accept(@CurrentUser() user: AccessContext, @Param('id', ParseIntPipe) id: number) {
     return this.service.accept(user, id);
   }
 
   @Post('requests/:id/decline')
-  @RequirePermissions('duty.register')
+  @AuthenticatedOnly() // quyền theo chủ sở hữu trong service: người tạo/người được đề nghị, bất kể vai trò tạo yêu cầu
   @Audit({ module: 'DUTY', action: 'DECLINE', entity: 'duty_request', description: 'Từ chối nhận/đổi ca' })
   decline(@CurrentUser() user: AccessContext, @Param('id', ParseIntPipe) id: number, @Body() dto: RequestRespondDto) {
     return this.service.decline(user, id, dto ?? {});
   }
 
   @Post('requests/:id/cancel')
-  @RequirePermissions('duty.register')
-  @Audit({ module: 'DUTY', action: 'CANCEL', entity: 'duty_request', description: 'Huỷ yêu cầu ca khám' })
+  @AuthenticatedOnly() // quyền theo chủ sở hữu trong service: người tạo/người được đề nghị, bất kể vai trò tạo yêu cầu
+  @Audit({ module: 'DUTY', action: 'CANCEL', entity: 'duty_request', description: 'Thu hồi yêu cầu ca khám đang chờ' })
   cancel(@CurrentUser() user: AccessContext, @Param('id', ParseIntPipe) id: number) {
     return this.service.cancel(user, id);
   }
