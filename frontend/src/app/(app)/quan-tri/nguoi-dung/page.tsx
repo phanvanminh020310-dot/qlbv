@@ -13,6 +13,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   UserPlus,
+  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -23,6 +24,7 @@ import { BiometricEnrollDialog } from '@/components/users/biometric-enroll-dialo
 import { Badge, Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
+import { SearchSelect } from '@/components/ui/search-select';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cn, formatDateTime } from '@/lib/utils';
@@ -74,8 +76,11 @@ interface EffectivePermissions {
   roles: { code: string; name: string; color?: string; dataScope: string }[];
   dataScope: string;
   departmentIds: number[];
-  permissions: { code: string; name: string; module: string; fromRoles?: string[] }[];
-  permissionCount: number;
+  permissions: { code: string; name: string; module: string; fromRoles?: string[]; effective?: boolean; sources?: unknown[] }[];
+  /** Dạng mới của backend có thể gom quyền theo nhóm/phân hệ thay vì mảng phẳng */
+  groups?: { module?: string; key?: string; permissions?: EffectivePermissions['permissions'] }[];
+  permissionCount?: number;
+  effectiveCount?: number;
 }
 
 const SCOPE_LABEL: Record<string, string> = {
@@ -167,6 +172,10 @@ export default function UsersPage() {
   const [biometricTarget, setBiometricTarget] = useState<Record<string, unknown> | null>(null);
   const [tempPassword, setTempPassword] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  // Lọc danh sách theo khoa / chức vụ kiêm nhiệm / chức danh chuyên môn (lọc phía máy chủ)
+  const [filterDepartmentId, setFilterDepartmentId] = useState('');
+  const [filterManagementPositionId, setFilterManagementPositionId] = useState('');
+  const [filterJobTitleId, setFilterJobTitleId] = useState('');
 
   const rolesQuery = useQuery({
     queryKey: ['roles-all'],
@@ -225,6 +234,35 @@ export default function UsersPage() {
   const employeeTypes = employeeTypesQuery.data;
   const userOptionsLoading = jobTitlesQuery.isLoading || managementPositionsQuery.isLoading || employeeTypesQuery.isLoading || departmentsQuery.isLoading;
   const userOptionsError = jobTitlesQuery.isError || managementPositionsQuery.isError || employeeTypesQuery.isError || departmentsQuery.isError;
+
+  /** Tham số lọc gửi máy chủ: GET /users?departmentId=&managementPositionId=&jobTitleId=&q=&page=&pageSize= */
+  const userFilterParams = useMemo(
+    () => ({
+      departmentId: filterDepartmentId || undefined,
+      managementPositionId: filterManagementPositionId || undefined,
+      jobTitleId: filterJobTitleId || undefined,
+    }),
+    [filterDepartmentId, filterManagementPositionId, filterJobTitleId],
+  );
+
+  /** Các điều kiện lọc đang bật — hiện thành thẻ để biết rõ đang lọc gì, bấm × để bỏ từng điều kiện */
+  const activeUserFilters = [
+    filterDepartmentId
+      ? { key: 'department', label: `Khoa: ${(departments ?? []).find((d) => String(d.id) === filterDepartmentId)?.name ?? filterDepartmentId}`, clear: () => setFilterDepartmentId('') }
+      : null,
+    filterManagementPositionId
+      ? { key: 'position', label: `Chức vụ kiêm nhiệm: ${(managementPositions ?? []).find((p) => String(p.id) === filterManagementPositionId)?.name ?? filterManagementPositionId}`, clear: () => setFilterManagementPositionId('') }
+      : null,
+    filterJobTitleId
+      ? { key: 'title', label: `Chức danh: ${(jobTitles ?? []).find((t) => String(t.id) === filterJobTitleId)?.name ?? filterJobTitleId}`, clear: () => setFilterJobTitleId('') }
+      : null,
+  ].filter((f): f is NonNullable<typeof f> => !!f);
+
+  const clearUserFilters = () => {
+    setFilterDepartmentId('');
+    setFilterManagementPositionId('');
+    setFilterJobTitleId('');
+  };
 
   const fields: CrudField[] = [
     { name: 'manv', label: 'MANV', required: true, placeholder: 'bsng', help: 'Mã nhân viên liên thông. Dữ liệu cũ được lấy từ 4 ký tự đầu tên đăng nhập.' },
@@ -327,7 +365,11 @@ export default function UsersPage() {
   const permsByModule = useMemo(() => {
     const map = new Map<string, EffectivePermissions['permissions']>();
     const kw = permKeyword.trim().toLowerCase();
-    for (const p of effective.data?.permissions ?? []) {
+    const flat = effective.data?.permissions?.length
+      ? effective.data.permissions
+      : (effective.data?.groups ?? []).flatMap((g) => (g.permissions ?? []).map((p) => ({ ...p, module: p.module ?? g.module ?? g.key ?? '' })));
+    for (const p of flat) {
+      if (p.effective === false) continue; // dạng mới trả cả danh mục — chỉ hiện quyền đang có
       if (kw && !`${p.name} ${p.code}`.toLowerCase().includes(kw)) continue;
       const list = map.get(p.module) ?? [];
       list.push(p);
@@ -364,7 +406,75 @@ export default function UsersPage() {
         title="Danh sách nhân sự"
         description="Tra cứu nhanh, quản lý vai trò và bảo mật tài khoản trong một nơi."
         endpoint="/users"
-        filterResource="users"
+        fixedParams={userFilterParams}
+        resetPageKey={`${filterDepartmentId}|${filterManagementPositionId}|${filterJobTitleId}`}
+        liveSearch
+        filterBar={
+          <div className="space-y-2.5">
+            <div className="grid gap-2.5 sm:grid-cols-3">
+              <div className="space-y-1">
+                <label htmlFor="filter-department" className="text-[11px] font-medium text-[var(--muted-foreground)]">Khoa công tác</label>
+                <SearchSelect
+                  id="filter-department"
+                  value={filterDepartmentId}
+                  onChange={setFilterDepartmentId}
+                  placeholder="Tất cả các khoa"
+                  searchPlaceholder="Gõ tìm khoa (không dấu cũng được)…"
+                  options={(departments ?? []).map((d) => ({ value: String(d.id), label: d.name, hint: d.code }))}
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="filter-position" className="text-[11px] font-medium text-[var(--muted-foreground)]">Chức vụ kiêm nhiệm</label>
+                <SearchSelect
+                  id="filter-position"
+                  value={filterManagementPositionId}
+                  onChange={setFilterManagementPositionId}
+                  placeholder="Tất cả chức vụ"
+                  searchPlaceholder="Gõ tìm chức vụ…"
+                  options={(managementPositions ?? []).map((p) => ({ value: String(p.id), label: p.name }))}
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="filter-title" className="text-[11px] font-medium text-[var(--muted-foreground)]">Chức danh chuyên môn</label>
+                <SearchSelect
+                  id="filter-title"
+                  value={filterJobTitleId}
+                  onChange={setFilterJobTitleId}
+                  placeholder="Tất cả chức danh"
+                  searchPlaceholder="Gõ tìm chức danh…"
+                  options={(jobTitles ?? []).map((t) => ({ value: String(t.id), label: t.name }))}
+                />
+              </div>
+            </div>
+            {activeUserFilters.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="font-medium text-[var(--muted-foreground)]">Đang lọc:</span>
+                {activeUserFilters.map((f) => (
+                  <span key={f.key} className="inline-flex items-center gap-1 rounded-full border border-[var(--primary)]/40 bg-[var(--primary-lt)] py-0.5 pl-2.5 pr-1 font-medium text-[var(--accent-foreground)]">
+                    {f.label}
+                    <button
+                      type="button"
+                      aria-label={`Bỏ lọc ${f.label}`}
+                      title="Bỏ điều kiện lọc này"
+                      className="rounded-full p-0.5 hover:bg-[var(--card)] hover:text-red-600"
+                      onClick={f.clear}
+                    >
+                      <X className="size-3" />
+                    </button>
+                  </span>
+                ))}
+                <button type="button" className="ml-1 font-medium text-[var(--accent-foreground)] hover:underline" onClick={clearUserFilters}>
+                  Xóa tất cả lọc
+                </button>
+                <span className="text-[var(--muted-foreground)]">(kết hợp với ô tìm kiếm chữ ở trên)</span>
+              </div>
+            ) : (
+              <p className="text-[11px] text-[var(--muted-foreground)]">
+                Chọn khoa, chức vụ kiêm nhiệm hoặc chức danh để lọc danh sách; gõ vào ô tìm kiếm để tìm thêm theo tên, MANV, tài khoản.
+              </p>
+            )}
+          </div>
+        }
         fields={fields}
         createLabel="Thêm người dùng"
         searchPlaceholder="Tìm theo tên, MANV, tài khoản, chức danh…"
@@ -693,7 +803,7 @@ export default function UsersPage() {
               <Card className="p-3">
                 <div className="text-[11px] uppercase text-[var(--muted-foreground)]">Tổng quyền</div>
                 <div className="mt-1 text-2xl font-bold text-[var(--accent-foreground)]">
-                  {effective.data.isSuperAdmin ? 'Mọi quyền' : effective.data.permissionCount}
+                  {effective.data.isSuperAdmin ? 'Mọi quyền' : (effective.data.effectiveCount ?? effective.data.permissionCount ?? '—')}
                 </div>
               </Card>
             </div>

@@ -3,7 +3,7 @@
 import { SearchSelect, SearchableSelect } from '@/components/ui/search-select';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Badge, Card, EmptyState, Skeleton } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -79,6 +79,12 @@ interface CrudTableProps {
   pageSize?: number;
   /** Tắt chế độ sắp xếp bằng cách bấm tiêu đề cột (mặc định: bật) */
   sortEnabled?: boolean;
+  /** Thanh lọc riêng của trang (ô chọn khoa/chức vụ…) hiện ngay dưới tiêu đề bảng */
+  filterBar?: ReactNode;
+  /** Đổi giá trị này (khi bộ lọc ngoài thay đổi) → bảng tự về trang 1 */
+  resetPageKey?: string | number;
+  /** Gõ tới đâu tìm tới đó (debounce 400ms) thay vì phải bấm Enter */
+  liveSearch?: boolean;
 }
 
 /**
@@ -107,6 +113,9 @@ export function CrudTable({
   toolbar,
   pageSize = 15,
   sortEnabled = true,
+  filterBar,
+  resetPageKey,
+  liveSearch = false,
 }: CrudTableProps) {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
@@ -138,6 +147,23 @@ export function CrudTable({
     }
     return p.toString();
   }, [page, pageSize, search, fixedParams, deepFilters, sort]);
+
+  // Bộ lọc ngoài bảng (khoa/chức vụ…) đổi → về trang 1, tránh đứng ở trang trống
+  useEffect(() => {
+    if (resetPageKey !== undefined) setPage(1);
+  }, [resetPageKey]);
+
+  // Tìm trực tiếp khi gõ (chỉ khi trang bật liveSearch)
+  useEffect(() => {
+    if (!liveSearch) return;
+    const next = keyword.trim();
+    if (next === search) return;
+    const timer = setTimeout(() => {
+      setPage(1);
+      setSearch(next);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [keyword, liveSearch, search]);
 
   const queryKey = [endpoint, params];
   const { data, isLoading, isFetching, isError, refetch } = useQuery({
@@ -331,6 +357,10 @@ export function CrudTable({
           ) : null}
         </div>
       </div>
+
+      {filterBar ? (
+        <div className="border-b border-[var(--border-light)] bg-[var(--muted)]/60 px-4 py-3">{filterBar}</div>
+      ) : null}
 
       {filterResource ? (
         <div className="border-b border-[var(--border-light)] bg-[var(--muted)] px-4 py-3">

@@ -16,6 +16,7 @@ import { Audit, CurrentUser, RequirePermissions, AuthenticatedOnly } from '../..
 import type { AccessContext } from '../../common/types/access-context';
 import { AdvancedQueryDto } from '../../common/dto/query.dto';
 import { CreateRoleDto, RolesService, UpdateRoleDto } from './roles.service';
+import { PermissionCopyDto } from '../users/dto/user.dto';
 
 class SetPermissionsDto {
   @IsArray()
@@ -86,7 +87,28 @@ export class RolesController {
 
   @Get('users/options')
   @RequirePermissions('role.view')
-  userOptions(@Query('q') q?: string) { return this.service.userOptions(q ?? ''); }
+  @ApiOperation({ summary: 'Tìm tài khoản cho thẻ Quyền theo tài khoản theo tên/tài khoản/MANV/khoa/chức danh (toàn bộ tài khoản, mặc định tối đa 500, trần 1000)' })
+  userOptions(@Query('q') q?: string, @Query('limit') limit?: string) {
+    return this.service.userOptions(q ?? '', limit ? Number(limit) : undefined);
+  }
+
+  @Get('users/:userId/permission-copy-preview')
+  @RequirePermissions('role.view')
+  @ApiOperation({ summary: 'Xem trước diff sao chép quyền hiệu lực từ tài khoản nguồn (sourceUserId)' })
+  permissionCopyPreview(
+    @Param('userId', ParseIntPipe) userId: number,
+    @Query('sourceUserId') sourceUserId: string,
+    @CurrentUser() actor: AccessContext,
+  ) { return this.service.permissionCopyPreview(userId, Number(sourceUserId), actor); }
+
+  @Post('users/:userId/permission-copy')
+  @RequirePermissions('role.update')
+  @ApiOperation({ summary: 'Dán quyền: đồng bộ quyền hiệu lực theo tài khoản nguồn bằng ngoại lệ cấp/thu (không đổi vai trò), bắt buộc lý do' })
+  permissionCopy(
+    @Param('userId', ParseIntPipe) userId: number,
+    @Body() dto: PermissionCopyDto,
+    @CurrentUser() actor: AccessContext,
+  ) { return this.service.applyPermissionCopy(userId, dto, actor); }
 
   @Get('users/:userId/effective')
   @RequirePermissions('role.view')

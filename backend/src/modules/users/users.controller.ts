@@ -20,6 +20,7 @@ import type { AccessContext } from '../../common/types/access-context';
 import {
   CreateUserDto,
   ImportUsersDto,
+  PermissionCopyDto,
   ResetPasswordDto,
   SetDepartmentScopesDto,
   SetRolesDto,
@@ -28,6 +29,7 @@ import {
 } from './dto/user.dto';
 import { UserImportService } from './user-import.service';
 import { UsersService } from './users.service';
+import { RolesService } from '../roles/roles.service';
 
 @ApiTags('Người dùng')
 @ApiBearerAuth()
@@ -36,6 +38,7 @@ export class UsersController {
   constructor(
     private readonly service: UsersService,
     private readonly importer: UserImportService,
+    private readonly roles: RolesService,
   ) {}
 
   @Get()
@@ -43,6 +46,35 @@ export class UsersController {
   @ApiOperation({ summary: 'Danh sách người dùng (lọc nâng cao + phân trang)' })
   list(@Query() query: UserQueryDto) {
     return this.service.list(query);
+  }
+
+  @Get('options')
+  @RequirePermissions('user.view')
+  @ApiOperation({ summary: 'Tìm tài khoản gọn cho ô chọn theo tên/tài khoản/MANV/khoa/chức danh (toàn bộ tài khoản, mặc định tối đa 500)' })
+  options(@Query('q') q?: string, @Query('limit') limit?: string) {
+    return this.service.options(q ?? '', limit ? Number(limit) : undefined);
+  }
+
+  @Get(':id/permission-copy-preview')
+  @RequirePermissions('role.view')
+  @ApiOperation({ summary: 'Xem trước diff sao chép quyền hiệu lực từ tài khoản nguồn (sourceUserId) sang tài khoản này' })
+  permissionCopyPreview(
+    @Param('id', ParseIntPipe) id: number,
+    @Query('sourceUserId') sourceUserId: string,
+    @CurrentUser() actor: AccessContext,
+  ) {
+    return this.roles.permissionCopyPreview(id, Number(sourceUserId), actor);
+  }
+
+  @Post(':id/permission-copy')
+  @RequirePermissions('role.update')
+  @ApiOperation({ summary: 'Dán quyền: đồng bộ quyền hiệu lực theo tài khoản nguồn bằng ngoại lệ cấp/thu (không đổi vai trò), bắt buộc lý do' })
+  permissionCopy(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: PermissionCopyDto,
+    @CurrentUser() actor: AccessContext,
+  ) {
+    return this.roles.applyPermissionCopy(id, dto, actor);
   }
 
   @Get('stats')

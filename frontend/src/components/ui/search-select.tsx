@@ -39,6 +39,13 @@ type BaseProps = {
   'aria-label'?: string;
   /** Không cho chọn rỗng (ẩn nút xoá) */
   required?: boolean;
+  /**
+   * Tìm phía máy chủ: mỗi lần gõ sẽ gọi hàm này (bên gọi tự debounce rồi nạp lại `options`).
+   * Khi có hàm này, component KHÔNG lọc lại phía trình duyệt — danh sách máy chủ trả về hiện nguyên.
+   */
+  onQueryChange?: (query: string) => void;
+  /** Đang chờ máy chủ trả kết quả tìm kiếm */
+  loading?: boolean;
 };
 type SingleProps = BaseProps & { multiple?: false; value: string; onChange: (value: string) => void };
 type MultiProps = BaseProps & { multiple: true; value: string[]; onChange: (value: string[]) => void };
@@ -48,7 +55,7 @@ type MultiProps = BaseProps & { multiple: true; value: string[]; onChange: (valu
  * Gõ không dấu vẫn tìm được; ↑ ↓ Enter để chọn, Esc để đóng. Danh sách nổi trên cả hộp thoại.
  */
 export function SearchSelect(props: SingleProps | MultiProps) {
-  const { options, placeholder = '— Chọn —', searchPlaceholder = 'Gõ để tìm…', disabled, className, id, required } = props;
+  const { options, placeholder = '— Chọn —', searchPlaceholder = 'Gõ để tìm…', disabled, className, id, required, onQueryChange, loading } = props;
   const multiple = props.multiple === true;
   const selected = React.useMemo(() => new Set(multiple ? (props.value as string[]) : props.value ? [props.value as string] : []), [multiple, props.value]);
   const [open, setOpen] = React.useState(false);
@@ -59,7 +66,10 @@ export function SearchSelect(props: SingleProps | MultiProps) {
   const panel = React.useRef<HTMLDivElement>(null);
   const listRef = React.useRef<HTMLDivElement>(null);
 
-  const filtered = React.useMemo(() => filterOptions(options, q), [options, q]);
+  const filtered = React.useMemo(
+    () => (onQueryChange ? options : filterOptions(options, q)),
+    [options, q, onQueryChange],
+  );
   const shown = filtered.slice(0, MAX_RENDER);
   const byValue = React.useMemo(() => new Map(options.map((o) => [o.value, o])), [options]);
 
@@ -199,12 +209,17 @@ export function SearchSelect(props: SingleProps | MultiProps) {
                 <input
                   autoFocus
                   value={q}
-                  onChange={(e) => setQ(e.target.value)}
+                  onChange={(e) => {
+                    setQ(e.target.value);
+                    onQueryChange?.(e.target.value);
+                  }}
                   placeholder={searchPlaceholder}
                   className="h-8 min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-[var(--text-disabled)]"
                   aria-label="Tìm kiếm"
                 />
-                <span className="shrink-0 text-[11px] text-[var(--muted-foreground)]">{filtered.length}</span>
+                <span className="shrink-0 text-[11px] text-[var(--muted-foreground)]">
+                  {loading ? 'Đang tìm…' : filtered.length}
+                </span>
               </div>
               {multiple ? (
                 <div className="flex gap-3 border-b px-3 py-1 text-[11px]">
@@ -215,7 +230,7 @@ export function SearchSelect(props: SingleProps | MultiProps) {
                 </div>
               ) : null}
               <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto py-1">
-                {shown.length === 0 ? <div className="px-3 py-3 text-center text-sm text-[var(--muted-foreground)]">Không tìm thấy</div> : null}
+                {shown.length === 0 ? <div className="px-3 py-3 text-center text-sm text-[var(--muted-foreground)]">{loading ? 'Đang tìm trên máy chủ…' : 'Không tìm thấy'}</div> : null}
                 {shown.map((o, i) => {
                   const on = selected.has(o.value);
                   return (

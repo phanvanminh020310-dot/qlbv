@@ -14,12 +14,15 @@ import {
 } from '@nestjs/common';
 import { and, asc, desc, eq, gt, ilike, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { DbService } from '../../db/db.service';
-import { auditLogs, departments, permissions, rolePermissions, roles, userPermissionOverrides, userRoles, users } from '../../db/schema';
+import { auditLogs, permissions, rolePermissions, roles, userPermissionOverrides, userRoles, users } from '../../db/schema';
 import { buildPage, type AdvancedQueryDto, type Paginated, parseFilters } from '../../common/dto/query.dto';
 import { SUPER_ADMIN_ROLE, type AccessContext } from '../../common/types/access-context';
 import { pushFilters, type FilterTarget } from '../../common/filters/apply-filter';
 import { CacheService } from '../../infra/cache/cache.service';
 import { AuthService } from '../auth/auth.service';
+import { loadEffectivePermissionState, type EffectivePermissionEntry } from './effective-permissions';
+import { searchUserOptions } from '../../common/user-options';
+import type { Executor } from '../../db/db.service';
 
 export interface CreateRoleDto {
   code: string;
@@ -334,8 +337,8 @@ export class RolesService {
     };
   }
 
-  private async audit(actor: AccessContext | undefined, action: string, entity: string, entityId: string, description: string, before?: unknown, after?: unknown) {
-    await this.db.db.insert(auditLogs).values({
+  private async audit(actor: AccessContext | undefined, action: string, entity: string, entityId: string, description: string, before?: unknown, after?: unknown, executor: Executor = this.db.db) {
+    await executor.insert(auditLogs).values({
       userId: actor?.id ?? null, username: actor?.username ?? '', fullName: actor?.fullName ?? '',
       action, module: 'ADMIN', entity, entityId, description,
       beforeData: (before ?? null) as never, afterData: (after ?? null) as never,
@@ -343,48 +346,165 @@ export class RolesService {
     }).catch(() => undefined);
   }
 
-  /** Quyền hiệu lực cuối cùng của một tài khoản + nguồn từng quyền (vai trò/ngoại lệ). */
+  /** Quyền hiệu lực cuối cùng của một tài khoản + nguồn từng quyền (vai trò/ngoại lệ), nhóm theo phân hệ. */
   async effectivePermissions(userId: number) {
-    const [user] = await this.db.db.select({ id: users.id, username: users.username, fullName: users.fullName, title: users.title, departmentId: users.departmentId, active: users.active })
-      .from(users).where(and(eq(users.id, userId), isNull(users.deletedAt))).limit(1);
-    if (!user) throw new NotFoundException('Không tìm thấy tài khoản');
-    const deptName = user.departmentId
-      ? (await this.db.db.select({ name: departments.name }).from(departments).where(eq(departments.id, user.departmentId)).limit(1))[0]?.name ?? ''
-      : '';
-    const roleRows = await this.db.db.select({ id: roles.id, code: roles.code, name: roles.name, dataScope: roles.dataScope, color: roles.color })
-      .from(userRoles).innerJoin(roles, eq(roles.id, userRoles.roleId))
-      .where(and(eq(userRoles.userId, userId), eq(roles.active, true))).orderBy(asc(roles.priority));
-    const isSuper = roleRows.some((r) => r.code === SUPER_ADMIN_ROLE);
-    const catalog = await this.db.db.select().from(permissions).orderBy(asc(permissions.module), asc(permissions.sortOrder), asc(permissions.code));
-    const sources = new Map<string, string[]>();
-    if (isSuper) for (const p of catalog) sources.set(p.code, ['SUPER_ADMIN']);
-    else if (roleRows.length) {
-      const links = await this.db.db.select({ code: permissions.code, roleCode: roles.code })
-        .from(rolePermissions).innerJoin(permissions, eq(permissions.id, rolePermissions.permissionId))
-        .innerJoin(roles, eq(roles.id, rolePermissions.roleId))
-        .where(inArray(rolePermissions.roleId, roleRows.map((r) => r.id)));
-      for (const l of links) sources.set(l.code, [...(sources.get(l.code) ?? []), l.roleCode]);
+    return loadEffectivePermissionState(this.db.db, userId);
+  }
+
+  /**
+   * Kế hoạch sao chép quyền: đồng bộ quyền HIỆU LỰC của người đích theo người nguồn
+   * bằng ngoại lệ GRANT/DENY — không đổi vai trò của người đích.
+   * Quyền đích cần có mà vai trò nền chưa có => GRANT; quyền đích không được có mà
+   * vai trò nền có => DENY; còn lại gỡ ngoại lệ thừa/hết hạn để trạng thái sạch.
+   */
+  private async permissionCopyPlan(targetUserId: number, sourceUserId: number, actor?: AccessContext) {
+    if (!Number.isInteger(sourceUserId) || sourceUserId <= 0 || !Number.isInteger(targetUserId) || targetUserId <= 0) {
+      throw new BadRequestException('Thiếu tài khoản nguồn (sourceUserId) hoặc tài khoản đích hợp lệ');
     }
-    const now = new Date();
-    const overrideRows = await this.db.db.select({
-      id: userPermissionOverrides.id, code: permissions.code, effect: userPermissionOverrides.effect,
-      reason: userPermissionOverrides.reason, expiresAt: userPermissionOverrides.expiresAt,
-      grantedBy: userPermissionOverrides.grantedBy, createdAt: userPermissionOverrides.createdAt, updatedAt: userPermissionOverrides.updatedAt,
-    }).from(userPermissionOverrides).innerJoin(permissions, eq(permissions.id, userPermissionOverrides.permissionId))
-      .where(eq(userPermissionOverrides.userId, userId)).orderBy(asc(permissions.code));
-    const overrides = overrideRows.map((o) => ({ ...o, expired: !!o.expiresAt && o.expiresAt <= now }));
-    const effective = new Set(sources.keys());
-    if (!isSuper) {
-      for (const o of overrides) if (!o.expired && o.effect === 'GRANT') { effective.add(o.code); sources.set(o.code, [...(sources.get(o.code) ?? []), 'NGOẠI LỆ CẤP']); }
-      for (const o of overrides) if (!o.expired && o.effect === 'DENY') { effective.delete(o.code); sources.set(o.code, [...(sources.get(o.code) ?? []), 'NGOẠI LỆ THU HỒI']); }
+    if (targetUserId === sourceUserId) {
+      throw new BadRequestException('Không thể sao chép quyền từ chính mình sang chính mình');
     }
-    const rank = { OWN: 1, DEPT: 2, ALL: 3 } as const;
-    const dataScope = isSuper ? 'ALL' : roleRows.reduce<keyof typeof rank>((a, r) => (rank[r.dataScope] > rank[a] ? r.dataScope : a), 'OWN');
+    const [source, target] = await Promise.all([
+      loadEffectivePermissionState(this.db.db, sourceUserId),
+      loadEffectivePermissionState(this.db.db, targetUserId),
+    ]);
+    if (source.isSuperAdmin) {
+      throw new BadRequestException('Không sao chép quyền từ tài khoản Quản trị tối cao — hãy gán vai trò cụ thể thay vì dán toàn quyền');
+    }
+    if (target.isSuperAdmin) {
+      throw new BadRequestException('Tài khoản đích là Quản trị tối cao, giữ toàn quyền ngầm — không áp ngoại lệ sao chép');
+    }
+    const sourceByCode = new Map(source.permissions.map((p) => [p.code, p]));
+    const brief = (p: EffectivePermissionEntry) => ({
+      code: p.code, name: p.name, module: p.module, group: p.group, action: p.action,
+    });
+    const grant: ReturnType<typeof brief>[] = [];
+    const revoke: ReturnType<typeof brief>[] = [];
+    const unchanged: ReturnType<typeof brief>[] = [];
+    const changes: {
+      code: string; name: string; module: string; action: string;
+      change: 'GRANT' | 'DENY' | 'REMOVE_OVERRIDE';
+      fromEffective: boolean; toEffective: boolean;
+    }[] = [];
+    for (const t of target.permissions) {
+      const desired = sourceByCode.get(t.code)?.effective ?? false;
+      if (desired && !t.effective) grant.push(brief(t));
+      else if (!desired && t.effective) revoke.push(brief(t));
+      else unchanged.push(brief(t));
+      const needed: 'GRANT' | 'DENY' | null = desired && !t.baseEffective ? 'GRANT' : !desired && t.baseEffective ? 'DENY' : null;
+      if (needed === null && t.override) {
+        changes.push({ ...brief(t), change: 'REMOVE_OVERRIDE', fromEffective: t.effective, toEffective: desired });
+      } else if (needed !== null && t.override?.effect !== needed) {
+        changes.push({ ...brief(t), change: needed, fromEffective: t.effective, toEffective: desired });
+      } else if (needed !== null && t.override?.expired) {
+        changes.push({ ...brief(t), change: needed, fromEffective: t.effective, toEffective: desired });
+      }
+    }
+    // Quy tắc hiện có: không cấp quyền vượt quyền người thao tác (GRANT ngoại lệ).
+    // Áp cho mọi quyền sẽ được cấp thêm hiệu lực, kể cả gỡ DENY để vai trò nền có hiệu lực lại.
+    const exceedsActorPermissions = actor && !actor.isSuperAdmin
+      ? grant.map((p) => p.code).filter((code) => !actor.permissions.includes(code))
+      : [];
     return {
-      user: { ...user, departmentName: deptName }, roles: roleRows, dataScope, isSuperAdmin: isSuper,
-      overrides,
-      permissions: catalog.map((p) => ({ ...p, effective: effective.has(p.code), sources: sources.get(p.code) ?? [] })),
-      effectiveCount: effective.size, totalCount: catalog.length,
+      source: source.user,
+      target: target.user,
+      sourceRoles: source.roles,
+      targetRoles: target.roles,
+      grant,
+      revoke,
+      unchanged,
+      changes,
+      counts: {
+        grant: grant.length,
+        revoke: revoke.length,
+        unchanged: unchanged.length,
+        sourceEffective: source.effectiveCount,
+        targetEffective: target.effectiveCount,
+        total: target.totalCount,
+      },
+      exceedsActorPermissions,
+      canApply: exceedsActorPermissions.length === 0,
+    };
+  }
+
+  /** Xem trước diff sao chép quyền (không ghi dữ liệu). */
+  async permissionCopyPreview(targetUserId: number, sourceUserId: number, actor?: AccessContext) {
+    if (!Number.isInteger(sourceUserId) || sourceUserId <= 0) {
+      throw new BadRequestException('Thiếu tài khoản nguồn (sourceUserId)');
+    }
+    return this.permissionCopyPlan(targetUserId, sourceUserId, actor);
+  }
+
+  /**
+   * Áp dụng sao chép/dán quyền: ghi ngoại lệ GRANT/DENY (kèm lý do + thời hạn tuỳ chọn)
+   * và audit trong cùng một giao dịch; vai trò của người đích giữ nguyên.
+   */
+  async applyPermissionCopy(
+    targetUserId: number,
+    dto: { sourceUserId: number; reason: string; expiresAt?: string | null },
+    actor?: AccessContext,
+  ) {
+    const reason = (dto.reason ?? '').trim();
+    if (reason.length < 5) throw new BadRequestException('Sao chép quyền bắt buộc ghi lý do rõ ràng');
+    const expiresAt = dto.expiresAt ? new Date(dto.expiresAt) : null;
+    if (expiresAt && (Number.isNaN(expiresAt.getTime()) || expiresAt <= new Date())) {
+      throw new BadRequestException('Thời hạn ngoại lệ sao chép phải ở tương lai');
+    }
+    const plan = await this.permissionCopyPlan(targetUserId, dto.sourceUserId, actor);
+    if (plan.exceedsActorPermissions.length) {
+      throw new ForbiddenException(
+        `Không thể cấp quyền vượt quyền của chính mình: ${plan.exceedsActorPermissions.join(', ')}`,
+      );
+    }
+    const targetState = await loadEffectivePermissionState(this.db.db, targetUserId);
+    const permIdByCode = new Map(targetState.permissions.map((p) => [p.code, p.id]));
+    const before = targetState.overrides;
+    await this.db.transaction(async (tx) => {
+      for (const change of plan.changes) {
+        const permissionId = permIdByCode.get(change.code);
+        if (!permissionId) continue;
+        if (change.change === 'REMOVE_OVERRIDE') {
+          await tx.delete(userPermissionOverrides).where(and(
+            eq(userPermissionOverrides.userId, targetUserId),
+            eq(userPermissionOverrides.permissionId, permissionId),
+          ));
+        } else {
+          await tx.insert(userPermissionOverrides)
+            .values({ userId: targetUserId, permissionId, effect: change.change, reason, expiresAt, grantedBy: actor?.id ?? null })
+            .onConflictDoUpdate({
+              target: [userPermissionOverrides.userId, userPermissionOverrides.permissionId],
+              set: { effect: change.change, reason, expiresAt, grantedBy: actor?.id ?? null, updatedAt: new Date() },
+            });
+        }
+      }
+      // Ngoại lệ đã đúng hiệu lực cần thiết nhưng lý do/thời hạn cũ: cập nhật theo lần dán này
+      // để toàn bộ ngoại lệ đồng bộ cùng một lý do/thời hạn, dễ truy vết và thu hồi.
+      const changedCodes = new Set(plan.changes.map((c) => c.code));
+      for (const o of targetState.overrides) {
+        if (changedCodes.has(o.code) || o.expired) continue;
+        await tx.update(userPermissionOverrides)
+          .set({ reason, expiresAt, grantedBy: actor?.id ?? null, updatedAt: new Date() })
+          .where(eq(userPermissionOverrides.id, o.id));
+      }
+      await this.audit(actor, 'UPDATE', 'user_permission_override', String(targetUserId),
+        `Dán quyền sao chép từ ${plan.source.username} (${plan.source.fullName}) sang ${plan.target.username} (${plan.target.fullName}): ` +
+        `cấp thêm ${plan.counts.grant}, thu hồi ${plan.counts.revoke}, giữ nguyên ${plan.counts.unchanged}. Lý do: ${reason}`,
+        before,
+        {
+          sourceUserId: dto.sourceUserId, reason, expiresAt,
+          grant: plan.grant.map((p) => p.code), revoke: plan.revoke.map((p) => p.code),
+          changes: plan.changes,
+        },
+        tx);
+    });
+    await this.auth.invalidateUserCache(targetUserId);
+    const effective = await loadEffectivePermissionState(this.db.db, targetUserId);
+    return {
+      message: `Đã dán quyền từ ${plan.source.fullName} sang ${plan.target.fullName}: cấp thêm ${plan.counts.grant}, thu hồi ${plan.counts.revoke}, giữ nguyên ${plan.counts.unchanged}`,
+      ...plan,
+      effectiveCount: effective.effectiveCount,
+      totalCount: effective.totalCount,
+      overrides: effective.overrides,
     };
   }
 
@@ -425,13 +545,13 @@ export class RolesService {
     return this.effectivePermissions(userId);
   }
 
-  /** Danh sách tài khoản gọn cho ô chọn xem quyền hiệu lực. */
-  async userOptions(q = '') {
-    const like = `%${q.trim()}%`;
-    return this.db.db.select({ id: users.id, username: users.username, fullName: users.fullName, title: users.title, departmentId: users.departmentId })
-      .from(users)
-      .where(and(isNull(users.deletedAt), eq(users.active, true), q.trim() ? or(ilike(users.fullName, like), ilike(users.username, like)) : undefined))
-      .orderBy(asc(users.fullName)).limit(50);
+  /**
+   * Danh sách tài khoản gọn cho ô chọn: tìm phía máy chủ trên toàn bộ tài khoản
+   * theo tên/tài khoản/MANV/khoa/chức danh. Mặc định tối đa 500, trần 1000 —
+   * không còn giới hạn cứng 50 làm mất người khi tìm.
+   */
+  async userOptions(q = '', limit?: number) {
+    return searchUserOptions(this.db.db, q, limit);
   }
 
   /** Ma trận vai trò × quyền phục vụ giao diện phân quyền */

@@ -19,8 +19,6 @@ import {
   employeeTypes,
   loginLogs,
   managementPositions,
-  permissions,
-  rolePermissions,
   roles,
   userDepartmentScopes,
   userManagementPositions,
@@ -32,6 +30,8 @@ import { SUPER_ADMIN_ROLE, type AccessContext } from '../../common/types/access-
 import { AuthService } from '../auth/auth.service';
 import { AuditService } from '../audit/audit.service';
 import { DUTY_STAFF_ROLE_CODE, isDoctorTitle } from './duty-staff-role';
+import { escapeLike, searchUserOptions, unaccentIlike } from '../../common/user-options';
+import { loadEffectivePermissionState } from '../roles/effective-permissions';
 import { bangkokToday } from '../duty/duty-rules';
 import type {
   CreateUserDto,
@@ -109,11 +109,40 @@ export class UsersService {
     if (query.departmentIds?.length) {
       where.push(inArray(users.departmentId, query.departmentIds.map(Number)));
     }
+    // Chức danh chuyên môn: users.title lưu TÊN chức danh, danh mục job_titles là nguồn chọn.
+    // Lọc theo id/mã/tên đều đối chiếu tên không phân biệt hoa/thường, phía máy chủ.
+    if (query.jobTitleId !== undefined) {
+      where.push(sql`lower(btrim("users"."title")) = (select lower(btrim(jt.name)) from job_titles jt where jt.id = ${query.jobTitleId})`);
+    }
+    const jobTitleKeyword = (query.jobTitle ?? query.title)?.trim();
+    if (jobTitleKeyword) {
+      where.push(sql`(
+        lower(btrim("users"."title")) = lower(${jobTitleKeyword})
+        or lower(btrim("users"."title")) = (
+          select lower(btrim(jt.name)) from job_titles jt
+          where lower(jt.code) = lower(${jobTitleKeyword}) or lower(btrim(jt.name)) = lower(${jobTitleKeyword})
+          limit 1
+        )
+      )`);
+    }
+    // Chức vụ quản lý/kiêm nhiệm: bảng nối user_management_positions (một người nhiều chức vụ).
+    const managementPositionIds = [
+      ...(query.managementPositionId !== undefined ? [query.managementPositionId] : []),
+      ...(query.managementPositionIds ?? []),
+    ];
+    if (managementPositionIds.length) {
+      const sub = this.db.db
+        .select({ userId: userManagementPositions.userId })
+        .from(userManagementPositions)
+        .where(inArray(userManagementPositions.managementPositionId, managementPositionIds));
+      where.push(inArray(users.id, sub));
+    }
     if (query.q?.trim()) {
-      const like = `%${query.q.trim()}%`;
+      const like = `%${escapeLike(query.q.trim())}%`;
       where.push(
         or(
           ilike(users.fullName, like),
+          unaccentIlike(users.fullName, query.q),
           ilike(users.manv, like),
           ilike(users.username, like),
           ilike(users.title, like),
@@ -121,6 +150,8 @@ export class UsersService {
           ilike(employeeTypeNameExpr, like),
           ilike(users.email, like),
           ilike(users.phone, like),
+          sql`exists (select 1 from departments d where d.id = "users"."department_id" and d.name ilike ${like})`,
+          sql`exists (select 1 from departments d where d.id = "users"."department_id" and ${unaccentIlike(sql.raw('d.name'), query.q)})`,
         ) as SQL,
       );
     }
@@ -149,6 +180,9 @@ export class UsersService {
         username: users.username,
         fullName: users.fullName,
         title: users.title,
+        jobTitle: users.title,
+        jobTitleId: sql<number | null>`(select jt.id from job_titles jt where lower(btrim(jt.name)) = lower(btrim("users"."title")) limit 1)`,
+        employeeCode: users.manv,
         managementPosition: users.managementPosition,
         employeeTypeId: users.employeeTypeId,
         employeeTypeName: employeeTypeNameExpr,
@@ -210,6 +244,15 @@ export class UsersService {
     });
 
     return buildPage(items, countRow?.total ?? 0, query.page, query.pageSize);
+  }
+
+  /**
+   * Tìm tài khoản gọn cho ô chọn (Quyền theo tài khoản, sao chép quyền):
+   * tìm phía máy chủ trên toàn bộ tài khoản theo tên/tài khoản/MANV/khoa/chức danh.
+   * Mặc định tối đa 500, trần 1000 — không giới hạn cứng 50.
+   */
+  async options(q = '', limit?: number) {
+    return searchUserOptions(this.db.db, q, limit);
   }
 
   async findOne(id: number) {
@@ -731,61 +774,33 @@ export class UsersService {
   }
 
   /**
-   * Quyền hiệu lực của một người dùng: hợp nhất quyền từ mọi vai trò + phạm vi dữ liệu
-   * + danh sách khoa được phép — dùng cho màn hình xem nhanh "người này được làm gì".
+   * Quyền hiệu lực của một người dùng — cùng nguồn sự thật với /roles/users/:id/effective
+   * (vai trò nền + ngoại lệ GRANT/DENY). Giữ tương thích ngược:
+   * - `permissions`: chỉ quyền ĐANG hiệu lực (trước đây thiếu ngoại lệ, nay đã đúng),
+   *   Quản trị tối cao vẫn là [{ code: '*' }] và permissionCount = -1 như cũ.
+   * - Bổ sung `allPermissions` (toàn bộ danh mục + effective + nguồn từng quyền),
+   *   `groups` theo phân hệ, `overrides`, `effectiveCount`, `totalCount`
+   *   để dựng bảng tích Cho phép/Xem/Thêm/Sửa/Xóa theo nhóm.
    */
   async effectivePermissions(id: number) {
-    const [u] = await this.db.db
-      .select({ id: users.id, username: users.username, fullName: users.fullName })
-      .from(users)
-      .where(and(eq(users.id, id), isNull(users.deletedAt)))
-      .limit(1);
-    if (!u) throw new NotFoundException('Không tìm thấy người dùng');
+    const state = await loadEffectivePermissionState(this.db.db, id);
     const ctx = await this.auth.buildSystemContext(id, 'effective-view');
-    const roleList = await this.db.db
-      .select({
-        code: roles.code,
-        name: roles.name,
-        color: roles.color,
-        dataScope: roles.dataScope,
-      })
-      .from(userRoles)
-      .innerJoin(roles, eq(roles.id, userRoles.roleId))
-      .where(eq(userRoles.userId, id))
-      .orderBy(asc(roles.priority));
-    const permRows = await this.db.db
-      .select({ code: permissions.code, name: permissions.name, module: permissions.module })
-      .from(userRoles)
-      .innerJoin(rolePermissions, eq(rolePermissions.roleId, userRoles.roleId))
-      .innerJoin(permissions, eq(permissions.id, rolePermissions.permissionId))
-      .where(eq(userRoles.userId, id))
-      .orderBy(asc(permissions.module), asc(permissions.code));
-    // roles nào đóng góp quyền nào — để xem nguồn gốc từng quyền
-    const roleCodesByPerm = await this.db.db
-      .select({ permissionCode: permissions.code, roleCode: roles.code })
-      .from(userRoles)
-      .innerJoin(rolePermissions, eq(rolePermissions.roleId, userRoles.roleId))
-      .innerJoin(permissions, eq(permissions.id, rolePermissions.permissionId))
-      .innerJoin(roles, eq(roles.id, userRoles.roleId))
-      .where(eq(userRoles.userId, id));
-    const sourceOf = new Map<string, string[]>();
-    for (const r of roleCodesByPerm) {
-      const list = sourceOf.get(r.permissionCode) ?? [];
-      list.push(r.roleCode);
-      sourceOf.set(r.permissionCode, list);
-    }
-    const seen = new Set<string>();
-    const perms = permRows.filter((x) => (seen.has(x.code) ? false : (seen.add(x.code), true)));
+    const effectiveOnly = state.permissions.filter((p) => p.effective);
     return {
-      user: u,
-      isSuperAdmin: ctx?.isSuperAdmin ?? false,
-      roles: roleList,
-      dataScope: ctx?.dataScope ?? 'OWN',
+      user: state.user,
+      isSuperAdmin: state.isSuperAdmin,
+      roles: state.roles,
+      dataScope: ctx?.dataScope ?? state.dataScope,
       departmentIds: ctx?.departmentIds ?? [],
-      permissions: ctx?.isSuperAdmin
-        ? [{ code: '*', name: 'Toàn bộ quyền (Quản trị tối cao)', module: '*' }]
-        : perms.map((x) => ({ ...x, fromRoles: sourceOf.get(x.code) ?? [] })),
-      permissionCount: ctx?.isSuperAdmin ? -1 : perms.length,
+      permissions: state.isSuperAdmin
+        ? [{ code: '*', name: 'Toàn bộ quyền (Quản trị tối cao)', module: '*', group: '*', action: '*', effective: true, fromRoles: [], sources: ['SUPER_ADMIN'], sourceTypes: ['SUPER_ADMIN'], override: null }]
+        : effectiveOnly,
+      permissionCount: state.isSuperAdmin ? -1 : effectiveOnly.length,
+      allPermissions: state.permissions,
+      groups: state.groups,
+      overrides: state.overrides,
+      effectiveCount: state.effectiveCount,
+      totalCount: state.totalCount,
     };
   }
 

@@ -26,6 +26,8 @@ const emptyToUndefined = ({ value }: { value: unknown }) => {
   return v === '' ? undefined : v;
 };
 /** Ô chọn khoa để trống → bỏ khoa (null) */
+const emptyToUndefinedNumber = ({ value }: { value: unknown }) =>
+  value === undefined || value === null || value === '' ? undefined : Number(value);
 const emptyToNull = ({ value }: { value: unknown }) =>
   value === '' || value === 0 || value === '0' || (typeof value === 'number' && Number.isNaN(value)) ? null : value;
 /** Cắt khoảng trắng; giữ nguyên "" để khi sửa có thể xoá giá trị cũ */
@@ -169,6 +171,47 @@ export class UserQueryDto extends AdvancedQueryDto {
   @IsInt()
   departmentId?: number;
 
+  /**
+   * Lọc theo chức danh chuyên môn trong danh mục job_titles.
+   * Người dùng lưu tên chức danh ở users.title (không có khoá ngoại), nên máy chủ
+   * đối chiếu tên danh mục với users.title không phân biệt hoa/thường.
+   */
+  @ApiPropertyOptional({ description: 'Lọc theo id chức danh chuyên môn (danh mục job_titles)' })
+  @IsOptional()
+  @Transform(emptyToUndefinedNumber)
+  @IsInt()
+  jobTitleId?: number;
+
+  @ApiPropertyOptional({ description: 'Lọc theo tên hoặc mã chức danh chuyên môn (vd "Bác sĩ" hoặc "BS")' })
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsString()
+  jobTitle?: string;
+
+  /** Tên cũ của chức danh trên bản ghi người dùng — bí danh của jobTitle. */
+  @ApiPropertyOptional({ description: 'Bí danh của jobTitle (tên chức danh chuyên môn)' })
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsString()
+  title?: string;
+
+  @ApiPropertyOptional({ description: 'Lọc theo id chức vụ quản lý/kiêm nhiệm (danh mục management_positions)' })
+  @IsOptional()
+  @Transform(emptyToUndefinedNumber)
+  @IsInt()
+  managementPositionId?: number;
+
+  @ApiPropertyOptional({ description: 'Lọc theo nhiều chức vụ, cách nhau bởi dấu phẩy (vd "1,2") — khớp bất kỳ chức vụ nào' })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => {
+    if (value === undefined || value === '') return undefined;
+    const list = Array.isArray(value) ? value : String(value).split(',');
+    return list.map((v) => Number(String(v).trim())).filter((v) => Number.isInteger(v) && v > 0);
+  })
+  @IsArray()
+  @IsInt({ each: true })
+  managementPositionIds?: number[];
+
   @ApiPropertyOptional({ description: 'Lọc theo mã vai trò' })
   @IsOptional()
   @IsString()
@@ -179,6 +222,27 @@ export class UserQueryDto extends AdvancedQueryDto {
   @Transform(toBoolean)
   @IsBoolean()
   active?: boolean;
+}
+
+/** Sao chép/dán quyền hiệu lực từ một tài khoản nguồn sang tài khoản đích. */
+export class PermissionCopyDto {
+  @ApiProperty({ description: 'Id tài khoản nguồn' })
+  @Type(() => Number)
+  @IsInt()
+  sourceUserId!: number;
+
+  @ApiProperty({ description: 'Lý do sao chép quyền (bắt buộc, tối thiểu 5 ký tự)' })
+  @Transform(trimString)
+  @IsString()
+  @IsNotEmpty({ message: 'Sao chép quyền bắt buộc ghi lý do' })
+  @MinLength(5, { message: 'Lý do sao chép quyền phải rõ ràng (tối thiểu 5 ký tự)' })
+  reason!: string;
+
+  @ApiPropertyOptional({ description: 'Thời hạn của các ngoại lệ được dán (ISO 8601); bỏ trống = không hạn', nullable: true })
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsString()
+  expiresAt?: string | null;
 }
 
 export class ResetPasswordDto {
