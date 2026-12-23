@@ -9,7 +9,9 @@
 
 ---
 
-## 0. TRẠNG THÁI MỚI NHẤT (cập nhật 21/12/2026 — đọc mục này trước)
+## 0. TRẠNG THÁI MỚI NHẤT (cập nhật 23/12/2026 — đọc mục này trước)
+
+- **Chấm công nhân viên mới bắt đầu giữa tháng (23/12/2026):** nguyên nhân nhân viên mới vào 14/12 vẫn nhập/tính từ 1/12 là `departmentAtDate` lùi về khoa hiện tại cho ngày trước mốc khoa đầu tiên. Nay ngày trước mốc đầu tiên = chưa bắt đầu làm việc, không thuộc khoa nào (ô ẩn/khóa, không tính Ngày công/ký hiệu, lưu bị chặn) giống hệt ngày trước khi chuyển vào khoa; chuyển khoa giữ nguyên. Không thêm bảng/cột vào `users`, không migration: ô **Ngày bắt đầu làm việc** ở form người dùng ghi vào mốc đầu tiên của `duty_attendance_department_assignments` (tạo mới để trống = hôm nay; sửa = dời mốc đầu tiên, phải trước mốc chuyển khoa đầu tiên). Nhân viên cũ mốc nền 1900 hoặc chưa có mốc: ngày bắt đầu để trống, giữ nguyên tính cả tháng. Chỉ deploy dexx chờ duyệt, chưa cập nhật VPS qlbv; nhân viên đã tạo trước bản sửa mà mốc đầu tiên chưa đúng ngày vào làm thì quản trị sửa ô Ngày bắt đầu làm việc một lần.
 
 - **Thu hồi yêu cầu đổi lịch khám (21/12/2026):** lỗi người xếp lịch khoa tạo yêu cầu KHTH (quyền duty.manage) bấm Huỷ bị chặn cần duty.register vì route cancel ghim quyền đó. Sửa cancel/accept/decline thành chỉ cần đăng nhập, service kiểm tra chủ sở hữu (chỉ người tạo thu hồi được yêu cầu đang chờ của mình, chỉ người được đề nghị phản hồi), không mở hủy yêu cầu người khác. Nút đổi thành Thu hồi yêu cầu kèm hộp xác nhận, thu hồi chuyển Đã hủy giữ lịch sử không xóa cứng, báo KHTH/người liên quan, cập nhật trạng thái có điều kiện chống tranh chấp duyệt/thu hồi đồng thời. Chỉ deploy dexx chờ duyệt, chưa cập nhật VPS qlbv.
 

@@ -38,6 +38,7 @@ async function setup() {
   await pg.exec(migration('0005_them_danh_muc_chuc_danh.sql'));
   await pg.exec(migration('0013_telegram_link.sql'));
   await pg.exec(migration('0034_ma_nhan_vien_lien_thong.sql'));
+  await pg.exec(migration('0035_lich_su_chuyen_khoa_cham_cong.sql'));
   await pg.exec(migration('0036_tach_chuc_danh_chuyen_mon_va_chuc_vu.sql'));
   await pg.exec(migration('0037_danh_muc_chuc_vu_va_thu_tu_cham_cong.sql'));
   await pg.exec(migration('0052_danh_muc_loai_nhan_vien.sql'));

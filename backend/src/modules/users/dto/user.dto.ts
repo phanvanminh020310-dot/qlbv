@@ -118,6 +118,18 @@ export class CreateUserDto {
   @IsDateString()
   departmentEffectiveFrom?: string;
 
+  /**
+   * Ngày bắt đầu làm việc của nhân viên mới. Không lưu cột riêng trên users:
+   * giá trị này là mốc khoa đầu tiên trong lịch sử chấm công, nhờ đó các ngày
+   * trước ngày bắt đầu bị ẩn/không tính giống hệt ngày trước khi chuyển khoa.
+   * Để trống khi tạo mới = ngày hiện tại; nhân viên cũ chưa khai = giữ hành vi cũ.
+   */
+  @ApiPropertyOptional({ description: 'Ngày bắt đầu làm việc, định dạng YYYY-MM-DD' })
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsDateString()
+  workStartDate?: string;
+
   @ApiPropertyOptional({ description: 'Danh sách mã vai trò', example: ['NHAP_LIEU'] })
   @IsOptional()
   @IsArray()

@@ -223,7 +223,13 @@ export class DutyAttendanceService {
     return { canSelect: false, items: item ? [item] : [] };
   }
 
-  /** Khoa có hiệu lực tại đầu ngày; nếu chưa có nhật ký (dữ liệu trước nâng cấp), dùng khoa hiện tại làm mốc tương thích. */
+  /**
+   * Khoa có hiệu lực tại đầu ngày. Ngày trước mốc đầu tiên = chưa bắt đầu làm
+   * việc tại bệnh viện (nhân viên mới) nên không thuộc khoa nào: ô bị ẩn/khóa
+   * và không tính công, giống ngày trước khi chuyển vào khoa. Chỉ khi chưa có
+   * nhật ký nào (dữ liệu cũ nhập từ tệp) mới dùng khoa hiện tại làm mốc tương
+   * thích để giữ nguyên hành vi cũ; nhân viên cũ có mốc nền 1900 cũng vậy.
+   */
   private departmentAtDate(
     assignments: Array<{ departmentId: number; effectiveFrom: string }>,
     fallbackDepartmentId: number | null,
@@ -234,7 +240,7 @@ export class DutyAttendanceService {
       if (assignment.effectiveFrom > date) break;
       departmentId = assignment.departmentId;
     }
-    return departmentId ?? fallbackDepartmentId;
+    return assignments.length ? departmentId : fallbackDepartmentId;
   }
 
   private assignedToDepartmentInMonth(
@@ -470,7 +476,13 @@ export class DutyAttendanceService {
     const dutyCodeKeys = new Set(allCodes.filter((code) => code.calculationRole === 'DUTY').map((code) => code.code.toUpperCase()));
     for (const person of staff) {
       const values: Record<string, string | number> = Object.fromEntries(codes.map((code) => [code.code.toUpperCase(), 0]));
+      const personAssignments = assignmentsByUser.get(person.id) ?? [];
+      const memberDates = personAssignments.length
+        ? dates.map((date) => date.date).filter((date) => this.departmentAtDate(personAssignments, person.departmentId, date) === departmentId)
+        : undefined;
+      const memberDateSet = memberDates ? new Set(memberDates) : null;
       for (const date of dates) {
+        if (memberDateSet && !memberDateSet.has(date.date)) continue;
         const entry = entries[`${person.id}:${date.date}`];
         for (const selectedCode of entry?.codes ?? []) {
           if (!activeCodeKeys.has(selectedCode.toUpperCase())) continue;
@@ -478,12 +490,9 @@ export class DutyAttendanceService {
           if (code) values[code.code.toUpperCase()] = codeCount(values[code.code.toUpperCase()]) + codeCount(code.countValue);
         }
       }
-      // Ngày công chỉ tính những ngày nhân viên thuộc khoa này (chuyển khoa giữa tháng → mỗi khoa
-      // một phần). Chưa có lịch sử chuyển khoa thì giữ cách tính cả tháng như trước.
-      const personAssignments = assignmentsByUser.get(person.id) ?? [];
-      const memberDates = personAssignments.length
-        ? dates.map((date) => date.date).filter((date) => this.departmentAtDate(personAssignments, person.departmentId, date) === departmentId)
-        : undefined;
+      // Ngày công chỉ tính những ngày nhân viên thuộc khoa này (nhân viên mới bắt
+      // đầu giữa tháng, chuyển khoa giữa tháng → mỗi khoa một phần). Chưa có lịch
+      // sử khoa thì giữ cách tính cả tháng như trước.
       const personHistory = historyByUser.get(person.id) ?? [];
       const metrics = calculateAttendanceMetrics({
         monthDates: dates.map((date) => date.date), holidayDates, workdayDates, memberDates, codes: allCodes,

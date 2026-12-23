@@ -254,6 +254,7 @@ export default function UsersPage() {
       help: 'Quân nhân, Nhân viên hợp đồng… (thêm loại mới ở Quản trị → Tổ chức & danh mục → Loại nhân viên). Khi tạo mới, mặc định là Nhân viên hợp đồng nếu chưa chọn chức vụ kiêm nhiệm; đổi lại nếu cần.',
     },
     { name: 'departmentId', label: 'Khoa công tác', type: 'select', options: (departments ?? []).map((d) => ({ value: d.id, label: `${'— '.repeat(Math.max(0, d.level - 1))}${d.name}` })) },
+    { name: 'workStartDate', label: 'Ngày bắt đầu làm việc', type: 'date', hideInTable: true, help: 'Nhân viên mới vào làm ngày nào chọn ngày đó (ví dụ vào 14/12 thì chọn 14/12): bảng chấm công ẩn và không tính các ngày trước đó. Để trống khi tạo mới sẽ lấy ngày hiện tại; nhân viên cũ chưa khai thì giữ nguyên cách tính cũ.' },
     { name: 'departmentEffectiveFrom', label: 'Áp dụng chuyển khoa từ ngày', type: 'date', hideInTable: true, help: 'Chỉ dùng khi đổi khoa công tác; để trống sẽ lấy ngày hiện tại. Mốc này giữ nguyên dữ liệu chấm công ở khoa cũ.' },
     { name: 'email', label: 'Thư điện tử', type: 'email', placeholder: 'Không bắt buộc' },
     { name: 'phone', label: 'Điện thoại', placeholder: 'Không bắt buộc' },

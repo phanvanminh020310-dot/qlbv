@@ -44,6 +44,13 @@ import type {
 
 /** Tên loại nhân viên của người dùng (trống nếu chưa khai báo) — biểu thức dùng chung cho chọn/lọc/sắp xếp. */
 const employeeTypeNameExpr = sql<string>`coalesce((select et.name from employee_types et where et.id = "users"."employee_type_id"), '')`;
+/**
+ * Ngày bắt đầu làm việc suy từ mốc khoa đầu tiên của lịch sử chấm công.
+ * Mốc nền 1900-01-01 của nhân viên cũ coi như chưa khai (null) để giữ nguyên
+ * hành vi tính cả tháng như trước; không thêm cột vào bảng users vốn liên kết
+ * rất nhiều bảng khác.
+ */
+const workStartDateExpr = sql<string | null>`(select nullif(min(a.effective_from), date '1900-01-01')::text from duty_attendance_department_assignments a where a.user_id = "users"."id")`;
 
 const DEFAULT_RESET_PASSWORD = '1'; // Mật khẩu mặc định khi tạo/đặt lại tài khoản mà không nhập mật khẩu
 
@@ -149,6 +156,7 @@ export class UsersService {
         phone: users.phone,
         departmentId: users.departmentId,
         departmentName: departments.name,
+        workStartDate: workStartDateExpr,
         active: users.active,
         mustChangePassword: users.mustChangePassword,
         twoFactorEnabled: users.twoFactorEnabled,
@@ -221,6 +229,7 @@ export class UsersService {
         signatureImage: users.signatureImage,
         departmentId: users.departmentId,
         departmentName: departments.name,
+        workStartDate: workStartDateExpr,
         active: users.active,
         mustChangePassword: users.mustChangePassword,
         twoFactorEnabled: users.twoFactorEnabled,
@@ -410,7 +419,7 @@ export class UsersService {
     if (created.departmentId) {
       await this.db.db
         .insert(dutyAttendanceDepartmentAssignments)
-        .values({ userId: created.id, departmentId: created.departmentId, effectiveFrom: dto.departmentEffectiveFrom ?? bangkokToday(), createdBy: actor.id })
+        .values({ userId: created.id, departmentId: created.departmentId, effectiveFrom: dto.workStartDate ?? dto.departmentEffectiveFrom ?? bangkokToday(), createdBy: actor.id })
         .onConflictDoNothing();
     }
 
@@ -438,7 +447,34 @@ export class UsersService {
     if (dto.departmentEffectiveFrom && !/^\d{4}-(0[1-9]|1[0-2])-([0-2]\d|3[01])$/.test(dto.departmentEffectiveFrom)) {
       throw new BadRequestException('Ngày hiệu lực chuyển khoa không hợp lệ');
     }
+    if (dto.workStartDate && !/^\d{4}-(0[1-9]|1[0-2])-([0-2]\d|3[01])$/.test(dto.workStartDate)) {
+      throw new BadRequestException('Ngày bắt đầu làm việc không hợp lệ');
+    }
     await this.db.transaction(async (tx) => {
+      // Khai/sửa ngày bắt đầu làm việc = dời mốc khoa đầu tiên. Chỉ mốc đầu tiên
+      // thay đổi; các mốc chuyển khoa sau và dữ liệu chấm công cũ giữ nguyên.
+      if (dto.workStartDate) {
+        const history = await tx
+          .select({ id: dutyAttendanceDepartmentAssignments.id, effectiveFrom: dutyAttendanceDepartmentAssignments.effectiveFrom })
+          .from(dutyAttendanceDepartmentAssignments)
+          .where(eq(dutyAttendanceDepartmentAssignments.userId, id))
+          .orderBy(asc(dutyAttendanceDepartmentAssignments.effectiveFrom));
+        const first = history[0];
+        const second = history[1];
+        if (second && dto.workStartDate >= second.effectiveFrom) {
+          throw new BadRequestException('Ngày bắt đầu làm việc phải trước ngày chuyển khoa đầu tiên trong lịch sử');
+        }
+        if (!first) {
+          const startDepartmentId = current.departmentId ?? nextDepartmentId;
+          if (startDepartmentId) {
+            await tx.insert(dutyAttendanceDepartmentAssignments).values({ userId: id, departmentId: startDepartmentId, effectiveFrom: dto.workStartDate, createdBy: actor.id });
+          }
+        } else if (first.effectiveFrom !== dto.workStartDate) {
+          await tx.update(dutyAttendanceDepartmentAssignments)
+            .set({ effectiveFrom: dto.workStartDate })
+            .where(eq(dutyAttendanceDepartmentAssignments.id, first.id));
+        }
+      }
       // Chỉ ghi một mốc lịch sử khi thực sự chuyển khoa. Không cập nhật/di chuyển
       // duty_attendance_entries cũ: chúng luôn giữ khoa lúc đã chấm công.
       if (changingDepartment && nextDepartmentId) {
