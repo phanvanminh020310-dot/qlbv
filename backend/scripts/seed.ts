@@ -44,6 +44,7 @@ const db = drizzle(pool, { schema });
 const log = (...args: unknown[]): void => console.log('  ', ...args);
 const title = (t: string): void => console.log(`\n▸ ${t}`);
 
+const newlyCreatedPermissions = new Set<string>();
 async function seedPermissions(): Promise<Map<string, number>> {
   title(`Quyền hệ thống (${PERMISSIONS.length})`);
   let created = 0;
@@ -64,6 +65,7 @@ async function seedPermissions(): Promise<Map<string, number>> {
       sortOrder: PERMISSIONS.indexOf(p),
     });
     created++;
+    newlyCreatedPermissions.add(p.code);
   }
   const rows = await db
     .select({ id: schema.permissions.id, code: schema.permissions.code })
@@ -81,6 +83,7 @@ async function seedRoles(permissionMap: Map<string, number>): Promise<Map<string
       .where(eq(schema.roles.code, role.code))
       .limit(1);
 
+    const isNewRole = !existing;
     if (!existing) {
       const [inserted] = await db
         .insert(schema.roles)
@@ -100,8 +103,11 @@ async function seedRoles(permissionMap: Map<string, number>): Promise<Map<string
       log(`+ ${role.code} — ${role.name}`);
     }
 
-    // Gán quyền
-    const codes = role.permissions === '*' ? [...permissionMap.keys()] : role.permissions;
+    // Gán quyền: vai trò MỚI nhận đủ tập chuẩn. Vai trò ĐÃ CÓ chỉ nhận quyền
+    // vừa được tạo trong lần seed này (tính năng mới) — tuyệt đối không gán lại
+    // quyền quản trị đã chủ động gỡ, tránh reset tùy chỉnh sau mỗi lần cập nhật.
+    const allCodes = role.permissions === '*' ? [...permissionMap.keys()] : role.permissions;
+    const codes = isNewRole ? allCodes : allCodes.filter((c) => newlyCreatedPermissions.has(c));
     const ids = codes.map((c) => permissionMap.get(c)).filter((v): v is number => v !== undefined);
     const missing = codes.filter((c) => !permissionMap.has(c));
     if (missing.length > 0) {

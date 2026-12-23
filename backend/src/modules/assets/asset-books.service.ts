@@ -4,7 +4,8 @@
  * Mỗi sổ: tiền tố mã, trường riêng (cột thật hoặc attributes), trường chuẩn ẩn, loại chứng từ dùng,
  * khoa/phòng quản lý và thành viên riêng:
  *   QUAN_LY → lập hồ sơ, chứng từ, nhập Excel trong sổ · DUYET → duyệt chứng từ của sổ · XEM → xem toàn sổ.
- * Sổ chưa khai báo thành viên vai trò nào thì vai trò đó theo quyền chung (tương thích dữ liệu cũ).
+ * Sổ chưa khai báo thành viên: chỉ quyền xem toàn viện hoặc khoa quản lý sổ mới quản lý/duyệt được —
+ * không còn mặc định ai có quyền tài sản cũng thao tác được mọi sổ.
  */
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
@@ -93,9 +94,14 @@ export class AssetBooksService {
         .where(sql`${assets.deletedAt} is null`)
         .groupBy(assets.bookId),
     ]);
-    const deptIds = books.map((b) => b.managingDepartmentId).filter((x): x is number => !!x);
+    const canSeeAll = user.isSuperAdmin || user.permissions.includes('asset.view-all');
+    const myDeptIds = new Set([...(user.departmentIds ?? []), ...(user.departmentId ? [user.departmentId] : [])]);
+    const visibleBooks = canSeeAll ? books : books.filter((b) =>
+      members.some((m) => m.bookId === b.id && m.userId === user.id)
+      || (b.managingDepartmentId !== null && myDeptIds.has(b.managingDepartmentId)));
+    const deptIds = visibleBooks.map((b) => b.managingDepartmentId).filter((x): x is number => !!x);
     const depts = deptIds.length ? await this.db.db.select({ id: departments.id, name: departments.name }).from(departments).where(inArray(departments.id, deptIds)) : [];
-    return books.map((b) => {
+    return visibleBooks.map((b) => {
       const m = members.filter((x) => x.bookId === b.id);
       const c = counts.find((x) => x.bookId === b.id);
       return {
@@ -105,7 +111,7 @@ export class AssetBooksService {
         assetCount: c?.total ?? 0,
         assetCost: c?.cost ?? 0,
         myRoles: m.filter((x) => x.userId === user.id).map((x) => x.role),
-        can: { manage: this.allows(user, 'QUAN_LY', m), approve: this.allows(user, 'DUYET', m) },
+        can: { manage: this.allows(user, 'QUAN_LY', m, b), approve: this.allows(user, 'DUYET', m, b) },
       };
     });
   }
@@ -139,10 +145,21 @@ export class AssetBooksService {
   }
 
   /* ------------------------------------------------------------ Quyền theo sổ */
-  private allows(user: AccessContext, role: 'QUAN_LY' | 'DUYET', members: { userId: number; role: string }[]) {
+  private allows(user: AccessContext, role: 'QUAN_LY' | 'DUYET', members: { userId: number; role: string }[], book?: { managingDepartmentId: number | null }) {
     if (user.isSuperAdmin) return true;
+    if (members.some((m) => m.role === role && m.userId === user.id)) return true;
+    // Sổ đã khai báo thành viên vai trò này: chỉ thành viên đó thao tác được,
+    // kể cả người có quyền xem toàn viện (xem được không đồng nghĩa quản lý được).
     const ofRole = members.filter((m) => m.role === role);
-    return !ofRole.length || ofRole.some((m) => m.userId === user.id);
+    if (ofRole.length) return false;
+    if (user.permissions.includes('asset.view-all')) return true;
+    // Sổ chưa khai báo thành viên vai trò này: khoa quản lý sổ được thao tác,
+    // người ngoài khoa không còn mặc định quản lý/duyệt được mọi sổ.
+    if (book?.managingDepartmentId) {
+      const myDeptIds = new Set([...(user.departmentIds ?? []), ...(user.departmentId ? [user.departmentId] : [])]);
+      return myDeptIds.has(book.managingDepartmentId);
+    }
+    return false;
   }
 
   async members(bookId: number, executor: Executor = this.db.db) {
@@ -153,8 +170,8 @@ export class AssetBooksService {
   async assertRole(user: AccessContext, bookId: number | null | undefined, role: 'QUAN_LY' | 'DUYET', executor: Executor = this.db.db) {
     if (!bookId || user.isSuperAdmin) return;
     const m = await this.members(bookId, executor);
-    if (this.allows(user, role, m)) return;
     const book = await this.get(bookId, executor);
+    if (this.allows(user, role, m, book)) return;
     throw new ForbiddenException(
       role === 'DUYET' ? `Chỉ người duyệt của "${book.name}" mới duyệt được chứng từ của sổ này` : `Bạn không thuộc danh sách quản lý "${book.name}" — không thêm/sửa được tài sản, chứng từ của sổ này`,
     );

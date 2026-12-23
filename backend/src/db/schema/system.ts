@@ -187,6 +187,31 @@ export const userDepartmentScopes = pgTable(
   ],
 );
 
+/**
+ * Ngoại lệ quyền theo tài khoản: cấp thêm (GRANT) hoặc thu hồi (DENY) một quyền
+ * ngoài vai trò, bắt buộc lý do, có thể hết hạn. DENY thắng GRANT và vai trò.
+ * Vai trò vẫn là nền chuẩn; bảng này chỉ cho trường hợp ngoại lệ có kiểm soát.
+ */
+export const userPermissionOverrides = pgTable(
+  'user_permission_overrides',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    permissionId: integer('permission_id').notNull().references(() => permissions.id, { onDelete: 'cascade' }),
+    effect: text('effect').$type<'GRANT' | 'DENY'>().notNull(),
+    reason: text('reason').default('').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    grantedBy: integer('granted_by'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('user_perm_override_uq').on(t.userId, t.permissionId),
+    index('user_perm_override_user_idx').on(t.userId),
+    index('user_perm_override_expires_idx').on(t.expiresAt),
+  ],
+);
+
 /** Một nhân sự có thể kiêm nhiều chức vụ; không thay đổi users.title là chức danh chuyên môn. */
 export const userManagementPositions = pgTable(
   'user_management_positions',

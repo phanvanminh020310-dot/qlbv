@@ -23,6 +23,7 @@ import { permissions, rolePermissions, roles } from '../src/db/schema';
 import { PERMISSIONS, ROLES } from '../src/db/seed-data';
 
 const APPLY = process.argv.includes('--apply');
+const RESTORE_DEFAULTS = process.argv.includes('--restore-defaults');
 const SUPER = 'SUPER_ADMIN';
 
 async function main(): Promise<void> {
@@ -121,9 +122,9 @@ async function main(): Promise<void> {
         )
       : new Set<string>();
 
-    // Vai trò hệ thống vẫn có thể được đơn vị tinh chỉnh qua giao diện. Vì vậy chỉ
-    // bổ sung quyền seed mới; tuyệt đối không delete-and-replace hoặc gỡ quyền cũ.
-    const toAdd = [...want].filter((code) => !current.has(code));
+    // Mặc định KHÔNG gán lại quyền chuẩn còn thiếu: đó có thể là quyền quản trị
+    // đã chủ động gỡ. Chỉ khi truyền --restore-defaults mới khôi phục tập chuẩn.
+    const toAdd = RESTORE_DEFAULTS ? [...want].filter((code) => !current.has(code)) : [];
     const preservedCustom = [...current].filter((code) => !want.has(code));
     if (toAdd.length === 0) {
       console.log(`  ${seed.code}: đã có ${current.size} quyền chuẩn${preservedCustom.length ? ` · giữ ${preservedCustom.length} quyền tùy chỉnh` : ''}`);

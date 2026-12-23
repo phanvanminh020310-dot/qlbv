@@ -462,6 +462,9 @@ export class DailyStrengthService {
   async sign(date: string, departmentId: number, note: string, user: AccessContext, ip: string) {
     this.assertDate(date);
     this.assertDeptScope(user, departmentId);
+    if (isLockedDate(date, today()) && !user.permissions.includes('daily-strength.summary.edit')) {
+      throw new ForbiddenException('Ngày đã khóa — không ký được nữa, cần KHTH mở khóa tạm');
+    }
     return this.dbService.transaction(async (tx) => {
       const day = await this.getOrCreateDay(tx, date);
       const [entry] = await tx

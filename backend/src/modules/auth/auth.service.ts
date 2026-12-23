@@ -16,7 +16,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import { createHash, randomUUID } from 'crypto';
 import { config } from '../../config/env';
 import { DbService } from '../../db/db.service';
@@ -28,12 +28,13 @@ import {
   rolePermissions,
   roles,
   userDepartmentScopes,
+  userPermissionOverrides,
   userRoles,
   users,
 } from '../../db/schema';
 import type { DataScope } from '../../db/schema/types';
 import type { AccessContext, JwtPayload } from '../../common/types/access-context';
-import { SUPER_ADMIN_ROLE } from '../../common/types/access-context';
+import { SUPER_ADMIN_ROLE, applyPermissionOverrides } from '../../common/types/access-context';
 import { CacheService } from '../../infra/cache/cache.service';
 import type { ChangePasswordDto, LoginDto, UpdateProfileDto } from './dto/auth.dto';
 
@@ -329,6 +330,20 @@ export class AuthService {
           .where(inArray(rolePermissions.roleId, roleIds.map((r) => r.id)));
         permCodes = rows.map((r) => r.code);
       }
+    }
+
+    // Ngoại lệ theo tài khoản: GRANT thêm, DENY thu hồi (DENY thắng). Hết hạn thì bỏ qua.
+    // SUPER_ADMIN giữ toàn quyền ngầm, không bị DENY khóa mất đường quản trị.
+    if (!isSuperAdmin) {
+      const overrides = await this.db.db
+        .select({ code: permissions.code, effect: userPermissionOverrides.effect, expiresAt: userPermissionOverrides.expiresAt })
+        .from(userPermissionOverrides)
+        .innerJoin(permissions, eq(permissions.id, userPermissionOverrides.permissionId))
+        .where(and(
+          eq(userPermissionOverrides.userId, userId),
+          or(isNull(userPermissionOverrides.expiresAt), gt(userPermissionOverrides.expiresAt, new Date())),
+        ));
+      permCodes = applyPermissionOverrides(permCodes, overrides);
     }
 
     const dataScope = isSuperAdmin

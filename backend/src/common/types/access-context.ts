@@ -42,3 +42,16 @@ export interface ClientMeta {
 }
 
 export const SUPER_ADMIN_ROLE = 'SUPER_ADMIN';
+
+/** Áp ngoại lệ quyền theo tài khoản: GRANT thêm trước, DENY thu hồi sau (DENY thắng), hết hạn bỏ qua. */
+export function applyPermissionOverrides(
+  base: string[],
+  overrides: { code: string; effect: 'GRANT' | 'DENY'; expiresAt?: Date | null }[],
+  now = new Date(),
+): string[] {
+  const effective = new Set(base);
+  const active = overrides.filter((o) => !o.expiresAt || o.expiresAt > now);
+  for (const o of active) if (o.effect === 'GRANT') effective.add(o.code);
+  for (const o of active) if (o.effect === 'DENY') effective.delete(o.code);
+  return [...effective].sort();
+}

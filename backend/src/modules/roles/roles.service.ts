@@ -12,9 +12,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, desc, eq, ilike, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, ilike, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { DbService } from '../../db/db.service';
-import { permissions, rolePermissions, roles, userRoles, users } from '../../db/schema';
+import { auditLogs, departments, permissions, rolePermissions, roles, userPermissionOverrides, userRoles, users } from '../../db/schema';
 import { buildPage, type AdvancedQueryDto, type Paginated, parseFilters } from '../../common/dto/query.dto';
 import { SUPER_ADMIN_ROLE, type AccessContext } from '../../common/types/access-context';
 import { pushFilters, type FilterTarget } from '../../common/filters/apply-filter';
@@ -252,6 +252,7 @@ export class RolesService {
           .onConflictDoNothing();
       }
     });
+    await this.audit(actor, 'UPDATE', 'role', String(roleId), `Cập nhật tập quyền vai trò ${role.code}: ${role.permissions.length} → ${ids.length} quyền`, role.permissions.map((p) => p.code), permissionCodes);
     await this.auth.invalidateUserCache();
     return { message: `Đã cập nhật ${ids.length} quyền cho vai trò`, permissionCount: ids.length };
   }
@@ -283,6 +284,7 @@ export class RolesService {
         .delete(rolePermissions)
         .where(and(eq(rolePermissions.roleId, roleId), eq(rolePermissions.permissionId, perm.id)));
     }
+    await this.audit(actor, 'UPDATE', 'role', String(roleId), `${granted ? 'Thêm' : 'Bỏ'} quyền ${permissionCode} của vai trò ${roleRow?.code ?? roleId}`);
     await this.auth.invalidateUserCache();
     return { message: granted ? 'Đã thêm quyền' : 'Đã bỏ quyền' };
   }
@@ -332,10 +334,110 @@ export class RolesService {
     };
   }
 
+  private async audit(actor: AccessContext | undefined, action: string, entity: string, entityId: string, description: string, before?: unknown, after?: unknown) {
+    await this.db.db.insert(auditLogs).values({
+      userId: actor?.id ?? null, username: actor?.username ?? '', fullName: actor?.fullName ?? '',
+      action, module: 'ADMIN', entity, entityId, description,
+      beforeData: (before ?? null) as never, afterData: (after ?? null) as never,
+      departmentId: actor?.departmentId ?? null,
+    }).catch(() => undefined);
+  }
+
+  /** Quyền hiệu lực cuối cùng của một tài khoản + nguồn từng quyền (vai trò/ngoại lệ). */
+  async effectivePermissions(userId: number) {
+    const [user] = await this.db.db.select({ id: users.id, username: users.username, fullName: users.fullName, title: users.title, departmentId: users.departmentId, active: users.active })
+      .from(users).where(and(eq(users.id, userId), isNull(users.deletedAt))).limit(1);
+    if (!user) throw new NotFoundException('Không tìm thấy tài khoản');
+    const deptName = user.departmentId
+      ? (await this.db.db.select({ name: departments.name }).from(departments).where(eq(departments.id, user.departmentId)).limit(1))[0]?.name ?? ''
+      : '';
+    const roleRows = await this.db.db.select({ id: roles.id, code: roles.code, name: roles.name, dataScope: roles.dataScope, color: roles.color })
+      .from(userRoles).innerJoin(roles, eq(roles.id, userRoles.roleId))
+      .where(and(eq(userRoles.userId, userId), eq(roles.active, true))).orderBy(asc(roles.priority));
+    const isSuper = roleRows.some((r) => r.code === SUPER_ADMIN_ROLE);
+    const catalog = await this.db.db.select().from(permissions).orderBy(asc(permissions.module), asc(permissions.sortOrder), asc(permissions.code));
+    const sources = new Map<string, string[]>();
+    if (isSuper) for (const p of catalog) sources.set(p.code, ['SUPER_ADMIN']);
+    else if (roleRows.length) {
+      const links = await this.db.db.select({ code: permissions.code, roleCode: roles.code })
+        .from(rolePermissions).innerJoin(permissions, eq(permissions.id, rolePermissions.permissionId))
+        .innerJoin(roles, eq(roles.id, rolePermissions.roleId))
+        .where(inArray(rolePermissions.roleId, roleRows.map((r) => r.id)));
+      for (const l of links) sources.set(l.code, [...(sources.get(l.code) ?? []), l.roleCode]);
+    }
+    const now = new Date();
+    const overrideRows = await this.db.db.select({
+      id: userPermissionOverrides.id, code: permissions.code, effect: userPermissionOverrides.effect,
+      reason: userPermissionOverrides.reason, expiresAt: userPermissionOverrides.expiresAt,
+      grantedBy: userPermissionOverrides.grantedBy, createdAt: userPermissionOverrides.createdAt, updatedAt: userPermissionOverrides.updatedAt,
+    }).from(userPermissionOverrides).innerJoin(permissions, eq(permissions.id, userPermissionOverrides.permissionId))
+      .where(eq(userPermissionOverrides.userId, userId)).orderBy(asc(permissions.code));
+    const overrides = overrideRows.map((o) => ({ ...o, expired: !!o.expiresAt && o.expiresAt <= now }));
+    const effective = new Set(sources.keys());
+    if (!isSuper) {
+      for (const o of overrides) if (!o.expired && o.effect === 'GRANT') { effective.add(o.code); sources.set(o.code, [...(sources.get(o.code) ?? []), 'NGOẠI LỆ CẤP']); }
+      for (const o of overrides) if (!o.expired && o.effect === 'DENY') { effective.delete(o.code); sources.set(o.code, [...(sources.get(o.code) ?? []), 'NGOẠI LỆ THU HỒI']); }
+    }
+    const rank = { OWN: 1, DEPT: 2, ALL: 3 } as const;
+    const dataScope = isSuper ? 'ALL' : roleRows.reduce<keyof typeof rank>((a, r) => (rank[r.dataScope] > rank[a] ? r.dataScope : a), 'OWN');
+    return {
+      user: { ...user, departmentName: deptName }, roles: roleRows, dataScope, isSuperAdmin: isSuper,
+      overrides,
+      permissions: catalog.map((p) => ({ ...p, effective: effective.has(p.code), sources: sources.get(p.code) ?? [] })),
+      effectiveCount: effective.size, totalCount: catalog.length,
+    };
+  }
+
+  /** Cấp/thu ngoại lệ quyền theo tài khoản — bắt buộc lý do, DENY thắng vai trò. */
+  async setOverride(userId: number, dto: { permissionCode: string; effect: 'GRANT' | 'DENY'; reason: string; expiresAt?: string | null }, actor?: AccessContext) {
+    const reason = (dto.reason ?? '').trim();
+    if (reason.length < 5) throw new BadRequestException('Ngoại lệ quyền bắt buộc ghi lý do rõ ràng');
+    if (dto.effect === 'GRANT') assertCanGrant(actor, [dto.permissionCode]);
+    const expiresAt = dto.expiresAt ? new Date(dto.expiresAt) : null;
+    if (expiresAt && (Number.isNaN(expiresAt.getTime()) || expiresAt <= new Date())) throw new BadRequestException('Thời hạn ngoại lệ phải ở tương lai');
+    const eff = await this.effectivePermissions(userId);
+    if (eff.isSuperAdmin) throw new BadRequestException('Tài khoản Quản trị tối cao giữ toàn quyền ngầm — không áp ngoại lệ');
+    const [perm] = await this.db.db.select({ id: permissions.id }).from(permissions).where(eq(permissions.code, dto.permissionCode)).limit(1);
+    if (!perm) throw new NotFoundException(`Quyền "${dto.permissionCode}" không tồn tại`);
+    const [before] = await this.db.db.select().from(userPermissionOverrides)
+      .where(and(eq(userPermissionOverrides.userId, userId), eq(userPermissionOverrides.permissionId, perm.id))).limit(1);
+    await this.db.db.insert(userPermissionOverrides)
+      .values({ userId, permissionId: perm.id, effect: dto.effect, reason, expiresAt, grantedBy: actor?.id ?? null })
+      .onConflictDoUpdate({ target: [userPermissionOverrides.userId, userPermissionOverrides.permissionId],
+        set: { effect: dto.effect, reason, expiresAt, grantedBy: actor?.id ?? null, updatedAt: new Date() } });
+    await this.audit(actor, 'UPDATE', 'user_permission_override', String(userId),
+      `${dto.effect === 'GRANT' ? 'Cấp ngoại lệ' : 'Thu hồi ngoại lệ'} quyền ${dto.permissionCode} cho ${eff.user.username}: ${reason}`,
+      before ?? null, { permissionCode: dto.permissionCode, effect: dto.effect, reason, expiresAt });
+    await this.auth.invalidateUserCache(userId);
+    return this.effectivePermissions(userId);
+  }
+
+  async removeOverride(userId: number, permissionCode: string, actor?: AccessContext) {
+    const [perm] = await this.db.db.select({ id: permissions.id }).from(permissions).where(eq(permissions.code, permissionCode)).limit(1);
+    if (!perm) throw new NotFoundException(`Quyền "${permissionCode}" không tồn tại`);
+    const [before] = await this.db.db.select().from(userPermissionOverrides)
+      .where(and(eq(userPermissionOverrides.userId, userId), eq(userPermissionOverrides.permissionId, perm.id))).limit(1);
+    if (!before) throw new NotFoundException('Tài khoản không có ngoại lệ quyền này');
+    await this.db.db.delete(userPermissionOverrides).where(eq(userPermissionOverrides.id, before.id));
+    await this.audit(actor, 'DELETE', 'user_permission_override', String(userId),
+      `Gỡ ngoại lệ quyền ${permissionCode} của tài khoản #${userId}`, before, null);
+    await this.auth.invalidateUserCache(userId);
+    return this.effectivePermissions(userId);
+  }
+
+  /** Danh sách tài khoản gọn cho ô chọn xem quyền hiệu lực. */
+  async userOptions(q = '') {
+    const like = `%${q.trim()}%`;
+    return this.db.db.select({ id: users.id, username: users.username, fullName: users.fullName, title: users.title, departmentId: users.departmentId })
+      .from(users)
+      .where(and(isNull(users.deletedAt), eq(users.active, true), q.trim() ? or(ilike(users.fullName, like), ilike(users.username, like)) : undefined))
+      .orderBy(asc(users.fullName)).limit(50);
+  }
+
   /** Ma trận vai trò × quyền phục vụ giao diện phân quyền */
   async matrix() {
     const allRoles = await this.db.db
-      .select({ id: roles.id, code: roles.code, name: roles.name, color: roles.color, dataScope: roles.dataScope })
+      .select({ id: roles.id, code: roles.code, name: roles.name, description: roles.description, color: roles.color, dataScope: roles.dataScope, isSystem: roles.isSystem, priority: roles.priority, userCount: sql<number>`(select count(*)::int from user_roles ur join users u on u.id = ur.user_id where ur.role_id = ${roles.id} and u.deleted_at is null)` })
       .from(roles)
       .where(eq(roles.active, true))
       .orderBy(asc(roles.priority));

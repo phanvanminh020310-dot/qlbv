@@ -41,6 +41,13 @@ class AssignUsersDto {
   granted?: boolean;
 }
 
+class OverrideDto {
+  @IsString() permissionCode!: string;
+  @IsString() effect!: 'GRANT' | 'DENY';
+  @IsString() reason!: string;
+  @IsOptional() @IsString() expiresAt?: string | null;
+}
+
 class DuplicateRoleDto {
   @IsString()
   code!: string;
@@ -75,6 +82,28 @@ export class RolesController {
   @ApiOperation({ summary: 'Ma trận vai trò × quyền phục vụ giao diện phân quyền' })
   matrix() {
     return this.service.matrix();
+  }
+
+  @Get('users/options')
+  @RequirePermissions('role.view')
+  userOptions(@Query('q') q?: string) { return this.service.userOptions(q ?? ''); }
+
+  @Get('users/:userId/effective')
+  @RequirePermissions('role.view')
+  @ApiOperation({ summary: 'Quyền hiệu lực cuối cùng của một tài khoản + nguồn từng quyền' })
+  effective(@Param('userId', ParseIntPipe) userId: number) { return this.service.effectivePermissions(userId); }
+
+  @Put('users/:userId/override')
+  @RequirePermissions('role.update')
+  @Audit({ module: 'ADMIN', action: 'UPDATE', entity: 'user_permission_override', description: 'Cấp/thu ngoại lệ quyền theo tài khoản' })
+  setOverride(@Param('userId', ParseIntPipe) userId: number, @Body() dto: OverrideDto, @CurrentUser() actor: AccessContext) {
+    return this.service.setOverride(userId, dto, actor);
+  }
+
+  @Delete('users/:userId/override/:permissionCode')
+  @RequirePermissions('role.update')
+  removeOverride(@Param('userId', ParseIntPipe) userId: number, @Param('permissionCode') code: string, @CurrentUser() actor: AccessContext) {
+    return this.service.removeOverride(userId, code, actor);
   }
 
   @Get(':id')

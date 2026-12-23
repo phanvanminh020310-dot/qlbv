@@ -209,3 +209,22 @@ Tạo bởi migration `0052_danh_muc_loai_nhan_vien.sql` (sort 1011–1014).
 
 - Gán loại cho một người dùng đi theo quyền `user.update` (form sửa người dùng), không cần `employee_type.*`.
 - `SUPER_ADMIN` luôn có đủ quyền; vai trò tự tạo được cấp theo quyền Chức danh tương ứng khi chạy migration.
+
+## Nguyên tắc cập nhật và ngoại lệ theo tài khoản (23/12/2026)
+
+- **Vai trò là nền chuẩn.** Không phân quyền rời từng tài khoản làm cách chính vì sẽ rối và khó kiểm soát. Trường hợp riêng dùng **ngoại lệ theo tài khoản**: cấp thêm (GRANT) hoặc thu hồi (DENY) một quyền, bắt buộc lý do, có thể đặt thời hạn, ghi nhật ký kiểm toán; DENY thắng quyền từ vai trò, hết hạn tự mất hiệu lực. Màn hình Quản trị hệ thống → Vai trò & phân quyền → thẻ "Quyền theo tài khoản" xem quyền hiệu lực cuối cùng và nguồn từng quyền.
+- **Cập nhật tính năng không reset tùy chỉnh:** seed khi cập nhật chỉ cấp cho vai trò đã có những quyền *vừa được tạo mới* trong lần cập nhật đó; quyền quản trị đã chủ động gỡ không bị gán lại. Vai trò mới tạo mới nhận đủ tập chuẩn. Script đồng bộ vai trò hệ thống chỉ khôi phục tập chuẩn khi truyền rõ `--restore-defaults`.
+- **Phạm vi dữ liệu siết ở API:** vai trò theo khoa chỉ thấy/thao tác dữ liệu khoa được gán; dữ liệu toàn viện (tài sản doanh nghiệp, sổ tài sản ngoài khoa quản lý/thành viên sổ, cấu trúc ca khám mọi khoa) đòi quyền toàn viện tương ứng, không chỉ ẩn nút ở giao diện.
+
+### So sánh ba hướng (419 tài khoản, 22 vai trò, nhiều phân hệ)
+
+| Tiêu chí | Chỉ vai trò | Chỉ theo tài khoản | Vai trò nền + ngoại lệ theo tài khoản (đã chọn) |
+|---|---|---|---|
+| Quản trị hằng ngày | Sửa 1 vai trò áp cho cả nhóm | Sửa từng người trong 419 tài khoản, dễ sót | Nhóm theo vai trò; riêng lẻ mới dùng ngoại lệ |
+| Nhân viên chuyển khoa/nghỉ việc | Đổi vai trò/khoa một chỗ | Phải rà từng quyền của người đó, dễ còn quyền thừa | Đổi vai trò/khoa; ngoại lệ có hạn tự hết, xem được ở màn hình quyền hiệu lực |
+| Phạm vi khoa/toàn viện | Gắn với vai trò, rõ | Từng người một kiểu, khó chứng minh | Phạm vi theo vai trò; ngoại lệ không tự mở phạm vi |
+| Audit | Biết vai trò nào cấp quyền | Biết từng người nhưng ma trận phình | Nguồn từng quyền hiện rõ: vai trò nào, ngoại lệ cấp/thu, lý do, hạn |
+| Rủi ro rối | Thấp nhưng cứng khi có trường hợp riêng | Cao nhất: 419 × ~159 quyền | Thấp: ngoại lệ là danh sách ngắn, có lý do/hạn |
+| Chuyển đổi | Giữ nguyên | Phải bung 22 vai trò thành quyền từng người, mất chuẩn nhóm | Giữ nguyên toàn bộ phân quyền hiện có, chỉ thêm bảng ngoại lệ rỗng |
+
+Kết luận: đổi hẳn sang phân quyền theo tài khoản **không hợp lý hơn** ở quy mô này. Hướng đã chọn giữ chuẩn nhóm, xử lý được trường hợp riêng (ủy quyền tạm, thu hồi một quyền nguy hiểm của một người) mà không mất phân quyền hiện có.

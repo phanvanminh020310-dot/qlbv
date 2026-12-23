@@ -23,6 +23,7 @@ import { Input, Label, Select } from '@/components/ui/input';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cn, normalizeVN } from '@/lib/utils';
+import { EffectivePermissionsTab } from '@/components/permissions/effective-permissions-tab';
 
 const SUPER_ADMIN_ROLE = 'SUPER_ADMIN';
 
@@ -34,6 +35,7 @@ interface Role {
   dataScope: 'OWN' | 'DEPT' | 'ALL';
   priority: number;
   color?: string;
+  userCount?: number;
   isSystem: boolean;
   active: boolean;
 }
@@ -96,10 +98,19 @@ const MODULE_LABEL: Record<string, string> = {
   utility: 'Tiện ích',
   file: 'Tệp đính kèm',
   data: 'Dữ liệu — nhập/xuất',
+  bhyt: 'BHYT — xử lý cảnh báo', 'bhyt.icd10': 'BHYT — danh mục Mã ICD10',
+  duty: 'Lịch trực khám', 'duty-attendance': 'Chấm công trực',
+  'daily-strength.entry': 'Quân số — nhập khoa', 'daily-strength.summary': 'Quân số — tổng hợp',
+  'daily-strength.day': 'Quân số — khóa/xác nhận ngày', 'daily-strength.config': 'Quân số — cấu hình',
+  'daily-strength': 'Quân số hằng ngày', 'staff-learning': 'Lịch học cán bộ nhân viên',
+  task: 'Quản lý công việc', job_title: 'Danh mục chức danh',
+  management_position: 'Danh mục chức vụ', employee_type: 'Danh mục loại nhân viên',
+  'print.datasource': 'In ấn — nguồn dữ liệu', system: 'Hệ thống',
 };
 
 /** Quyền nhạy cảm: cần cân nhắc kỹ khi gán — hiển thị cảnh báo đỏ. */
-const SENSITIVE_PREFIXES = ['user.', 'role.', 'setting.', 'backup.', 'audit.'];
+const SENSITIVE_PREFIXES = ['user.', 'role.', 'setting.', 'backup.', 'audit.', 'print.datasource.', 'data.', 'system.'];
+const SENSITIVE_CODES = new Set(['duty.manage-all','duty.exception.resolve','duty.period.manage','asset.delete','asset.import','asset.transaction.approve','asset.inventory.approve','asset.view-all','hsba.request.view-all','report.view.all-departments','bhyt.manage','job.run','file.delete']);
 
 /** Màu preset để gắn nhận diện vai trò trên giao diện. */
 const ROLE_COLORS = [
@@ -114,7 +125,20 @@ const SCOPE_LABEL: Record<string, string> = {
   OWN: 'Cá nhân',
 };
 
-const isSensitive = (code: string): boolean => SENSITIVE_PREFIXES.some((p) => code.startsWith(p));
+const isSensitive = (code: string): boolean => SENSITIVE_CODES.has(code) || SENSITIVE_PREFIXES.some((p) => code.startsWith(p));
+
+/** Nhóm vai trò theo phân hệ để danh sách 22+ vai trò không còn phẳng, rối. */
+function roleGroup(r: Role): string {
+  const c = r.code;
+  if (['SUPER_ADMIN','ADMIN','LANH_DAO'].includes(c)) return '1 · Quản trị & điều hành';
+  if (c.startsWith('BHYT')) return '2 · BHYT';
+  if (['KHTB','BAO_HIEM','TAI_CHINH','NHAP_LIEU'].includes(c)) return '3 · Hồ sơ bệnh án & phê duyệt';
+  if (c.includes('TAI_SAN')) return '4 · Tài sản';
+  if (c.includes('BAO_CAO')) return '5 · Báo cáo khoa';
+  if (c.includes('TRUC') || c.includes('CHAM_CONG') || c.includes('LICH_HOC') || c.includes('CONG_VIEC')) return '6 · Lịch trực · chấm công · công việc';
+  if (c === 'TRUONG_KHOA') return '7 · Khoa/phòng dùng chung';
+  return '8 · Vai trò tùy biến / khác';
+}
 
 function RoleDot({ color }: { color?: string }) {
   return (
@@ -140,6 +164,9 @@ export default function RolesPage() {
   const [duplicating, setDuplicating] = useState<Role | null>(null);
   const [newCode, setNewCode] = useState('');
   const [showMembers, setShowMembers] = useState(false);
+  const [tab, setTab] = useState<'roles' | 'effective'>('roles');
+  const [roleKeyword, setRoleKeyword] = useState('');
+  const [roleScope, setRoleScope] = useState('');
 
   const matrixQuery = useQuery({
     queryKey: ['roles-matrix'],
@@ -175,6 +202,17 @@ export default function RolesPage() {
     }
     return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   }, [matrix, keyword]);
+
+  const groupedRoles = useMemo(() => {
+    const kw = normalizeVN(roleKeyword.trim());
+    const map = new Map<string, Role[]>();
+    for (const r of roles) {
+      if (roleScope && r.dataScope !== roleScope) continue;
+      if (kw && !normalizeVN(`${r.name} ${r.code} ${r.description ?? ''}`).includes(kw)) continue;
+      const g = roleGroup(r); map.set(g, [...(map.get(g) ?? []), r]);
+    }
+    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [roles, roleKeyword, roleScope]);
 
   /** Quyền nhạy cảm mới được tick so với dữ liệu đã lưu — cảnh báo trước khi lưu. */
   const savedPermissions = selected ? matrix?.granted[selected.code] ?? [] : [];
@@ -277,7 +315,11 @@ export default function RolesPage() {
         }
       />
 
-      {isLoading ? (
+      <div className="flex gap-2" role="tablist" aria-label="Phân quyền">
+        <Button variant={tab === 'roles' ? 'default' : 'outline'} size="sm" onClick={() => setTab('roles')}>Vai trò</Button>
+        <Button variant={tab === 'effective' ? 'default' : 'outline'} size="sm" onClick={() => setTab('effective')}>Quyền theo tài khoản</Button>
+      </div>
+      {tab === 'effective' ? <EffectivePermissionsTab /> : isLoading ? (
         <div className="grid gap-3 lg:grid-cols-[340px_1fr]">
           <Skeleton className="h-96" />
           <Skeleton className="h-96" />
@@ -290,11 +332,20 @@ export default function RolesPage() {
       ) : (
         <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
           <Card className="max-h-[75vh] overflow-y-auto">
-            <div className="border-b px-3 py-2 text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
-              {roles.length} vai trò · theo thứ tự ưu tiên
+            <div className="space-y-2 border-b px-3 py-2">
+              <div className="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
+                {roles.length} vai trò · nhóm theo phân hệ
+              </div>
+              <Input aria-label="Tìm vai trò" value={roleKeyword} onChange={(e) => setRoleKeyword(e.target.value)} placeholder="Tìm vai trò…" className="h-8.5 text-sm" />
+              <Select aria-label="Lọc phạm vi vai trò" value={roleScope} onChange={(e) => setRoleScope(e.target.value)} className="h-8.5 text-sm">
+                <option value="">Mọi phạm vi</option><option value="ALL">Toàn viện</option><option value="DEPT">Theo khoa</option><option value="OWN">Cá nhân</option>
+              </Select>
             </div>
             <div className="divide-y">
-              {roles.map((role) => {
+              {groupedRoles.map(([group, groupRoles]) => (
+                <div key={group}>
+                  <div className="bg-[var(--muted)]/60 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">{group} · {groupRoles.length}</div>
+                  {groupRoles.map((role) => {
                 const count = (matrix?.granted[role.code] ?? []).length;
                 const isSup = role.code === SUPER_ADMIN_ROLE;
                 return (
@@ -316,13 +367,15 @@ export default function RolesPage() {
                       </div>
                       <div className="mt-0.5 flex items-center gap-2 text-[11px] text-[var(--muted-foreground)]">
                         <span className="font-mono">{role.code}</span>
-                        <span>· {SCOPE_LABEL[role.dataScope]}</span>
+                        <span>· {SCOPE_LABEL[role.dataScope]}</span>{role.userCount !== undefined ? <span>· {role.userCount} người</span> : null}
                       </div>
                     </div>
                     <Badge tone={isSup ? 'danger' : 'muted'}>{isSup ? 'Toàn quyền' : `${count} quyền`}</Badge>
                   </button>
                 );
-              })}
+                  })}
+                </div>
+              ))}
             </div>
           </Card>
 
@@ -336,8 +389,9 @@ export default function RolesPage() {
                     {selected.name}
                     {roleDetail.data?.isSystem ? <Badge tone="muted">Hệ thống</Badge> : null}
                   </div>
+                  {selected.description ? <div className="max-w-2xl text-xs text-[var(--muted-foreground)]">{selected.description}</div> : null}
                   <div className="text-xs text-[var(--muted-foreground)]">
-                    Mã <span className="font-mono">{selected.code}</span> · phạm vi {SCOPE_LABEL[selected.dataScope]} ·{' '}
+                    Mã <span className="font-mono">{selected.code}</span> · phạm vi {SCOPE_LABEL[selected.dataScope]}{selected.dataScope === 'ALL' ? ' (cảnh báo: dữ liệu toàn viện)' : ''} ·{' '}
                     {isSuper ? (
                       <>toàn bộ quyền trong hệ thống</>
                     ) : (
@@ -451,7 +505,9 @@ export default function RolesPage() {
                   <EmptyState title="Không tìm thấy quyền phù hợp" />
                 ) : (
                   grouped.map(([module, perms]) => {
-                    const allChecked = perms.every((p) => checked.has(p.code));
+                    const selectedInGroup = perms.filter((p) => checked.has(p.code)).length;
+                    const allChecked = selectedInGroup === perms.length;
+                    const partial = selectedInGroup > 0 && !allChecked;
                     return (
                       <div key={module} className="overflow-hidden rounded-xl border">
                         <div className="flex items-center justify-between gap-2 border-b bg-[var(--muted)]/50 px-3 py-2">
@@ -469,9 +525,11 @@ export default function RolesPage() {
                               type="checkbox"
                               disabled={isSuper}
                               checked={isSuper ? true : allChecked}
+                              ref={(el) => { if (el) el.indeterminate = !isSuper && partial; }}
+                              aria-checked={partial ? 'mixed' : undefined}
                               onChange={(e) => toggleAll(perms, e.target.checked)}
                             />
-                            Chọn cả nhóm
+                            {selectedInGroup}/{perms.length} · Chọn cả nhóm
                           </label>
                         </div>
                         <div className="grid gap-1 p-2 sm:grid-cols-2">

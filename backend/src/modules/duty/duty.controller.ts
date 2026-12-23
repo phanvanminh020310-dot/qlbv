@@ -26,6 +26,8 @@ import { DutySchedulePrintService } from './duty-schedule-print.service';
 import { applyCopies, parseCopies } from '../printing/pdf-copies';
 
 const MANAGE_ANY = ['duty.manage', 'duty.manage-all'];
+/** Cấu trúc ca (sinh/đổi cách xếp/thêm/sửa/xoá ca) là việc điều phối kỳ lịch — người xếp lịch khoa không được sửa cấu trúc ca mọi khoa. */
+const STRUCTURE_ANY = ['duty.period.manage', 'duty.manage-all'];
 // Danh bạ dùng trong các hộp đổi/thay bác sĩ: KHTH không cần quyền tự đăng ký ca
 // nhưng phải thấy đầy đủ nhân sự đang hoạt động để điều phối trực tiếp.
 const STAFF_PICK_ANY = [
@@ -260,35 +262,35 @@ export class DutyController {
   /* ---------------------------------------------------------------- Ca khám & phân công */
 
   @Post('periods/:id/slots/generate')
-  @RequirePermissions(MANAGE_ANY, 'any')
+  @RequirePermissions(STRUCTURE_ANY, 'any')
   @Audit({ module: 'DUTY', action: 'CREATE', entity: 'duty_slot', description: 'Sinh hàng loạt ca khám' })
   generateSlots(@CurrentUser() user: AccessContext, @Param('id', ParseIntPipe) id: number, @Body() dto: GenerateSlotsDto) {
     return this.service.generateSlots(user, id, dto);
   }
 
   @Post('periods/:id/slots/switch-mode')
-  @RequirePermissions(MANAGE_ANY, 'any')
+  @RequirePermissions(STRUCTURE_ANY, 'any')
   @Audit({ module: 'DUTY', action: 'SLOT_MODE_SWITCH', entity: 'duty_slot', description: 'Đổi lịch Theo buổi và Hành chính' })
   switchSlotMode(@CurrentUser() user: AccessContext, @Param('id', ParseIntPipe) id: number, @Body() dto: SwitchSlotModeDto) {
     return this.service.switchSlotMode(user, id, dto);
   }
 
   @Post('periods/:id/slots')
-  @RequirePermissions(MANAGE_ANY, 'any')
+  @RequirePermissions(STRUCTURE_ANY, 'any')
   @Audit({ module: 'DUTY', action: 'CREATE', entity: 'duty_slot', description: 'Thêm ca khám' })
   createSlot(@CurrentUser() user: AccessContext, @Param('id', ParseIntPipe) id: number, @Body() dto: SlotDto) {
     return this.service.createSlot(user, id, dto);
   }
 
   @Put('slots/:id')
-  @RequirePermissions(MANAGE_ANY, 'any')
+  @RequirePermissions(STRUCTURE_ANY, 'any')
   @Audit({ module: 'DUTY', action: 'UPDATE', entity: 'duty_slot', description: 'Sửa ca khám' })
   updateSlot(@CurrentUser() user: AccessContext, @Param('id', ParseIntPipe) id: number, @Body() dto: UpdateSlotDto) {
     return this.service.updateSlot(user, id, dto);
   }
 
   @Post('slots/:id/delete')
-  @RequirePermissions(MANAGE_ANY, 'any')
+  @RequirePermissions(STRUCTURE_ANY, 'any')
   @Audit({ module: 'DUTY', action: 'DELETE', entity: 'duty_slot', description: 'Xoá ca khám' })
   @ApiOperation({ summary: 'Xoá ca khám (ca có bác sĩ đã xếp cần lý do)' })
   deleteSlot(@CurrentUser() user: AccessContext, @Param('id', ParseIntPipe) id: number, @Body() dto: ForceDto) {
