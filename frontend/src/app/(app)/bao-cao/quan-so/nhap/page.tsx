@@ -65,8 +65,20 @@ const CATEGORY_TONES = [
 export default function NhapQuanSoPage() {
   const can = useAuth((s) => s.can);
   const queryClient = useQueryClient();
-  const [date, setDate] = useState(todayISO());
-  const [departmentId, setDepartmentId] = useState<number | null>(null);
+  const [date, setDate] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const q = new URLSearchParams(window.location.search).get('date');
+      if (q && /^\d{4}-\d{2}-\d{2}$/.test(q)) return q;
+    }
+    return todayISO();
+  });
+  const [departmentId, setDepartmentId] = useState<number | null>(() => {
+    if (typeof window !== 'undefined') {
+      const q = Number(new URLSearchParams(window.location.search).get('departmentId'));
+      if (Number.isInteger(q) && q > 0) return q;
+    }
+    return null;
+  });
   const [quantities, setQuantities] = useState<Record<number, string>>({});
   const [absences, setAbsences] = useState<AbsenceDraft[]>([]);
   const [signNote, setSignNote] = useState('');
@@ -121,7 +133,9 @@ export default function NhapQuanSoPage() {
   }, [day, total, absences]);
 
   const lockedForMe = Boolean(day?.locked && !dept?.unlocked && !can('daily-strength.summary.edit'));
-  const readOnly = lockedForMe || !can('daily-strength.entry.edit');
+  // KHTB/KHTH có quyền sửa tổng hợp (summary.edit) sửa trực tiếp được tại đây,
+  // không bắt buộc có thêm quyền nhập của khoa (entry.edit).
+  const readOnly = lockedForMe || !(can('daily-strength.entry.edit') || can('daily-strength.summary.edit'));
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['daily-strength-day', date] });

@@ -49,6 +49,13 @@ class OverrideDto {
   @IsOptional() @IsString() expiresAt?: string | null;
 }
 
+class ScopeOverrideDto {
+  @IsString() scope!: 'OWN' | 'DEPT' | 'ALL';
+  @IsOptional() @IsArray() @IsInt({ each: true }) departmentIds?: number[];
+  @IsString() reason!: string;
+  @IsOptional() @IsString() expiresAt?: string | null;
+}
+
 class DuplicateRoleDto {
   @IsString()
   code!: string;
@@ -120,6 +127,21 @@ export class RolesController {
   @Audit({ module: 'ADMIN', action: 'UPDATE', entity: 'user_permission_override', description: 'Cấp/thu ngoại lệ quyền theo tài khoản' })
   setOverride(@Param('userId', ParseIntPipe) userId: number, @Body() dto: OverrideDto, @CurrentUser() actor: AccessContext) {
     return this.service.setOverride(userId, dto, actor);
+  }
+
+  @Put('users/:userId/scope-override')
+  @RequirePermissions('role.update')
+  @Audit({ module: 'ADMIN', action: 'UPDATE', entity: 'user_scope_override', description: 'Đặt ngoại lệ phạm vi dữ liệu theo tài khoản' })
+  @ApiOperation({ summary: 'Đặt ngoại lệ phạm vi Toàn viện/Khoa/Cá nhân (lý do bắt buộc, mở rộng bắt buộc thời hạn)' })
+  setScopeOverride(@Param('userId', ParseIntPipe) userId: number, @Body() dto: ScopeOverrideDto, @CurrentUser() actor: AccessContext) {
+    return this.service.setScopeOverride(userId, dto, actor);
+  }
+
+  @Delete('users/:userId/scope-override')
+  @RequirePermissions('role.update')
+  @Audit({ module: 'ADMIN', action: 'DELETE', entity: 'user_scope_override', description: 'Gỡ ngoại lệ phạm vi dữ liệu theo tài khoản' })
+  removeScopeOverride(@Param('userId', ParseIntPipe) userId: number, @CurrentUser() actor: AccessContext) {
+    return this.service.removeScopeOverride(userId, actor);
   }
 
   @Delete('users/:userId/override/:permissionCode')

@@ -9,7 +9,7 @@
  */
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
-import type { AccessContext } from '../../common/types/access-context';
+import { scopedDepartmentIds, type AccessContext } from '../../common/types/access-context';
 import { DbService, type Executor } from '../../db/db.service';
 import { assetBookMembers, assetBooks, assetCategories, assetEvents, assets, departments, users, type AssetBookField } from '../../db/schema';
 import { normalizeKey } from '../users/user-import.parser';
@@ -95,7 +95,7 @@ export class AssetBooksService {
         .groupBy(assets.bookId),
     ]);
     const canSeeAll = user.isSuperAdmin || user.permissions.includes('asset.view-all');
-    const myDeptIds = new Set([...(user.departmentIds ?? []), ...(user.departmentId ? [user.departmentId] : [])]);
+    const myDeptIds = new Set(scopedDepartmentIds(user));
     const visibleBooks = canSeeAll ? books : books.filter((b) =>
       members.some((m) => m.bookId === b.id && m.userId === user.id)
       || (b.managingDepartmentId !== null && myDeptIds.has(b.managingDepartmentId)));
@@ -156,7 +156,7 @@ export class AssetBooksService {
     // Sổ chưa khai báo thành viên vai trò này: khoa quản lý sổ được thao tác,
     // người ngoài khoa không còn mặc định quản lý/duyệt được mọi sổ.
     if (book?.managingDepartmentId) {
-      const myDeptIds = new Set([...(user.departmentIds ?? []), ...(user.departmentId ? [user.departmentId] : [])]);
+      const myDeptIds = new Set(scopedDepartmentIds(user));
       return myDeptIds.has(book.managingDepartmentId);
     }
     return false;

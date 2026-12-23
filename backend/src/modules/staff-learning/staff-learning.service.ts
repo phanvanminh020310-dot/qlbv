@@ -3,7 +3,7 @@ import { and, asc, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
 import * as ExcelJS from 'exceljs';
 import { DbService } from '../../db/db.service';
 import { departments, staffLearningRegistrations, users } from '../../db/schema';
-import type { AccessContext } from '../../common/types/access-context';
+import { scopedDepartmentIds, type AccessContext } from '../../common/types/access-context';
 import type { StaffLearningRegistrationDto, StaffLearningRegistrationNoteDto, StaffLearningWeekQueryDto } from './staff-learning.dto';
 
 const YMD = /^\d{4}-(0[1-9]|1[0-2])-([0-2]\d|3[01])$/;
@@ -57,7 +57,7 @@ export class StaffLearningService {
   private async visibleDepartments(user: AccessContext) {
     const conditions = [eq(departments.active, true), isNull(departments.deletedAt)];
     if (!this.canSeeAll(user)) {
-      const ids = [...new Set([user.departmentId, ...(user.departmentIds ?? [])].filter((id): id is number => typeof id === 'number'))];
+      const ids = scopedDepartmentIds(user);
       if (!ids.length) return [];
       conditions.push(inArray(departments.id, ids));
     }
@@ -70,7 +70,7 @@ export class StaffLearningService {
 
   /** Phạm vi NHẬP của người được giao vai trò: luôn là khoa chính/các khoa gán rõ, không bị mở rộng bởi một vai trò ALL khác. */
   private async registrationDepartments(user: AccessContext) {
-    const ids = [...new Set([user.departmentId, ...(user.departmentIds ?? [])].filter((id): id is number => typeof id === 'number'))];
+    const ids = scopedDepartmentIds(user);
     if (!ids.length) return [];
     return this.db.db
       .select({ id: departments.id, code: departments.code, name: departments.name, shortName: departments.shortName, hospital: departments.hospital, sortOrder: departments.sortOrder })

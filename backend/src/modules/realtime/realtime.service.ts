@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Observable, Subject, filter } from 'rxjs';
-import type { AccessContext } from '../../common/types/access-context';
+import { scopedDepartmentIds, type AccessContext } from '../../common/types/access-context';
 
 /**
  * Sự kiện realtime phát tới trình duyệt qua SSE.
@@ -69,7 +69,7 @@ export class RealtimeService {
     if (event.permissions?.length && !event.permissions.some((permission) => user.permissions.includes(permission))) return false;
     const scoped = user.dataScope !== 'ALL';
     if (event.departmentId != null && scoped) {
-      return user.departmentIds.includes(event.departmentId) || user.departmentId === event.departmentId;
+      return scopedDepartmentIds(user).includes(event.departmentId);
     }
     return true;
   }

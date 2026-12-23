@@ -14,9 +14,9 @@ import {
 } from '@nestjs/common';
 import { and, asc, desc, eq, gt, ilike, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { DbService } from '../../db/db.service';
-import { auditLogs, permissions, rolePermissions, roles, userPermissionOverrides, userRoles, users } from '../../db/schema';
+import { auditLogs, departments, permissions, rolePermissions, roles, userPermissionOverrides, userRoles, userScopeOverrides, users } from '../../db/schema';
 import { buildPage, type AdvancedQueryDto, type Paginated, parseFilters } from '../../common/dto/query.dto';
-import { SUPER_ADMIN_ROLE, type AccessContext } from '../../common/types/access-context';
+import { SCOPE_RANK, SUPER_ADMIN_ROLE, scopedDepartmentIds, type AccessContext } from '../../common/types/access-context';
 import { pushFilters, type FilterTarget } from '../../common/filters/apply-filter';
 import { CacheService } from '../../infra/cache/cache.service';
 import { AuthService } from '../auth/auth.service';
@@ -38,7 +38,6 @@ export interface CreateRoleDto {
 }
 
 export type UpdateRoleDto = Partial<CreateRoleDto>;
-const SCOPE_RANK = { OWN: 1, DEPT: 2, ALL: 3 } as const;
 export function assertCanGrant(actor: AccessContext | undefined, permissionCodes: string[], dataScope?: keyof typeof SCOPE_RANK) {
   if (!actor || actor.isSuperAdmin) return;
   const owned = new Set(actor.permissions);
@@ -528,6 +527,87 @@ export class RolesService {
     await this.audit(actor, 'UPDATE', 'user_permission_override', String(userId),
       `${dto.effect === 'GRANT' ? 'Cấp ngoại lệ' : 'Thu hồi ngoại lệ'} quyền ${dto.permissionCode} cho ${eff.user.username}: ${reason}`,
       before ?? null, { permissionCode: dto.permissionCode, effect: dto.effect, reason, expiresAt });
+    await this.auth.invalidateUserCache(userId);
+    return this.effectivePermissions(userId);
+  }
+
+
+  /**
+   * Đặt ngoại lệ PHẠM VI dữ liệu cho một tài khoản (thay phạm vi nền của vai trò).
+   * Chặt chẽ: lý do bắt buộc; MỞ RỘNG hơn phạm vi nền bắt buộc thời hạn tương lai;
+   * người thao tác không đặt được phạm vi rộng hơn phạm vi hiệu lực của chính mình
+   * (kể cả danh sách khoa khi DEPT); không áp cho Quản trị tối cao; audit trước/sau.
+   * Cấp quyền chức năng (setOverride) không đụng tới phạm vi.
+   */
+  async setScopeOverride(
+    userId: number,
+    dto: { scope: 'OWN' | 'DEPT' | 'ALL'; departmentIds?: number[] | null; reason: string; expiresAt?: string | null },
+    actor?: AccessContext,
+  ) {
+    const reason = (dto.reason ?? '').trim();
+    if (reason.length < 5) throw new BadRequestException('Ngoại lệ phạm vi bắt buộc ghi lý do rõ ràng');
+    if (!['OWN', 'DEPT', 'ALL'].includes(dto.scope)) throw new BadRequestException('Phạm vi không hợp lệ (OWN/DEPT/ALL)');
+    const state = await this.effectivePermissions(userId);
+    if (state.isSuperAdmin) throw new BadRequestException('Tài khoản Quản trị tối cao luôn toàn viện — không áp ngoại lệ phạm vi');
+    const departmentIds = [...new Set((dto.departmentIds ?? []).map(Number).filter((id) => Number.isInteger(id) && id > 0))];
+    if (dto.scope === 'DEPT' && departmentIds.length) {
+      const rows = await this.db.db.select({ id: departments.id }).from(departments)
+        .where(and(inArray(departments.id, departmentIds), isNull(departments.deletedAt)));
+      if (rows.length !== departmentIds.length) throw new BadRequestException('Danh sách khoa của ngoại lệ phạm vi có khoa không tồn tại');
+    }
+    const baseScope = state.scope.baseScope;
+    const widening =
+      SCOPE_RANK[dto.scope] > SCOPE_RANK[baseScope] ||
+      (dto.scope === 'DEPT' && baseScope === 'DEPT' &&
+        departmentIds.some((id) => !state.scope.baseDepartmentIds.includes(id)));
+    const expiresAt = dto.expiresAt ? new Date(dto.expiresAt) : null;
+    if (expiresAt && (Number.isNaN(expiresAt.getTime()) || expiresAt <= new Date())) {
+      throw new BadRequestException('Thời hạn ngoại lệ phạm vi phải ở tương lai');
+    }
+    if (widening && !expiresAt) {
+      throw new BadRequestException('Mở rộng phạm vi dữ liệu bắt buộc đặt thời hạn (hết hạn tự quay về phạm vi vai trò)');
+    }
+    if (actor && !actor.isSuperAdmin) {
+      if (SCOPE_RANK[dto.scope] > SCOPE_RANK[actor.dataScope]) {
+        throw new ForbiddenException('Không thể đặt phạm vi rộng hơn phạm vi hiệu lực của chính mình');
+      }
+      if (dto.scope === 'DEPT' && actor.dataScope === 'DEPT' && departmentIds.length) {
+        const mine = new Set(scopedDepartmentIds(actor));
+        const excess = departmentIds.filter((id) => !mine.has(id));
+        if (excess.length) throw new ForbiddenException('Không thể đặt phạm vi gồm khoa ngoài phạm vi của chính mình');
+      }
+    }
+    const [before] = await this.db.db.select().from(userScopeOverrides)
+      .where(eq(userScopeOverrides.userId, userId)).limit(1);
+    const values = {
+      userId,
+      scope: dto.scope,
+      departmentIds: dto.scope === 'DEPT' ? departmentIds : [],
+      reason,
+      expiresAt,
+      grantedBy: actor?.id ?? null,
+    };
+    await this.db.db.insert(userScopeOverrides).values(values)
+      .onConflictDoUpdate({
+        target: [userScopeOverrides.userId],
+        set: { ...values, updatedAt: new Date() },
+      });
+    await this.audit(actor, 'UPDATE', 'user_scope_override', String(userId),
+      `Đặt ngoại lệ phạm vi ${dto.scope}${dto.scope === 'DEPT' && departmentIds.length ? ` (khoa ${departmentIds.join(', ')})` : ''} cho ${state.user.username} (nền ${baseScope}): ${reason}`,
+      before ?? { scope: baseScope, departmentIds: state.scope.baseDepartmentIds },
+      { ...values, expiresAt });
+    await this.auth.invalidateUserCache(userId);
+    return this.effectivePermissions(userId);
+  }
+
+  /** Gỡ ngoại lệ phạm vi — tài khoản quay về phạm vi nền của vai trò. */
+  async removeScopeOverride(userId: number, actor?: AccessContext) {
+    const [before] = await this.db.db.select().from(userScopeOverrides)
+      .where(eq(userScopeOverrides.userId, userId)).limit(1);
+    if (!before) throw new NotFoundException('Tài khoản không có ngoại lệ phạm vi');
+    await this.db.db.delete(userScopeOverrides).where(eq(userScopeOverrides.id, before.id));
+    await this.audit(actor, 'DELETE', 'user_scope_override', String(userId),
+      `Gỡ ngoại lệ phạm vi của tài khoản #${userId} — quay về phạm vi vai trò nền`, before, null);
     await this.auth.invalidateUserCache(userId);
     return this.effectivePermissions(userId);
   }

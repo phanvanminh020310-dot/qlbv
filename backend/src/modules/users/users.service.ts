@@ -790,8 +790,9 @@ export class UsersService {
       user: state.user,
       isSuperAdmin: state.isSuperAdmin,
       roles: state.roles,
-      dataScope: ctx?.dataScope ?? state.dataScope,
-      departmentIds: ctx?.departmentIds ?? [],
+      dataScope: state.dataScope,
+      departmentIds: state.scope.effectiveDepartmentIds,
+      scope: state.scope,
       permissions: state.isSuperAdmin
         ? [{ code: '*', name: 'Toàn bộ quyền (Quản trị tối cao)', module: '*', group: '*', action: '*', effective: true, fromRoles: [], sources: ['SUPER_ADMIN'], sourceTypes: ['SUPER_ADMIN'], override: null }]
         : effectiveOnly,

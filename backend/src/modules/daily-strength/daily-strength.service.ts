@@ -27,7 +27,7 @@ import {
   users,
 } from '../../db/schema';
 import { today } from '../../common/utils/date.util';
-import type { AccessContext } from '../../common/types/access-context';
+import { scopedDepartmentIds, type AccessContext } from '../../common/types/access-context';
 import {
   ABSENCE_CATEGORIES,
   isLockedDate,
@@ -68,8 +68,7 @@ export class DailyStrengthService {
   /** Khoa người dùng được thao tác: ALL = mọi khoa; còn lại theo phạm vi được gán + khoa chính. */
   private scopedDepartmentIds(user: AccessContext): number[] | null {
     if (user.isSuperAdmin || user.dataScope === 'ALL') return null;
-    const ids = new Set([...(user.departmentIds ?? []), ...(user.departmentId ? [user.departmentId] : [])]);
-    return [...ids];
+    return scopedDepartmentIds(user);
   }
 
   private assertDeptScope(user: AccessContext, departmentId: number): void {

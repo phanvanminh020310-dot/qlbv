@@ -54,7 +54,7 @@ export interface GridRoom { id: number; code: string; name: string; departmentId
 export interface GridShift { id: number; code: string; name: string; startTime: string; endTime: string; color: string; isNight: boolean; scheduleMode: ShiftScheduleMode; sortOrder: number }
 export interface GridRole { id: number; code: string; name: string; requiredTitle: string; sortOrder: number }
 export interface GridDay { date: string; weekday: number; label: string; closed: boolean; closedName: string }
-export interface GridAssignment { id: number; userId: number; fullName: string; title: string; departmentName: string; source: string; note: string }
+export interface GridAssignment { id: number; userId: number; fullName: string; title: string; departmentId?: number | null; departmentName: string; source: string; note: string; canUnassign?: boolean }
 export interface GridSlot {
   id: number;
   periodId: number;

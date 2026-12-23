@@ -30,7 +30,7 @@ import {
   REQUEST_STATUS_LABELS,
 } from '../../db/schema';
 import { ASSET_STATUS, ASSET_CONDITION, TX_TYPES, TX_STATUS } from '../assets/asset-constants';
-import type { AccessContext } from '../../common/types/access-context';
+import { scopedDepartmentIds, type AccessContext } from '../../common/types/access-context';
 
 /** Bóc nhãn hiển thị từ các bảng hằng của phân hệ tài sản */
 const labelOf = (m: Record<string, { label: string } | string>, k: string) => {
@@ -84,9 +84,7 @@ export interface DataSourceDef {
 /* ---------------------------------------------------------------- helpers */
 
 function deptScopeIds(user: AccessContext): number[] {
-  const ids = new Set(user.departmentIds ?? []);
-  if (user.departmentId) ids.add(user.departmentId);
-  return [...ids];
+  return scopedDepartmentIds(user);
 }
 
 function canAll(user: AccessContext, perm?: string): boolean {

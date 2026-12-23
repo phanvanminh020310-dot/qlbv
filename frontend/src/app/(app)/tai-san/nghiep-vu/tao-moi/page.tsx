@@ -130,6 +130,23 @@ function CreateContent() {
 
   if (!loaded) return <Skeleton className="h-96" />;
 
+  // Lập chứng từ mới đòi quyền tạo; người chỉ có quyền duyệt (LÃNH ĐẠO) sửa/gửi
+  // duyệt/duyệt được chứng từ đã có qua ?edit=, không lập mới thay người lập.
+  if (!editId && !can('asset.transaction.create')) {
+    return (
+      <div className="space-y-4">
+        <AssetSubnav />
+        <Card className="p-6 text-sm">
+          Tài khoản của bạn có quyền <b>duyệt chứng từ tài sản</b> nhưng chưa có quyền <b>lập chứng từ</b> nên không tạo chứng từ mới ở đây được.
+          Mở một chứng từ đang chờ duyệt trong danh sách để Sửa, Gửi duyệt, Từ chối hoặc Duyệt &amp; áp dụng.
+          <div className="mt-4">
+            <Button onClick={() => router.push('/tai-san/nghiep-vu?status=CHO_DUYET')}>Mở chứng từ chờ duyệt</Button>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
       <PageHeader

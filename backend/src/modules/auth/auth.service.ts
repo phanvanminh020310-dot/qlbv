@@ -29,12 +29,13 @@ import {
   roles,
   userDepartmentScopes,
   userPermissionOverrides,
+  userScopeOverrides,
   userRoles,
   users,
 } from '../../db/schema';
 import type { DataScope } from '../../db/schema/types';
 import type { AccessContext, JwtPayload } from '../../common/types/access-context';
-import { SUPER_ADMIN_ROLE, applyPermissionOverrides } from '../../common/types/access-context';
+import { SUPER_ADMIN_ROLE, applyPermissionOverrides, resolveEffectiveScope } from '../../common/types/access-context';
 import { CacheService } from '../../infra/cache/cache.service';
 import type { ChangePasswordDto, LoginDto, UpdateProfileDto } from './dto/auth.dto';
 
@@ -346,7 +347,7 @@ export class AuthService {
       permCodes = applyPermissionOverrides(permCodes, overrides);
     }
 
-    const dataScope = isSuperAdmin
+    const baseDataScope = isSuperAdmin
       ? 'ALL'
       : roleRows.reduce<DataScope>((acc, r) => MAX_SCOPE(acc, r.dataScope), 'OWN');
 
@@ -357,9 +358,34 @@ export class AuthService {
       .from(userDepartmentScopes)
       .where(eq(userDepartmentScopes.userId, userId));
 
-    const departmentIds = new Set<number>();
-    if (user.departmentId) departmentIds.add(user.departmentId);
-    for (const s of scopeRows) departmentIds.add(s.departmentId);
+    const baseDepartmentIds = new Set<number>();
+    if (user.departmentId) baseDepartmentIds.add(user.departmentId);
+    for (const s of scopeRows) baseDepartmentIds.add(s.departmentId);
+
+    // Ngoại lệ phạm vi theo tài khoản (nếu còn hạn) thay phạm vi nền của vai trò.
+    // Đây là điểm ép phạm vi trung tâm: mọi API lọc dữ liệu theo ctx.dataScope /
+    // ctx.departmentIds nên phạm vi hiệu lực áp dụng thật, không chỉ ẩn nút ở giao diện.
+    let scopeOverride: { scope: DataScope; departmentIds: number[]; expiresAt: Date | null } | null = null;
+    if (!isSuperAdmin) {
+      const [row] = await this.db.db
+        .select({
+          scope: userScopeOverrides.scope,
+          departmentIds: userScopeOverrides.departmentIds,
+          expiresAt: userScopeOverrides.expiresAt,
+        })
+        .from(userScopeOverrides)
+        .where(eq(userScopeOverrides.userId, userId))
+        .limit(1);
+      if (row) scopeOverride = row;
+    }
+    const resolvedScope = resolveEffectiveScope({
+      baseScope: baseDataScope,
+      baseDepartmentIds: [...baseDepartmentIds],
+      isSuperAdmin,
+      override: scopeOverride,
+    });
+    const dataScope = resolvedScope.dataScope;
+    const departmentIds = resolvedScope.departmentIds;
 
     let departmentName = '';
     if (user.departmentId) {
@@ -381,7 +407,9 @@ export class AuthService {
       roles: roleCodes,
       permissions: permCodes.sort(),
       dataScope,
-      departmentIds: [...departmentIds],
+      baseDataScope,
+      scopeSource: resolvedScope.source,
+      departmentIds,
       isSuperAdmin,
     };
 

@@ -420,7 +420,13 @@ export class AssetTransactionsService {
       const deptSet = new Set([...map.values()].map((a) => a.departmentId ?? 0));
       fromDepartmentId = deptSet.size === 1 ? [...deptSet][0] || null : null;
       bookId = this.bookOf(map);
-      await this.assetsService.books.assertRole(user, bookId, 'QUAN_LY');
+      try {
+        await this.assetsService.books.assertRole(user, bookId, 'QUAN_LY');
+      } catch (e) {
+        // Người duyệt sửa chứng từ chờ duyệt của sổ mình duyệt: đủ vai trò DUYET,
+        // không đòi thêm vai trò quản lý sổ (nút Sửa hiện theo can.edit của máy chủ).
+        if (!(await this.canApproveBook(user, bookId))) throw e;
+      }
     }
     await this.db.db.transaction(async (tx) => {
       await tx

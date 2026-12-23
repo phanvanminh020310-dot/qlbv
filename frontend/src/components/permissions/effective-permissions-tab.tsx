@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { Badge, Card, EmptyState } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
-import { Input, Label } from '@/components/ui/input';
+import { Input, Label, Select } from '@/components/ui/input';
 import { SearchSelect } from '@/components/ui/search-select';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -70,10 +70,28 @@ interface NormOverride {
   expired: boolean;
 }
 
+interface NormScopeDept { id: number; name: string }
+interface NormScope {
+  baseScope: string;
+  baseDepartments: NormScopeDept[];
+  effectiveScope: string;
+  effectiveDepartments: NormScopeDept[];
+  source: 'ROLE' | 'OVERRIDE' | 'SUPER_ADMIN';
+  override: {
+    scope: string;
+    departmentIds: number[];
+    departments: NormScopeDept[];
+    reason: string;
+    expiresAt: string | null;
+    expired: boolean;
+  } | null;
+}
+
 interface NormData {
   user: PickedUser & { active?: boolean };
   roles: { code: string; name: string; color?: string; dataScope: string }[];
   dataScope: string;
+  scope: NormScope | null;
   isSuperAdmin: boolean;
   overrides: NormOverride[];
   permissions: NormPerm[];
@@ -214,12 +232,12 @@ const ACTION_LABEL: Record<string, string> = {
 };
 
 type ColumnKey = 'allow' | 'view' | 'create' | 'update' | 'delete';
-const COLUMNS: { key: ColumnKey; label: string }[] = [
-  { key: 'allow', label: 'Cho phép' },
-  { key: 'view', label: 'Xem' },
-  { key: 'create', label: 'Thêm' },
-  { key: 'update', label: 'Sửa' },
-  { key: 'delete', label: 'Xóa' },
+const COLUMNS: { key: ColumnKey; label: string; hint: string }[] = [
+  { key: 'allow', label: 'Cho phép', hint: 'Các quyền đặc biệt ngoài Xem/Thêm/Sửa/Xóa (duyệt, xuất, quản trị…). Mỗi thẻ là một quyền chi tiết: tích = cấp riêng cho tài khoản này, bỏ tích quyền vai trò đang có = thu riêng. Lưu mới áp dụng.' },
+  { key: 'view', label: 'Xem', hint: 'Quyền XEM dữ liệu của chức năng ở dòng này. Tích = cấp ngoại lệ riêng cho tài khoản này; bỏ tích khi vai trò đang cấp = thu riêng cho người này. Chưa lưu thì chưa áp dụng.' },
+  { key: 'create', label: 'Thêm', hint: 'Quyền THÊM/TẠO MỚI của chức năng ở dòng này. Tích = cấp ngoại lệ riêng; bỏ tích quyền vai trò = thu riêng. Lưu mới áp dụng.' },
+  { key: 'update', label: 'Sửa', hint: 'Quyền SỬA/CẬP NHẬT của chức năng ở dòng này. Tích = cấp ngoại lệ riêng; bỏ tích quyền vai trò = thu riêng. Lưu mới áp dụng.' },
+  { key: 'delete', label: 'Xóa', hint: 'Quyền XÓA của chức năng ở dòng này. Tích = cấp ngoại lệ riêng; bỏ tích quyền vai trò = thu riêng. Lưu mới áp dụng.' },
 ];
 
 function columnOf(action: string): ColumnKey {
@@ -324,7 +342,12 @@ function normData(raw: unknown): NormData {
     };
   });
 
-  let permissions: NormPerm[] = arr(d.permissions).map((p) => normPerm(p, '', '', ''));
+  // QUAN TRỌNG: /users/:id/effective-permissions trả `permissions` = chỉ quyền
+  // ĐANG CÓ, còn toàn bộ danh mục nằm ở `allPermissions`. Đọc nhầm `permissions`
+  // khiến mọi ô đều đã tích: "Tích hết phân hệ này" thành vô tác dụng trong khi
+  // "Bỏ tích hết" vẫn chạy. Bảng tích phải dựng từ danh mục đầy đủ.
+  const catalog = arr(d.allPermissions).length ? arr(d.allPermissions) : arr(d.permissions);
+  let permissions: NormPerm[] = catalog.map((p) => normPerm(p, '', '', ''));
   if (!permissions.length && arr(d.groups).length) {
     permissions = arr(d.groups).flatMap((g) => {
       const gr = rec(g);
@@ -346,13 +369,37 @@ function normData(raw: unknown): NormData {
   });
 
   const effectiveCount = Number(d.effectiveCount ?? d.permissionCount ?? permissions.filter((p) => p.effective).length);
+  const rawScope = rec(d.scope);
+  const namedDepts = (v: unknown): NormScopeDept[] =>
+    arr(v).map((x) => ({ id: Number(rec(x).id), name: str(rec(x).name) })).filter((x) => x.id > 0);
+  const rawOverride = rec(rawScope.override);
+  const scope: NormScope | null = d.scope
+    ? {
+        baseScope: str(rawScope.baseScope) || str(d.dataScope) || 'OWN',
+        baseDepartments: namedDepts(rawScope.baseDepartments),
+        effectiveScope: str(rawScope.effectiveScope) || str(d.dataScope) || 'OWN',
+        effectiveDepartments: namedDepts(rawScope.effectiveDepartments),
+        source: (str(rawScope.source) as NormScope['source']) || 'ROLE',
+        override: rawScope.override
+          ? {
+              scope: str(rawOverride.scope),
+              departmentIds: arr(rawOverride.departmentIds).map(Number).filter((n) => n > 0),
+              departments: namedDepts(rawOverride.departments),
+              reason: str(rawOverride.reason),
+              expiresAt: str(rawOverride.expiresAt) || null,
+              expired: Boolean(rawOverride.expired),
+            }
+          : null,
+      }
+    : null;
   return {
     user: { ...normUser(d.user), active: typeof rec(d.user).active === 'boolean' ? Boolean(rec(d.user).active) : undefined },
     roles: arr(d.roles).map((r) => {
       const role = rec(r);
       return { code: str(role.code), name: str(role.name) || str(role.code), color: str(role.color) || undefined, dataScope: str(role.dataScope) };
     }),
-    dataScope: str(d.dataScope) || 'OWN',
+    dataScope: scope?.effectiveScope || str(d.dataScope) || 'OWN',
+    scope,
     isSuperAdmin: Boolean(d.isSuperAdmin),
     overrides,
     permissions,
@@ -538,6 +585,11 @@ function permTitle(p: NormPerm, displayEffective: boolean, isPending: boolean): 
   if (p.overrideReason) lines.push(`Lý do ngoại lệ: ${p.overrideReason}`);
   if (p.overrideExpiresAt) lines.push(`Ngoại lệ hết hạn: ${new Date(p.overrideExpiresAt).toLocaleString('vi-VN')}`);
   if (isPending) lines.push(displayEffective ? 'Sẽ CẤP khi bấm Lưu thay đổi' : 'Sẽ THU khi bấm Lưu thay đổi');
+  lines.push(
+    'Mỗi ô là MỘT quyền chi tiết. Tích ô chưa có = cấp ngoại lệ riêng cho tài khoản này (vai trò nền không đổi); ' +
+      'bỏ tích ô đang có nhờ vai trò = thu riêng cho người này, người khác cùng vai trò không bị ảnh hưởng. ' +
+      'Tích/bỏ tích mới chỉ là bản nháp — bấm “Lưu thay đổi” (kèm lý do) mới áp dụng.',
+  );
   return lines.join('\n');
 }
 
@@ -577,7 +629,7 @@ function PermCheckbox({
         disabled={!editable}
         onClick={() => onToggle(perm)}
         className={cn(
-          'flex size-5 items-center justify-center rounded-[5px] border transition-colors',
+          'flex size-6 items-center justify-center rounded-[5px] border transition-colors sm:size-5',
           CELL_STYLE[styleKey],
           editable ? 'cursor-pointer' : 'cursor-default opacity-90',
         )}
@@ -713,6 +765,12 @@ export function EffectivePermissionsTab() {
   const [saveExpiresAt, setSaveExpiresAt] = useState('');
   const [saveErrors, setSaveErrors] = useState<string[]>([]);
   const [removeTarget, setRemoveTarget] = useState<NormOverride | null>(null);
+  // Ngoại lệ phạm vi dữ liệu
+  const [scopeOpen, setScopeOpen] = useState(false);
+  const [scopeForm, setScopeForm] = useState<{ scope: string; departmentIds: number[]; reason: string; expiresAt: string }>({
+    scope: 'DEPT', departmentIds: [], reason: '', expiresAt: '',
+  });
+  const [scopeRemoveOpen, setScopeRemoveOpen] = useState(false);
 
   // Sao chép / dán quyền
   const [clipboard, setClipboard] = useState<PickedUser | null>(null);
@@ -891,6 +949,52 @@ export function EffectivePermissionsTab() {
     onError: (e) => toast.error((e as Error).message),
   });
 
+  const deptOptions = useQuery({
+    queryKey: ['departments-options'],
+    enabled: scopeOpen,
+    queryFn: () => apiFetch<{ id: number; code: string; name: string }[]>('/departments/options'),
+    staleTime: 60_000,
+  });
+  const saveScope = useMutation({
+    mutationFn: () =>
+      apiFetch(`/roles/users/${userId}/scope-override`, {
+        method: 'PUT',
+        body: {
+          scope: scopeForm.scope,
+          departmentIds: scopeForm.scope === 'DEPT' ? scopeForm.departmentIds : [],
+          reason: scopeForm.reason.trim(),
+          expiresAt: scopeForm.expiresAt ? new Date(scopeForm.expiresAt).toISOString() : null,
+        },
+      }),
+    onSuccess: async () => {
+      toast.success('Đã đặt ngoại lệ phạm vi — áp dụng ngay cho tài khoản này');
+      setScopeOpen(false);
+      await invalidate();
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const removeScope = useMutation({
+    mutationFn: () => apiFetch(`/roles/users/${userId}/scope-override`, { method: 'DELETE' }),
+    onSuccess: async () => {
+      toast.success('Đã gỡ ngoại lệ phạm vi — quay về phạm vi vai trò nền');
+      setScopeRemoveOpen(false);
+      await invalidate();
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const openScopeForm = () => {
+    const cur = data?.scope;
+    setScopeForm({
+      scope: cur?.override && !cur.override.expired ? cur.override.scope : cur?.effectiveScope ?? 'DEPT',
+      departmentIds: cur?.override?.departmentIds?.length
+        ? cur.override.departmentIds
+        : (cur?.effectiveDepartments ?? []).map((d) => d.id),
+      reason: '',
+      expiresAt: '',
+    });
+    setScopeOpen(true);
+  };
+
   /* ----- Sao chép / dán quyền ----- */
   const pastePreview = useQuery({
     queryKey: ['permission-copy-preview', userId, pasteSource?.id],
@@ -944,7 +1048,7 @@ export function EffectivePermissionsTab() {
     <div className="space-y-4">
       {/* Chọn tài khoản + thông tin người được chọn + sao chép/dán */}
       <Card className="space-y-3 p-4">
-        <div className="grid gap-4 lg:grid-cols-[minmax(280px,420px)_1fr]">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(280px,420px)_minmax(0,1fr)]">
           <div className="space-y-1.5">
             <Label>Tài khoản cần xem / cấp quyền</Label>
             <UserPicker
@@ -1007,6 +1111,7 @@ export function EffectivePermissionsTab() {
                 <Button
                   variant="outline"
                   size="sm"
+                  className="min-h-10"
                   disabled={!data}
                   onClick={() => {
                     if (!selectedInfo) return;
@@ -1019,6 +1124,7 @@ export function EffectivePermissionsTab() {
                 <Button
                   variant="outline"
                   size="sm"
+                  className="min-h-10"
                   disabled={!data || data.isSuperAdmin || !canUpdate}
                   title={
                     data?.isSuperAdmin
@@ -1083,6 +1189,87 @@ export function EffectivePermissionsTab() {
         </Card>
       ) : (
         <>
+          {/* Phạm vi dữ liệu: nền vai trò vs hiệu lực, ngoại lệ có lý do/thời hạn/audit */}
+          {data.scope ? (
+            <Card className="space-y-2.5 p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <b className="text-sm">Phạm vi dữ liệu</b>
+                <Badge tone={data.scope.effectiveScope === 'ALL' ? 'danger' : data.scope.effectiveScope === 'DEPT' ? 'warning' : 'muted'}>
+                  Hiệu lực: {SCOPE[data.scope.effectiveScope] ?? data.scope.effectiveScope}
+                </Badge>
+                <span className="text-xs text-[var(--muted-foreground)]">
+                  Nguồn:{' '}
+                  {data.scope.source === 'SUPER_ADMIN'
+                    ? 'Quản trị tối cao (luôn toàn viện)'
+                    : data.scope.source === 'OVERRIDE'
+                      ? 'ngoại lệ riêng của tài khoản này'
+                      : 'vai trò nền'}
+                </span>
+                {canUpdate && !data.isSuperAdmin ? (
+                  <span className="ml-auto flex gap-2">
+                    <Button variant="outline" size="sm" className="min-h-10" onClick={openScopeForm}>
+                      Đặt ngoại lệ phạm vi
+                    </Button>
+                    {data.scope.override ? (
+                      <Button variant="ghost" size="sm" className="text-[var(--danger)]" onClick={() => setScopeRemoveOpen(true)}>
+                        Gỡ ngoại lệ
+                      </Button>
+                    ) : null}
+                  </span>
+                ) : null}
+              </div>
+              <div className="grid gap-2 text-[12.5px] sm:grid-cols-2">
+                <div className="rounded-lg border px-3 py-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Phạm vi nền (vai trò)</div>
+                  <div className="mt-0.5 font-medium">{SCOPE[data.scope.baseScope] ?? data.scope.baseScope}</div>
+                  {data.scope.baseScope === 'DEPT' ? (
+                    <div className="text-xs text-[var(--muted-foreground)]">
+                      {data.scope.baseDepartments.length
+                        ? data.scope.baseDepartments.map((d) => d.name).join(' · ')
+                        : 'Chưa gán khoa nào'}
+                    </div>
+                  ) : null}
+                </div>
+                <div className="rounded-lg border px-3 py-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Phạm vi hiệu lực (API đang ép)</div>
+                  <div className="mt-0.5 font-medium">{SCOPE[data.scope.effectiveScope] ?? data.scope.effectiveScope}</div>
+                  {data.scope.effectiveScope === 'DEPT' ? (
+                    <div className="text-xs text-[var(--muted-foreground)]">
+                      {data.scope.effectiveDepartments.length
+                        ? data.scope.effectiveDepartments.map((d) => d.name).join(' · ')
+                        : 'Chưa gán khoa nào'}
+                    </div>
+                  ) : data.scope.effectiveScope === 'OWN' ? (
+                    <div className="text-xs text-[var(--muted-foreground)]">Chỉ dữ liệu của chính tài khoản này</div>
+                  ) : (
+                    <div className="text-xs text-[var(--muted-foreground)]">Dữ liệu mọi khoa/phòng</div>
+                  )}
+                </div>
+              </div>
+              {data.scope.override ? (
+                <p className={cn('rounded-lg px-3 py-2 text-xs', data.scope.override.expired
+                  ? 'bg-[var(--muted)] text-[var(--muted-foreground)]'
+                  : 'bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200')}>
+                  Ngoại lệ đang {data.scope.override.expired ? 'ĐÃ HẾT HẠN (không còn tác dụng, đang theo vai trò nền)' : 'có hiệu lực'}:{' '}
+                  <b>{SCOPE[data.scope.override.scope] ?? data.scope.override.scope}</b>
+                  {data.scope.override.scope === 'DEPT' && data.scope.override.departments.length
+                    ? ` (${data.scope.override.departments.map((d) => d.name).join(' · ')})`
+                    : ''}
+                  {' · '}Lý do: {data.scope.override.reason}
+                  {data.scope.override.expiresAt
+                    ? ` · hết hạn ${new Date(data.scope.override.expiresAt).toLocaleString('vi-VN')}`
+                    : ' · không hạn'}
+                </p>
+              ) : (
+                <p className="text-xs text-[var(--muted-foreground)]">
+                  Chưa có ngoại lệ phạm vi. Cấp thêm quyền ở bảng dưới <b>không</b> tự mở phạm vi;
+                  muốn đổi Toàn viện/Khoa/Cá nhân cho riêng người này phải đặt ngoại lệ phạm vi kèm lý do
+                  (mở rộng bắt buộc thời hạn, mọi thay đổi ghi nhật ký kiểm toán).
+                </p>
+              )}
+            </Card>
+          ) : null}
+
           {/* Chú thích màu nguồn quyền */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11.5px] text-[var(--muted-foreground)]">
             <span className="font-medium text-[var(--foreground)]">Chú thích:</span>
@@ -1106,11 +1293,18 @@ export function EffectivePermissionsTab() {
               <span className={cn('flex size-4 items-center justify-center rounded border', CELL_STYLE.pendingGrant)}><Check className="size-3" strokeWidth={3} /></span>
               Đang tích dở — bấm “Lưu thay đổi” mới áp dụng
             </span>
+            <span className="basis-full text-[11.5px] leading-relaxed">
+              Mỗi ô <b>Xem / Thêm / Sửa / Xóa</b> (và mỗi thẻ ở cột Cho phép) là <b>một quyền chi tiết</b> của chức năng ở dòng đó.
+              Tích một ô chưa có = <b>cấp ngoại lệ riêng</b> cho tài khoản này, vai trò nền không đổi.
+              Bỏ tích một ô đang có nhờ vai trò = <b>thu riêng</b> cho người này, người khác cùng vai trò không bị ảnh hưởng.
+              Tích/bỏ tích mới là bản nháp trên màn hình — chỉ khi bấm <b>Lưu thay đổi</b> và ghi lý do mới áp dụng thật.
+              Cấp thêm quyền không tự mở phạm vi dữ liệu (Toàn viện/Khoa/Cá nhân ở thẻ Phạm vi bên dưới).
+            </span>
           </div>
 
-          <div className="grid items-start gap-4 lg:grid-cols-[248px_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[248px_minmax(0,1fr)]">
             {/* Cột trái: phân hệ */}
-            <Card className="space-y-2.5 p-3 lg:sticky lg:top-3">
+            <Card className="min-w-0 space-y-2.5 p-3 lg:sticky lg:top-3">
               <div className="space-y-1.5">
                 <Label htmlFor="perm-search">Tìm chức năng / quyền</Label>
                 <Input
@@ -1129,7 +1323,7 @@ export function EffectivePermissionsTab() {
                   type="button"
                   onClick={() => setGroupKey('all')}
                   className={cn(
-                    'flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] lg:w-full',
+                    'flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] lg:w-full',
                     groupKey === 'all' && !kw ? 'bg-[var(--primary-lt)] font-semibold text-[var(--accent-foreground)]' : 'hover:bg-[var(--muted)]',
                   )}
                 >
@@ -1144,7 +1338,7 @@ export function EffectivePermissionsTab() {
                     type="button"
                     onClick={() => setGroupKey(g.key)}
                     className={cn(
-                      'flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] lg:w-full',
+                      'flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] lg:w-full',
                       groupKey === g.key && !kw ? 'bg-[var(--primary-lt)] font-semibold text-[var(--accent-foreground)]' : 'hover:bg-[var(--muted)]',
                     )}
                   >
@@ -1168,15 +1362,43 @@ export function EffectivePermissionsTab() {
                 <EmptyState title="Không có chức năng phù hợp" description="Thử xóa ô tìm kiếm hoặc bỏ chọn “Chỉ hiện chức năng đang có quyền”." />
               ) : (
                 <div className="max-h-[68vh] overflow-auto">
-                  <table className="w-full min-w-[680px] border-collapse text-[13px]">
+                  <table className="w-full min-w-[560px] border-collapse text-[13px] sm:min-w-[680px]">
                     <thead className="sticky top-0 z-10">
                       <tr className="bg-[var(--muted)] text-left">
                         <th scope="col" className="border-b px-3 py-2 font-semibold">Chức năng</th>
-                        {COLUMNS.map((col) => (
-                          <th key={col.key} scope="col" className={cn('border-b px-2 py-2 text-center font-semibold', col.key === 'allow' ? 'min-w-[190px]' : 'w-[76px]')}>
-                            {col.label}
-                          </th>
-                        ))}
+                        {COLUMNS.map((col) => {
+                          const colPerms = visibleSections.flatMap((section) => section.rows.flatMap((r) => r.byColumn[col.key]));
+                          const colOn = colPerms.filter((perm) => displayEffective(perm)).length;
+                          return (
+                            <th key={col.key} scope="col" title={col.hint} className={cn('border-b px-2 py-2 text-center font-semibold', col.key === 'allow' ? 'min-w-[150px] sm:min-w-[190px]' : 'w-[84px] sm:w-[92px]')}>
+                              <span className="block">{col.label}</span>
+                              {colPerms.length ? (
+                                <span className="mt-0.5 block text-[10px] font-normal text-[var(--muted-foreground)]">{colOn}/{colPerms.length} đang tích</span>
+                              ) : null}
+                              {editable && colPerms.length ? (
+                                <span className="mt-1 flex justify-center gap-1.5 text-[10.5px] font-medium">
+                                  <button
+                                    type="button"
+                                    className="text-[var(--accent-foreground)] hover:underline"
+                                    title={`Tích hết cột ${col.label} của phân hệ đang xem (${colPerms.length} quyền) — vẫn phải bấm Lưu mới áp dụng`}
+                                    onClick={() => stageMany(colPerms, true)}
+                                  >
+                                    Tích cột
+                                  </button>
+                                  <span aria-hidden="true" className="text-[var(--muted-foreground)]">·</span>
+                                  <button
+                                    type="button"
+                                    className="text-red-600 hover:underline dark:text-red-400"
+                                    title={`Bỏ tích hết cột ${col.label} của phân hệ đang xem — vẫn phải bấm Lưu mới áp dụng`}
+                                    onClick={() => stageMany(colPerms, false)}
+                                  >
+                                    Bỏ cột
+                                  </button>
+                                </span>
+                              ) : null}
+                            </th>
+                          );
+                        })}
                       </tr>
                     </thead>
                     <tbody>
@@ -1189,10 +1411,20 @@ export function EffectivePermissionsTab() {
                                 <span className="text-[11px] text-[var(--muted-foreground)]">{section.effective}/{section.total} quyền đang có</span>
                                 {editable ? (
                                   <span className="ml-auto flex gap-2 text-[11px]">
-                                    <button type="button" className="font-medium text-[var(--accent-foreground)] hover:underline" onClick={() => stageMany(section.rows.flatMap((r) => r.perms), true)}>
+                                    <button
+                                      type="button"
+                                      className="inline-flex min-h-9 items-center px-1 font-medium text-[var(--accent-foreground)] hover:underline"
+                                      title="Tích mọi quyền của phân hệ này (kể cả dòng đang bị lọc ẩn) — bấm Lưu thay đổi mới áp dụng"
+                                      onClick={() => stageMany(rows.filter((r) => r.groupKey === section.key).flatMap((r) => r.perms), true)}
+                                    >
                                       Tích hết phân hệ này
                                     </button>
-                                    <button type="button" className="font-medium text-red-600 hover:underline dark:text-red-400" onClick={() => stageMany(section.rows.flatMap((r) => r.perms), false)}>
+                                    <button
+                                      type="button"
+                                      className="inline-flex min-h-9 items-center px-1 font-medium text-red-600 hover:underline dark:text-red-400"
+                                      title="Bỏ tích mọi quyền của phân hệ này (kể cả dòng đang bị lọc ẩn) — bấm Lưu thay đổi mới áp dụng"
+                                      onClick={() => stageMany(rows.filter((r) => r.groupKey === section.key).flatMap((r) => r.perms), false)}
+                                    >
                                       Bỏ tích hết
                                     </button>
                                   </span>
@@ -1293,6 +1525,133 @@ export function EffectivePermissionsTab() {
           ) : null}
         </>
       )}
+
+      {/* Đặt ngoại lệ phạm vi dữ liệu */}
+      <Dialog
+        open={scopeOpen}
+        onClose={() => !saveScope.isPending && setScopeOpen(false)}
+        title={`Ngoại lệ phạm vi: ${data?.user.fullName ?? ''}`}
+        description="Thay phạm vi nền của vai trò cho riêng tài khoản này. API ép phạm vi hiệu lực thật ở mọi phân hệ lọc theo khoa/toàn viện/cá nhân."
+        size="lg"
+        footer={
+          <>
+            <Button variant="outline" disabled={saveScope.isPending} onClick={() => setScopeOpen(false)}>Huỷ</Button>
+            <Button
+              loading={saveScope.isPending}
+              disabled={
+                scopeForm.reason.trim().length < 5 ||
+                (!scopeForm.expiresAt &&
+                  ((scopeForm.scope === 'ALL' && data?.scope?.baseScope !== 'ALL') ||
+                    (scopeForm.scope === 'DEPT' &&
+                      (data?.scope?.baseScope === 'OWN' ||
+                        scopeForm.departmentIds.some(
+                          (id) => !(data?.scope?.baseDepartments ?? []).some((d) => d.id === id),
+                        )))))
+              }
+              onClick={() => saveScope.mutate()}
+            >
+              Áp dụng phạm vi {SCOPE[scopeForm.scope] ?? scopeForm.scope}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <p className="flex items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950/50 dark:text-red-300">
+            <ShieldAlert className="mt-px size-4 shrink-0" />
+            <span>
+              Cảnh báo: mở rộng lên <b>Toàn viện</b> hoặc thêm khoa ngoài phạm vi nền cho người này xem/thao tác dữ liệu
+              ngoài khoa của họ ở mọi phân hệ. Mở rộng bắt buộc đặt thời hạn; hết hạn tự quay về phạm vi vai trò.
+              Lý do bắt buộc và thay đổi được ghi nhật ký kiểm toán.
+            </span>
+          </p>
+          <div className="space-y-1.5">
+            <Label htmlFor="scope-override-scope">Phạm vi ngoại lệ</Label>
+            <Select
+              id="scope-override-scope"
+              value={scopeForm.scope}
+              onChange={(e) => setScopeForm((f) => ({ ...f, scope: e.target.value }))}
+            >
+              <option value="OWN">Cá nhân — chỉ dữ liệu của chính mình</option>
+              <option value="DEPT">Theo khoa — chỉ các khoa được chọn bên dưới</option>
+              <option value="ALL">Toàn viện — mọi khoa/phòng</option>
+            </Select>
+            <p className="text-[11px] text-[var(--muted-foreground)]">
+              Phạm vi nền hiện tại: {data?.scope ? (SCOPE[data.scope.baseScope] ?? data.scope.baseScope) : '—'}.
+              Đặt hẹp hơn là thu hẹp riêng người này; đặt rộng hơn là mở rộng có thời hạn.
+            </p>
+          </div>
+          {scopeForm.scope === 'DEPT' ? (
+            <div className="space-y-1.5">
+              <Label>Khoa được phép (bỏ trống = giữ danh sách khoa nền)</Label>
+              <div className="max-h-44 overflow-y-auto rounded-lg border p-2">
+                {deptOptions.isLoading ? (
+                  <p className="px-1 py-2 text-xs text-[var(--muted-foreground)]">Đang tải danh sách khoa…</p>
+                ) : deptOptions.isError ? (
+                  <p className="px-1 py-2 text-xs text-red-600">Không tải được danh sách khoa — kiểm tra quyền xem khoa/phòng.</p>
+                ) : (
+                  <div className="grid gap-1 sm:grid-cols-2">
+                    {(deptOptions.data ?? []).map((d) => (
+                      <label key={d.id} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-[12.5px] hover:bg-[var(--muted)]">
+                        <input
+                          type="checkbox"
+                          checked={scopeForm.departmentIds.includes(d.id)}
+                          onChange={(e) =>
+                            setScopeForm((f) => ({
+                              ...f,
+                              departmentIds: e.target.checked
+                                ? [...f.departmentIds, d.id]
+                                : f.departmentIds.filter((id) => id !== d.id),
+                            }))
+                          }
+                        />
+                        <span className="min-w-0 truncate">{d.name}</span>
+                        <span className="shrink-0 font-mono text-[10px] text-[var(--muted-foreground)]">{d.code}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <p className="text-[11px] text-[var(--muted-foreground)]">
+                Đang chọn {scopeForm.departmentIds.length} khoa. Danh sách này là chốt cuối: khoa chính không tự được cộng thêm nếu không tích.
+              </p>
+            </div>
+          ) : null}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="scope-override-reason">Lý do (bắt buộc)</Label>
+              <Input
+                id="scope-override-reason"
+                value={scopeForm.reason}
+                onChange={(e) => setScopeForm((f) => ({ ...f, reason: e.target.value }))}
+                placeholder="Ví dụ: Ủy quyền điều phối toàn viện trong đợt kiểm kê"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="scope-override-expires">Thời hạn (mở rộng phạm vi thì bắt buộc)</Label>
+              <Input
+                id="scope-override-expires"
+                type="datetime-local"
+                value={scopeForm.expiresAt}
+                onChange={(e) => setScopeForm((f) => ({ ...f, expiresAt: e.target.value }))}
+              />
+            </div>
+          </div>
+        </div>
+      </Dialog>
+      <ConfirmDialog
+        open={scopeRemoveOpen}
+        title="Gỡ ngoại lệ phạm vi?"
+        message={
+          <>
+            Gỡ ngoại lệ phạm vi của <b>{data?.user.fullName}</b>? Tài khoản quay về phạm vi nền của vai trò
+            ({data?.scope ? (SCOPE[data.scope.baseScope] ?? data.scope.baseScope) : '—'}) ngay lập tức.
+          </>
+        }
+        confirmText="Gỡ ngoại lệ phạm vi"
+        loading={removeScope.isPending}
+        onConfirm={() => removeScope.mutate()}
+        onClose={() => setScopeRemoveOpen(false)}
+      />
 
       {/* Xác nhận lưu các tích dở */}
       <Dialog

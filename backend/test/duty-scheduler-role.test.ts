@@ -184,6 +184,6 @@ test("auth context merges home department with explicitly assigned department sc
   const source = readFileSync(resolve(__dirname, "..", "src", "modules", "auth", "auth.service.ts"), "utf8");
   assert.ok(source.includes("A primary department does not replace explicitly assigned additional scopes"));
   assert.ok(source.includes(".from(userDepartmentScopes)"));
-  assert.ok(source.includes("if (user.departmentId) departmentIds.add(user.departmentId)"));
-  assert.ok(source.includes("for (const s of scopeRows) departmentIds.add(s.departmentId)"));
+  assert.ok(source.includes("if (user.departmentId) baseDepartmentIds.add(user.departmentId)"));
+  assert.ok(source.includes("for (const s of scopeRows) baseDepartmentIds.add(s.departmentId)"));
 });

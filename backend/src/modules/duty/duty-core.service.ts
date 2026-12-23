@@ -23,7 +23,7 @@ import {
   type DutyPeriodStatus,
   type DutyRules,
 } from '../../db/schema';
-import type { AccessContext } from '../../common/types/access-context';
+import { scopedDepartmentIds, type AccessContext } from '../../common/types/access-context';
 import { NotificationCenterService, type NotifyInput } from '../notifications/notification-center.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import {
@@ -79,9 +79,7 @@ export class DutyCoreService {
   }
 
   scopeDeptIds(u: AccessContext): number[] {
-    const ids = new Set<number>(u.departmentIds ?? []);
-    if (u.departmentId) ids.add(u.departmentId);
-    return [...ids];
+    return scopedDepartmentIds(u);
   }
 
   /**
@@ -94,12 +92,16 @@ export class DutyCoreService {
     // inherited permission contains manage-all. Test/legacy all-hospital
     // coordinators may still carry dataScope=DEPT, so their explicit
     // manage-all permission wins when they do not hold the scheduler role.
+    // Ngoại lệ phạm vi Toàn viện đặt rõ cho tài khoản này thì mở đúng phạm vi đó,
+    // kể cả khi vẫn giữ vai trò xếp lịch khoa.
+    if (u.scopeSource === 'OVERRIDE' && u.dataScope === 'ALL') return false;
     return u.roles.includes('NGUOI_XEP_LICH_TRUC_KHOA') || (u.dataScope === 'DEPT' && !this.isAll(u));
   }
 
   /** Người dùng có thể quản lý nhân viên thuộc khoa được giao không. */
   canManageDept(u: AccessContext, departmentId: number | null): boolean {
     if (this.isAll(u) && !this.isDepartmentScheduler(u)) return true;
+    if (u.dataScope === 'ALL' && this.hasPerm(u, 'duty.manage') && !this.isDepartmentScheduler(u)) return true;
     if (!departmentId) return false;
     return this.hasPerm(u, 'duty.manage') && this.scopeDeptIds(u).includes(departmentId);
   }

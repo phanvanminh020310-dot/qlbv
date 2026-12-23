@@ -199,10 +199,10 @@ export const CONTEXT_SEARCH: ContextSearchScope[] = [
   },
   {
     key: 'duty',
-    prefixes: ['/lich-truc', '/cham-cong-truc'],
+    prefixes: ['/lich-truc'],
     label: 'Lịch khám bệnh · Nhân viên',
     placeholder: 'Tìm nhân viên theo tên hoặc chức danh…',
-    anyPermissions: ['duty.view', 'duty-attendance.view'],
+    anyPermissions: ['duty.view', 'duty.manage', 'duty.manage-all'],
     search: async (kw) => {
       const rows = await apiFetch<any[]>(`/duty/staff?q=${enc(kw)}`);
       return rows.slice(0, 8).map((u) => ({
@@ -213,6 +213,23 @@ export const CONTEXT_SEARCH: ContextSearchScope[] = [
       }));
     },
     listHref: () => '/lich-truc',
+  },
+  {
+    key: 'duty-attendance',
+    prefixes: ['/cham-cong-truc'],
+    label: 'Chấm công trực · Nhân viên',
+    placeholder: 'Tìm nhân viên theo tên hoặc chức danh…',
+    anyPermissions: ['duty-attendance.view', 'duty.view'],
+    search: async (kw) => {
+      const rows = await apiFetch<any[]>(`/duty/staff?q=${enc(kw)}`);
+      return rows.slice(0, 8).map((u) => ({
+        id: `staff-${u.id}`,
+        title: u.fullName,
+        subtitle: [u.title, u.departmentName].filter(Boolean).join(' · '),
+        href: '/cham-cong-truc',
+      }));
+    },
+    listHref: () => '/cham-cong-truc',
   },
   {
     key: 'notifications',

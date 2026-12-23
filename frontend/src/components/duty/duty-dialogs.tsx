@@ -173,7 +173,8 @@ export function AssignDialog({
                   <Button
                     size="sm"
                     variant="outline"
-                    disabled={locked || actions.unassign.isPending}
+                    disabled={locked || a.canUnassign === false || actions.unassign.isPending}
+                    title={a.canUnassign === false ? 'Bác sĩ thuộc khoa ngoài phạm vi bạn phụ trách — chỉ người xếp lịch khoa đó hoặc điều phối toàn viện mới gỡ được' : undefined}
                     onClick={() => actions.unassign.mutate({ assignmentId: a.id })}
                   >
                     Gỡ

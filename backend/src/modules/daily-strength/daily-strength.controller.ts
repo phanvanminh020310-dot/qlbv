@@ -41,14 +41,14 @@ export class DailyStrengthController {
   }
 
   @Get('departments/:id/staff')
-  @RequirePermissions(['daily-strength.entry.view', 'daily-strength.entry.edit', 'daily-strength.summary.view'], 'any')
+  @RequirePermissions(['daily-strength.entry.view', 'daily-strength.entry.edit', 'daily-strength.summary.view', 'daily-strength.summary.edit'], 'any')
   @ApiOperation({ summary: 'Nhân viên của khoa để chọn vắng' })
   staff(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AccessContext) {
     return this.service.staffOfDepartment(id, user);
   }
 
   @Get('days/:date/departments/:id/prefill')
-  @RequirePermissions(['daily-strength.entry.view', 'daily-strength.entry.edit'], 'any')
+  @RequirePermissions(['daily-strength.entry.view', 'daily-strength.entry.edit', 'daily-strength.summary.view', 'daily-strength.summary.edit'], 'any')
   @ApiOperation({ summary: 'Số ngày trước + biên chế thực tế để điền sẵn/cảnh báo lệch' })
   prefill(
     @Param('date') date: string,

@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ChevronDown,
   Copy,
   Crown,
   KeyRound,
@@ -150,6 +151,268 @@ function RoleDot({ color }: { color?: string }) {
   );
 }
 
+/** Phân hệ (nhóm lớn) của một module quyền — đồng bộ với thẻ Quyền theo tài khoản. */
+const ADMIN_MODULES = new Set([
+  'user', 'role', 'department', 'job_title', 'management_position', 'employee_type',
+  'setting', 'backup', 'audit.log', 'job', 'utility', 'file', 'data', 'system',
+]);
+const GROUP_BY_PREFIX: Record<string, { key: string; label: string }> = {
+  dashboard: { key: 'dashboard', label: 'Tổng quan' },
+  asset: { key: 'asset', label: 'Tài sản' },
+  report: { key: 'report', label: 'Báo cáo' },
+  hsba: { key: 'hsba', label: 'Hồ sơ bệnh án (HSBA)' },
+  bhyt: { key: 'bhyt', label: 'Bảo hiểm y tế (BHYT)' },
+  'daily-strength': { key: 'daily-strength', label: 'Quân số hằng ngày' },
+  duty: { key: 'duty', label: 'Lịch trực & chấm công' },
+  'duty-attendance': { key: 'duty', label: 'Lịch trực & chấm công' },
+  print: { key: 'print', label: 'In ấn' },
+  studio: { key: 'studio', label: 'Studio báo cáo động' },
+  'staff-learning': { key: 'staff-learning', label: 'Lịch học / đào tạo' },
+  task: { key: 'task', label: 'Công việc' },
+};
+const GROUP_ORDER = [
+  'dashboard', 'bhyt', 'hsba', 'report', 'asset', 'daily-strength', 'duty',
+  'staff-learning', 'task', 'print', 'studio', 'admin',
+];
+function groupOfModule(module: string): { key: string; label: string } {
+  if (ADMIN_MODULES.has(module)) return { key: 'admin', label: 'Quản trị hệ thống' };
+  const prefix = module.split('.')[0] ?? module;
+  return GROUP_BY_PREFIX[prefix] ?? { key: prefix, label: MODULE_LABEL[module] ?? prefix };
+}
+
+/**
+ * Chọn quyền theo phân hệ dạng accordion: điều hướng nhanh bằng chip phân hệ,
+ * tìm quyền (tự mở nhóm khớp), đếm x/y từng phân hệ và từng chức năng,
+ * chọn/bỏ cả phân hệ hoặc cả chức năng. Dùng chung cho sửa quyền vai trò
+ * (panel chính) và thêm vai trò mới (trong hộp thoại) để hai nơi không lệch.
+ * Mobile: chip cuộn ngang trong khung, lưới quyền 1 cột, nút bấm đủ lớn.
+ */
+function RolePermissionPicker({
+  permissions,
+  checked,
+  onToggle,
+  onToggleMany,
+  disabled = false,
+  idPrefix,
+}: {
+  permissions: Permission[];
+  checked: Set<string>;
+  onToggle: (code: string, value: boolean) => void;
+  onToggleMany: (codes: string[], value: boolean) => void;
+  disabled?: boolean;
+  idPrefix: string;
+}) {
+  const [keyword, setKeyword] = useState('');
+  const [openGroups, setOpenGroups] = useState<Set<string> | null>(null);
+
+  const groups = useMemo(() => {
+    const kw = normalizeVN(keyword.trim());
+    const byGroup = new Map<string, { key: string; label: string; modules: Map<string, Permission[]>; total: number; selected: number }>();
+    for (const perm of permissions) {
+      const g = groupOfModule(perm.module);
+      let group = byGroup.get(g.key);
+      if (!group) {
+        group = { key: g.key, label: g.label, modules: new Map(), total: 0, selected: 0 };
+        byGroup.set(g.key, group);
+      }
+      group.total += 1;
+      if (checked.has(perm.code)) group.selected += 1;
+      if (kw && !normalizeVN(`${perm.name} ${perm.code} ${perm.module} ${MODULE_LABEL[perm.module] ?? ''} ${g.label}`).includes(kw)) continue;
+      const list = group.modules.get(perm.module) ?? [];
+      list.push(perm);
+      group.modules.set(perm.module, list);
+    }
+    return [...byGroup.values()]
+      .filter((g) => g.modules.size > 0)
+      .sort((a, b) => {
+        const ia = GROUP_ORDER.indexOf(a.key);
+        const ib = GROUP_ORDER.indexOf(b.key);
+        if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+        return a.label.localeCompare(b.label, 'vi');
+      });
+  }, [permissions, checked, keyword]);
+
+  const searching = keyword.trim().length > 0;
+  const isOpen = (key: string, selected: number) =>
+    searching ? true : openGroups ? openGroups.has(key) : selected > 0;
+  const toggleGroup = (key: string, selected: number) => {
+    setOpenGroups((prev) => {
+      const next = new Set(prev ?? groups.filter((g) => g.selected > 0).map((g) => g.key));
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+    void selected;
+  };
+  const jumpTo = (key: string) => {
+    setOpenGroups((prev) => new Set([...(prev ?? groups.filter((g) => g.selected > 0).map((g) => g.key)), key]));
+    requestAnimationFrame(() => {
+      document.getElementById(`${idPrefix}-group-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
+  return (
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-0 flex-1 sm:max-w-xs">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--muted-foreground)]" />
+          <Input
+            aria-label="Tìm quyền theo tên hoặc mã"
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+            placeholder="Tìm quyền… (tên, mã, phân hệ)"
+            className="h-9 w-full pl-8 text-sm"
+          />
+        </div>
+        <span className="text-xs text-[var(--muted-foreground)]">
+          Đang chọn <b className="text-[var(--foreground)]">{checked.size}/{permissions.length}</b> quyền
+        </span>
+        <span className="ml-auto flex gap-1.5">
+          <Button type="button" variant="outline" size="sm" className="min-h-9" onClick={() => setOpenGroups(new Set(groups.map((g) => g.key)))}>
+            Mở hết
+          </Button>
+          <Button type="button" variant="outline" size="sm" className="min-h-9" onClick={() => setOpenGroups(new Set())}>
+            Thu gọn hết
+          </Button>
+        </span>
+      </div>
+
+      {/* Điều hướng nhanh phân hệ */}
+      <nav aria-label="Đi nhanh tới phân hệ" className="-mx-0.5 flex gap-1.5 overflow-x-auto px-0.5 pb-1">
+        {groups.map((g) => (
+          <button
+            key={g.key}
+            type="button"
+            onClick={() => jumpTo(g.key)}
+            className={cn(
+              'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium',
+              g.selected > 0
+                ? 'border-[var(--primary)]/50 bg-[var(--primary-lt)] text-[var(--accent-foreground)]'
+                : 'hover:bg-[var(--muted)]',
+            )}
+          >
+            {g.label}
+            <span className="rounded-full bg-[var(--muted)] px-1.5 text-[10px] font-semibold text-[var(--muted-foreground)]">
+              {g.selected}/{g.total}
+            </span>
+          </button>
+        ))}
+      </nav>
+
+      {groups.length === 0 ? (
+        <EmptyState title="Không tìm thấy quyền phù hợp" description="Thử từ khóa khác hoặc xóa ô tìm kiếm." />
+      ) : (
+        groups.map((group) => {
+          const open = isOpen(group.key, group.selected);
+          const groupCodes = [...group.modules.values()].flat().map((perm) => perm.code);
+          const allGroupCodes = permissions.filter((perm) => groupOfModule(perm.module).key === group.key).map((perm) => perm.code);
+          const allChecked = group.selected === group.total && group.total > 0;
+          const partial = group.selected > 0 && !allChecked;
+          return (
+            <section key={group.key} id={`${idPrefix}-group-${group.key}`} className="scroll-mt-3 overflow-hidden rounded-xl border">
+              <div className="flex items-center gap-2 bg-[var(--muted)]/50 px-2 py-1.5 sm:px-3">
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  onClick={() => toggleGroup(group.key, group.selected)}
+                  className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 text-left"
+                >
+                  <ChevronDown className={cn('size-4 shrink-0 transition-transform', open ? '' : '-rotate-90')} />
+                  <span className="min-w-0 truncate text-[13px] font-semibold">{group.label}</span>
+                  <Badge tone={group.selected > 0 ? 'success' : 'muted'}>{group.selected}/{group.total}</Badge>
+                </button>
+                <label
+                  className={cn(
+                    'flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-1.5 text-[11.5px] text-[var(--muted-foreground)]',
+                    disabled && 'pointer-events-none opacity-60',
+                  )}
+                  title={`Chọn/bỏ mọi quyền của phân hệ ${group.label}`}
+                >
+                  <input
+                    type="checkbox"
+                    className="size-4"
+                    disabled={disabled}
+                    checked={disabled ? true : allChecked}
+                    ref={(el) => { if (el) el.indeterminate = !disabled && partial; }}
+                    aria-checked={partial ? 'mixed' : undefined}
+                    aria-label={`Chọn cả phân hệ ${group.label}`}
+                    onChange={(e) => onToggleMany(allGroupCodes, e.target.checked)}
+                  />
+                  <span className="hidden sm:inline">Cả phân hệ</span>
+                </label>
+              </div>
+              {open ? (
+                <div className="space-y-3 p-2.5 sm:p-3">
+                  {[...group.modules.entries()].map(([module, perms]) => {
+                    const selectedInModule = perms.filter((perm) => checked.has(perm.code)).length;
+                    const moduleAll = permissions.filter((perm) => perm.module === module);
+                    const moduleSelectedAll = moduleAll.filter((perm) => checked.has(perm.code)).length;
+                    return (
+                      <div key={module}>
+                        <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 px-1">
+                          <span className="text-xs font-semibold">{MODULE_LABEL[module] ?? module}</span>
+                          <span className="font-mono text-[10px] text-[var(--muted-foreground)]">{module}</span>
+                          <span className="text-[11px] text-[var(--muted-foreground)]">{moduleSelectedAll}/{moduleAll.length}</span>
+                          {!disabled ? (
+                            <span className="ml-auto flex gap-2 text-[11px] font-medium">
+                              <button type="button" className="min-h-8 px-1 text-[var(--accent-foreground)] hover:underline" onClick={() => onToggleMany(moduleAll.map((perm) => perm.code), true)}>
+                                Chọn hết
+                              </button>
+                              <button type="button" className="min-h-8 px-1 text-red-600 hover:underline dark:text-red-400" onClick={() => onToggleMany(moduleAll.map((perm) => perm.code), false)}>
+                                Bỏ hết
+                              </button>
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="grid gap-1 sm:grid-cols-2">
+                          {perms.map((perm) => {
+                            const sensitive = isSensitive(perm.code);
+                            return (
+                              <label
+                                key={perm.code}
+                                className={cn(
+                                  'flex min-h-11 items-start gap-2 rounded-lg px-2 py-2 text-sm hover:bg-[var(--muted)]',
+                                  disabled ? 'cursor-default' : sensitive ? 'cursor-pointer bg-red-50/50 hover:bg-red-50 dark:bg-red-950/20 dark:hover:bg-red-950/40' : 'cursor-pointer',
+                                )}
+                                title={perm.description || perm.name}
+                              >
+                                <input
+                                  type="checkbox"
+                                  className="mt-0.5 size-4 shrink-0"
+                                  disabled={disabled}
+                                  checked={disabled ? true : checked.has(perm.code)}
+                                  onChange={(e) => onToggle(perm.code, e.target.checked)}
+                                />
+                                <span className="min-w-0">
+                                  <span className="flex flex-wrap items-center gap-1.5">
+                                    <span className="break-words">{perm.name}</span>
+                                    {sensitive ? <Badge tone="danger">Nhạy cảm</Badge> : null}
+                                  </span>
+                                  <span className="block break-all font-mono text-[10px] text-[var(--muted-foreground)]">{perm.code}</span>
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                        <span className="sr-only">{selectedInModule} quyền đang hiện được chọn trong {module}</span>
+                      </div>
+                    );
+                  })}
+                  {searching && groupCodes.length < allGroupCodes.length ? (
+                    <p className="px-1 text-[11px] text-[var(--muted-foreground)]">
+                      Đang hiện {groupCodes.length}/{allGroupCodes.length} quyền khớp từ khóa trong phân hệ này; “Cả phân hệ” vẫn áp cho toàn bộ phân hệ.
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+            </section>
+          );
+        })
+      )}
+    </div>
+  );
+}
+
 /** Vai trò & ma trận phân quyền chi tiết theo từng chức năng. */
 export default function RolesPage() {
   const can = useAuth((s) => s.can);
@@ -157,7 +420,6 @@ export default function RolesPage() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [pendingRoleId, setPendingRoleId] = useState<number | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
-  const [keyword, setKeyword] = useState('');
   const [editing, setEditing] = useState<Role | 'new' | null>(null);
   const [form, setForm] = useState<Record<string, unknown>>({});
   const [deleting, setDeleting] = useState<Role | null>(null);
@@ -167,6 +429,7 @@ export default function RolesPage() {
   const [tab, setTab] = useState<'roles' | 'effective'>('roles');
   const [roleKeyword, setRoleKeyword] = useState('');
   const [roleScope, setRoleScope] = useState('');
+  const [checkedNew, setCheckedNew] = useState<Set<string>>(new Set());
 
   const matrixQuery = useQuery({
     queryKey: ['roles-matrix'],
@@ -191,17 +454,6 @@ export default function RolesPage() {
     if (selected) setChecked(new Set(matrix?.granted[selected.code] ?? []));
   }, [selected, matrix]);
 
-  const grouped = useMemo(() => {
-    const map = new Map<string, Permission[]>();
-    const kw = normalizeVN(keyword.trim());
-    for (const p of matrix?.permissions ?? []) {
-      if (kw && !normalizeVN(`${p.name} ${p.code} ${p.module}`).includes(kw)) continue;
-      const list = map.get(p.module) ?? [];
-      list.push(p);
-      map.set(p.module, list);
-    }
-    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [matrix, keyword]);
 
   const groupedRoles = useMemo(() => {
     const kw = normalizeVN(roleKeyword.trim());
@@ -280,6 +532,7 @@ export default function RolesPage() {
   });
 
   const openRoleForm = (role: Role | 'new'): void => {
+    if (role === 'new') setCheckedNew(new Set());
     setEditing(role);
     setForm(
       role === 'new'
@@ -288,12 +541,16 @@ export default function RolesPage() {
     );
   };
 
-  const toggleAll = (list: Permission[], value: boolean): void => {
-    setChecked((prev) => {
+  const toggleCodes = (
+    setter: React.Dispatch<React.SetStateAction<Set<string>>>,
+    codes: string[],
+    value: boolean,
+  ): void => {
+    setter((prev) => {
       const next = new Set(prev);
-      for (const p of list) {
-        if (value) next.add(p.code);
-        else next.delete(p.code);
+      for (const code of codes) {
+        if (value) next.add(code);
+        else next.delete(code);
       }
       return next;
     });
@@ -330,8 +587,8 @@ export default function RolesPage() {
           <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>{isFetching ? 'Đang tải…' : 'Thử lại'}</Button>
         </div>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
-          <Card className="max-h-[75vh] overflow-y-auto">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
+          <Card className="max-h-[46vh] min-w-0 overflow-y-auto lg:max-h-[75vh]">
             <div className="space-y-2 border-b px-3 py-2">
               <div className="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
                 {roles.length} vai trò · nhóm theo phân hệ
@@ -380,7 +637,7 @@ export default function RolesPage() {
           </Card>
 
           {selected ? (
-            <Card className="flex max-h-[75vh] flex-col">
+            <Card className="flex max-h-none min-w-0 flex-col lg:max-h-[75vh]">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
                 <div>
                   <div className="flex items-center gap-2 text-base font-semibold">
@@ -400,16 +657,6 @@ export default function RolesPage() {
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative">
-                    <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--muted-foreground)]" />
-                    <Input
-                      aria-label="Tìm kiếm quyền theo tên hoặc mã"
-                      value={keyword}
-                      onChange={(e) => setKeyword(e.target.value)}
-                      placeholder="Tìm quyền…"
-                      className="h-8.5 w-44 pl-8 text-sm"
-                    />
-                  </div>
                   {can('role.create') ? (
                     <Button variant="outline" size="sm" onClick={() => setDuplicating(selected)}>
                       <Copy /> Nhân bản
@@ -500,81 +747,57 @@ export default function RolesPage() {
                 </div>
               ) : null}
 
-              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-                {grouped.length === 0 ? (
-                  <EmptyState title="Không tìm thấy quyền phù hợp" />
-                ) : (
-                  grouped.map(([module, perms]) => {
-                    const selectedInGroup = perms.filter((p) => checked.has(p.code)).length;
-                    const allChecked = selectedInGroup === perms.length;
-                    const partial = selectedInGroup > 0 && !allChecked;
-                    return (
-                      <div key={module} className="overflow-hidden rounded-xl border">
-                        <div className="flex items-center justify-between gap-2 border-b bg-[var(--muted)]/50 px-3 py-2">
-                          <div className="flex items-baseline gap-2">
-                            <span className="text-xs font-semibold">{MODULE_LABEL[module] ?? module}</span>
-                            <span className="font-mono text-[10px] text-[var(--muted-foreground)]">{module}</span>
-                          </div>
-                          <label
-                            className={cn(
-                              'flex items-center gap-2 text-[11px] text-[var(--muted-foreground)]',
-                              isSuper && 'pointer-events-none opacity-60',
-                            )}
-                          >
-                            <input
-                              type="checkbox"
-                              disabled={isSuper}
-                              checked={isSuper ? true : allChecked}
-                              ref={(el) => { if (el) el.indeterminate = !isSuper && partial; }}
-                              aria-checked={partial ? 'mixed' : undefined}
-                              onChange={(e) => toggleAll(perms, e.target.checked)}
-                            />
-                            {selectedInGroup}/{perms.length} · Chọn cả nhóm
-                          </label>
-                        </div>
-                        <div className="grid gap-1 p-2 sm:grid-cols-2">
-                          {perms.map((p) => {
-                            const sensitive = isSensitive(p.code);
-                            return (
-                              <label
-                                key={p.code}
-                                className={cn(
-                                  'flex items-start gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-[var(--muted)]',
-                                  isSuper ? 'cursor-default' : sensitive ? 'cursor-pointer bg-red-50/50 hover:bg-red-50 dark:bg-red-950/20 dark:hover:bg-red-950/40' : 'cursor-pointer',
-                                )}
-                              >
-                                <input
-                                  type="checkbox"
-                                  className="mt-0.5"
-                                  disabled={isSuper}
-                                  checked={isSuper ? true : checked.has(p.code)}
-                                  onChange={(e) =>
-                                    setChecked((prev) => {
-                                      const next = new Set(prev);
-                                      if (e.target.checked) next.add(p.code);
-                                      else next.delete(p.code);
-                                      return next;
-                                    })
-                                  }
-                                />
-                                <span className="min-w-0">
-                                  <span className="flex items-center gap-1.5">
-                                    <span className="block truncate">{p.name}</span>
-                                    {sensitive ? <Badge tone="danger">Nhạy cảm</Badge> : null}
-                                  </span>
-                                  <span className="block font-mono text-[10px] text-[var(--muted-foreground)]">
-                                    {p.code}
-                                  </span>
-                                </span>
-                              </label>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
+              <div className="min-h-0 flex-1 p-3 sm:p-4 lg:overflow-y-auto">
+                <RolePermissionPicker
+                  idPrefix="role-edit"
+                  permissions={matrix?.permissions ?? []}
+                  checked={checked}
+                  disabled={isSuper || !can('role.update')}
+                  onToggle={(code, value) => toggleCodes(setChecked, [code], value)}
+                  onToggleMany={(codes, value) => toggleCodes(setChecked, codes, value)}
+                />
               </div>
+              {!isSuper && can('role.update') ? (
+                <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t bg-[var(--card)]/95 px-3 py-2.5 backdrop-blur sm:px-4" role="status">
+                  {permissionDirty ? (
+                    <>
+                      <b className="text-sm">
+                        {Math.abs(checked.size - savedPermissions.length) > 0
+                          ? `${checked.size > savedPermissions.length ? 'Thêm' : 'Bớt'} ${Math.abs(checked.size - savedPermissions.length)} quyền`
+                          : 'Đã thay đổi tập quyền'}{' '}
+                        chưa lưu
+                      </b>
+                      <span className="text-xs text-[var(--muted-foreground)]">
+                        {savedPermissions.length} → {checked.size} quyền · chưa áp dụng cho tới khi bấm Lưu phân quyền
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-xs text-[var(--muted-foreground)]">Tập quyền đang khớp bản đã lưu ({checked.size} quyền).</span>
+                  )}
+                  <span className="ml-auto flex gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="min-h-10"
+                      disabled={!permissionDirty || savePermissions.isPending}
+                      onClick={() => setChecked(new Set(savedPermissions))}
+                    >
+                      Hoàn tác
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="min-h-10"
+                      loading={savePermissions.isPending}
+                      disabled={!permissionDirty || savePermissions.isPending}
+                      onClick={() => savePermissions.mutate({ id: selected.id, codes: [...checked] })}
+                    >
+                      <Save /> Lưu phân quyền
+                    </Button>
+                  </span>
+                </div>
+              ) : null}
             </Card>
           ) : (
             <Card className="flex items-center justify-center p-10 text-sm text-[var(--muted-foreground)]">
@@ -594,14 +817,14 @@ export default function RolesPage() {
             ? 'Quản trị tối cao là vai trò bất biến — chỉ đổi được mô tả và màu nhận diện.'
             : undefined
         }
-        size="sm"
+        size={editing === 'new' ? 'lg' : 'sm'}
         footer={
           <>
-            <Button variant="outline" onClick={() => setEditing(null)}>
+            <Button variant="outline" className="min-h-10" onClick={() => setEditing(null)}>
               Huỷ
             </Button>
-            <Button form="role-form" type="submit" loading={saveRole.isPending}>
-              <KeyRound /> Lưu
+            <Button form="role-form" type="submit" className="min-h-10" loading={saveRole.isPending}>
+              <KeyRound /> {editing === 'new' ? `Tạo vai trò (${checkedNew.size} quyền)` : 'Lưu'}
             </Button>
           </>
         }
@@ -615,7 +838,9 @@ export default function RolesPage() {
               saveRole.mutate({ description: form.description, color: form.color });
               return;
             }
-            saveRole.mutate(form);
+            saveRole.mutate(
+              editing === 'new' ? { ...form, permissionCodes: [...checkedNew] } : form,
+            );
           }}
         >
           <div className="space-y-1.5">
@@ -693,6 +918,32 @@ export default function RolesPage() {
               onChange={(e) => setForm((s) => ({ ...s, description: e.target.value }))}
             />
           </div>
+          {editing === 'new' ? (
+            <div className="space-y-2 border-t pt-3">
+              <div>
+                <Label>Quyền của vai trò mới</Label>
+                <p className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
+                  Mở từng phân hệ để tích quyền, hoặc dùng chip đi nhanh và ô tìm quyền.
+                  Có thể để trống rồi bổ sung sau ở panel vai trò; phạm vi dữ liệu chọn ở trên quyết định
+                  vai trò thấy dữ liệu Toàn viện/Khoa/Cá nhân.
+                </p>
+              </div>
+              <div className="max-h-[46vh] overflow-y-auto pr-0.5">
+                <RolePermissionPicker
+                  idPrefix="role-new"
+                  permissions={matrix?.permissions ?? []}
+                  checked={checkedNew}
+                  onToggle={(code, value) => toggleCodes(setCheckedNew, [code], value)}
+                  onToggleMany={(codes, value) => toggleCodes(setCheckedNew, codes, value)}
+                />
+              </div>
+            </div>
+          ) : !editingIsSuper ? (
+            <p className="rounded-lg bg-[var(--muted)] px-3 py-2 text-[11.5px] text-[var(--muted-foreground)]">
+              Tập quyền của vai trò sửa ở panel chính theo từng phân hệ (accordion) rồi bấm “Lưu phân quyền” —
+              hộp này chỉ sửa tên, phạm vi, ưu tiên, màu và mô tả.
+            </p>
+          ) : null}
         </form>
       </Dialog>
 

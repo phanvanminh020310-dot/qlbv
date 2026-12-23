@@ -36,6 +36,10 @@ const STAFF_PICK_ANY = [
   'duty.manage-all',
   'duty.swap.approve',
   'duty.exception.resolve',
+  // Ô tìm kiếm trên cùng ở lịch trực/chấm công: nhân viên trực và vai trò chấm
+  // công tìm được nhân viên trong đúng phạm vi khoa của họ (service ép phạm vi).
+  'duty.view',
+  'duty-attendance.view',
 ];
 
 @ApiTags('Lịch bác sĩ khám bệnh')

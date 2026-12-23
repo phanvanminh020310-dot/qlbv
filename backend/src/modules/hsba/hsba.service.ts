@@ -35,7 +35,7 @@ import { REQUEST_STATUS_LABELS } from '../../db/schema/types';
 import { signPermissionOf } from './sign-permissions';
 import { buildPage, type AdvancedQueryDto, type Paginated, parseFilters } from '../../common/dto/query.dto';
 import { pushFilters, type FilterTarget } from '../../common/filters/apply-filter';
-import type { AccessContext, ClientMeta } from '../../common/types/access-context';
+import { scopedDepartmentIds, type AccessContext, type ClientMeta } from '../../common/types/access-context';
 import { PrintingService } from '../printing/printing.service';
 import { CacheService } from '../../infra/cache/cache.service';
 import { QueueService } from '../../infra/queue/queue.service';
@@ -425,11 +425,7 @@ export class HsbaService {
         const isHead =
           user.roles.includes('TRUONG_KHOA') || user.permissions.includes('hsba.request.sign-khtb');
         if (!isHead) return null;
-        const deptIds = user.departmentIds.length
-          ? user.departmentIds
-          : user.departmentId
-            ? [user.departmentId]
-            : [];
+        const deptIds = scopedDepartmentIds(user);
         return deptIds.length ? (inArray(hsbaRequests.departmentId, deptIds) as SQL) : null;
       }
       case 'role':
@@ -954,7 +950,8 @@ export class HsbaService {
     if (user.dataScope === 'DEPT' && request.departmentId && user.departmentIds.includes(request.departmentId)) {
       return true;
     }
-    return user.departmentId !== null && request.departmentId === user.departmentId;
+    // Khoa chính chỉ còn là đường xem khi không có ngoại lệ phạm vi thu hẹp nó đi.
+    return request.departmentId !== null && scopedDepartmentIds(user).includes(request.departmentId);
   }
 
   async create(dto: CreateRequestDto, user: AccessContext, client?: ClientMeta) {

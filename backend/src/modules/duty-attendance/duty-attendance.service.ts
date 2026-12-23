@@ -25,7 +25,7 @@ import {
   users,
   type DutyAttendanceColumnType,
 } from '../../db/schema';
-import type { AccessContext } from '../../common/types/access-context';
+import { scopedDepartmentIds, type AccessContext } from '../../common/types/access-context';
 import { renderPrintDocument } from '../../infra/rendering/pdf-renderer';
 import { SettingsService } from '../settings/settings.service';
 import { bangkokToday } from '../duty/duty-rules';
@@ -197,9 +197,12 @@ export class DutyAttendanceService {
   private async deptIds(user: AccessContext, requestedDepartmentId?: number, requestedDepartmentIds?: number[]) {
     const requested = [...new Set([...(requestedDepartmentIds ?? []), ...(requestedDepartmentId ? [requestedDepartmentId] : [])])];
     if (!this.canSelectAnyDepartment(user)) {
-      if (!user.departmentId) throw new ForbiddenException('Tài khoản chưa được gán khoa/phòng; không thể nhập bảng chấm công');
-      if (requested.some((id) => id !== user.departmentId)) throw new ForbiddenException('Bạn chỉ được xem và chấm công cho khoa/phòng được gán');
-      return [user.departmentId];
+      // Có ngoại lệ phạm vi: đúng danh sách khoa hiệu lực (thu hẹp OWN = không khoa nào).
+      // Không ngoại lệ: giữ nguyên hành vi cũ — chỉ khoa công tác chính.
+      const allowed = user.scopeSource === 'OVERRIDE' ? scopedDepartmentIds(user) : user.departmentId ? [user.departmentId] : [];
+      if (!allowed.length) throw new ForbiddenException('Tài khoản chưa được gán khoa/phòng; không thể nhập bảng chấm công');
+      if (requested.some((id) => !allowed.includes(id))) throw new ForbiddenException('Bạn chỉ được xem và chấm công cho khoa/phòng được gán');
+      return requested.length ? requested : [allowed[0]!];
     }
     if (!requested.length) throw new BadRequestException('Vui lòng chọn khoa/phòng cần xem bảng chấm công');
     const rows = await this.db.db.select({ id: departments.id }).from(departments).where(and(inArray(departments.id, requested), eq(departments.active, true), isNull(departments.deletedAt)));
@@ -218,9 +221,10 @@ export class DutyAttendanceService {
       const items = await this.db.db.select({ id: departments.id, name: departments.name, code: departments.code, shortName: departments.shortName }).from(departments).where(and(eq(departments.active, true), isNull(departments.deletedAt))).orderBy(asc(departments.name));
       return { canSelect: true, items };
     }
-    const id = (await this.deptIds(user))[0]!;
-    const [item] = await this.db.db.select({ id: departments.id, name: departments.name, code: departments.code, shortName: departments.shortName }).from(departments).where(eq(departments.id, id));
-    return { canSelect: false, items: item ? [item] : [] };
+    const allowed = user.scopeSource === 'OVERRIDE' ? scopedDepartmentIds(user) : user.departmentId ? [user.departmentId] : [];
+    if (!allowed.length) return { canSelect: false, items: [] };
+    const items = await this.db.db.select({ id: departments.id, name: departments.name, code: departments.code, shortName: departments.shortName }).from(departments).where(and(inArray(departments.id, allowed), eq(departments.active, true), isNull(departments.deletedAt))).orderBy(asc(departments.name));
+    return { canSelect: items.length > 1, items };
   }
 
   /**

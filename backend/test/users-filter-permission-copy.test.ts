@@ -34,6 +34,7 @@ async function setup() {
     '0037_danh_muc_chuc_vu_va_thu_tu_cham_cong.sql',
     '0052_danh_muc_loai_nhan_vien.sql',
     '0071_ngoai_le_quyen_theo_tai_khoan.sql',
+    '0072_ngoai_le_pham_vi_theo_tai_khoan.sql',
   ]) await pg.exec(migration(file));
   const db = drizzle(pg, { schema });
   const dbService = { db, transaction: db.transaction.bind(db) } as unknown as DbService;
@@ -255,6 +256,12 @@ test('effective-permissions đủ nhóm, nguồn từng quyền, trạng thái h
   assert.equal(viaUsers.allPermissions.find((p) => p.code === 'user.update')?.effective, false);
   assert.equal(viaUsers.groups.length, 2);
   assert.equal(viaUsers.overrides.length, 1);
-  assert.equal(viaUsers.dataScope, 'DEPT');
+  // Phạm vi hiệu lực tính từ vai trò nền + ngoại lệ phạm vi (không còn lấy từ ctx giả):
+  // TGT_ROLE là OWN, khoa nền vẫn là khoa chính 2.
+  assert.equal(viaUsers.dataScope, 'OWN');
   assert.deepEqual(viaUsers.departmentIds, [2]);
+  assert.equal(viaUsers.scope.baseScope, 'OWN');
+  assert.equal(viaUsers.scope.effectiveScope, 'OWN');
+  assert.equal(viaUsers.scope.source, 'ROLE');
+  assert.equal(viaUsers.scope.override, null);
 });

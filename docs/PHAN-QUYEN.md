@@ -228,3 +228,28 @@ Tạo bởi migration `0052_danh_muc_loai_nhan_vien.sql` (sort 1011–1014).
 | Chuyển đổi | Giữ nguyên | Phải bung 22 vai trò thành quyền từng người, mất chuẩn nhóm | Giữ nguyên toàn bộ phân quyền hiện có, chỉ thêm bảng ngoại lệ rỗng |
 
 Kết luận: đổi hẳn sang phân quyền theo tài khoản **không hợp lý hơn** ở quy mô này. Hướng đã chọn giữ chuẩn nhóm, xử lý được trường hợp riêng (ủy quyền tạm, thu hồi một quyền nguy hiểm của một người) mà không mất phân quyền hiện có.
+
+## Ngoại lệ phạm vi dữ liệu theo tài khoản (23/12/2026, migration `0072`)
+
+- **Ba lớp tách bạch:** vai trò nền quyết định quyền chức năng + phạm vi nền (Toàn viện/Khoa/Cá nhân);
+  ngoại lệ quyền GRANT/DENY chỉ đổi từng quyền chi tiết; **ngoại lệ phạm vi** (`user_scope_overrides`,
+  mỗi tài khoản tối đa một dòng) mới đổi phạm vi. Cấp thêm quyền thường không bao giờ tự mở phạm vi.
+- **Đặt ngoại lệ phạm vi** ở thẻ "Quyền theo tài khoản" → thẻ Phạm vi dữ liệu: hiện phạm vi nền,
+  phạm vi hiệu lực và nguồn (vai trò/ngoại lệ/Quản trị tối cao). Lý do bắt buộc; **mở rộng** hơn nền
+  (lên Toàn viện, thêm khoa ngoài nền, từ Cá nhân lên Khoa) bắt buộc thời hạn — hết hạn tự quay về nền;
+  thu hẹp có thể không hạn. Người thao tác không đặt được phạm vi rộng hơn phạm vi hiệu lực của chính
+  mình (kể cả danh sách khoa). Mọi đặt/gỡ ghi nhật ký kiểm toán trước/sau. Không áp cho SUPER_ADMIN.
+- **Ép ở API trung tâm:** phạm vi hiệu lực tính một chỗ (`resolveEffectiveScope`) khi dựng ngữ cảnh
+  đăng nhập; các điểm lọc theo khoa đi qua `scopedDepartmentIds` nên thu hẹp Cá nhân hoặc Khoa không
+  gồm khoa chính có hiệu lực thật (tài sản/sổ, lịch trực, chấm công, quân số, báo cáo, HSBA, in ấn,
+  studio, lịch học, realtime, dashboard). Quyền toàn viện riêng của từng phân hệ
+  (`asset.view-all`, `report.view.all-departments`…) vẫn phải có quyền đó — ngoại lệ phạm vi không
+  thay quyền chức năng.
+- **Ý nghĩa ô tích Xem/Thêm/Sửa/Xóa/Cho phép:** mỗi ô là một quyền chi tiết. Tích ô chưa có = cấp
+  ngoại lệ riêng; bỏ tích ô vai trò đang cấp = thu riêng cho người đó; tích/bỏ tích là bản nháp,
+  bấm "Lưu thay đổi" kèm lý do mới áp dụng. Có tích/bỏ tích cả phân hệ và cả cột của phân hệ đang xem.
+- **Sửa lệch quyền còn lại:** trang tài sản doanh nghiệp ẩn nút ghi theo quyền thật; người duyệt chứng
+  từ tài sản (LÃNH ĐẠO) sửa/gửi duyệt/huỷ/duyệt được chứng từ đã có nhưng không lập mới thay người lập;
+  KHTB sửa quân số trực tiếp từ bảng tổng hợp; tìm kiếm trên cùng ở lịch trực/chấm công mở cho nhân
+  viên trực và vai trò chấm công trong đúng phạm vi khoa; nút Gỡ bác sĩ ngoài khoa bị khóa theo
+  `canUnassign` máy chủ tính.

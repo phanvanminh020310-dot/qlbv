@@ -8,7 +8,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, type OnModuleInit } from '@nestjs/common';
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import type { AccessContext } from '../../common/types/access-context';
+import { scopedDepartmentIds, type AccessContext } from '../../common/types/access-context';
 import { buildPage } from '../../common/dto/query.dto';
 import { DbService, type Executor, type Tx } from '../../db/db.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -192,9 +192,8 @@ export class AssetsService implements OnModuleInit {
   }
 
   scopeDeptIds(user: AccessContext): number[] {
-    const ids = new Set(user.departmentIds ?? []);
-    if (user.departmentId) ids.add(user.departmentId);
-    return [...ids];
+    // Phạm vi hiệu lực trung tâm: ngoại lệ thu hẹp không bị khoa chính mở lại.
+    return scopedDepartmentIds(user);
   }
 
   scopeCondition(user: AccessContext): SQL | undefined {

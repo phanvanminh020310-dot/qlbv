@@ -1,7 +1,8 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Download, Unlock } from 'lucide-react';
+import { CheckCircle2, Download, Pencil, Unlock } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { PageHeader, StatCard } from '@/components/shared/page-header';
@@ -167,6 +168,15 @@ export default function TongHopQuanSoPage() {
                         {d.status === 'DA_KY' ? 'Đã ký' : d.status === 'DA_NHAP' ? 'Đã nhập' : 'Chưa nhập'}
                       </Badge>
                     </div>
+                    {can('daily-strength.summary.edit') ? (
+                      <Link
+                        href={`/bao-cao/quan-so/nhap?date=${date}&departmentId=${d.departmentId}`}
+                        className="mt-1 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-medium text-[var(--accent-foreground)] hover:bg-[var(--muted)] print:hidden"
+                        title={`Sửa trực tiếp quân số ${d.name} ngày ${date} (KHTH/KHTB, ghi lý do khi ngày đã khóa)`}
+                      >
+                        <Pencil className="h-3 w-3" /> Sửa
+                      </Link>
+                    ) : null}
                   </th>
                 ))}
                 <th className="min-w-16 border px-2 py-2 text-center font-semibold">Cộng</th>

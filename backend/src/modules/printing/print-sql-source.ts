@@ -21,7 +21,7 @@
  */
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import * as ExcelJS from 'exceljs';
-import type { AccessContext, ClientMeta } from '../../common/types/access-context';
+import { scopedDepartmentIds, type AccessContext, type ClientMeta } from '../../common/types/access-context';
 import { DbService } from '../../db/db.service';
 import { AuditService } from '../audit/audit.service';
 import { sqlTokens, validateSql } from '../sql-console/sql-console.policy';
@@ -222,9 +222,7 @@ export function bindNamedParams(sql: string, values: Record<string, { value: unk
 export function scopeDepartments(user: AccessContext): number[] | null {
   if (user.isSuperAdmin || user.dataScope === 'ALL') return null;
   if (user.dataScope === 'OWN') return [];
-  const ids = new Set(user.departmentIds ?? []);
-  if (user.departmentId) ids.add(user.departmentId);
-  return [...ids];
+  return scopedDepartmentIds(user);
 }
 
 export function coerceParam(p: PrintSqlParam, raw: unknown): unknown {

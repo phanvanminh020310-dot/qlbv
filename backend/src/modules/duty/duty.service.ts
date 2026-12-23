@@ -1678,9 +1678,13 @@ export class DutyService {
         userId: a.userId,
         fullName: a.fullName,
         title: a.title,
+        departmentId: a.departmentId,
         departmentName: a.departmentName ?? '',
         source: a.source,
         note: a.note,
+        // Máy chủ quyết định nút Gỡ: người xếp lịch khoa chỉ gỡ được nhân viên
+        // thuộc khoa mình phụ trách (khớp kiểm tra ở API unassign).
+        canUnassign: !locked && this.core.canManageDept(user, a.departmentId),
       })),
     }));
     const required = slotDtos.reduce((acc, s) => acc + s.requiredCount, 0);
@@ -1755,10 +1759,15 @@ export class DutyService {
       user.isSuperAdmin ||
       this.core.isAll(user) ||
       this.core.hasPerm(user, 'duty.register') ||
-      this.core.hasPerm(user, 'duty.exception.resolve');
+      this.core.hasPerm(user, 'duty.exception.resolve') ||
+      // Điều phối chấm công toàn viện tìm nhân viên mọi khoa; phạm vi hiệu lực
+      // ALL (vai trò hoặc ngoại lệ) mới mở danh bạ đầy đủ cho vai trò chấm công.
+      (user.dataScope === 'ALL' && this.core.hasPerm(user, 'duty-attendance.view') && !this.core.hasPerm(user, 'duty.manage'));
     if (!hasFullDirectory) {
       const departmentIds = this.core.scopeDeptIds(user);
-      if (!departmentIds.length) throw new ForbiddenException('Chưa được gán phạm vi khoa để chọn nhân sự');
+      // Chưa có phạm vi khoa: tìm kiếm trả rỗng thay vì lỗi; người xếp lịch
+      // vẫn thấy danh sách rỗng rõ ràng thay vì bị chặn cứng.
+      if (!departmentIds.length) return [];
       conds.push(inArray(users.departmentId, departmentIds));
     }
     if (q?.trim()) {

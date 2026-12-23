@@ -14,11 +14,13 @@ import {
   rolePermissions,
   roles,
   userManagementPositions,
+  userDepartmentScopes,
   userPermissionOverrides,
+  userScopeOverrides,
   userRoles,
   users,
 } from '../../db/schema';
-import { SUPER_ADMIN_ROLE } from '../../common/types/access-context';
+import { SUPER_ADMIN_ROLE, resolveEffectiveScope } from '../../common/types/access-context';
 
 export type PermissionSourceType = 'ROLE' | 'GRANT_OVERRIDE' | 'DENY_OVERRIDE' | 'SUPER_ADMIN';
 
@@ -69,7 +71,29 @@ export interface EffectivePermissionState {
   };
   roles: { id: number; code: string; name: string; dataScope: 'OWN' | 'DEPT' | 'ALL'; color: string }[];
   isSuperAdmin: boolean;
+  /** Phạm vi HIỆU LỰC (sau ngoại lệ phạm vi còn hạn) */
   dataScope: 'OWN' | 'DEPT' | 'ALL';
+  scope: {
+    baseScope: 'OWN' | 'DEPT' | 'ALL';
+    baseDepartmentIds: number[];
+    baseDepartments: { id: number; name: string }[];
+    effectiveScope: 'OWN' | 'DEPT' | 'ALL';
+    effectiveDepartmentIds: number[];
+    effectiveDepartments: { id: number; name: string }[];
+    source: 'ROLE' | 'OVERRIDE' | 'SUPER_ADMIN';
+    override: {
+      id: number;
+      scope: 'OWN' | 'DEPT' | 'ALL';
+      departmentIds: number[];
+      departments: { id: number; name: string }[];
+      reason: string;
+      expiresAt: Date | null;
+      expired: boolean;
+      grantedBy: number | null;
+      createdAt: Date;
+      updatedAt: Date;
+    } | null;
+  };
   overrides: {
     id: number;
     code: string;
@@ -218,9 +242,67 @@ export async function loadEffectivePermissionState(
   });
 
   const rank = { OWN: 1, DEPT: 2, ALL: 3 } as const;
-  const dataScope = isSuperAdmin
+  const baseScope = isSuperAdmin
     ? 'ALL'
     : roleRows.reduce<keyof typeof rank>((a, r) => (rank[r.dataScope] > rank[a] ? r.dataScope : a), 'OWN');
+
+  const deptScopeRows = await db
+    .select({ departmentId: userDepartmentScopes.departmentId })
+    .from(userDepartmentScopes)
+    .where(eq(userDepartmentScopes.userId, userId));
+  const baseDepartmentIds = [...new Set([
+    ...(user.departmentId ? [user.departmentId] : []),
+    ...deptScopeRows.map((r) => r.departmentId),
+  ])];
+  const [scopeOverrideRow] = await db
+    .select()
+    .from(userScopeOverrides)
+    .where(eq(userScopeOverrides.userId, userId))
+    .limit(1);
+  const resolved = resolveEffectiveScope({
+    baseScope,
+    baseDepartmentIds,
+    isSuperAdmin,
+    override: scopeOverrideRow
+      ? { scope: scopeOverrideRow.scope, departmentIds: scopeOverrideRow.departmentIds, expiresAt: scopeOverrideRow.expiresAt }
+      : null,
+    now,
+  });
+  const dataScope = resolved.dataScope;
+  const deptNameIds = [...new Set([
+    ...baseDepartmentIds,
+    ...resolved.departmentIds,
+    ...(scopeOverrideRow?.departmentIds ?? []),
+  ])];
+  const deptNameRows = deptNameIds.length
+    ? await db.select({ id: departments.id, name: departments.name }).from(departments)
+        .where(inArray(departments.id, deptNameIds))
+    : [];
+  const deptName = new Map(deptNameRows.map((d) => [d.id, d.name]));
+  const named = (ids: number[]) => ids.map((id) => ({ id, name: deptName.get(id) ?? `#${id}` }));
+  const scope = {
+    baseScope,
+    baseDepartmentIds,
+    baseDepartments: named(baseDepartmentIds),
+    effectiveScope: resolved.dataScope,
+    effectiveDepartmentIds: resolved.departmentIds,
+    effectiveDepartments: named(resolved.departmentIds),
+    source: resolved.source,
+    override: scopeOverrideRow
+      ? {
+          id: scopeOverrideRow.id,
+          scope: scopeOverrideRow.scope,
+          departmentIds: scopeOverrideRow.departmentIds ?? [],
+          departments: named(scopeOverrideRow.departmentIds ?? []),
+          reason: scopeOverrideRow.reason,
+          expiresAt: scopeOverrideRow.expiresAt,
+          expired: !!scopeOverrideRow.expiresAt && scopeOverrideRow.expiresAt <= now,
+          grantedBy: scopeOverrideRow.grantedBy,
+          createdAt: scopeOverrideRow.createdAt,
+          updatedAt: scopeOverrideRow.updatedAt,
+        }
+      : null,
+  };
 
   return {
     user: {
@@ -234,6 +316,7 @@ export async function loadEffectivePermissionState(
     roles: roleRows,
     isSuperAdmin,
     dataScope,
+    scope,
     overrides,
     permissions: entries,
     groups: groupPermissions(entries),

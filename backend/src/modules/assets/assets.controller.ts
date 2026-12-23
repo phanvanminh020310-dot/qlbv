@@ -273,14 +273,14 @@ export class AssetTransactionsController {
   }
 
   @Put(':id')
-  @RequirePermissions('asset.transaction.create')
+  @RequirePermissions(['asset.transaction.create', 'asset.transaction.approve'], 'any')
   @Audit({ module: 'ASSET', action: 'UPDATE', entity: 'asset_transaction', description: 'Sửa chứng từ tài sản' })
   update(@Param('id', ParseIntPipe) id: number, @Body() body: Record<string, unknown>, @CurrentUser() user: AccessContext) {
     return this.service.update(id, body, user);
   }
 
   @Post(':id/submit')
-  @RequirePermissions('asset.transaction.create')
+  @RequirePermissions(['asset.transaction.create', 'asset.transaction.approve'], 'any')
   @Audit({ module: 'ASSET', action: 'UPDATE', entity: 'asset_transaction', description: 'Gửi duyệt chứng từ tài sản' })
   submit(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AccessContext) {
     return this.service.submit(id, user);
@@ -301,7 +301,7 @@ export class AssetTransactionsController {
   }
 
   @Post(':id/cancel')
-  @RequirePermissions('asset.transaction.create')
+  @RequirePermissions(['asset.transaction.create', 'asset.transaction.approve'], 'any')
   @Audit({ module: 'ASSET', action: 'CANCEL', entity: 'asset_transaction', description: 'Huỷ chứng từ tài sản' })
   cancel(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AccessContext) {
     return this.service.cancel(id, user);

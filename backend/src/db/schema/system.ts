@@ -212,6 +212,33 @@ export const userPermissionOverrides = pgTable(
   ],
 );
 
+/**
+ * Ngoại lệ PHẠM VI dữ liệu theo tài khoản: thay phạm vi nền của vai trò
+ * (OWN/DEPT/ALL + danh sách khoa khi DEPT) cho riêng một tài khoản, bắt buộc
+ * lý do, mở rộng phạm vi bắt buộc thời hạn, ghi audit. Mỗi tài khoản tối đa
+ * một dòng; hết hạn hoặc gỡ dòng thì quay về phạm vi vai trò nền. Cấp thêm
+ * quyền chức năng không tự mở phạm vi — muốn đổi phạm vi phải qua bảng này.
+ */
+export const userScopeOverrides = pgTable(
+  'user_scope_overrides',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    scope: text('scope').$type<DataScope>().notNull(),
+    /** Khoa áp dụng khi scope=DEPT; mảng rỗng = giữ danh sách khoa nền */
+    departmentIds: jsonb('department_ids').$type<number[]>().default([]).notNull(),
+    reason: text('reason').default('').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    grantedBy: integer('granted_by'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('user_scope_override_user_uq').on(t.userId),
+    index('user_scope_override_expires_idx').on(t.expiresAt),
+  ],
+);
+
 /** Một nhân sự có thể kiêm nhiều chức vụ; không thay đổi users.title là chức danh chuyên môn. */
 export const userManagementPositions = pgTable(
   'user_management_positions',

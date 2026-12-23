@@ -137,7 +137,7 @@ export const NAV_GROUPS: NavGroup[] = [
         label: 'Tổng hợp quân số hằng ngày',
         icon: Users,
         children: [
-          { href: '/bao-cao/quan-so/nhap', label: 'Nhập quân số hôm nay', icon: PenLine, anyPermissions: ['daily-strength.entry.view', 'daily-strength.entry.edit'] },
+          { href: '/bao-cao/quan-so/nhap', label: 'Nhập quân số hôm nay', icon: PenLine, anyPermissions: ['daily-strength.entry.view', 'daily-strength.entry.edit', 'daily-strength.summary.edit'] },
           { href: '/bao-cao/quan-so/tong-hop', label: 'Bảng tổng hợp toàn viện', icon: BarChart3, permission: 'daily-strength.summary.view' },
           { href: '/bao-cao/quan-so/lich-su', label: 'Lịch sử theo ngày', icon: History, anyPermissions: ['daily-strength.entry.view', 'daily-strength.summary.view'] },
           { href: '/bao-cao/quan-so/cau-hinh', label: 'Cấu hình cột', icon: Settings2, permission: 'daily-strength.config.manage' },

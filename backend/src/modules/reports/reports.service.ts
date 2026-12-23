@@ -36,7 +36,7 @@ import { buildPage, type Paginated, parseFilters } from '../../common/dto/query.
 import { pushFilters, type FilterTarget } from '../../common/filters/apply-filter';
 import { evaluateFormula, formulaRefs } from '../../common/utils/formula.util';
 import { resolvePeriod, eachDay, today } from '../../common/utils/date.util';
-import type { AccessContext } from '../../common/types/access-context';
+import { scopedDepartmentIds, type AccessContext } from '../../common/types/access-context';
 import { CacheService } from '../../infra/cache/cache.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { AuditService } from '../audit/audit.service';
@@ -162,12 +162,8 @@ export class ReportsService {
     if (query.departmentId) where.push(eq(reportTemplates.departmentId, query.departmentId));
     if (query.activeOnly) where.push(eq(reportTemplates.active, true));
     if (!this.canSeeAll(user)) {
-      const allowed = user?.departmentIds ?? [];
-      where.push(
-        allowed.length > 0
-          ? inArray(reportTemplates.departmentId, allowed)
-          : eq(reportTemplates.departmentId, user?.departmentId ?? -1),
-      );
+      const allowed = user ? scopedDepartmentIds(user) : [];
+      where.push(inArray(reportTemplates.departmentId, allowed.length ? allowed : [-1]));
     }
     const condition = where.length ? and(...where) : undefined;
 
@@ -208,7 +204,7 @@ export class ReportsService {
   /** Toàn bộ cấu trúc bảng biểu của một mẫu báo cáo */
   private assertDepartmentAccess(user: AccessContext | undefined, departmentId: number | null): void {
     if (!user || this.canSeeAll(user)) return;
-    const allowed = new Set([...(user.departmentIds ?? []), ...(user.departmentId ? [user.departmentId] : [])]);
+    const allowed = new Set(scopedDepartmentIds(user));
     if (!departmentId || !allowed.has(departmentId)) throw new ForbiddenException('Mẫu báo cáo thuộc khoa ngoài phạm vi của bạn');
   }
 
@@ -1207,10 +1203,8 @@ export class ReportsService {
     const deptWhere: SQL[] = [eq(departments.active, true), isNull(departments.deletedAt)];
     if (query.departmentId) deptWhere.push(eq(departments.id, query.departmentId));
     if (!this.canSeeAll(user)) {
-      const allowed = user?.departmentIds ?? [];
-      deptWhere.push(
-        allowed.length ? inArray(departments.id, allowed) : eq(departments.id, user?.departmentId ?? -1),
-      );
+      const allowed = user ? scopedDepartmentIds(user) : [];
+      deptWhere.push(inArray(departments.id, allowed.length ? allowed : [-1]));
     }
     const depts = await this.db.db
       .select({ id: departments.id, name: departments.name, code: departments.code, kind: departments.kind })
@@ -1415,7 +1409,7 @@ export class ReportsService {
   async listSnapshots(query: ReportQueryDto, user?: AccessContext) {
     if (query.departmentId) this.assertDepartmentAccess(user, query.departmentId);
     const where: SQL[] = [];
-    if (!this.canSeeAll(user)) { const allowed=[...(user?.departmentIds??[]), ...(user?.departmentId?[user.departmentId]:[])]; where.push(inArray(reportSnapshots.departmentId, allowed.length?allowed:[-1])); }
+    if (!this.canSeeAll(user)) { const allowed=user?scopedDepartmentIds(user):[]; where.push(inArray(reportSnapshots.departmentId, allowed.length?allowed:[-1])); }
     if (query.templateId) where.push(eq(reportSnapshots.templateId, query.templateId));
     if (query.departmentId) where.push(eq(reportSnapshots.departmentId, query.departmentId));
     const condition = where.length ? and(...where) : undefined;
