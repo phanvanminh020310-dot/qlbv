@@ -588,7 +588,9 @@ export default function RolesPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
-          <Card className="max-h-[46vh] min-w-0 overflow-y-auto lg:max-h-[75vh]">
+          {/* Chiều cao vừa khít phần còn lại của màn hình (trừ topbar/tiêu đề/tab/chân trang)
+              để trang không cuộn thừa ra khoảng trắng dưới chân trang; chỉ hai cột tự cuộn. */}
+          <Card className="max-h-[46vh] min-w-0 overflow-y-auto lg:h-[calc(100dvh-18.75rem)] lg:max-h-none lg:min-h-[26rem]">
             <div className="space-y-2 border-b px-3 py-2">
               <div className="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
                 {roles.length} vai trò · nhóm theo phân hệ
@@ -637,7 +639,7 @@ export default function RolesPage() {
           </Card>
 
           {selected ? (
-            <Card className="flex max-h-none min-w-0 flex-col lg:max-h-[75vh]">
+            <Card className="flex max-h-none min-w-0 flex-col lg:h-[calc(100dvh-18.75rem)] lg:min-h-[26rem]">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
                 <div>
                   <div className="flex items-center gap-2 text-base font-semibold">
