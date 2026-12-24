@@ -18,6 +18,7 @@ import {
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
+import { ExcelFilterTh } from '@/components/shared/excel-column-filter';
 import { PageHeader, StatCard } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { Badge, Card, EmptyState, Skeleton } from '@/components/ui/card';
@@ -25,6 +26,13 @@ import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { TableWrap, Td, Th, Tr } from '@/components/ui/table';
 import { apiFetch, openFileUrl } from '@/lib/api';
+import {
+  extractColumnSort,
+  serializeColFilters,
+  setColumnFilterState,
+  type ColumnFilterState,
+  type ColumnFilters,
+} from '@/lib/excel-filter';
 import { useRealtimeInvalidate } from '@/lib/realtime';
 import { useAuth } from '@/lib/auth';
 import { cn, formatDate, formatNumber, toList } from '@/lib/utils';
@@ -95,6 +103,10 @@ function buildStatusTabs(steps: WorkflowStepOption[]): { value: string; label: s
   ];
 }
 
+/** Class `<th>` khớp `Th` hiện tại cho các cột lọc/sắp xếp kiểu Excel */
+const EXCEL_TH_CLASS =
+  'sticky top-0 z-10 border-b bg-[var(--muted)] px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.3px] text-[var(--text-muted)]';
+
 function RequestsContent() {
   const params = useSearchParams();
   const can = useAuth((s) => s.can);
@@ -133,6 +145,21 @@ function RequestsContent() {
   const [doiTuong, setDoiTuong] = useState('');
   const [returnedOnly, setReturnedOnly] = useState(false);
   const [sortBy, setSortBy] = useState('createdAt');
+  /** Lọc/sắp xếp kiểu Excel theo cột (gửi `colFilters` + `sortBy/sortDir`) */
+  const [colFilters, setColFilters] = useState<ColumnFilters>({});
+  const onColFilter = (key: string, next: ColumnFilterState | undefined): void => {
+    setColFilters((cur) => setColumnFilterState(cur, key, next));
+    setPage(1);
+  };
+  /** Chọn sắp xếp ở bộ lọc nâng cao → bỏ sắp xếp cột để select có hiệu lực */
+  const clearColSort = (): void =>
+    setColFilters((cur) =>
+      Object.fromEntries(
+        Object.entries(cur)
+          .filter(([, v]) => v.op)
+          .map(([k, v]) => [k, { ...v, sort: undefined }]),
+      ) as ColumnFilters,
+    );
 
   // Đồng bộ từ khoá tìm kiếm toàn cục (?q=) mỗi khi URL đổi — kể cả khi đang ở sẵn trang này
   const qParam = params.get('q') ?? '';
@@ -196,7 +223,14 @@ function RequestsContent() {
     if (dateFrom) p.set('dateFrom', dateFrom);
     if (dateTo) p.set('dateTo', dateTo);
     if (departmentId) p.set('departmentId', departmentId);
-    if (sortBy !== 'createdAt') p.set('sortBy', sortBy);
+    const colSer = serializeColFilters(colFilters, { includeSort: false });
+    if (colSer) p.set('colFilters', colSer);
+    // Sắp xếp theo cột (nếu có) ghi đè select "Sắp xếp theo" ở bộ lọc nâng cao
+    const colSort = extractColumnSort(colFilters);
+    if (colSort) {
+      p.set('sortBy', colSort.sortBy);
+      p.set('sortDir', colSort.sortDir);
+    } else if (sortBy !== 'createdAt') p.set('sortBy', sortBy);
     const filters: string[] = [];
     if (priority) filters.push(`priority:eq:${priority}`);
     if (doiTuong) filters.push(`doiTuong:eq:${doiTuong}`);
@@ -205,7 +239,7 @@ function RequestsContent() {
     if (returnedOnly) filters.push('returnCount:gt:0');
     if (filters.length) p.set('filters', filters.join(','));
     return p.toString();
-  }, [page, search, status, myTurn, mine, dateFrom, dateTo, departmentId, priority, amountFrom, amountTo, doiTuong, returnedOnly, sortBy]);
+  }, [page, search, status, myTurn, mine, dateFrom, dateTo, departmentId, priority, amountFrom, amountTo, doiTuong, returnedOnly, sortBy, colFilters]);
 
   const { data, isLoading, isFetching, refetch } = useQuery({
     queryKey: ['hsba-requests', query],
@@ -240,7 +274,8 @@ function RequestsContent() {
     amountTo ||
     doiTuong ||
     returnedOnly ||
-    sortBy !== 'createdAt'
+    sortBy !== 'createdAt' ||
+    Object.keys(colFilters).length > 0
   );
 
   const resetAllFilters = (): void => {
@@ -252,6 +287,7 @@ function RequestsContent() {
     setDateFrom('');
     setDateTo('');
     setSortBy('createdAt');
+    setColFilters({});
     clearAdvanced();
   };
 
@@ -518,7 +554,7 @@ function RequestsContent() {
             </div>
             <div className="space-y-1.5">
               <label className="text-[11px] font-medium text-[var(--muted-foreground)]">Sắp xếp theo</label>
-              <Select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="h-8.5 text-sm">
+              <Select value={sortBy} onChange={(e) => { setSortBy(e.target.value); clearColSort(); setPage(1); }} className="h-8.5 text-sm">
                 <option value="createdAt">Ngày tạo (mới nhất)</option>
                 <option value="updatedAt">Cập nhật gần nhất</option>
                 <option value="patientName">Tên người bệnh</option>
@@ -574,13 +610,23 @@ function RequestsContent() {
                     <input type="checkbox" aria-label="Chọn tất cả phiếu ký được trên trang" checked={allPageChecked} onChange={togglePage} disabled={signableOnPage.length === 0} className="align-middle" />
                   </Th>
                 ) : null}
-                <Th>Số phiếu</Th>
-                <Th>Người bệnh</Th>
-                <Th>Khoa / người đề nghị</Th>
-                <Th>Trạng thái</Th>
+                <ExcelFilterTh label="Số phiếu" type="text" thClassName={EXCEL_TH_CLASS}
+                  value={colFilters.code} onChange={(next) => onColFilter('code', next)} />
+                <ExcelFilterTh label="Người bệnh" type="text" thClassName={EXCEL_TH_CLASS}
+                  value={colFilters.patientName} onChange={(next) => onColFilter('patientName', next)} />
+                {/* Backend không sắp xếp theo khoa → chỉ lọc, không sắp xếp */}
+                <ExcelFilterTh label="Khoa / người đề nghị" type="select" sortable={false} thClassName={EXCEL_TH_CLASS}
+                  options={[{ value: '', label: '(Trống)' }, ...[...new Set((departmentOptions ?? []).map((d) => d.name))]]}
+                  value={colFilters.departmentName} onChange={(next) => onColFilter('departmentName', next)} />
+                <ExcelFilterTh label="Trạng thái" type="select" thClassName={EXCEL_TH_CLASS}
+                  options={statusTabs.filter((t) => t.value).map((t) => ({ value: t.value, label: t.label, count: statsMap[t.value] }))}
+                  value={colFilters.status} onChange={(next) => onColFilter('status', next)} />
                 <Th>Đang chờ</Th>
-                <Th className="text-right">Số tiền</Th>
-                <Th className="text-right">Tuổi phiếu</Th>
+                {/* Số tiền chưa có key colFilters (lọc ở bộ lọc nâng cao) → chỉ sắp xếp */}
+                <ExcelFilterTh label="Số tiền" type="money" align="right" filterable={false} thClassName={EXCEL_TH_CLASS}
+                  value={colFilters.amount} onChange={(next) => onColFilter('amount', next)} />
+                <ExcelFilterTh label="Tuổi phiếu" type="date" align="right" thClassName={EXCEL_TH_CLASS}
+                  value={colFilters.updatedAt} onChange={(next) => onColFilter('updatedAt', next)} />
                 <Th className="sticky right-0 z-[1] bg-[var(--card)] text-right shadow-[-8px_0_12px_-12px_rgba(0,0,0,.35)]">Thao tác</Th>
               </tr>
             </thead>

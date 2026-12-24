@@ -34,6 +34,7 @@ import {
 import { REQUEST_STATUS_LABELS } from '../../db/schema/types';
 import { signPermissionOf } from './sign-permissions';
 import { buildPage, type AdvancedQueryDto, type Paginated, parseFilters } from '../../common/dto/query.dto';
+import { columnFilterConditions } from '../../common/excel-column-filter';
 import { pushFilters, type FilterTarget } from '../../common/filters/apply-filter';
 import { scopedDepartmentIds, type AccessContext, type ClientMeta } from '../../common/types/access-context';
 import { PrintingService } from '../printing/printing.service';
@@ -552,6 +553,14 @@ export class HsbaService {
       extra.push(condition);
     }
 
+    extra.push(...columnFilterConditions((query as any).colFilters, {
+      code: hsbaRequests.code, status: hsbaRequests.status, patientName: hsbaRequests.patientName,
+      patientCode: hsbaRequests.patientCode, maKcb: hsbaRequests.maKcb, maTheBhyt: hsbaRequests.maTheBhyt,
+      doiTuong: hsbaRequests.doiTuong, ngayVaoVien: hsbaRequests.ngayVaoVien, ngayRaVien: hsbaRequests.ngayRaVien,
+      requesterName: hsbaRequests.requesterName, departmentName: hsbaRequests.departmentName,
+      priority: hsbaRequests.priority, returnCount: hsbaRequests.returnCount,
+      createdAt: hsbaRequests.createdAt, updatedAt: hsbaRequests.updatedAt,
+    }));
     const where = this.buildSearchCondition(query, user, extra);
     const condition = where.length ? and(...where) : undefined;
 
@@ -1393,6 +1402,14 @@ export class HsbaService {
       extra.push(condition);
     }
 
+    extra.push(...columnFilterConditions((query as any).colFilters, {
+      code: hsbaRequests.code, status: hsbaRequests.status, patientName: hsbaRequests.patientName,
+      patientCode: hsbaRequests.patientCode, maKcb: hsbaRequests.maKcb, maTheBhyt: hsbaRequests.maTheBhyt,
+      doiTuong: hsbaRequests.doiTuong, ngayVaoVien: hsbaRequests.ngayVaoVien, ngayRaVien: hsbaRequests.ngayRaVien,
+      requesterName: hsbaRequests.requesterName, departmentName: hsbaRequests.departmentName,
+      priority: hsbaRequests.priority, returnCount: hsbaRequests.returnCount,
+      createdAt: hsbaRequests.createdAt, updatedAt: hsbaRequests.updatedAt,
+    }));
     const where = this.buildSearchCondition(query, user, extra);
     const condition = where.length ? and(...where) : undefined;
 

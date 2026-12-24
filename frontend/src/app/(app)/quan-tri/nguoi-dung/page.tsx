@@ -299,7 +299,9 @@ export default function UsersPage() {
     { name: 'phone', label: 'Điện thoại', placeholder: 'Không bắt buộc' },
     { name: 'password', label: 'Mật khẩu ban đầu', type: 'password', createOnly: true, hideInTable: true, help: 'Bỏ trống để dùng mật khẩu mặc định "1"' },
     { name: 'mustChangePassword', label: 'Buộc đổi mật khẩu lần đầu', type: 'switch', defaultValue: true, hideInTable: true },
-    { name: 'active', label: 'Đang làm việc', type: 'switch', defaultValue: true },
+    // options không hiện ở form (switch) — CrudTable dùng làm danh sách tích chọn lọc cột "Trạng thái" (key active)
+    { name: 'active', label: 'Đang làm việc', type: 'switch', defaultValue: true,
+      options: [{ value: 'true', label: 'Đang làm việc' }, { value: 'false', label: 'Đã nghỉ' }] },
     { name: 'note', label: 'Ghi chú', type: 'textarea', hideInTable: true, placeholder: 'Không bắt buộc' },
   ];
 
@@ -534,6 +536,9 @@ export default function UsersPage() {
             </article>
           );
         }}
+        // CrudTable vẽ tiêu đề kèm lọc/sắp xếp Excel và gửi colFilters + sortBy/sortDir (đổi lọc về trang 1);
+        // key cột phải khớp danh sách trắng máy chủ: manv, username, fullName, title, managementPosition,
+        // employeeTypeName, departmentName, active, lastLoginAt (id chỉ sắp xếp được, roles không hỗ trợ)
         columns={[
           { key: 'id', label: 'ID', className: 'font-mono text-xs' },
           { key: 'manv', label: 'MANV', className: 'font-mono text-xs font-semibold' },
@@ -546,6 +551,7 @@ export default function UsersPage() {
           {
             key: 'roles',
             label: 'Vai trò',
+            sortable: false,
             render: (row) => {
               const list = parseUserRoles(row.roles);
               if (!list.length) return <span className="text-[var(--muted-foreground)]">Chưa gán</span>;
@@ -565,7 +571,8 @@ export default function UsersPage() {
             },
           },
           {
-            key: 'lockedUntil',
+            // Key active (không phải lockedUntil) để lọc/sắp xếp Excel khớp máy chủ; nhãn vẫn hiện cả "Tạm khoá"
+            key: 'active',
             label: 'Trạng thái',
             render: (row) => <UserStatus row={row} />,
           },

@@ -55,6 +55,7 @@ const workStartDateExpr = sql<string | null>`(select nullif(min(a.effective_from
 const DEFAULT_RESET_PASSWORD = '1'; // Mật khẩu mặc định khi tạo/đặt lại tài khoản mà không nhập mật khẩu
 
 import { pushFilters, type FilterTarget } from '../../common/filters/apply-filter';
+import { columnFilterConditions } from '../../common/excel-column-filter';
 /** Trường lọc nâng cao của danh sách người dùng. */
 const USER_FILTERS: Record<string, FilterTarget> = {
   manv: { expr: users.manv, type: 'text' },
@@ -156,6 +157,13 @@ export class UsersService {
       );
     }
     pushFilters(where, parseFilters(query.filters), USER_FILTERS);
+    where.push(...columnFilterConditions((query as any).colFilters, {
+      manv: users.manv, username: users.username, fullName: users.fullName, title: users.title,
+      jobTitle: users.title, managementPosition: users.managementPosition,
+      employeeTypeName: employeeTypeNameExpr, email: users.email, phone: users.phone,
+      departmentName: sql`(select name from departments d2 where d2.id = "users"."department_id")`,
+      active: users.active, lastLoginAt: users.lastLoginAt, createdAt: users.createdAt,
+    }));
 
     if (query.roleCode) {
       const sub = this.db.db

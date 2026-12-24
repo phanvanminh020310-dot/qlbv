@@ -9,6 +9,8 @@ import { toast } from 'sonner';
 import dynamic from 'next/dynamic';
 import { AssetStatus, AssetSubnav, BookTabs, DueBadge } from '@/components/assets/asset-ui';
 import { PageHeader } from '@/components/shared/page-header';
+import { ExcelFilterTh } from '@/components/shared/excel-column-filter';
+import type { ColumnFilterState } from '@/lib/excel-filter';
 import { Button } from '@/components/ui/button';
 import { Card, Skeleton } from '@/components/ui/card';
 import { Input, Select } from '@/components/ui/input';
@@ -106,7 +108,7 @@ const COLUMNS: ColDef[] = [
 const DEFAULT_COLS = ['specifications', 'hostname', 'category', 'department', 'custodian', 'qualityGrade', 'cost', 'book', 'wear', 'calibration', 'status'];
 const COL_STORE = 'qlbs.asset.cols';
 const COL_SPEC_MARK = 'qlbs.asset.cols.spec-default-v1';
-type ColFilter = { op: 'contains' | 'in' | 'range' | 'empty' | 'notEmpty'; value?: string; values?: string[]; min?: string; max?: string };
+type ColFilter = ColumnFilterState & { min?: string; max?: string };
 const METHOD_LABELS: Record<string, string> = { NONE: 'Không tính', STRAIGHT_LINE_MONTHLY: 'Đường thẳng theo tháng', STRAIGHT_LINE_YEARLY: 'Hao mòn theo năm', DECLINING_BALANCE: 'Số dư giảm dần' };
 
 const STATUS_CHIPS = [
@@ -122,84 +124,22 @@ function ExcelTh({ def, f, colFilters, options, onSort, onFilter }: {
 }) {
   const sortKey = def.sortKey ?? def.key;
   const filterKey = def.filterKey ?? def.key;
-  const active = f.sortBy === sortKey;
   const cur = colFilters[filterKey];
-  const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
-  const [draft, setDraft] = useState<ColFilter>({ op: 'contains', value: '' });
-  const [optQ, setOptQ] = useState('');
-  const btnRef = useRef<HTMLButtonElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (open) setDraft(cur ?? (def.type === 'select' || def.type === 'bool' ? { op: 'in', values: [] } : def.type === 'number' || def.type === 'money' || def.type === 'date' ? { op: 'range', min: '', max: '' } : { op: 'contains', value: '' })); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!open) return;
-    const down = (e: PointerEvent) => { if (!panelRef.current?.contains(e.target as Node) && !btnRef.current?.contains(e.target as Node)) setOpen(false); };
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('pointerdown', down); document.addEventListener('keydown', key);
-    return () => { document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', key); };
-  }, [open]);
-  const toggle = () => {
-    const r = btnRef.current?.getBoundingClientRect();
-    if (r) setPos({ top: Math.min(window.innerHeight - 430, r.bottom + 4), left: Math.max(8, Math.min(window.innerWidth - 296, r.left)) });
-    setOpen((v) => !v);
+  const value: ColumnFilterState | undefined = {
+    ...(f.sortBy === sortKey && (f.sortDir === 'asc' || f.sortDir === 'desc') ? { sort: f.sortDir } : {}),
+    ...(cur ? { op: ((cur.op as string) === 'range' ? 'between' : cur.op) as ColumnFilterState['op'],
+      value: cur.value ?? cur.min, value2: cur.value2 ?? cur.max, values: cur.values } : {}),
   };
-  const shownOptions = (options ?? []).filter((o) => o.toLowerCase().includes(optQ.toLowerCase()));
   return (
-    <th aria-sort={active ? (f.sortDir === 'asc' ? 'ascending' : 'descending') : undefined} className={cn('whitespace-nowrap p-2 font-medium', def.align === 'right' && 'text-right')}>
-      <span className={cn('inline-flex items-center gap-0.5', def.align === 'right' && 'flex-row-reverse')}>
-        <button type="button" onClick={() => onSort(sortKey)} title={`Sắp xếp theo ${def.label}`}
-          className={cn('inline-flex items-center gap-0.5 hover:text-[var(--accent-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]', active && 'font-bold text-[var(--accent-foreground)]')}>
-          {def.label}
-          {active ? (f.sortDir === 'asc' ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />) : <ArrowUpDown className="size-3 opacity-35" />}
-        </button>
-        <button ref={btnRef} type="button" onClick={toggle} aria-label={`Lọc cột ${def.label}${cur ? ' (đang lọc)' : ''}`} title={`Lọc ${def.label}`}
-          className={cn('relative rounded p-0.5 hover:bg-[var(--muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]', cur && 'bg-[var(--primary)] text-[var(--primary-foreground)]')}>
-          <Filter className="size-3" />
-        </button>
-      </span>
-      {open ? (
-        <div ref={panelRef} role="dialog" aria-label={`Sắp xếp và lọc ${def.label}`}
-          className="fixed z-50 w-[min(288px,calc(100vw-16px))] whitespace-normal rounded-xl border bg-[var(--card)] p-3 text-left shadow-2xl"
-          style={{ top: Math.max(8, pos.top), left: pos.left }}>
-          <div className="mb-2 text-sm font-semibold text-[var(--foreground)]">{def.label}</div>
-          <div className="mb-3 grid grid-cols-2 gap-1">
-            <Button size="sm" variant={active && f.sortDir === 'asc' ? 'default' : 'outline'} onClick={() => onSort(sortKey, 'asc')}><ArrowUp className="size-3.5" /> Tăng dần</Button>
-            <Button size="sm" variant={active && f.sortDir === 'desc' ? 'default' : 'outline'} onClick={() => onSort(sortKey, 'desc')}><ArrowDown className="size-3.5" /> Giảm dần</Button>
-          </div>
-          {def.type === 'select' || def.type === 'bool' ? (
-            <div className="space-y-2">
-              <Input placeholder="Tìm giá trị…" value={optQ} onChange={(e) => setOptQ(e.target.value)} />
-              <div className="thin-scroll max-h-44 space-y-0.5 overflow-y-auto">
-                {shownOptions.length ? shownOptions.map((o) => (
-                  <label key={o} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-sm font-normal text-[var(--foreground)] hover:bg-[var(--muted)]">
-                    <input type="checkbox" className="accent-[var(--primary)]" checked={(draft.values ?? []).includes(o)}
-                      onChange={() => setDraft((d) => ({ op: 'in', values: (d.values ?? []).includes(o) ? (d.values ?? []).filter((x) => x !== o) : [...(d.values ?? []), o] }))} />
-                    <span className="truncate">{o || '(Trống)'}</span>
-                  </label>
-                )) : <p className="px-2 py-1 text-xs text-[var(--muted-foreground)]">Chưa có danh sách giá trị — dùng ô tìm bên dưới.</p>}
-              </div>
-              <Input placeholder="Hoặc chứa chữ…" value={draft.op === 'contains' ? draft.value ?? '' : ''} onChange={(e) => setDraft({ op: 'contains', value: e.target.value })} />
-            </div>
-          ) : def.type === 'number' || def.type === 'money' || def.type === 'date' ? (
-            <div className="grid grid-cols-2 gap-2">
-              <label className="text-xs font-normal text-[var(--muted-foreground)]">Từ<Input type={def.type === 'date' ? 'date' : 'number'} value={draft.min ?? ''} onChange={(e) => setDraft((d) => ({ ...d, op: 'range', min: e.target.value }))} /></label>
-              <label className="text-xs font-normal text-[var(--muted-foreground)]">Đến<Input type={def.type === 'date' ? 'date' : 'number'} value={draft.max ?? ''} onChange={(e) => setDraft((d) => ({ ...d, op: 'range', max: e.target.value }))} /></label>
-            </div>
-          ) : (
-            <Input placeholder={`Chứa chữ trong ${def.label}…`} value={draft.value ?? ''} onChange={(e) => setDraft({ op: 'contains', value: e.target.value })} autoFocus />
-          )}
-          <div className="mt-2 flex gap-1 text-xs">
-            <button type="button" className={cn('rounded border px-2 py-1', draft.op === 'empty' && 'border-[var(--primary)] bg-[var(--accent)]')} onClick={() => setDraft({ op: 'empty' })}>Chỉ ô trống</button>
-            <button type="button" className={cn('rounded border px-2 py-1', draft.op === 'notEmpty' && 'border-[var(--primary)] bg-[var(--accent)]')} onClick={() => setDraft({ op: 'notEmpty' })}>Chỉ ô có dữ liệu</button>
-          </div>
-          <div className="mt-3 flex items-center gap-2">
-            <Button size="sm" onClick={() => { onFilter(filterKey, draft); setOpen(false); }}><Check className="size-3.5" /> Áp dụng lọc</Button>
-            <Button size="sm" variant="outline" onClick={() => { onFilter(filterKey, null); setOpen(false); }}>Xoá lọc cột</Button>
-            {active ? <Button size="sm" variant="ghost" onClick={() => onSort(sortKey, '')}>Bỏ sắp xếp</Button> : null}
-          </div>
-        </div>
-      ) : null}
-    </th>
+    <ExcelFilterTh label={def.label} type={def.type} align={def.align ?? 'left'}
+      thClassName="whitespace-nowrap p-2 font-medium"
+      value={value.sort || value.op ? value : undefined}
+      options={options}
+      onChange={(next) => {
+        if (next?.sort) onSort(sortKey, next.sort);
+        else if (f.sortBy === sortKey) onSort(sortKey, '');
+        onFilter(filterKey, next?.op ? { op: next.op, value: next.value, value2: next.value2, values: next.values } : null);
+      }} />
   );
 }
 
@@ -305,7 +245,7 @@ function ListContent() {
   const colFilters: Record<string, ColFilter> = useMemo(() => { try { return JSON.parse(f.colFilters ?? '{}'); } catch { return {}; } }, [f.colFilters]);
   const onColFilter = (key: string, v: ColFilter | null) => setF((s) => {
     let cur: Record<string, ColFilter> = {}; try { cur = JSON.parse(s.colFilters ?? '{}'); } catch { cur = {}; }
-    if (v && (v.op === 'empty' || v.op === 'notEmpty' || (v.values?.length) || v.value || v.min || v.max)) cur[key] = v; else delete cur[key];
+    if (v?.op && (v.op === 'empty' || v.op === 'notEmpty' || (v.values?.length) || v.value || v.value2 || v.min || v.max)) cur[key] = v; else delete cur[key];
     return { ...s, colFilters: Object.keys(cur).length ? JSON.stringify(cur) : '' };
   });
   const reset = () => {

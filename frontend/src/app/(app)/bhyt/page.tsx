@@ -2,13 +2,15 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, FileSpreadsheet, FilterX,
+  CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ClipboardList, FileSpreadsheet, FilterX,
   History, Pencil, Plus, RotateCcw, Search, Trash2, Upload, UserCheck,
 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/page-header';
+import { ExcelFilterTh } from '@/components/shared/excel-column-filter';
+import { serializeColFilters, setColumnFilterState, extractColumnSort, type ColumnFilters } from '@/lib/excel-filter';
 import { Button } from '@/components/ui/button';
 import { Badge, Card, EmptyState, Skeleton } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
@@ -531,6 +533,7 @@ function CaseList({ sessionId, showSessionColumn, onOpenCase, initialQ = '' }: {
   const [q, setQ] = useState(initialQ);
   const [debounced, setDebounced] = useState(initialQ);
   const [page, setPage] = useState(1);
+  const [colFilters, setColFilters] = useState<ColumnFilters>({});
   useEffect(() => { const t = setTimeout(() => { setDebounced(q); setPage(1); }, 300); return () => clearTimeout(t); }, [q]);
   useEffect(() => { setPage(1); }, [sessionId]);
   useEffect(() => { setQ(initialQ); setDebounced(initialQ); setPage(1); }, [initialQ]);
@@ -552,12 +555,16 @@ function CaseList({ sessionId, showSessionColumn, onOpenCase, initialQ = '' }: {
   if (maLoi) params.set('maLoi', maLoi);
   if (assigneeId) params.set('assigneeId', assigneeId);
   if (debounced) params.set('q', debounced);
+  const colSer = serializeColFilters(colFilters, { includeSort: false });
+  if (colSer) params.set('colFilters', colSer);
+  const colSort = extractColumnSort(colFilters);
+  if (colSort) { params.set('sortBy', colSort.sortBy); params.set('sortDir', colSort.sortDir); }
   const list = useQuery({
     queryKey: ['bhyt-cases', params.toString()],
     queryFn: () => apiFetch<Page<CaseRow>>(`/bhyt/cases?${params}`),
   });
   const counts = stats.data?.statusCounts ?? {};
-  const hasFilter = !!(status || maLoi || assigneeId || debounced);
+  const hasFilter = !!(status || maLoi || assigneeId || debounced || Object.keys(colFilters).length);
 
   return (
     <Card>
@@ -600,7 +607,7 @@ function CaseList({ sessionId, showSessionColumn, onOpenCase, initialQ = '' }: {
           </div>
         )}
         {hasFilter && (
-          <Button variant="outline" onClick={() => { setStatus(''); setMaLoi(''); setAssigneeId(''); setQ(''); setPage(1); }}>
+          <Button variant="outline" onClick={() => { setStatus(''); setMaLoi(''); setAssigneeId(''); setQ(''); setColFilters({}); setPage(1); }}>
             <FilterX /> Xoá lọc
           </Button>
         )}
@@ -613,14 +620,22 @@ function CaseList({ sessionId, showSessionColumn, onOpenCase, initialQ = '' }: {
         <TableScrollFrame>
           <table className="w-full min-w-[820px] text-sm">
             <thead><tr className="border-b border-[var(--border)] text-left text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">
-              <th className="px-4 py-2.5">Mã KCB</th>
-              <th className="px-4 py-2.5">Mã thuốc</th>
-              <th className="px-4 py-2.5">Tên hoạt chất</th>
-              <th className="px-4 py-2.5">Tên thuốc</th>
-              <th className="px-4 py-2.5">Mã lỗi</th>
-              <th className="px-4 py-2.5">Nhân viên</th>
-              {showSessionColumn && <th className="px-4 py-2.5">Phiên</th>}
-              <th className="px-4 py-2.5">Trạng thái</th>
+              {([
+                ['maLk', 'Mã KCB', 'text', undefined],
+                ['maThuoc', 'Mã thuốc', 'text', undefined],
+                ['tenHoatChat', 'Tên hoạt chất', 'text', undefined],
+                ['tenThuoc', 'Tên thuốc', 'text', undefined],
+                ['maLoi', 'Mã lỗi', 'select', (stats.data?.errorCodes ?? []).map((e: any) => ({ value: e.maLoi, count: e.total }))],
+                ['assigneeName', 'Nhân viên', 'select', [{ value: '', label: '(Chưa gán)' }, ...(assignees.data ?? []).map((u: any) => u.fullName)]],
+                ...(showSessionColumn ? [['sessionName', 'Phiên', 'text', undefined]] : []),
+                ['status', 'Trạng thái', 'select', STATUSES.map((st) => ({ value: st.value, label: st.label }))],
+                ['sourceSheet', 'Sheet nguồn', 'text', undefined],
+                ['createdAt', 'Ngày nhập', 'date', undefined],
+              ] as unknown as [string,string,string,unknown][]).map(([key, label, type, options]) => (
+                <ExcelFilterTh key={key} label={label} type={type as never} options={options as never}
+                  thClassName="px-4 py-2.5" value={colFilters[key]}
+                  onChange={(next) => { setColFilters((cur) => setColumnFilterState(cur, key, next)); setPage(1); }} />
+              ))}
             </tr></thead>
             <tbody>
               {list.data.items.map((r) => (
@@ -641,6 +656,8 @@ function CaseList({ sessionId, showSessionColumn, onOpenCase, initialQ = '' }: {
                   <td className="px-4 py-2">{r.assigneeName ?? <span className="text-[var(--muted-foreground)]">Chưa gán</span>}</td>
                   {showSessionColumn && <td className="px-4 py-2 text-[13px]">{r.sessionName ?? '—'}</td>}
                   <td className="px-4 py-2"><Badge tone={statusOf(r.status).tone}>{r.statusLabel}</Badge></td>
+                  <td className="px-4 py-2 font-mono text-[12px]">{r.sourceSheet || '—'}</td>
+                  <td className="px-4 py-2 text-[13px]">{formatDateTime(r.createdAt)}</td>
                 </tr>
               ))}
             </tbody>
@@ -677,21 +694,39 @@ function BhytContent() {
   const [sessionForm, setSessionForm] = useState<{ id?: number; name: string; note: string } | null>(null);
   const [importTarget, setImportTarget] = useState<Session | null | undefined>(undefined);
   const [deleteTarget, setDeleteTarget] = useState<Session | null>(null);
+  const [sessionPage, setSessionPage] = useState(1);
+  const [sessionsCollapsed, setSessionsCollapsed] = useState<boolean>(() => {
+    try { return localStorage.getItem('qlbs.bhyt.sessionsCollapsed') === '1'; } catch { return false; }
+  });
+  const [sessionColFilters, setSessionColFilters] = useState<ColumnFilters>({});
+  const toggleSessionsCollapsed = () => setSessionsCollapsed((v) => {
+    try { localStorage.setItem('qlbs.bhyt.sessionsCollapsed', v ? '0' : '1'); } catch { /* bỏ qua */ }
+    return !v;
+  });
 
   useEffect(() => { setTab(params.get('tab') === 'tong' ? 'tong' : 'phien'); }, [params]);
   useEffect(() => {
     const c = params.get('case');
     if (c) setCaseId(Number(c));
   }, [params]);
+  const sessionParams = new URLSearchParams({ page: String(sessionPage), pageSize: '5' });
+  const sessionColSer = serializeColFilters(sessionColFilters, { includeSort: false });
+  if (sessionColSer) sessionParams.set('colFilters', sessionColSer);
+  const sessionSort = extractColumnSort(sessionColFilters);
+  if (sessionSort) { sessionParams.set('sortBy', sessionSort.sortBy); sessionParams.set('sortDir', sessionSort.sortDir); }
   const sessions = useQuery({
-    queryKey: ['bhyt-sessions'],
-    queryFn: () => apiFetch<Session[]>('/bhyt/sessions'),
+    queryKey: ['bhyt-sessions', sessionParams.toString()],
+    queryFn: () => apiFetch<Page<Session>>(`/bhyt/sessions?${sessionParams}`),
   });
+  const sessionItems = sessions.data?.items ?? [];
   const selectedSession = useMemo(
-    () => (sessions.data ?? []).find((s) => s.id === selectedSessionId) ?? null,
-    [sessions.data, selectedSessionId],
+    () => sessionItems.find((s) => s.id === selectedSessionId) ?? null,
+    [sessionItems, selectedSessionId],
   );
 
+  const [lastSelected, setLastSelected] = useState<Session | null>(null);
+  useEffect(() => { if (selectedSession) setLastSelected(selectedSession); }, [selectedSession]);
+  const shownSession = selectedSession ?? (selectedSessionId ? lastSelected : null);
   const invalidateAll = () => {
     qc.invalidateQueries({ queryKey: ['bhyt-sessions'] });
     qc.invalidateQueries({ queryKey: ['bhyt-cases'] });
@@ -737,25 +772,38 @@ function BhytContent() {
       ) : (
         <div className="space-y-4">
           <Card>
-            <div className="border-b border-[var(--border)] p-3 text-[13px] font-semibold">
-              Phiên làm việc ({formatNumber(sessions.data?.length ?? 0)})
-              <span className="ml-2 font-normal text-[var(--muted-foreground)]">Ấn vào phiên để xem danh sách ca / nhập Excel</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] p-3 text-[13px] font-semibold">
+              <span>
+                Phiên làm việc ({formatNumber(sessions.data?.total ?? 0)})
+                <span className="ml-2 font-normal text-[var(--muted-foreground)]">
+                  {sessionsCollapsed && shownSession ? `Đang chọn: ${shownSession.name}` : 'Ấn vào phiên để xem danh sách ca / nhập Excel'}
+                </span>
+              </span>
+              <Button variant="outline" size="sm" aria-expanded={!sessionsCollapsed} onClick={toggleSessionsCollapsed}>
+                {sessionsCollapsed ? <><ChevronDown /> Hiện danh sách phiên</> : <><ChevronUp /> Thu nhỏ danh sách phiên</>}
+              </Button>
             </div>
-            {!sessions.data?.length ? (
+            {sessionsCollapsed ? null : !sessionItems.length ? (
               <EmptyState title="Chưa có phiên làm việc"
                 description={canManage ? 'Tạo phiên trước, hoặc nhập Excel để phiên tự tạo theo tên file.' : 'Chưa có ca nào được gán cho bạn.'} />
             ) : (
               <TableScrollFrame>
                 <table className="w-full min-w-[860px] text-sm">
                   <thead><tr className="border-b border-[var(--border)] text-left text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">
-                    <th className="px-4 py-2.5">Phiên làm việc</th>
-                    <th className="px-4 py-2.5">File / sheet</th>
-                    <th className="px-4 py-2.5">Ngày giờ nhập</th>
-                    <th className="px-4 py-2.5">Tiến độ ca</th>
+                    {([
+                      ['name', 'Phiên làm việc', 'text'],
+                      ['fileName', 'File / sheet', 'text'],
+                      ['importedAt', 'Ngày giờ nhập', 'date'],
+                      ['visibleTotal', 'Tiến độ ca', 'number'],
+                    ] as const).map(([key, label, type]) => (
+                      <ExcelFilterTh key={key} label={label} type={type} thClassName="px-4 py-2.5"
+                        value={sessionColFilters[key]}
+                        onChange={(next) => { setSessionColFilters((cur) => setColumnFilterState(cur, key, next)); setSessionPage(1); }} />
+                    ))}
                     <th className="px-4 py-2.5 text-right">Thao tác</th>
                   </tr></thead>
                   <tbody>
-                    {sessions.data.map((s) => (
+                    {sessionItems.map((s) => (
                       <tr key={s.id} onClick={() => setSelectedSessionId(s.id === selectedSessionId ? null : s.id)}
                         className={`cursor-pointer border-b border-[var(--border)] hover:bg-[var(--muted)]/50 ${s.id === selectedSessionId ? 'bg-[var(--primary-lt)]/60' : ''}`}>
                         <td className="px-4 py-2">
@@ -786,7 +834,7 @@ function BhytContent() {
                                 onClick={() => setImportTarget(s)}><Upload /></Button>
                               <Button variant="ghost" size="sm" title="Sửa phiên"
                                 onClick={() => setSessionForm({ id: s.id, name: s.name, note: s.note })}><Pencil /></Button>
-                              <Button variant="ghost" size="sm" title="Xoá phiên (chỉ phiên trống)"
+                              <Button variant="ghost" size="sm" title="Xoá phiên (chỉ khi mọi ca đang xử lý)"
                                 onClick={() => setDeleteTarget(s)}><Trash2 className="text-red-600" /></Button>
                             </>}
                           </div>
@@ -797,19 +845,28 @@ function BhytContent() {
                 </table>
               </TableScrollFrame>
             )}
+            {!sessionsCollapsed && sessions.data && sessions.data.totalPages > 1 && (
+              <div className="flex items-center justify-between border-t border-[var(--border)] p-3 text-sm">
+                <span className="text-[var(--muted-foreground)]">Trang {sessions.data.page}/{sessions.data.totalPages} · {formatNumber(sessions.data.total)} phiên</span>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" disabled={sessionPage <= 1} onClick={() => setSessionPage(sessionPage - 1)}><ChevronLeft /> Trước</Button>
+                  <Button variant="outline" size="sm" disabled={sessionPage >= sessions.data.totalPages} onClick={() => setSessionPage(sessionPage + 1)}>Sau <ChevronRight /></Button>
+                </div>
+              </div>
+            )}
           </Card>
 
-          {selectedSession && (
+          {shownSession && (
             <div>
               <div className="mb-2 flex flex-wrap items-center gap-2">
-                <h2 className="text-[15px] font-semibold">Danh sách ca — {selectedSession.name}</h2>
+                <h2 className="text-[15px] font-semibold">Danh sách ca — {shownSession.name}</h2>
                 {canManage && (
-                  <Button variant="outline" size="sm" onClick={() => setImportTarget(selectedSession)}>
+                  <Button variant="outline" size="sm" onClick={() => setImportTarget(shownSession)}>
                     <Upload /> Nhập Excel vào phiên
                   </Button>
                 )}
               </div>
-              <CaseList initialQ={params.get('q') ?? ''} sessionId={selectedSession.id} onOpenCase={setCaseId} />
+              <CaseList initialQ={params.get('q') ?? ''} sessionId={shownSession.id} onOpenCase={setCaseId} />
             </div>
           )}
         </div>
@@ -849,9 +906,16 @@ function BhytContent() {
           <Button variant="danger" disabled={deleteMut.isPending}
             onClick={() => deleteTarget && deleteMut.mutate(deleteTarget)}>Xoá phiên</Button>
         </div>}>
-        <p className="text-sm">
-          Xoá phiên <b>{deleteTarget?.name}</b>? Chỉ xoá được phiên chưa có ca nào để tránh mất dữ liệu xử lý.
-        </p>
+        <div className="space-y-2 text-sm">
+          <p>Xoá phiên <b>{deleteTarget?.name}</b> cùng <b>{formatNumber(deleteTarget?.visibleTotal ?? 0)} ca</b> trong phiên? Hành động này không khôi phục được.</p>
+          <p className="text-[var(--muted-foreground)]">
+            Chỉ xoá được khi mọi ca đang ở trạng thái <b>Đang xử lý</b>
+            {deleteTarget ? <> (hiện có {formatNumber(deleteTarget.statusCounts.DANG_XU_LY ?? 0)} ca đang xử lý
+            {STATUSES.filter((st) => st.value !== 'DANG_XU_LY' && (deleteTarget.statusCounts[st.value] ?? 0) > 0)
+              .map((st) => `, ${formatNumber(deleteTarget.statusCounts[st.value])} ca ${st.label.toLowerCase()}`).join('')})</> : null}.
+            Ca ở trạng thái khác sẽ chặn xoá và hệ thống báo rõ số ca chặn, không xoá một phần.
+          </p>
+        </div>
       </Dialog>
     </>
   );

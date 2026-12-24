@@ -5,12 +5,20 @@ import { ChevronLeft, ChevronRight, MessageSquare, Paperclip, Plus, RefreshCw, R
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
+import { ExcelFilterTh } from '@/components/shared/excel-column-filter';
 import { PageHeader } from '@/components/shared/page-header';
 import { TaskFormDialog } from '@/components/tasks/task-form-dialog';
 import { Avatar, DueBadge, PriorityBadge, ProgressBar, TaskStatusBadge, TaskSubnav } from '@/components/tasks/task-ui';
 import { Button } from '@/components/ui/button';
 import { Card, EmptyState, Skeleton } from '@/components/ui/card';
 import { Input, Select } from '@/components/ui/input';
+import {
+  extractColumnSort,
+  serializeColFilters,
+  setColumnFilterState,
+  type ColumnFilterState,
+  type ColumnFilters,
+} from '@/lib/excel-filter';
 import { useRealtimeInvalidate } from '@/lib/realtime';
 import { cn } from '@/lib/utils';
 import { STATUS_LABEL, taskKeys, tasksApi, type TaskListQuery, type TaskStatus } from '@/lib/tasks';
@@ -44,6 +52,8 @@ function ListInner() {
   }, [sp]);
   const [q, setQ] = useState(filters.q ?? '');
   useEffect(() => setQ(filters.q ?? ''), [filters.q]);
+  /** Lọc/sắp xếp kiểu Excel theo cột (gửi `colFilters` + `sortBy/sortDir`) */
+  const [colFilters, setColFilters] = useState<ColumnFilters>({});
 
   const set = (patch: Partial<TaskListQuery>) => {
     const next = new URLSearchParams(sp?.toString() ?? '');
@@ -55,9 +65,32 @@ function ListInner() {
     router.replace(`${pathname}?${next.toString()}`);
   };
 
+  const onColFilter = (key: string, next: ColumnFilterState | undefined) => {
+    setColFilters((cur) => setColumnFilterState(cur, key, next));
+    if (filters.page) set({}); // đổi lọc cột → về trang 1
+  };
+  /** Chọn sắp xếp ở thanh lọc → bỏ sắp xếp cột để select có hiệu lực */
+  const clearColSort = () =>
+    setColFilters((cur) =>
+      Object.fromEntries(
+        Object.entries(cur)
+          .filter(([, v]) => v.op)
+          .map(([k, v]) => [k, { ...v, sort: undefined }]),
+      ) as ColumnFilters,
+    );
+
   const meta = useQuery({ queryKey: taskKeys.meta, queryFn: tasksApi.meta, staleTime: 60_000 });
   const people = useQuery({ queryKey: ['tasks', 'assignable', 0], queryFn: () => tasksApi.assignable({}), staleTime: 60_000 });
-  const query = { ...filters, pageSize: '50', sort: filters.sort ?? 'updated' };
+  const colSer = serializeColFilters(colFilters, { includeSort: false });
+  const colSort = extractColumnSort(colFilters);
+  const query: TaskListQuery & { colFilters?: string; sortBy?: string; sortDir?: string } = {
+    ...filters,
+    pageSize: '50',
+    sort: filters.sort ?? 'updated',
+    ...(colSer ? { colFilters: colSer } : {}),
+    // Sắp xếp theo cột (nếu có) ghi đè select sắp xếp ở thanh lọc
+    ...(colSort ? { sortBy: colSort.sortBy, sortDir: colSort.sortDir } : {}),
+  };
   const list = useQuery({ queryKey: taskKeys.list(query), queryFn: () => tasksApi.list(query), placeholderData: keepPreviousData });
   useRealtimeInvalidate({ tasks: [[...taskKeys.all]] });
   const page = Number(filters.page ?? 1);
@@ -111,7 +144,7 @@ function ListInner() {
             <option value="">Mọi mức ưu tiên</option>
             {meta.data?.priorities.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
           </Select>
-          <Select value={filters.sort ?? 'updated'} onChange={(e) => set({ sort: e.target.value })}>
+          <Select value={filters.sort ?? 'updated'} onChange={(e) => { clearColSort(); set({ sort: e.target.value }); }}>
             <option value="updated">Mới cập nhật</option>
             <option value="due">Hạn gần nhất</option>
             <option value="priority">Ưu tiên cao trước</option>
@@ -143,6 +176,11 @@ function ListInner() {
             <input type="checkbox" checked={filters.includeSubtasks !== '0'} onChange={(e) => set({ includeSubtasks: e.target.checked ? '' : '0' })} />
             Hiện cả việc con
           </label>
+          {Object.keys(colFilters).length ? (
+            <Button variant="ghost" size="sm" onClick={() => { setColFilters({}); if (filters.page) set({}); }}>
+              Xoá lọc/sắp xếp cột ({Object.keys(colFilters).length})
+            </Button>
+          ) : null}
         </div>
       </Card>
 
@@ -156,11 +194,18 @@ function ListInner() {
             <table className="w-full min-w-[920px] text-sm">
               <thead className="bg-[var(--muted)] text-left text-xs text-[var(--muted-foreground)]">
                 <tr>
-                  <th className="px-3 py-2">Công việc</th>
-                  <th className="px-3 py-2">Người thực hiện</th>
-                  <th className="px-3 py-2">Trạng thái</th>
-                  <th className="px-3 py-2">Hạn</th>
-                  <th className="w-36 px-3 py-2">Tiến độ</th>
+                  <ExcelFilterTh label="Công việc" type="text" thClassName="px-3 py-2"
+                    value={colFilters.title} onChange={(next) => onColFilter('title', next)} />
+                  <ExcelFilterTh label="Người thực hiện" type="select" thClassName="px-3 py-2"
+                    options={[{ value: '', label: '(Chưa giao)' }, ...[...new Set((people.data ?? []).map((u) => u.fullName))]]}
+                    value={colFilters.assigneeName} onChange={(next) => onColFilter('assigneeName', next)} />
+                  <ExcelFilterTh label="Trạng thái" type="select" thClassName="px-3 py-2"
+                    options={(Object.entries(STATUS_LABEL) as Array<[TaskStatus, string]>).map(([value, label]) => ({ value, label }))}
+                    value={colFilters.status} onChange={(next) => onColFilter('status', next)} />
+                  <ExcelFilterTh label="Hạn" type="date" thClassName="px-3 py-2"
+                    value={colFilters.dueAt} onChange={(next) => onColFilter('dueAt', next)} />
+                  <ExcelFilterTh label="Tiến độ" type="number" thClassName="w-36 px-3 py-2"
+                    value={colFilters.progress} onChange={(next) => onColFilter('progress', next)} />
                   <th className="px-3 py-2">Giao bởi</th>
                 </tr>
               </thead>

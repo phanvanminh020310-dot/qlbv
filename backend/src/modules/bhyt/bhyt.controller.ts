@@ -13,7 +13,7 @@ export class BhytController {
   constructor(private readonly service: BhytService) {}
 
   @Get('sessions') @RequirePermissions(VIEW_ANY, 'any')
-  listSessions(@CurrentUser() user: AccessContext) { return this.service.listSessions(user); }
+  listSessions(@CurrentUser() user: AccessContext, @Query() q: any) { return this.service.listSessions(user, q); }
 
   @Post('sessions') @RequirePermissions('bhyt.manage')
   @Audit({ module: 'BHYT', action: 'CREATE', entity: 'bhyt_session', description: 'Tạo phiên làm việc BHYT' })
@@ -28,7 +28,7 @@ export class BhytController {
   }
 
   @Delete('sessions/:id') @RequirePermissions('bhyt.manage')
-  @Audit({ module: 'BHYT', action: 'DELETE', entity: 'bhyt_session', description: 'Xoá phiên làm việc BHYT (chỉ phiên trống)' })
+  @Audit({ module: 'BHYT', action: 'DELETE', entity: 'bhyt_session', description: 'Xoá phiên làm việc BHYT (chỉ khi mọi ca đang xử lý)' })
   deleteSession(@CurrentUser() user: AccessContext, @Param('id', ParseIntPipe) id: number) {
     return this.service.deleteSession(user, id);
   }

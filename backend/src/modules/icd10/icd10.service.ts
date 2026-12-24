@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, desc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import { buildPage } from '../../common/dto/query.dto';
+import { columnFilterConditions, columnSortOrder } from '../../common/excel-column-filter';
 import { DbService } from '../../db/db.service';
 import { auditLogs, icd10Codes } from '../../db/schema';
 import { normalizeText, parseIcd10 } from './icd10.util';
@@ -18,13 +19,17 @@ export class Icd10Service {
     }
     if (q.chapter) where.push(eq(icd10Codes.chapterCode, String(q.chapter)));
     if (q.active !== undefined && q.active !== '') where.push(eq(icd10Codes.active, q.active === true || q.active === 'true'));
+    const icdExprs = { code: icd10Codes.code, name: icd10Codes.name, chapterCode: icd10Codes.chapterCode,
+      chapterName: icd10Codes.chapterName, blockCode: icd10Codes.blockCode, level: icd10Codes.level,
+      isLeaf: icd10Codes.isLeaf, active: icd10Codes.active };
+    where.push(...columnFilterConditions(q.colFilters, icdExprs));
     const cond = where.length ? and(...where) : undefined;
     const [{ total } = { total: 0 }] = await this.db.db.select({ total: sql<number>`count(*)::int` }).from(icd10Codes).where(cond);
     const page = Math.max(1, Number(q.page ?? 1));
     const pageSize = Math.min(200, Math.max(1, Number(q.pageSize ?? 50)));
     const sortCol = q.sortBy === 'name' ? icd10Codes.name : icd10Codes.codeNormalized;
     const rows = await this.db.db.select().from(icd10Codes).where(cond)
-      .orderBy(q.sortDir === 'desc' ? desc(sortCol) : asc(sortCol))
+      .orderBy(columnSortOrder(q.sortBy, q.sortDir, icdExprs) ?? (q.sortDir === 'desc' ? desc(sortCol) : asc(sortCol)))
       .limit(pageSize).offset((page - 1) * pageSize);
     return buildPage(rows, total, page, pageSize);
   }
@@ -110,6 +115,10 @@ export class Icd10Service {
       where.push(or(ilike(icd10Codes.codeNormalized, `${term.toUpperCase()}%`), ilike(icd10Codes.nameNormalized, `%${n}%`)) as SQL); }
     if (q.chapter) where.push(eq(icd10Codes.chapterCode, String(q.chapter)));
     if (q.active !== undefined && q.active !== '') where.push(eq(icd10Codes.active, q.active === true || q.active === 'true'));
+    const icdExprs = { code: icd10Codes.code, name: icd10Codes.name, chapterCode: icd10Codes.chapterCode,
+      chapterName: icd10Codes.chapterName, blockCode: icd10Codes.blockCode, level: icd10Codes.level,
+      isLeaf: icd10Codes.isLeaf, active: icd10Codes.active };
+    where.push(...columnFilterConditions(q.colFilters, icdExprs));
     return this.db.db.select({ code: icd10Codes.code, name: icd10Codes.name,
       chapter: icd10Codes.chapterCode, chapterName: icd10Codes.chapterName, active: icd10Codes.active })
       .from(icd10Codes).where(where.length ? and(...where) : undefined).orderBy(asc(icd10Codes.codeNormalized));

@@ -136,6 +136,11 @@ export class AdvancedQueryDto extends PaginationQueryDto {
   @IsString()
   filters?: string;
 
+  @ApiPropertyOptional({ description: 'Lọc cột kiểu Excel dạng JSON {key:{op,value,values,min,max}}' })
+  @IsOptional()
+  @IsString()
+  colFilters?: string;
+
   @ApiPropertyOptional({ description: 'Trường ngày dùng để lọc khoảng', example: 'createdAt' })
   @IsOptional()
   @IsString()

@@ -9,6 +9,7 @@ import { and, asc, desc, eq, ilike, isNull, or, sql, type SQL } from 'drizzle-or
 import * as ExcelJS from 'exceljs';
 import * as JSZip from 'jszip';
 import { buildPage } from '../../common/dto/query.dto';
+import { columnFilterConditions, columnSortOrder } from '../../common/excel-column-filter';
 import type { AccessContext } from '../../common/types/access-context';
 import { DbService } from '../../db/db.service';
 import {
@@ -66,7 +67,7 @@ export class BhytService {
   }
 
   /* --------------------------------------------------------------- Phiên */
-  async listSessions(user: AccessContext) {
+  async listSessions(user: AccessContext, q: any = {}): Promise<any> {
     const scoped = isDoctorScoped(user);
     const counts = await this.db.db
       .select({
@@ -101,13 +102,51 @@ export class BhytService {
       .from(bhytSessions)
       .leftJoin(users, eq(users.id, bhytSessions.createdBy))
       .orderBy(desc(bhytSessions.createdAt));
-    return rows
+    const all = rows
       .filter((r) => !scoped || bySession.has(r.id))
       .map((r) => {
         const statusCounts = bySession.get(r.id) ?? {};
         const visibleTotal = Object.values(statusCounts).reduce((a, b) => a + b, 0);
         return { ...r, statusCounts, visibleTotal };
       });
+    // Lọc cột kiểu Excel + sắp xếp + phân trang khi giao diện yêu cầu (page/pageSize).
+    const filtered = all.filter((r) => {
+      const parsed = (() => { try { return JSON.parse(q.colFilters ?? '{}'); } catch { return {}; } })();
+      return Object.entries<any>(parsed).every(([key, f]) => {
+        const raw = (r as any)[key];
+        const text = raw === null || raw === undefined ? '' : String(raw);
+        const v = f?.value === undefined || f?.value === null ? '' : String(f.value);
+        switch (f?.op ?? 'contains') {
+          case 'empty': return text === '';
+          case 'notEmpty': return text !== '';
+          case 'in': return Array.isArray(f.values) && f.values.map(String).includes(text);
+          case 'eq': return text === v;
+          case 'neq': return text !== v;
+          case 'startsWith': return text.toLowerCase().startsWith(v.toLowerCase());
+          case 'endsWith': return text.toLowerCase().endsWith(v.toLowerCase());
+          case 'notContains': return !text.toLowerCase().includes(v.toLowerCase());
+          case 'range': case 'between': {
+            const n = Number(raw); const lo = f.min ?? f.value; const hi = f.max ?? f.value2;
+            return (lo === undefined || lo === '' || n >= Number(lo)) && (hi === undefined || hi === '' || n <= Number(hi));
+          }
+          case 'gt': return Number(raw) > Number(v);
+          case 'gte': return Number(raw) >= Number(v);
+          case 'lt': return Number(raw) < Number(v);
+          case 'lte': return Number(raw) <= Number(v);
+          default: return text.toLowerCase().includes(v.toLowerCase());
+        }
+      });
+    });
+    if (q.sortBy) {
+      const dir = q.sortDir === 'desc' ? -1 : 1;
+      filtered.sort((a, b) => dir * String((a as any)[q.sortBy] ?? '').localeCompare(String((b as any)[q.sortBy] ?? ''), 'vi', { numeric: true }));
+    }
+    if (q.page !== undefined || q.pageSize !== undefined) {
+      const page = Math.max(1, Number(q.page ?? 1));
+      const pageSize = Math.min(100, Math.max(1, Number(q.pageSize ?? 5)));
+      return buildPage(filtered.slice((page - 1) * pageSize, page * pageSize), filtered.length, page, pageSize);
+    }
+    return filtered;
   }
 
   async createSession(user: AccessContext, dto: any) {
@@ -136,16 +175,31 @@ export class BhytService {
 
   async deleteSession(user: AccessContext, id: number) {
     this.assertManage(user);
-    const [{ total } = { total: 0 }] = await this.db.db
-      .select({ total: sql<number>`count(*)::int` })
+    const [session] = await this.db.db.select().from(bhytSessions).where(eq(bhytSessions.id, id)).limit(1);
+    if (!session) throw new NotFoundException('Không tìm thấy phiên làm việc');
+    const byStatus = await this.db.db
+      .select({ status: bhytCases.status, total: sql<number>`count(*)::int` })
       .from(bhytCases)
-      .where(eq(bhytCases.sessionId, id));
-    if (total > 0) {
-      throw new ConflictException(`Phiên đang có ${total} ca — không xoá để tránh mất dữ liệu xử lý`);
+      .where(eq(bhytCases.sessionId, id))
+      .groupBy(bhytCases.status);
+    const blocked = byStatus.filter((r) => r.status !== 'DANG_XU_LY');
+    const blockedTotal = blocked.reduce((a, r) => a + r.total, 0);
+    if (blockedTotal > 0) {
+      const detail = blocked
+        .map((r) => `${BHYT_STATUS_LABELS[r.status as BhytStatus] ?? r.status}: ${r.total} ca`)
+        .join(', ');
+      throw new ConflictException(
+        `Không xoá được phiên: còn ${blockedTotal} ca không ở trạng thái Đang xử lý (${detail}). Chỉ xoá được phiên khi mọi ca đang xử lý.`,
+      );
     }
-    const [row] = await this.db.db.delete(bhytSessions).where(eq(bhytSessions.id, id)).returning();
-    if (!row) throw new NotFoundException('Không tìm thấy phiên làm việc');
-    return { message: `Đã xoá phiên "${row.name}"` };
+    const deletable = byStatus.find((r) => r.status === 'DANG_XU_LY')?.total ?? 0;
+    await this.db.db.transaction(async (tx) => {
+      const caseIds = tx.select({ id: bhytCases.id }).from(bhytCases).where(eq(bhytCases.sessionId, id));
+      await tx.delete(bhytCaseEvents).where(sql`${bhytCaseEvents.caseId} in (${caseIds})`);
+      await tx.delete(bhytCases).where(eq(bhytCases.sessionId, id));
+      await tx.delete(bhytSessions).where(eq(bhytSessions.id, id));
+    });
+    return { message: `Đã xoá phiên "${session.name}" cùng ${deletable} ca đang xử lý`, deletedCases: deletable };
   }
 
   /* ---------------------------------------------------- Cấu hình nhập Excel */
@@ -590,6 +644,15 @@ export class BhytService {
         ) as SQL,
       );
     }
+    const caseExprs: Record<string, unknown> = {
+      maLk: bhytCases.maLk, maThuoc: bhytCases.maThuoc, tenHoatChat: bhytCases.tenHoatChat,
+      tenThuoc: bhytCases.tenThuoc, maLoi: bhytCases.maLoi, moTa: bhytCases.moTa,
+      sourceSheet: bhytCases.sourceSheet, status: bhytCases.status,
+      assigneeName: sql`(select full_name from users u2 where u2.id = ${bhytCases.assigneeId})`,
+      sessionName: sql`(select name from bhyt_sessions s2 where s2.id = ${bhytCases.sessionId})`,
+      createdAt: bhytCases.createdAt, updatedAt: bhytCases.updatedAt,
+    };
+    where.push(...columnFilterConditions(q.colFilters, caseExprs));
     const cond = where.length ? and(...where) : undefined;
     const [{ total } = { total: 0 }] = await this.db.db
       .select({ total: sql<number>`count(*)::int` })
@@ -619,7 +682,7 @@ export class BhytService {
       .leftJoin(bhytSessions, eq(bhytSessions.id, bhytCases.sessionId))
       .leftJoin(users, eq(users.id, bhytCases.assigneeId))
       .where(cond)
-      .orderBy(desc(bhytCases.createdAt), desc(bhytCases.id))
+      .orderBy(columnSortOrder(q.sortBy, q.sortDir, caseExprs) ?? desc(bhytCases.createdAt), desc(bhytCases.id))
       .limit(pageSize)
       .offset((page - 1) * pageSize);
     return buildPage(

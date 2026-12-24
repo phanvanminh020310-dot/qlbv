@@ -324,3 +324,43 @@ test('BHYT cấu hình cũ một sheet vẫn đọc/lưu tương thích', async 
   assert.deepEqual(saved.sheets.map((s: any) => s.sheetName), ['WARN_DM05']);
   await pg.close();
 });
+
+test('BHYT xoá phiên: chỉ khi mọi ca đang xử lý, chặn kèm số ca trạng thái khác; lọc cột Excel', async () => {
+  const { pg, service } = await makeService();
+  const contentBase64 = await sampleExcelBase64();
+  const inspected = await service.inspectExcel(manager, { fileName: 'f.xlsx', contentBase64 });
+  const mapping = inspected.sheets.find((s: any) => s.name === 'WARN_DM07')!.suggestedMapping;
+  const imported = await service.importExcel(manager, {
+    fileName: 'f.xlsx', contentBase64, sheetName: 'WARN_DM07', columnMapping: mapping,
+  });
+  // Lọc cột kiểu Excel phía máy chủ
+  const filtered = await service.listCases(manager, {
+    sessionId: imported.sessionId,
+    colFilters: JSON.stringify({ status: { op: 'in', values: ['DANG_XU_LY'] }, maLk: { op: 'startsWith', value: 'LK' } }),
+    sortBy: 'maLk', sortDir: 'asc',
+  });
+  assert.equal(filtered.total, 2);
+  const none = await service.listCases(manager, {
+    sessionId: imported.sessionId,
+    colFilters: JSON.stringify({ status: { op: 'eq', value: 'DA_KET_THUC' } }),
+  });
+  assert.equal(none.total, 0);
+  // Phân trang phiên
+  const paged = await service.listSessions(manager, { page: 1, pageSize: 1 });
+  assert.equal(paged.total, 1);
+  assert.equal(paged.items.length, 1);
+  // Một ca chuyển trạng thái -> chặn xoá, báo số ca
+  const caseId = filtered.items[0]!.id;
+  await service.assignCase(manager, caseId, { assigneeId: 7 });
+  await service.transition(doctor7, caseId, { action: 'confirm-error' });
+  await assert.rejects(() => service.deleteSession(manager, imported.sessionId), /1 ca không ở trạng thái Đang xử lý/);
+  assert.equal((await service.listSessions(manager)).length, 1);
+  // Hoàn lùi về Đang xử lý -> xoá được cả phiên + ca
+  await service.transition(manager, caseId, { action: 'revert' });
+  const deleted = await service.deleteSession(manager, imported.sessionId);
+  assert.equal(deleted.deletedCases, 2);
+  assert.equal((await service.listSessions(manager)).length, 0);
+  assert.equal((await service.listCases(manager, {})).total, 0);
+  await assert.rejects(() => service.deleteSession(manager, imported.sessionId), /Không tìm thấy/);
+  await pg.close();
+});

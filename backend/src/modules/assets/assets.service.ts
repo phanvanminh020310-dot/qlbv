@@ -10,6 +10,7 @@ import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql, type SQL
 import { alias } from 'drizzle-orm/pg-core';
 import { scopedDepartmentIds, type AccessContext } from '../../common/types/access-context';
 import { buildPage } from '../../common/dto/query.dto';
+import { columnFilterCondition } from '../../common/excel-column-filter';
 import { DbService, type Executor, type Tx } from '../../db/db.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import {
@@ -526,14 +527,8 @@ export class AssetsService implements OnModuleInit {
       }
       const expr = exprs[key];
       if (!expr) continue;
-      if (op === 'empty') out.push(sql`(${expr}) is null or (${text(expr)}) = ''`);
-      else if (op === 'notEmpty') out.push(sql`(${expr}) is not null and (${text(expr)}) <> ''`);
-      else if (op === 'in' && Array.isArray(f.values) && f.values.length)
-        out.push(sql`(${text(expr)}) in (${sql.join(f.values.slice(0, 100).map((v) => sql`${String(v)}`), sql`, `)})`);
-      else if (op === 'range') {
-        if (f.min !== undefined && f.min !== '') out.push(sql`(${expr}) >= ${f.min as never}`);
-        if (f.max !== undefined && f.max !== '') out.push(sql`(${expr}) <= ${f.max as never}`);
-      } else if (f.value !== undefined && String(f.value) !== '') out.push(sql`(${text(expr)}) ilike ${`%${String(f.value)}%`}`);
+      const c = columnFilterCondition(expr, f as never);
+      if (c) out.push(c);
     }
     return out;
   }

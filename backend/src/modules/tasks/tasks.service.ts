@@ -17,6 +17,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { randomUUID } from 'crypto';
 import type { AccessContext, ClientMeta } from '../../common/types/access-context';
 import { DbService } from '../../db/db.service';
+import { columnFilterConditions, columnSortOrder } from '../../common/excel-column-filter';
 import {
   auditLogs,
   departments,
@@ -78,6 +79,7 @@ const reviewerU = alias(users, 'task_reviewer');
 const TZ = 'Asia/Ho_Chi_Minh';
 
 export interface TaskListQuery {
+  colFilters?: string; sortBy?: string; sortDir?: string;
   view?: string;
   status?: string;
   priority?: string;
@@ -293,11 +295,21 @@ export class TasksService {
     if (q.dueFrom && /^\d{4}-\d{2}-\d{2}$/.test(q.dueFrom)) where.push(sql`(${tasks.dueAt} at time zone ${TZ})::date >= ${q.dueFrom}::date`);
     if (q.dueTo && /^\d{4}-\d{2}-\d{2}$/.test(q.dueTo)) where.push(sql`(${tasks.dueAt} at time zone ${TZ})::date <= ${q.dueTo}::date`);
 
+    const taskExprs: Record<string, unknown> = {
+      code: tasks.code, title: tasks.title, status: tasks.status, priority: tasks.priority,
+      progress: tasks.progress, dueAt: tasks.dueAt, startDate: tasks.startDate,
+      assigneeName: sql`(select full_name from users u2 where u2.id = ${tasks.assigneeId})`,
+      departmentName: sql`(select name from departments d2 where d2.id = ${tasks.departmentId})`,
+      projectName: sql`(select name from task_projects p2 where p2.id = ${tasks.projectId})`,
+      createdAt: tasks.createdAt, updatedAt: tasks.updatedAt,
+    };
+    where.push(...columnFilterConditions((q as any).colFilters, taskExprs));
     const condition = and(...where);
     const page = Math.max(1, intOrNull(q.page) ?? 1);
     const pageSize = Math.min(500, Math.max(1, intOrNull(q.pageSize) ?? 50));
     const priorityRank = sql`case ${tasks.priority} when 'URGENT' then 0 when 'HIGH' then 1 when 'NORMAL' then 2 else 3 end`;
-    const order =
+    const colOrder = columnSortOrder((q as any).sortBy, (q as any).sortDir, taskExprs);
+    const order = colOrder ? [colOrder] :
       q.sort === 'due'
         ? [sql`${tasks.dueAt} asc nulls last`, priorityRank]
         : q.sort === 'priority'

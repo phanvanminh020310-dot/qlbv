@@ -13,6 +13,8 @@ import { TableWrap, Td, Th, Tr } from '@/components/ui/table';
 import { apiFetch } from '@/lib/api';
 import { hasUnsavedCrudChanges, snapshotCrudForm } from '@/lib/crud-form-state';
 import { AdvancedFilter } from '@/components/shared/advanced-filter';
+import { ExcelColumnFilter } from '@/components/shared/excel-column-filter';
+import { serializeColFilters, setColumnFilterState, type ColumnFilters } from '@/lib/excel-filter';
 import { ColorPicker } from '@/components/shared/color-picker';
 import { cn } from '@/lib/utils';
 import type { Paginated } from '@/types/api';
@@ -131,6 +133,7 @@ export function CrudTable({
   const [deepFilters, setDeepFilters] = useState('');
   /** Sắp xếp theo cột — bấm tiêu đề: tăng → giảm → bỏ sắp xếp */
   const [sort, setSort] = useState<{ by: string; dir: 'asc' | 'desc' } | null>(null);
+  const [colFilters, setColFilters] = useState<ColumnFilters>({});
 
   const params = useMemo(() => {
     const p = new URLSearchParams();
@@ -140,13 +143,32 @@ export function CrudTable({
     for (const [k, v] of Object.entries(fixedParams ?? {})) {
       if (v !== undefined && v !== '') p.set(k, String(v));
     }
-    if (deepFilters) p.set('filters', deepFilters);
+    const colSer = serializeColFilters(colFilters, { includeSort: false });
+    if (colSer) p.set('colFilters', colSer);
+    // Chuyển lọc cột sang cú pháp filters= cho endpoint dùng bộ lọc nâng cao dùng chung
+    const converted: string[] = [];
+    for (const [key, f] of Object.entries(colFilters)) {
+      if (!f.op) continue;
+      const enc = (v: string) => v.replace(/[,|]/g, ' ');
+      if (f.op === 'in' || f.op === 'color') { if (f.values?.length) converted.push(`${key}:in:${f.values.map(enc).join('|')}`); }
+      else if (f.op === 'empty') converted.push(`${key}:isnull:`);
+      else if (f.op === 'notEmpty') converted.push(`${key}:notnull:`);
+      else if (f.op === 'between') {
+        if (f.value) converted.push(`${key}:gte:${enc(f.value)}`);
+        if (f.value2) converted.push(`${key}:lte:${enc(f.value2)}`);
+      } else if (f.value) {
+        const opMap: Record<string, string> = { contains: 'like', startsWith: 'like', endsWith: 'like', notContains: 'ne', neq: 'ne' };
+        converted.push(`${key}:${opMap[f.op] ?? f.op}:${enc(f.value)}`);
+      }
+    }
+    const allFilters = [deepFilters, ...converted].filter(Boolean).join(',');
+    if (allFilters) p.set('filters', allFilters);
     if (sort) {
       p.set('sortBy', sort.by);
       p.set('sortDir', sort.dir);
     }
     return p.toString();
-  }, [page, pageSize, search, fixedParams, deepFilters, sort]);
+  }, [page, pageSize, search, fixedParams, deepFilters, sort, colFilters]);
 
   // Bộ lọc ngoài bảng (khoa/chức vụ…) đổi → về trang 1, tránh đứng ở trang trống
   useEffect(() => {
@@ -399,26 +421,24 @@ export function CrudTable({
             <thead>
               <tr>
                 {tableColumns.map((c) => {
-                  const sortable = sortEnabled && c.sortable !== false;
-                  const activeSort = sort?.by === c.key ? sort : null;
+                  const field = fields.find((x) => x.name === c.key);
+                  const type = field?.type === 'number' ? 'number' : field?.type === 'date' || field?.type === 'datetime' ? 'date'
+                    : field?.type === 'select' || field?.type === 'switch' ? 'select' : 'text';
+                  const options = field?.options?.map((o) => ({ value: String(o.value), label: o.label }))
+                    ?? [...new Set((data?.items ?? []).map((r) => String(r[c.key] ?? '')).filter(Boolean))].slice(0, 100);
+                  const activeSort = sort?.by === c.key ? sort.dir : undefined;
                   return (
-                    <Th
-                      key={c.key}
-                      className={c.className}
-                      aria-sort={activeSort?.by === c.key ? (activeSort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
-                    >
-                      {sortable ? (
-                        <button
-                          type="button"
-                          onClick={() => toggleSort(c.key)}
-                          title="Sắp xếp tăng dần, giảm dần hoặc bỏ sắp xếp"
-                          aria-label={`${c.label}${activeSort ? `, đang sắp xếp ${activeSort.dir === 'asc' ? 'tăng dần' : 'giảm dần'}` : ', chưa sắp xếp'}. Bấm để đổi thứ tự.`}
-                          className="inline-flex items-center gap-1 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-                        >
-                          {c.label}
-                          {activeSort?.dir === 'asc' ? <ArrowUp className="size-3" aria-hidden="true" /> : activeSort?.dir === 'desc' ? <ArrowDown className="size-3" aria-hidden="true" /> : <ArrowUpDown className="size-3 opacity-60" aria-hidden="true" />}
-                        </button>
-                      ) : c.label}
+                    <Th key={c.key} className={c.className}
+                      aria-sort={activeSort ? (activeSort === 'asc' ? 'ascending' : 'descending') : undefined}>
+                      <ExcelColumnFilter label={c.label} type={type} options={options}
+                        sortable={sortEnabled && c.sortable !== false}
+                        value={{ ...(colFilters[c.key] ?? {}), ...(activeSort ? { sort: activeSort } : {}) }}
+                        onChange={(next) => {
+                          setColFilters((cur) => setColumnFilterState(cur, c.key, next ? { ...next, sort: undefined } : undefined));
+                          if (next?.sort) setSort({ by: c.key, dir: next.sort });
+                          else if (sort?.by === c.key) setSort(null);
+                          setPage(1);
+                        }} />
                     </Th>
                   );
                 })}

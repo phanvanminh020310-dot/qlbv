@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Copy, Download, Pencil, Plus, Power, Search,
 import { toast } from 'sonner';
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { ExcelFilterTh } from '@/components/shared/excel-column-filter';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { Badge, Card, EmptyState, Skeleton } from '@/components/ui/card';
@@ -13,6 +14,7 @@ import { SearchSelect } from '@/components/ui/search-select';
 import { TableScrollFrame } from '@/components/ui/table-scroll-frame';
 import { apiFetch, downloadFile } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { extractColumnSort, serializeColFilters, setColumnFilterState, type ColumnFilterState, type ColumnFilters } from '@/lib/excel-filter';
 import { formatNumber } from '@/lib/utils';
 
 interface Icd10Row { id: number; code: string; codeNormalized: string; name: string; chapterCode: string; chapterName: string; blockCode: string; parentCode: string | null; level: number; isLeaf: boolean; active: boolean; source: string; version: string; }
@@ -72,6 +74,11 @@ function MaIcd10Content() {
   useEffect(() => { setQ(initialQ); setDebounced(initialQ); }, [initialQ]);
   const [chapter, setChapter] = useState(''); const [active, setActive] = useState('true');
   const [page, setPage] = useState(1); const [sortBy, setSortBy] = useState('code');
+  // Lọc/sắp xếp theo cột kiểu Excel (key khớp danh sách trắng phía máy chủ); đổi lọc → về trang 1
+  const [colFilters, setColFilters] = useState<ColumnFilters>({});
+  const onColFilter = (key: string) => (next: ColumnFilterState | undefined) => {
+    setColFilters((cur) => setColumnFilterState(cur, key, next)); setPage(1);
+  };
   const [detail, setDetail] = useState<Icd10Row | null>(null);
   useEffect(() => { const t = setTimeout(() => { setDebounced(q); setPage(1); }, 300); return () => clearTimeout(t); }, [q]);
   const chapters = useQuery({ queryKey: ['icd10-chapters'], queryFn: () => apiFetch<any[]>('/icd10-codes/chapters') });
@@ -79,6 +86,11 @@ function MaIcd10Content() {
   if (debounced) params.set('q', debounced);
   if (chapter) params.set('chapter', chapter);
   if (active) params.set('active', active);
+  const colSer = serializeColFilters(colFilters, { includeSort: false });
+  if (colSer) params.set('colFilters', colSer);
+  // Sắp xếp từ tiêu đề cột thắng ô chọn "Sắp xếp theo mã/tên" khi đang bật
+  const colSort = extractColumnSort(colFilters);
+  if (colSort) { params.set('sortBy', colSort.sortBy); params.set('sortDir', colSort.sortDir); }
   const list = useQuery({ queryKey: ['icd10', params.toString()], queryFn: () => apiFetch<Page>(`/icd10-codes?${params}`) });
   const detailQ = useQuery({ queryKey: ['icd10-detail', detail?.id], enabled: !!detail,
     queryFn: () => apiFetch<any>(`/icd10-codes/${detail!.id}`) });
@@ -116,9 +128,23 @@ function MaIcd10Content() {
       : !list.data?.items.length ? <EmptyState title="Không có mã phù hợp" description="Thử đổi từ khóa hoặc bộ lọc chương." />
       : <TableScrollFrame><table className="w-full min-w-[760px] text-sm">
           <thead><tr className="border-b border-[var(--border)] text-left text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">
-            <th className="px-4 py-2.5 w-32">Mã ICD10</th><th className="px-4 py-2.5">Tên bệnh</th>
-            <th className="px-4 py-2.5 w-28">Chương</th><th className="px-4 py-2.5 w-28">Nhóm</th>
-            <th className="px-4 py-2.5 w-28">Cấp</th><th className="px-4 py-2.5 w-28">Trạng thái</th><th className="px-4 py-2.5 w-40 text-right">Thao tác</th></tr></thead>
+            <ExcelFilterTh label="Mã ICD10" type="text" thClassName="px-4 py-2.5 w-32"
+              value={colFilters.code} onChange={onColFilter('code')} />
+            <ExcelFilterTh label="Tên bệnh" type="text" thClassName="px-4 py-2.5"
+              value={colFilters.name} onChange={onColFilter('name')} />
+            <ExcelFilterTh label="Chương" type="select" thClassName="px-4 py-2.5 w-28"
+              options={(chapters.data ?? []).map((c) => ({ value: c.chapterCode,
+                label: `Chương ${c.chapterCode} — ${c.chapterName}`, count: Number(c.total) }))}
+              value={colFilters.chapterCode} onChange={onColFilter('chapterCode')} />
+            <ExcelFilterTh label="Nhóm" type="text" thClassName="px-4 py-2.5 w-28"
+              value={colFilters.blockCode} onChange={onColFilter('blockCode')} />
+            <ExcelFilterTh label="Cấp" type="select" thClassName="px-4 py-2.5 w-36"
+              options={[{ value: 'true', label: 'Mã chi tiết' }, { value: 'false', label: 'Mã nhóm' }]}
+              value={colFilters.isLeaf} onChange={onColFilter('isLeaf')} />
+            <ExcelFilterTh label="Trạng thái" type="select" thClassName="px-4 py-2.5 w-36"
+              options={[{ value: 'true', label: 'Đang dùng' }, { value: 'false', label: 'Ngừng dùng' }]}
+              value={colFilters.active} onChange={onColFilter('active')} />
+            <th className="px-4 py-2.5 w-40 text-right">Thao tác</th></tr></thead>
           <tbody>{list.data.items.map((r) => <tr key={r.id} onClick={() => setDetail(r)}
             className="cursor-pointer border-b border-[var(--border)] hover:bg-[var(--muted)]/50">
             <td className="px-4 py-2 font-mono text-[13px] font-semibold text-[var(--accent-foreground)]">{r.code}</td>
