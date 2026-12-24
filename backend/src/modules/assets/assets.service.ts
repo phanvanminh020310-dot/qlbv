@@ -153,6 +153,8 @@ export interface AssetListQuery {
   bookId?: number;
   modelId?: number;
   qualityGrade?: number;
+  /** Lọc theo từng cột kiểu Excel: JSON {key:{op,value,values,min,max}} — chỉ key trong danh sách trắng. */
+  colFilters?: string;
 }
 
 @Injectable()
@@ -285,6 +287,32 @@ export class AssetsService implements OnModuleInit {
         nextMaintenanceDate: assets.nextMaintenanceDate,
         lastDepreciationPeriod: assets.lastDepreciationPeriod,
         riskClass: assets.riskClass,
+        specifications: assets.specifications,
+        invoiceNo: assets.invoiceNo,
+        contractNo: assets.contractNo,
+        registrationNo: assets.registrationNo,
+        depreciationStartDate: assets.depreciationStartDate,
+        residualValue: assets.residualValue,
+        openingAccumulated: assets.openingAccumulated,
+        openingDate: assets.openingDate,
+        calibrationIntervalMonths: assets.calibrationIntervalMonths,
+        lastCalibrationDate: assets.lastCalibrationDate,
+        maintenanceIntervalMonths: assets.maintenanceIntervalMonths,
+        lastMaintenanceDate: assets.lastMaintenanceDate,
+        legalEntityId: assets.legalEntityId,
+        siteId: assets.siteId,
+        costCenterId: assets.costCenterId,
+        currency: assets.currency,
+        warehouseId: assets.warehouseId,
+        warehouseBinId: assets.warehouseBinId,
+        imageUrl: assets.imageUrl,
+        note: assets.note,
+        categoryGroup: assetCategories.group,
+        categoryKind: assetCategories.kind,
+        locationCode: assetLocations.code,
+        departmentCode: departments.code,
+        fundingSourceCode: assetFundingSources.code,
+        bookFullName: assetBooks.name,
         tags: assets.tags,
         parentId: assets.parentId,
         lastInventoryAt: assets.lastInventoryAt,
@@ -406,6 +434,7 @@ export class AssetsService implements OnModuleInit {
     if (query.costMax !== undefined && String(query.costMax) !== '') w.push(lte(assets.originalCost, Number(query.costMax)));
     if (query.acquiredFrom && isDate(query.acquiredFrom)) w.push(gte(assets.acquisitionDate, query.acquiredFrom));
     if (query.acquiredTo && isDate(query.acquiredTo)) w.push(lte(assets.acquisitionDate, query.acquiredTo));
+    w.push(...this.columnFilterConditions(query.colFilters));
     if (query.due) {
       const today = todayISO();
       const until = addMonthsISO(today, 0);
@@ -422,15 +451,123 @@ export class AssetsService implements OnModuleInit {
     return w;
   }
 
+
+  /** Lọc theo cột kiểu Excel (máy chủ): contains / in / range / empty / notEmpty, key danh sách trắng. */
+  columnFilterConditions(raw?: string): SQL[] {
+    if (!raw) return [];
+    let parsed: Record<string, { op?: string; value?: unknown; values?: unknown[]; min?: unknown; max?: unknown }>;
+    try { parsed = JSON.parse(raw); } catch { return []; }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return [];
+    const text = (expr: unknown) => sql`coalesce((${expr})::text,'')`;
+    const exprs: Record<string, unknown> = {
+      code: assets.code, barcode: assets.barcode, name: assets.name, specifications: assets.specifications,
+      hostname: assets.hostname, model: assets.model, serialNumber: assets.serialNumber, unit: assets.unit,
+      quantity: assets.quantity, kind: assets.kind, status: assets.status, condition: assets.condition,
+      qualityGrade: assets.qualityGrade, acquisitionMethod: assets.acquisitionMethod, managingAgency: assets.managingAgency,
+      custodianName: assets.custodianName, countryOfOrigin: assets.countryOfOrigin, yearOfManufacture: assets.yearOfManufacture,
+      originalCost: assets.originalCost, accumulatedDepreciation: assets.accumulatedDepreciation,
+      bookValue: this.bookValueExpr,
+      wear: sql`case when ${assets.originalCost} > 0 then ${assets.accumulatedDepreciation} * 100 / ${assets.originalCost} else 0 end`,
+      acquisitionDate: assets.acquisitionDate, inUseDate: assets.inUseDate, warrantyUntil: assets.warrantyUntil,
+      depreciationMethod: assets.depreciationMethod, usefulLifeMonths: assets.usefulLifeMonths, annualRate: assets.annualRate,
+      depreciationStartDate: assets.depreciationStartDate, residualValue: assets.residualValue,
+      openingAccumulated: assets.openingAccumulated, openingDate: assets.openingDate,
+      lastDepreciationPeriod: assets.lastDepreciationPeriod, riskClass: assets.riskClass, registrationNo: assets.registrationNo,
+      invoiceNo: assets.invoiceNo, contractNo: assets.contractNo, requiresCalibration: assets.requiresCalibration,
+      calibrationIntervalMonths: assets.calibrationIntervalMonths, lastCalibrationDate: assets.lastCalibrationDate,
+      nextCalibrationDate: assets.nextCalibrationDate, maintenanceIntervalMonths: assets.maintenanceIntervalMonths,
+      lastMaintenanceDate: assets.lastMaintenanceDate, nextMaintenanceDate: assets.nextMaintenanceDate,
+      currency: assets.currency, note: assets.note, imageUrl: assets.imageUrl,
+      legalEntityId: assets.legalEntityId, siteId: assets.siteId, costCenterId: assets.costCenterId,
+      warehouseId: assets.warehouseId, warehouseBinId: assets.warehouseBinId, parentId: assets.parentId,
+      lastInventoryAt: assets.lastInventoryAt, createdAt: assets.createdAt, updatedAt: assets.updatedAt,
+      tags: sql`array_to_string(${assets.tags}, ', ')`,
+    };
+    // Cột tên từ bảng nối: lọc qua truy vấn con để tổng hợp (aggregate) vẫn chạy.
+    const joinedText: Record<string, [string, string, unknown]> = {
+      bookName: ['asset_books', 'short_name', assets.bookId],
+      categoryName: ['asset_categories', 'name', assets.categoryId],
+      categoryCode: ['asset_categories', 'code', assets.categoryId],
+      group: ['asset_categories', 'group_code', assets.categoryId],
+      departmentName: ['departments', 'name', assets.departmentId],
+      locationName: ['asset_locations', 'name', assets.locationId],
+      fundingSourceName: ['asset_funding_sources', 'name', assets.fundingSourceId],
+      supplierName: ['asset_suppliers', 'name', assets.supplierId],
+      manufacturerName: ['asset_suppliers', 'name', assets.manufacturerId],
+      modelCode: ['asset_models', 'code', assets.modelId],
+    };
+    const out: SQL[] = [];
+    for (const [key, f] of Object.entries(parsed).slice(0, 40)) {
+      if (!f || typeof f !== 'object') continue;
+      const op = String(f.op ?? 'contains');
+      if (key.startsWith('attr:')) {
+        const attrKey = key.slice(5);
+        if (!/^[A-Za-z0-9_.-]{1,80}$/.test(attrKey)) continue;
+        const expr = sql`coalesce(${assets.attributes} ->> ${attrKey}, '')`;
+        if (op === 'empty') out.push(sql`${expr} = ''`);
+        else if (op === 'notEmpty') out.push(sql`${expr} <> ''`);
+        else if (op === 'in' && Array.isArray(f.values) && f.values.length) out.push(sql`${expr} in (${sql.join(f.values.slice(0, 100).map((v) => sql`${String(v)}`), sql`, `)})`);
+        else if (op === 'range') {
+          if (f.min !== undefined && f.min !== '') out.push(sql`nullif(regexp_replace(${expr}, '[^0-9.-]', '', 'g'), '')::numeric >= ${Number(f.min)}`);
+          if (f.max !== undefined && f.max !== '') out.push(sql`nullif(regexp_replace(${expr}, '[^0-9.-]', '', 'g'), '')::numeric <= ${Number(f.max)}`);
+        } else if (f.value !== undefined && String(f.value) !== '') out.push(sql`${expr} ilike ${`%${String(f.value)}%`}`);
+        continue;
+      }
+      const joined = joinedText[key];
+      if (joined) {
+        const [table, col, idCol] = joined;
+        if (op === 'empty') out.push(sql`${idCol} is null`);
+        else if (op === 'notEmpty') out.push(sql`${idCol} is not null`);
+        else if (op === 'in' && Array.isArray(f.values) && f.values.length)
+          out.push(sql`${idCol} in (select id from ${sql.raw(table)} where ${sql.raw(col)} in (${sql.join(f.values.slice(0, 100).map((v) => sql`${String(v)}`), sql`, `)}))`);
+        else if (f.value !== undefined && String(f.value) !== '')
+          out.push(sql`${idCol} in (select id from ${sql.raw(table)} where ${sql.raw(col)} ilike ${`%${String(f.value)}%`})`);
+        continue;
+      }
+      const expr = exprs[key];
+      if (!expr) continue;
+      if (op === 'empty') out.push(sql`(${expr}) is null or (${text(expr)}) = ''`);
+      else if (op === 'notEmpty') out.push(sql`(${expr}) is not null and (${text(expr)}) <> ''`);
+      else if (op === 'in' && Array.isArray(f.values) && f.values.length)
+        out.push(sql`(${text(expr)}) in (${sql.join(f.values.slice(0, 100).map((v) => sql`${String(v)}`), sql`, `)})`);
+      else if (op === 'range') {
+        if (f.min !== undefined && f.min !== '') out.push(sql`(${expr}) >= ${f.min as never}`);
+        if (f.max !== undefined && f.max !== '') out.push(sql`(${expr}) <= ${f.max as never}`);
+      } else if (f.value !== undefined && String(f.value) !== '') out.push(sql`(${text(expr)}) ilike ${`%${String(f.value)}%`}`);
+    }
+    return out;
+  }
+
   private orderOf(query: AssetListQuery) {
     const cols: Record<string, unknown> = {
       code: assets.code, name: assets.name, status: assets.status, originalCost: assets.originalCost,
       bookValue: this.bookValueExpr, acquisitionDate: assets.acquisitionDate, departmentName: departments.name,
       categoryName: assetCategories.name, nextCalibrationDate: assets.nextCalibrationDate, hostname: assets.hostname,
       nextMaintenanceDate: assets.nextMaintenanceDate, warrantyUntil: assets.warrantyUntil, createdAt: assets.createdAt,
-      updatedAt: assets.updatedAt,
+      updatedAt: assets.updatedAt, specifications: assets.specifications, barcode: assets.barcode,
+      hostnameSort: assets.hostname, serialNumber: assets.serialNumber, model: assets.model, unit: assets.unit,
+      quantity: assets.quantity, kind: assets.kind, condition: assets.condition, qualityGrade: assets.qualityGrade,
+      acquisitionMethod: assets.acquisitionMethod, managingAgency: assets.managingAgency, custodianName: assets.custodianName,
+      locationName: assetLocations.name, fundingSourceName: assetFundingSources.name, bookName: assetBooks.shortName,
+      supplierName: assetSuppliers.name, manufacturerName: sql`(select name from asset_suppliers mf2 where mf2.id = ${assets.manufacturerId})`,
+      countryOfOrigin: assets.countryOfOrigin, yearOfManufacture: assets.yearOfManufacture,
+      accumulatedDepreciation: assets.accumulatedDepreciation,
+      wear: sql`case when ${assets.originalCost} > 0 then ${assets.accumulatedDepreciation} * 100 / ${assets.originalCost} else 0 end`,
+      inUseDate: assets.inUseDate, depreciationMethod: assets.depreciationMethod, usefulLifeMonths: assets.usefulLifeMonths,
+      annualRate: assets.annualRate, depreciationStartDate: assets.depreciationStartDate, residualValue: assets.residualValue,
+      openingAccumulated: assets.openingAccumulated, openingDate: assets.openingDate, lastDepreciationPeriod: assets.lastDepreciationPeriod,
+      riskClass: assets.riskClass, registrationNo: assets.registrationNo, invoiceNo: assets.invoiceNo, contractNo: assets.contractNo,
+      requiresCalibration: assets.requiresCalibration, calibrationIntervalMonths: assets.calibrationIntervalMonths,
+      lastCalibrationDate: assets.lastCalibrationDate, maintenanceIntervalMonths: assets.maintenanceIntervalMonths,
+      lastMaintenanceDate: assets.lastMaintenanceDate, currency: assets.currency, note: assets.note,
+      legalEntityId: assets.legalEntityId, siteId: assets.siteId, costCenterId: assets.costCenterId,
+      warehouseId: assets.warehouseId, warehouseBinId: assets.warehouseBinId, parentId: assets.parentId,
+      lastInventoryAt: assets.lastInventoryAt, modelCode: assetModels.code, categoryCode: assetCategories.code,
+      group: assetCategories.group,
     };
-    const col = cols[query.sortBy ?? ''] as SQL | undefined;
+    const attrSort = query.sortBy?.startsWith('attr:') && /^[A-Za-z0-9_.-]{1,80}$/.test(query.sortBy.slice(5))
+      ? sql`${assets.attributes} ->> ${query.sortBy.slice(5)}` : undefined;
+    const col = (attrSort ?? cols[query.sortBy ?? '']) as SQL | undefined;
     if (!col) return [desc(assets.id)];
     return [query.sortDir === 'asc' ? sql`${col} asc nulls last` : sql`${col} desc nulls last`, desc(assets.id)];
   }

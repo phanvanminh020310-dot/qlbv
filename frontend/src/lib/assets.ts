@@ -51,6 +51,8 @@ export interface AssetRow {
   model: string;
   serialNumber: string;
   unit: string;
+  kind: string;
+  quantity: number;
   status: string;
   condition: string;
   categoryId: number | null;
@@ -84,6 +86,38 @@ export interface AssetRow {
   tags: string[];
   parentId: number | null;
   lastInventoryAt?: string | null;
+  specifications?: string;
+  invoiceNo?: string;
+  contractNo?: string;
+  registrationNo?: string;
+  depreciationStartDate?: string | null;
+  residualValue?: number;
+  openingAccumulated?: number;
+  openingDate?: string | null;
+  calibrationIntervalMonths?: number;
+  lastCalibrationDate?: string | null;
+  maintenanceIntervalMonths?: number;
+  lastMaintenanceDate?: string | null;
+  legalEntityId?: number | null;
+  siteId?: number | null;
+  costCenterId?: number | null;
+  currency?: string;
+  warehouseId?: number | null;
+  warehouseBinId?: number | null;
+  imageUrl?: string;
+  note?: string;
+  categoryCode?: string | null;
+  categoryGroup?: string | null;
+  categoryKind?: string | null;
+  locationCode?: string | null;
+  departmentCode?: string | null;
+  fundingSourceCode?: string | null;
+  bookFullName?: string | null;
+  acquisitionMethod?: string;
+  managingAgency?: string;
+  qualityGrade?: number | null;
+  modelId?: number | null;
+  createdAt?: string;
   updatedAt: string;
 }
 

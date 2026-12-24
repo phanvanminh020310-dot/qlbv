@@ -45,7 +45,6 @@ export default function InventoryDetailPage() {
   const [fmtEdit, setFmtEdit] = useState(false);
   const [showFinish, setShowFinish] = useState(false);
   const [showResolve, setShowResolve] = useState(false);
-  const [printOnlyDiff, setPrintOnlyDiff] = useState(false);
   const [confirm, setConfirm] = useState<{ title: string; message: string; action: () => Promise<void> } | null>(null);
   const [conclusion, setConclusion] = useState<string>('');
 
@@ -145,23 +144,13 @@ export default function InventoryDetailPage() {
                   </Button>
                 )}
                 <PrintButton
-                  docType="BIEN_BAN_KIEM_KE"
+                  docType="BANG_TONG_HOP_KIEM_KE"
                   moduleCode="ASSET"
                   label="In biên bản"
-                  title={`Biên bản kiểm kê ${d.code}`}
-                  builtinLabel="Biên bản kiểm kê dựng sẵn"
-                  templatePath={(templateId) => `/asset-inventories/${id}/print?onlyDiff=${printOnlyDiff ? 1 : 0}${templateId ? `&templateId=${templateId}` : ''}`}
-                  options={[{ key: 'onlyDiff', label: 'Chỉ liệt kê tài sản chênh lệch', checked: printOnlyDiff, onChange: setPrintOnlyDiff }]}
-                  systemOptions={[{
-                    key: 'tong-hop',
-                    label: 'Bảng tổng hợp kiểm kê (theo danh mục / mẫu máy)',
-                    description: 'A4 ngang: số lượng đầu năm, tăng/giảm, sổ sách, thực tế, phân cấp chất lượng, phân bố và chữ ký Hội đồng',
-                    pdfPath: () => `/asset-inventories/${id}/summary-print`,
-                    templateDocType: 'BANG_TONG_HOP_KIEM_KE',
-                    moduleCode: 'ASSET',
-                    templatePath: (templateId) => `/asset-inventories/${id}/summary-print?templateId=${templateId}`,
-                  }]}
-                  fileName={`bien-ban-kiem-ke-${d.code}`}
+                  title={`Bảng tổng hợp kiểm kê ${d.code}`}
+                  builtinLabel="Bảng tổng hợp kiểm kê (theo danh mục / mẫu máy)"
+                  templatePath={(templateId) => `/asset-inventories/${id}/summary-print${templateId ? `?templateId=${templateId}` : ''}`}
+                  fileName={`bang-tong-hop-kiem-ke-${d.code}`}
                 />
                 <Button variant="outline" size="sm" onClick={() => void downloadFile(`/asset-inventories/${id}/export`, `kiem-ke-${d.code}.xlsx`)}>
                   <FileSpreadsheet className="size-3.5" /> Excel

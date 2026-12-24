@@ -342,3 +342,24 @@ test('nhập file CNTT thực tế: tự tạo loại từ DS/Danh mục/Mẫu m
   assert.equal(rows[1].serialNumber, 'SN-DUP', 'serial trùng trong sổ cũ vẫn giữ nguyên dữ liệu');
   assert.equal((await db.select().from(schema.assetModels)).length, 1);
 });
+
+test('lọc theo cột kiểu Excel + sắp xếp mọi thuộc tính ở máy chủ', async (t) => {
+  const { db, assets } = await setup(t);
+  await db.insert(schema.assets).values([
+    { code: 'CNTT-MT-900001', name: 'Máy tính A', specifications: 'Core i5 8GB', qualityGrade: 1, originalCost: 10000000, acquisitionDate: '2024-01-15', status: 'DANG_SU_DUNG', attributes: { ram: '8GB' } },
+    { code: 'CNTT-MT-900002', name: 'Máy tính B', specifications: 'Core i7 16GB', qualityGrade: 2, originalCost: 20000000, acquisitionDate: '2025-06-01', status: 'DANG_SU_DUNG', attributes: { ram: '16GB' } },
+    { code: 'CNTT-CAM-900003', name: 'Camera', specifications: '3MP', qualityGrade: 2, originalCost: 3000000, acquisitionDate: '2025-01-01', status: 'DANG_SU_DUNG', attributes: {} },
+  ]);
+  const byGrade = await assets.list({ colFilters: JSON.stringify({ qualityGrade: { op: 'in', values: ['2'] } }), sortBy: 'originalCost', sortDir: 'desc' }, admin);
+  assert.equal(byGrade.total, 2);
+  assert.deepEqual(byGrade.items.map((x: { code: string }) => x.code), ['CNTT-MT-900002', 'CNTT-CAM-900003']);
+  assert.equal((byGrade.items[0] as { specifications?: string }).specifications, 'Core i7 16GB');
+  const bySpec = await assets.list({ colFilters: JSON.stringify({ specifications: { op: 'contains', value: 'i5' } }) }, admin);
+  assert.deepEqual(bySpec.items.map((x: { code: string }) => x.code), ['CNTT-MT-900001']);
+  const byRange = await assets.list({ colFilters: JSON.stringify({ acquisitionDate: { op: 'range', min: '2025-01-01', max: '2025-12-31' }, originalCost: { op: 'range', min: 5000000 } }), sortBy: 'specifications', sortDir: 'asc' }, admin);
+  assert.deepEqual(byRange.items.map((x: { code: string }) => x.code), ['CNTT-MT-900002']);
+  const byAttr = await assets.list({ colFilters: JSON.stringify({ 'attr:ram': { op: 'contains', value: '16' } }) }, admin);
+  assert.deepEqual(byAttr.items.map((x: { code: string }) => x.code), ['CNTT-MT-900002']);
+  const empty = await assets.list({ colFilters: JSON.stringify({ 'attr:ram': { op: 'empty' } }) }, admin);
+  assert.deepEqual(empty.items.map((x: { code: string }) => x.code), ['CNTT-CAM-900003']);
+});

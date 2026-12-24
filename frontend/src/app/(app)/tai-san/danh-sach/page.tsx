@@ -1,7 +1,7 @@
 'use client';
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Columns3, Download, FileInput, Filter, Plus, Printer, RotateCcw, Search, Send, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronLeft, ChevronRight, Columns3, Download, FileInput, Filter, Plus, Printer, RotateCcw, Search, Send, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
@@ -31,29 +31,83 @@ interface ListRes {
   summary: { total: number; cost: number; accumulated: number; bookValue: number };
 }
 
-const FILTER_KEYS = ['q', 'bookId', 'status', 'categoryId', 'modelId', 'departmentId', 'locationId', 'fundingSourceId', 'group', 'kind', 'condition', 'due', 'dueDays', 'costMin', 'costMax', 'acquiredFrom', 'acquiredTo', 'custodianId', 'sortBy', 'sortDir'] as const;
+const FILTER_KEYS = ['q', 'bookId', 'status', 'categoryId', 'modelId', 'departmentId', 'locationId', 'fundingSourceId', 'group', 'kind', 'condition', 'due', 'dueDays', 'costMin', 'costMax', 'acquiredFrom', 'acquiredTo', 'custodianId', 'sortBy', 'sortDir', 'colFilters'] as const;
 type Filters = Partial<Record<(typeof FILTER_KEYS)[number], string>>;
 
-const COLUMNS = [
-  { key: 'bookName', label: 'Sổ quản lý' },
-  { key: 'hostname', label: 'Tên máy BV (hostname)' },
-  { key: 'bookFields', label: 'Thông tin riêng của sổ' },
-  { key: 'category', label: 'Loại' },
-  { key: 'department', label: 'Khoa/phòng' },
-  { key: 'location', label: 'Vị trí' },
-  { key: 'custodian', label: 'Người giữ' },
-  { key: 'serial', label: 'Model / Serial' },
-  { key: 'acquisition', label: 'Ngày ghi tăng' },
-  { key: 'funding', label: 'Nguồn vốn' },
-  { key: 'cost', label: 'Nguyên giá' },
-  { key: 'book', label: 'Giá trị còn lại' },
-  { key: 'wear', label: '% hao mòn' },
-  { key: 'calibration', label: 'Hạn kiểm định' },
-  { key: 'maintenance', label: 'Hạn bảo dưỡng' },
-  { key: 'condition', label: 'Tình trạng' },
-] as const;
-const DEFAULT_COLS = ['hostname', 'category', 'department', 'custodian', 'cost', 'book', 'wear', 'calibration'];
+type ColType = 'text' | 'select' | 'number' | 'date' | 'bool' | 'money';
+interface ColDef { key: string; label: string; type: ColType; sortKey?: string; filterKey?: string; align?: 'right'; group: string }
+const COLUMNS: ColDef[] = [
+  { key: 'specifications', label: 'Thông số kỹ thuật', type: 'text', group: 'Nhận diện' },
+  { key: 'bookName', label: 'Sổ quản lý', type: 'select', group: 'Nhận diện' },
+  { key: 'hostname', label: 'Tên máy BV (hostname)', type: 'text', group: 'Nhận diện' },
+  { key: 'barcode', label: 'Mã vạch / QR', type: 'text', group: 'Nhận diện' },
+  { key: 'category', label: 'Loại tài sản', type: 'select', sortKey: 'categoryName', filterKey: 'categoryName', group: 'Phân loại' },
+  { key: 'categoryCode', label: 'Mã loại', type: 'text', group: 'Phân loại' },
+  { key: 'group', label: 'Nhóm tài sản', type: 'select', group: 'Phân loại' },
+  { key: 'kind', label: 'Phân loại TSCĐ/CCDC', type: 'select', group: 'Phân loại' },
+  { key: 'modelCode', label: 'Mã mẫu máy', type: 'text', group: 'Nhận diện' },
+  { key: 'model', label: 'Model', type: 'text', group: 'Nhận diện' },
+  { key: 'serial', label: 'Serial', type: 'text', sortKey: 'serialNumber', filterKey: 'serialNumber', group: 'Nhận diện' },
+  { key: 'department', label: 'Khoa/phòng', type: 'select', sortKey: 'departmentName', filterKey: 'departmentName', group: 'Sử dụng' },
+  { key: 'location', label: 'Vị trí', type: 'select', sortKey: 'locationName', filterKey: 'locationName', group: 'Sử dụng' },
+  { key: 'custodian', label: 'Người giữ', type: 'select', sortKey: 'custodianName', filterKey: 'custodianName', group: 'Sử dụng' },
+  { key: 'qualityGrade', label: 'Phân cấp chất lượng', type: 'select', group: 'Sử dụng' },
+  { key: 'condition', label: 'Tình trạng', type: 'select', group: 'Sử dụng' },
+  { key: 'status', label: 'Trạng thái', type: 'select', group: 'Sử dụng' },
+  { key: 'unit', label: 'Đơn vị tính', type: 'select', group: 'Nhận diện' },
+  { key: 'quantity', label: 'Số lượng', type: 'number', align: 'right', group: 'Nhận diện' },
+  { key: 'supplierName', label: 'Nhà cung cấp', type: 'select', group: 'Nguồn gốc' },
+  { key: 'manufacturerName', label: 'Hãng sản xuất', type: 'select', group: 'Nguồn gốc' },
+  { key: 'countryOfOrigin', label: 'Nước sản xuất', type: 'text', group: 'Nguồn gốc' },
+  { key: 'yearOfManufacture', label: 'Năm sản xuất', type: 'number', align: 'right', group: 'Nguồn gốc' },
+  { key: 'acquisitionMethod', label: 'Nguồn cấp', type: 'text', group: 'Nguồn gốc' },
+  { key: 'managingAgency', label: 'Cơ quan quản lý', type: 'text', group: 'Nguồn gốc' },
+  { key: 'acquisition', label: 'Ngày ghi tăng', type: 'date', sortKey: 'acquisitionDate', filterKey: 'acquisitionDate', group: 'Tài chính' },
+  { key: 'inUseDate', label: 'Ngày đưa vào sử dụng', type: 'date', group: 'Tài chính' },
+  { key: 'funding', label: 'Nguồn vốn', type: 'select', sortKey: 'fundingSourceName', filterKey: 'fundingSourceName', group: 'Tài chính' },
+  { key: 'invoiceNo', label: 'Số hoá đơn', type: 'text', group: 'Tài chính' },
+  { key: 'contractNo', label: 'Số hợp đồng', type: 'text', group: 'Tài chính' },
+  { key: 'warrantyUntil', label: 'Bảo hành đến', type: 'date', group: 'Tài chính' },
+  { key: 'cost', label: 'Nguyên giá', type: 'money', sortKey: 'originalCost', filterKey: 'originalCost', align: 'right', group: 'Tài chính' },
+  { key: 'accumulatedDepreciation', label: 'Hao mòn luỹ kế', type: 'money', align: 'right', group: 'Tài chính' },
+  { key: 'book', label: 'Giá trị còn lại', type: 'money', sortKey: 'bookValue', filterKey: 'bookValue', align: 'right', group: 'Tài chính' },
+  { key: 'wear', label: '% hao mòn', type: 'number', align: 'right', group: 'Tài chính' },
+  { key: 'depreciationMethod', label: 'Phương pháp hao mòn', type: 'select', group: 'Tài chính' },
+  { key: 'usefulLifeMonths', label: 'Thời gian sử dụng (tháng)', type: 'number', align: 'right', group: 'Tài chính' },
+  { key: 'annualRate', label: 'Tỷ lệ hao mòn (%/năm)', type: 'number', align: 'right', group: 'Tài chính' },
+  { key: 'depreciationStartDate', label: 'Ngày bắt đầu tính hao mòn', type: 'date', group: 'Tài chính' },
+  { key: 'residualValue', label: 'Giá trị thu hồi', type: 'money', align: 'right', group: 'Tài chính' },
+  { key: 'openingAccumulated', label: 'Hao mòn luỹ kế đầu kỳ', type: 'money', align: 'right', group: 'Tài chính' },
+  { key: 'openingDate', label: 'Ngày số dư đầu kỳ', type: 'date', group: 'Tài chính' },
+  { key: 'lastDepreciationPeriod', label: 'Kỳ hao mòn gần nhất', type: 'text', group: 'Tài chính' },
+  { key: 'riskClass', label: 'Phân loại rủi ro', type: 'select', group: 'Y tế / kiểm định' },
+  { key: 'registrationNo', label: 'Số lưu hành / đăng ký', type: 'text', group: 'Y tế / kiểm định' },
+  { key: 'requiresCalibration', label: 'Yêu cầu kiểm định', type: 'bool', group: 'Y tế / kiểm định' },
+  { key: 'calibrationIntervalMonths', label: 'Chu kỳ kiểm định (tháng)', type: 'number', align: 'right', group: 'Y tế / kiểm định' },
+  { key: 'lastCalibrationDate', label: 'Kiểm định gần nhất', type: 'date', group: 'Y tế / kiểm định' },
+  { key: 'calibration', label: 'Hạn kiểm định', type: 'date', sortKey: 'nextCalibrationDate', filterKey: 'nextCalibrationDate', group: 'Y tế / kiểm định' },
+  { key: 'maintenanceIntervalMonths', label: 'Chu kỳ bảo dưỡng (tháng)', type: 'number', align: 'right', group: 'Y tế / kiểm định' },
+  { key: 'lastMaintenanceDate', label: 'Bảo dưỡng gần nhất', type: 'date', group: 'Y tế / kiểm định' },
+  { key: 'maintenance', label: 'Hạn bảo dưỡng', type: 'date', sortKey: 'nextMaintenanceDate', filterKey: 'nextMaintenanceDate', group: 'Y tế / kiểm định' },
+  { key: 'tags', label: 'Nhãn', type: 'text', group: 'Khác' },
+  { key: 'note', label: 'Ghi chú', type: 'text', group: 'Khác' },
+  { key: 'imageUrl', label: 'Ảnh tài sản', type: 'text', group: 'Khác' },
+  { key: 'parentId', label: 'Mã tài sản cha', type: 'number', align: 'right', group: 'Khác' },
+  { key: 'legalEntityId', label: 'Pháp nhân (mã)', type: 'number', align: 'right', group: 'Doanh nghiệp' },
+  { key: 'siteId', label: 'Cơ sở (mã)', type: 'number', align: 'right', group: 'Doanh nghiệp' },
+  { key: 'costCenterId', label: 'Trung tâm chi phí (mã)', type: 'number', align: 'right', group: 'Doanh nghiệp' },
+  { key: 'currency', label: 'Tiền tệ', type: 'select', group: 'Doanh nghiệp' },
+  { key: 'warehouseId', label: 'Kho (mã)', type: 'number', align: 'right', group: 'Doanh nghiệp' },
+  { key: 'warehouseBinId', label: 'Ô kho (mã)', type: 'number', align: 'right', group: 'Doanh nghiệp' },
+  { key: 'lastInventoryAt', label: 'Kiểm kê gần nhất', type: 'date', group: 'Khác' },
+  { key: 'createdAt', label: 'Ngày tạo hồ sơ', type: 'date', group: 'Khác' },
+  { key: 'updatedAt', label: 'Cập nhật gần nhất', type: 'date', group: 'Khác' },
+];
+const DEFAULT_COLS = ['specifications', 'hostname', 'category', 'department', 'custodian', 'qualityGrade', 'cost', 'book', 'wear', 'calibration', 'status'];
 const COL_STORE = 'qlbs.asset.cols';
+const COL_SPEC_MARK = 'qlbs.asset.cols.spec-default-v1';
+type ColFilter = { op: 'contains' | 'in' | 'range' | 'empty' | 'notEmpty'; value?: string; values?: string[]; min?: string; max?: string };
+const METHOD_LABELS: Record<string, string> = { NONE: 'Không tính', STRAIGHT_LINE_MONTHLY: 'Đường thẳng theo tháng', STRAIGHT_LINE_YEARLY: 'Hao mòn theo năm', DECLINING_BALANCE: 'Số dư giảm dần' };
 
 const STATUS_CHIPS = [
   { key: 'ACTIVE', label: 'Đang theo dõi' },
@@ -61,23 +115,90 @@ const STATUS_CHIPS = [
   ...Object.entries(ASSET_STATUS).map(([key, s]) => ({ key, label: s.label })),
 ];
 
-function SortTh({ label, col, f, onSort, className }: { label: string; col?: string; f: Filters; onSort: (c: string) => void; className?: string }) {
-  const active = !!col && f.sortBy === col;
+function ExcelTh({ def, f, colFilters, options, onSort, onFilter }: {
+  def: ColDef; f: Filters; colFilters: Record<string, ColFilter>; options?: string[];
+  onSort: (c: string, dir?: 'asc' | 'desc' | '') => void;
+  onFilter: (key: string, v: ColFilter | null) => void;
+}) {
+  const sortKey = def.sortKey ?? def.key;
+  const filterKey = def.filterKey ?? def.key;
+  const active = f.sortBy === sortKey;
+  const cur = colFilters[filterKey];
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const [draft, setDraft] = useState<ColFilter>({ op: 'contains', value: '' });
+  const [optQ, setOptQ] = useState('');
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (open) setDraft(cur ?? (def.type === 'select' || def.type === 'bool' ? { op: 'in', values: [] } : def.type === 'number' || def.type === 'money' || def.type === 'date' ? { op: 'range', min: '', max: '' } : { op: 'contains', value: '' })); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => { if (!panelRef.current?.contains(e.target as Node) && !btnRef.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('pointerdown', down); document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', key); };
+  }, [open]);
+  const toggle = () => {
+    const r = btnRef.current?.getBoundingClientRect();
+    if (r) setPos({ top: Math.min(window.innerHeight - 430, r.bottom + 4), left: Math.max(8, Math.min(window.innerWidth - 296, r.left)) });
+    setOpen((v) => !v);
+  };
+  const shownOptions = (options ?? []).filter((o) => o.toLowerCase().includes(optQ.toLowerCase()));
   return (
-    <th aria-sort={active ? (f.sortDir === 'asc' ? 'ascending' : 'descending') : undefined} className={cn('whitespace-nowrap p-2 font-medium', className)}>
-      {col ? (
-        <button
-          type="button"
-          onClick={() => onSort(col)}
-          aria-label={`${label}${active ? `, đang sắp xếp ${f.sortDir === 'asc' ? 'tăng dần' : 'giảm dần'}` : ', chưa sắp xếp'}. Bấm để đổi thứ tự.`}
-          className={cn('inline-flex items-center gap-0.5 hover:text-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600', active && 'text-sky-700')}
-        >
-          {label}
-          {active ? f.sortDir === 'asc' ? <ArrowUp className="size-3" aria-hidden="true" /> : <ArrowDown className="size-3" aria-hidden="true" /> : null}
+    <th aria-sort={active ? (f.sortDir === 'asc' ? 'ascending' : 'descending') : undefined} className={cn('whitespace-nowrap p-2 font-medium', def.align === 'right' && 'text-right')}>
+      <span className={cn('inline-flex items-center gap-0.5', def.align === 'right' && 'flex-row-reverse')}>
+        <button type="button" onClick={() => onSort(sortKey)} title={`Sắp xếp theo ${def.label}`}
+          className={cn('inline-flex items-center gap-0.5 hover:text-[var(--accent-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]', active && 'font-bold text-[var(--accent-foreground)]')}>
+          {def.label}
+          {active ? (f.sortDir === 'asc' ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />) : <ArrowUpDown className="size-3 opacity-35" />}
         </button>
-      ) : (
-        label
-      )}
+        <button ref={btnRef} type="button" onClick={toggle} aria-label={`Lọc cột ${def.label}${cur ? ' (đang lọc)' : ''}`} title={`Lọc ${def.label}`}
+          className={cn('relative rounded p-0.5 hover:bg-[var(--muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]', cur && 'bg-[var(--primary)] text-[var(--primary-foreground)]')}>
+          <Filter className="size-3" />
+        </button>
+      </span>
+      {open ? (
+        <div ref={panelRef} role="dialog" aria-label={`Sắp xếp và lọc ${def.label}`}
+          className="fixed z-50 w-[min(288px,calc(100vw-16px))] whitespace-normal rounded-xl border bg-[var(--card)] p-3 text-left shadow-2xl"
+          style={{ top: Math.max(8, pos.top), left: pos.left }}>
+          <div className="mb-2 text-sm font-semibold text-[var(--foreground)]">{def.label}</div>
+          <div className="mb-3 grid grid-cols-2 gap-1">
+            <Button size="sm" variant={active && f.sortDir === 'asc' ? 'default' : 'outline'} onClick={() => onSort(sortKey, 'asc')}><ArrowUp className="size-3.5" /> Tăng dần</Button>
+            <Button size="sm" variant={active && f.sortDir === 'desc' ? 'default' : 'outline'} onClick={() => onSort(sortKey, 'desc')}><ArrowDown className="size-3.5" /> Giảm dần</Button>
+          </div>
+          {def.type === 'select' || def.type === 'bool' ? (
+            <div className="space-y-2">
+              <Input placeholder="Tìm giá trị…" value={optQ} onChange={(e) => setOptQ(e.target.value)} />
+              <div className="thin-scroll max-h-44 space-y-0.5 overflow-y-auto">
+                {shownOptions.length ? shownOptions.map((o) => (
+                  <label key={o} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-sm font-normal text-[var(--foreground)] hover:bg-[var(--muted)]">
+                    <input type="checkbox" className="accent-[var(--primary)]" checked={(draft.values ?? []).includes(o)}
+                      onChange={() => setDraft((d) => ({ op: 'in', values: (d.values ?? []).includes(o) ? (d.values ?? []).filter((x) => x !== o) : [...(d.values ?? []), o] }))} />
+                    <span className="truncate">{o || '(Trống)'}</span>
+                  </label>
+                )) : <p className="px-2 py-1 text-xs text-[var(--muted-foreground)]">Chưa có danh sách giá trị — dùng ô tìm bên dưới.</p>}
+              </div>
+              <Input placeholder="Hoặc chứa chữ…" value={draft.op === 'contains' ? draft.value ?? '' : ''} onChange={(e) => setDraft({ op: 'contains', value: e.target.value })} />
+            </div>
+          ) : def.type === 'number' || def.type === 'money' || def.type === 'date' ? (
+            <div className="grid grid-cols-2 gap-2">
+              <label className="text-xs font-normal text-[var(--muted-foreground)]">Từ<Input type={def.type === 'date' ? 'date' : 'number'} value={draft.min ?? ''} onChange={(e) => setDraft((d) => ({ ...d, op: 'range', min: e.target.value }))} /></label>
+              <label className="text-xs font-normal text-[var(--muted-foreground)]">Đến<Input type={def.type === 'date' ? 'date' : 'number'} value={draft.max ?? ''} onChange={(e) => setDraft((d) => ({ ...d, op: 'range', max: e.target.value }))} /></label>
+            </div>
+          ) : (
+            <Input placeholder={`Chứa chữ trong ${def.label}…`} value={draft.value ?? ''} onChange={(e) => setDraft({ op: 'contains', value: e.target.value })} autoFocus />
+          )}
+          <div className="mt-2 flex gap-1 text-xs">
+            <button type="button" className={cn('rounded border px-2 py-1', draft.op === 'empty' && 'border-[var(--primary)] bg-[var(--accent)]')} onClick={() => setDraft({ op: 'empty' })}>Chỉ ô trống</button>
+            <button type="button" className={cn('rounded border px-2 py-1', draft.op === 'notEmpty' && 'border-[var(--primary)] bg-[var(--accent)]')} onClick={() => setDraft({ op: 'notEmpty' })}>Chỉ ô có dữ liệu</button>
+          </div>
+          <div className="mt-3 flex items-center gap-2">
+            <Button size="sm" onClick={() => { onFilter(filterKey, draft); setOpen(false); }}><Check className="size-3.5" /> Áp dụng lọc</Button>
+            <Button size="sm" variant="outline" onClick={() => { onFilter(filterKey, null); setOpen(false); }}>Xoá lọc cột</Button>
+            {active ? <Button size="sm" variant="ghost" onClick={() => onSort(sortKey, '')}>Bỏ sắp xếp</Button> : null}
+          </div>
+        </div>
+      ) : null}
     </th>
   );
 }
@@ -107,7 +228,16 @@ function ListContent() {
   const bookId = Number(f.bookId) || 0;
   const book = books.find((b) => b.id === bookId);
   const cats = useAssetCatalog('categories', false, bookId || null);
-  const listFields = (book ? book.fields : []).filter((x) => x.key !== 'hostname').slice(0, 6);
+  const dynamicFields = useMemo(() => {
+    const src = book ? [book] : books;
+    const map = new Map<string, { key: string; label: string; type: string; options?: string[] }>();
+    for (const b of src) for (const x of b.fields ?? []) if (!['hostname', 'acquisitionMethod', 'managingAgency', 'qualityGrade'].includes(x.key) && !map.has(x.key)) map.set(x.key, x);
+    return [...map.values()];
+  }, [book, books]);
+  const allColumns: ColDef[] = useMemo(() => [
+    ...COLUMNS,
+    ...dynamicFields.map((x): ColDef => ({ key: `attr:${x.key}`, label: x.label, type: x.type === 'number' ? 'number' : x.type === 'date' ? 'date' : x.type === 'bool' ? 'bool' : x.type === 'select' ? 'select' : 'text', group: 'Thuộc tính riêng của sổ' })),
+  ], [dynamicFields]);
   const [q, setQ] = useState(initial.q ?? '');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
@@ -115,6 +245,7 @@ function ListContent() {
   const [selected, setSelected] = useState<Map<number, AssetRow>>(new Map());
   const [cols, setCols] = useState<string[]>(DEFAULT_COLS);
   const [colMenu, setColMenu] = useState(false);
+  const [colQ, setColQ] = useState('');
   const [formOpen, setFormOpen] = useState(params.get('new') === '1');
   const [importOpen, setImportOpen] = useState(false);
   const [txMenu, setTxMenu] = useState(false);
@@ -123,7 +254,16 @@ function ListContent() {
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(COL_STORE) ?? 'null');
-      if (Array.isArray(saved)) setCols(saved);
+      if (Array.isArray(saved)) {
+        let next = saved.filter((x) => x !== 'bookFields' && x !== 'serial');
+        if (!localStorage.getItem(COL_SPEC_MARK)) {
+          if (!next.includes('specifications')) next = ['specifications', ...next];
+          if (!next.includes('status')) next = [...next, 'status'];
+          localStorage.setItem(COL_SPEC_MARK, '1');
+          localStorage.setItem(COL_STORE, JSON.stringify(next));
+        }
+        setCols(next);
+      }
     } catch {
       /* bỏ qua */
     }
@@ -161,7 +301,13 @@ function ListContent() {
   });
 
   const set = (k: keyof Filters, v: string) => setF((s) => ({ ...s, [k]: v }));
-  const onSort = (c: string) => setF((s) => ({ ...s, sortBy: c, sortDir: s.sortBy === c && s.sortDir === 'asc' ? 'desc' : 'asc' }));
+  const onSort = (c: string, dir?: 'asc' | 'desc' | '') => setF((s) => dir === '' ? { ...s, sortBy: '', sortDir: '' } : dir ? { ...s, sortBy: c, sortDir: dir } : { ...s, sortBy: c, sortDir: s.sortBy === c && s.sortDir === 'asc' ? 'desc' : 'asc' });
+  const colFilters: Record<string, ColFilter> = useMemo(() => { try { return JSON.parse(f.colFilters ?? '{}'); } catch { return {}; } }, [f.colFilters]);
+  const onColFilter = (key: string, v: ColFilter | null) => setF((s) => {
+    let cur: Record<string, ColFilter> = {}; try { cur = JSON.parse(s.colFilters ?? '{}'); } catch { cur = {}; }
+    if (v && (v.op === 'empty' || v.op === 'notEmpty' || (v.values?.length) || v.value || v.min || v.max)) cur[key] = v; else delete cur[key];
+    return { ...s, colFilters: Object.keys(cur).length ? JSON.stringify(cur) : '' };
+  });
   const reset = () => {
     setQ('');
     setF((s) => ({ status: 'ACTIVE', ...(s.bookId ? { bookId: s.bookId } : {}) }));
@@ -193,7 +339,7 @@ function ListContent() {
   const selIds = [...selected.keys()].join(',');
   const selRows = [...selected.values()];
   const txTypes = Object.entries(meta.data?.txTypes ?? {}).filter(([k]) => k !== 'GHI_TANG');
-  const activeFilterCount = FILTER_KEYS.filter((k) => !['q', 'sortBy', 'sortDir', 'status', 'bookId'].includes(k) && f[k]).length;
+  const activeFilterCount = FILTER_KEYS.filter((k) => !['q', 'sortBy', 'sortDir', 'status', 'bookId', 'colFilters'].includes(k) && f[k]).length + Object.keys(colFilters).length;
 
   const exportExcel = async () => {
     try {
@@ -203,6 +349,70 @@ function ListContent() {
     }
   };
 
+  const colOptions = (def: ColDef): string[] | undefined => {
+    const uniq = (arr: (string | null | undefined)[]) => [...new Set(arr.filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, 'vi'));
+    switch (def.key) {
+      case 'bookName': return uniq(books.map((b) => b.shortName || b.name));
+      case 'category': return uniq((cats.data ?? []).map((c) => c.name));
+      case 'department': return uniq((opts.data?.departments ?? []).map((d) => d.name));
+      case 'location': return uniq((locs.data ?? []).map((c) => c.name));
+      case 'custodian': return uniq((opts.data?.users ?? []).map((u) => u.fullName));
+      case 'funding': return uniq((funds.data ?? []).map((c) => c.name));
+      case 'qualityGrade': return ['1', '2', '3', '4', '5'];
+      case 'condition': return Object.keys(ASSET_CONDITION);
+      case 'status': return Object.keys(ASSET_STATUS);
+      case 'kind': return Object.keys(meta.data?.kinds ?? {});
+      case 'group': return Object.keys(meta.data?.groups ?? {});
+      case 'depreciationMethod': return Object.keys(METHOD_LABELS);
+      case 'riskClass': return ['A', 'B', 'C', 'D'];
+      case 'requiresCalibration': return ['true', 'false'];
+      case 'currency': return ['VND', 'USD', 'EUR'];
+      case 'unit': return uniq(items.map((r) => r.unit));
+      case 'supplierName': return uniq(items.map((r) => r.supplierName));
+      case 'manufacturerName': return uniq(items.map((r) => r.manufacturerName));
+      default: return def.key.startsWith('attr:') ? dynamicFields.find((x) => `attr:${x.key}` === def.key)?.options : undefined;
+    }
+  };
+  const cellValue = (r: AssetRow, def: ColDef) => {
+    const wear = pct(Number(r.accumulatedDepreciation), Number(r.originalCost));
+    if (def.key.startsWith('attr:')) { const v = bookFieldValue(r as unknown as Record<string, unknown>, def.key.slice(5)); return v === true ? 'Có' : v === false ? 'Không' : String(v ?? '') || '—'; }
+    switch (def.key) {
+      case 'category': return r.categoryName ?? '—';
+      case 'department': return r.departmentName ?? 'Kho';
+      case 'location': return r.locationName ?? '—';
+      case 'custodian': return r.custodianName || '—';
+      case 'serial': return r.serialNumber || '—';
+      case 'acquisition': return r.acquisitionDate ? formatDate(r.acquisitionDate) : '—';
+      case 'funding': return r.fundingSourceName ?? '—';
+      case 'cost': return money(r.originalCost);
+      case 'book': return money(r.bookValue);
+      case 'accumulatedDepreciation': case 'residualValue': case 'openingAccumulated': return money((r as unknown as Record<string, unknown>)[def.key]);
+      case 'wear': return (
+        <span className="flex items-center justify-end gap-1.5">
+          <span className="h-1.5 w-14 overflow-hidden rounded-full bg-[var(--border)]"><span className="block h-full rounded-full" style={{ width: `${Math.min(100, wear)}%`, background: wear >= 100 ? '#626d7d' : wear > 75 ? '#f59f00' : '#1abb9c' }} /></span>
+          <span className="text-[11px] tabular-nums">{wear}%</span>
+        </span>);
+      case 'calibration': return <DueBadge date={r.nextCalibrationDate} />;
+      case 'maintenance': return <DueBadge date={r.nextMaintenanceDate} />;
+      case 'condition': return ASSET_CONDITION[r.condition] ?? r.condition;
+      case 'status': return <AssetStatus status={r.status} />;
+      case 'qualityGrade': return r.qualityGrade ? `Cấp ${r.qualityGrade}` : '—';
+      case 'kind': return meta.data?.kinds?.[r.kind] ?? r.kind;
+      case 'group': return meta.data?.groups?.[r.group ?? ''] ?? r.group ?? '—';
+      case 'depreciationMethod': return METHOD_LABELS[r.depreciationMethod] ?? r.depreciationMethod;
+      case 'requiresCalibration': return r.requiresCalibration ? 'Có' : 'Không';
+      case 'tags': return r.tags?.join(', ') || '—';
+      case 'imageUrl': return r.imageUrl ? <a className="text-[var(--accent-foreground)] underline" href={r.imageUrl} target="_blank" rel="noreferrer">Xem ảnh</a> : '—';
+      default: {
+        const v = (r as unknown as Record<string, unknown>)[def.key];
+        if (v === null || v === undefined || v === '') return '—';
+        if (def.type === 'date') return formatDate(String(v));
+        if (def.type === 'money' || def.type === 'number') return Number(v).toLocaleString('vi-VN');
+        return String(v);
+      }
+    }
+  };
+  const visibleCols = allColumns.filter((c) => show(c.key));
   const totalPages = data ? Math.max(1, Math.ceil(data.total / pageSize)) : 1;
   const s = data?.summary;
 
@@ -435,16 +645,29 @@ function ListContent() {
               <Columns3 className="size-4" /> Cột hiển thị
             </Button>
             {colMenu ? (
-              <div className="absolute right-0 top-full z-30 mt-1 w-56 rounded-xl border bg-[var(--card)] p-2 shadow-xl" onMouseLeave={() => setColMenu(false)}>
-                {COLUMNS.map((c) => (
-                  <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-sm hover:bg-[var(--muted)]">
-                    <input type="checkbox" className="accent-[var(--primary)]" checked={show(c.key)} onChange={() => toggleCol(c.key)} />
-                    {c.label}
-                  </label>
-                ))}
-                <button type="button" className="mt-1 w-full rounded px-2 py-1 text-left text-xs text-[var(--accent-foreground)] hover:bg-[var(--accent)]" onClick={() => (setCols(DEFAULT_COLS), localStorage.removeItem(COL_STORE))}>
-                  Khôi phục mặc định
-                </button>
+              <div className="absolute right-0 top-full z-30 mt-1 w-[min(320px,calc(100vw-24px))] rounded-xl border bg-[var(--card)] p-2 shadow-xl" onMouseLeave={() => setColMenu(false)}>
+                <Input placeholder="Tìm cột / thuộc tính…" value={colQ} onChange={(e) => setColQ(e.target.value)} className="mb-2" />
+                <div className="thin-scroll max-h-[55dvh] overflow-y-auto">
+                  {[...new Set(allColumns.map((c) => c.group))].map((g) => {
+                    const list = allColumns.filter((c) => c.group === g && c.label.toLowerCase().includes(colQ.toLowerCase()));
+                    if (!list.length) return null;
+                    return (
+                      <div key={g} className="mb-1">
+                        <div className="px-2 pb-0.5 pt-1.5 text-[10px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">{g}</div>
+                        {list.map((c) => (
+                          <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-sm hover:bg-[var(--muted)]">
+                            <input type="checkbox" className="accent-[var(--primary)]" checked={show(c.key)} onChange={() => toggleCol(c.key)} />
+                            {c.label}
+                          </label>
+                        ))}
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="mt-1 flex gap-1 border-t pt-1">
+                  <button type="button" className="flex-1 rounded px-2 py-1 text-xs text-[var(--accent-foreground)] hover:bg-[var(--accent)]" onClick={() => { const next = allColumns.map((c) => c.key); setCols(next); localStorage.setItem(COL_STORE, JSON.stringify(next)); }}>Hiện tất cả</button>
+                  <button type="button" className="flex-1 rounded px-2 py-1 text-xs text-[var(--accent-foreground)] hover:bg-[var(--accent)]" onClick={() => { setCols(DEFAULT_COLS); localStorage.setItem(COL_STORE, JSON.stringify(DEFAULT_COLS)); }}>Khôi phục mặc định</button>
+                </div>
               </div>
             ) : null}
           </div>
@@ -453,114 +676,39 @@ function ListContent() {
           <table className="w-full text-sm">
             <thead className="bg-[var(--muted)] text-left text-xs text-[var(--muted-foreground)]">
               <tr>
-                <th className="w-8 p-2">
-                  <input type="checkbox" className="accent-[var(--primary)]" checked={allOnPage} onChange={togglePage} aria-label="Chọn cả trang" />
-                </th>
-                <SortTh label="Mã" col="code" f={f} onSort={onSort} />
-                <SortTh label="Tên tài sản" col="name" f={f} onSort={onSort} />
-                {show('bookName') ? <SortTh label="Sổ" f={f} onSort={onSort} /> : null}
-                {show('hostname') ? <SortTh label="Tên máy BV" f={f} onSort={onSort} /> : null}
-                {show('bookFields') ? listFields.map((x) => <SortTh key={x.key} label={x.label} f={f} onSort={onSort} />) : null}
-                {show('category') ? <SortTh label="Loại" col="categoryName" f={f} onSort={onSort} /> : null}
-                {show('serial') ? <SortTh label="Model / Serial" f={f} onSort={onSort} /> : null}
-                {show('department') ? <SortTh label="Khoa/phòng" col="departmentName" f={f} onSort={onSort} /> : null}
-                {show('location') ? <SortTh label="Vị trí" f={f} onSort={onSort} /> : null}
-                {show('custodian') ? <SortTh label="Người giữ" f={f} onSort={onSort} /> : null}
-                {show('acquisition') ? <SortTh label="Ghi tăng" col="acquisitionDate" f={f} onSort={onSort} /> : null}
-                {show('funding') ? <SortTh label="Nguồn vốn" f={f} onSort={onSort} /> : null}
-                {show('cost') ? <SortTh label="Nguyên giá" col="originalCost" f={f} onSort={onSort} className="text-right" /> : null}
-                {show('book') ? <SortTh label="Còn lại" col="bookValue" f={f} onSort={onSort} className="text-right" /> : null}
-                {show('wear') ? <SortTh label="Hao mòn" f={f} onSort={onSort} /> : null}
-                {show('calibration') ? <SortTh label="Kiểm định" col="nextCalibrationDate" f={f} onSort={onSort} /> : null}
-                {show('maintenance') ? <SortTh label="Bảo dưỡng" col="nextMaintenanceDate" f={f} onSort={onSort} /> : null}
-                {show('condition') ? <SortTh label="Tình trạng" f={f} onSort={onSort} /> : null}
-                <SortTh label="Trạng thái" col="status" f={f} onSort={onSort} />
+                <th className="w-8 p-2"><input type="checkbox" className="accent-[var(--primary)]" checked={allOnPage} onChange={togglePage} aria-label="Chọn cả trang" /></th>
+                <ExcelTh def={{ key: 'code', label: 'Mã', type: 'text', group: '' }} f={f} colFilters={colFilters} onSort={onSort} onFilter={onColFilter} />
+                <ExcelTh def={{ key: 'name', label: 'Tên tài sản', type: 'text', group: '' }} f={f} colFilters={colFilters} onSort={onSort} onFilter={onColFilter} />
+                {visibleCols.map((c) => <ExcelTh key={c.key} def={c} f={f} colFilters={colFilters} options={colOptions(c)} onSort={onSort} onFilter={onColFilter} />)}
               </tr>
             </thead>
             <tbody>
               {isLoading
                 ? Array.from({ length: 8 }).map((_, i) => (
                     <tr key={i} className="border-t">
-                      <td colSpan={20} className="p-2">
+                      <td colSpan={visibleCols.length + 3} className="p-2">
                         <Skeleton className="h-6" />
                       </td>
                     </tr>
                   ))
-                : items.map((r) => {
-                    const wear = pct(Number(r.accumulatedDepreciation), Number(r.originalCost));
-                    return (
+                : items.map((r) => (
                       <tr key={r.id} className={cn('border-t transition-colors hover:bg-[var(--accent)]/40', selected.has(r.id) && 'bg-[var(--accent)]/70')}>
-                        <td className="p-2">
-                          <input type="checkbox" className="accent-[var(--primary)]" checked={selected.has(r.id)} onChange={() => toggle(r)} aria-label={`Chọn ${r.code}`} />
-                        </td>
-                        <td className="whitespace-nowrap p-2">
-                          <Link href={`/tai-san/${r.id}`} className="font-mono text-xs font-semibold text-[var(--accent-foreground)] hover:underline">
-                            {r.code}
-                          </Link>
-                        </td>
+                        <td className="p-2"><input type="checkbox" className="accent-[var(--primary)]" checked={selected.has(r.id)} onChange={() => toggle(r)} aria-label={`Chọn ${r.code}`} /></td>
+                        <td className="whitespace-nowrap p-2"><Link href={`/tai-san/${r.id}`} className="font-mono text-xs font-semibold text-[var(--accent-foreground)] hover:underline">{r.code}</Link></td>
                         <td className="min-w-[200px] p-2">
-                          <Link href={`/tai-san/${r.id}`} className="font-medium hover:text-[var(--accent-foreground)]">
-                            {r.name}
-                          </Link>
-                          {r.tags?.length ? (
-                            <div className="mt-0.5 flex flex-wrap gap-1">
-                              {r.tags.slice(0, 3).map((t) => (
-                                <span key={t} className="rounded bg-[var(--muted)] px-1.5 text-[10px] text-[var(--muted-foreground)]">
-                                  {t}
-                                </span>
-                              ))}
-                            </div>
-                          ) : null}
+                          <Link href={`/tai-san/${r.id}`} className="font-medium hover:text-[var(--accent-foreground)]">{r.name}</Link>
+                          {r.tags?.length ? <div className="mt-0.5 flex flex-wrap gap-1">{r.tags.slice(0, 3).map((t) => <span key={t} className="rounded bg-[var(--muted)] px-1.5 text-[10px] text-[var(--muted-foreground)]">{t}</span>)}</div> : null}
                         </td>
-                        {show('bookName') ? <td className="whitespace-nowrap p-2 text-xs">{r.bookName ?? '—'}</td> : null}
-                        {show('hostname') ? <td className="whitespace-nowrap p-2 font-mono text-xs">{r.hostname || '—'}</td> : null}
-                        {show('bookFields')
-                          ? listFields.map((x) => <td key={x.key} className="p-2 text-xs">{String(bookFieldValue(r as unknown as Record<string, unknown>, x.key) ?? '') || '—'}</td>)
-                          : null}
-                        {show('category') ? <td className="p-2 text-xs">{r.categoryName ?? '—'}</td> : null}
-                        {show('serial') ? (
-                          <td className="p-2 text-xs">
-                            <div>{r.model || '—'}</div>
-                            {r.serialNumber ? <div className="font-mono text-[10.5px] text-[var(--muted-foreground)]">S/N {r.serialNumber}</div> : null}
+                        {visibleCols.map((c) => (
+                          <td key={c.key} className={cn('p-2 text-xs', c.key === 'specifications' && 'min-w-[220px] max-w-[360px] whitespace-pre-wrap', c.align === 'right' && 'whitespace-nowrap text-right tabular-nums', (c.type === 'date') && 'whitespace-nowrap')}>
+                            {cellValue(r, c)}
                           </td>
-                        ) : null}
-                        {show('department') ? <td className="p-2 text-xs">{r.departmentName ?? <span className="text-[var(--muted-foreground)]">Kho</span>}</td> : null}
-                        {show('location') ? <td className="p-2 text-xs">{r.locationName ?? '—'}</td> : null}
-                        {show('custodian') ? <td className="p-2 text-xs">{r.custodianName || '—'}</td> : null}
-                        {show('acquisition') ? <td className="whitespace-nowrap p-2 text-xs">{r.acquisitionDate ? formatDate(r.acquisitionDate) : '—'}</td> : null}
-                        {show('funding') ? <td className="p-2 text-xs">{r.fundingSourceName ?? '—'}</td> : null}
-                        {show('cost') ? <td className="whitespace-nowrap p-2 text-right tabular-nums">{money(r.originalCost)}</td> : null}
-                        {show('book') ? <td className="whitespace-nowrap p-2 text-right font-medium tabular-nums text-emerald-700">{money(r.bookValue)}</td> : null}
-                        {show('wear') ? (
-                          <td className="p-2">
-                            <div className="flex items-center gap-1.5">
-                              <div className="h-1.5 w-14 overflow-hidden rounded-full bg-[var(--border)]">
-                                <div className="h-full rounded-full" style={{ width: `${Math.min(100, wear)}%`, background: wear >= 100 ? '#626d7d' : wear > 75 ? '#f59f00' : '#1abb9c' }} />
-                              </div>
-                              <span className="text-[11px] tabular-nums text-[var(--muted-foreground)]">{wear}%</span>
-                            </div>
-                          </td>
-                        ) : null}
-                        {show('calibration') ? (
-                          <td className="p-2">
-                            <DueBadge date={r.nextCalibrationDate} />
-                          </td>
-                        ) : null}
-                        {show('maintenance') ? (
-                          <td className="p-2">
-                            <DueBadge date={r.nextMaintenanceDate} />
-                          </td>
-                        ) : null}
-                        {show('condition') ? <td className="p-2 text-xs">{ASSET_CONDITION[r.condition] ?? r.condition}</td> : null}
-                        <td className="p-2">
-                          <AssetStatus status={r.status} />
-                        </td>
+                        ))}
                       </tr>
-                    );
-                  })}
+                    ))}
               {!isLoading && !items.length ? (
                 <tr>
-                  <td colSpan={20} className="p-10 text-center text-sm text-[var(--muted-foreground)]">
+                  <td colSpan={visibleCols.length + 3} className="p-10 text-center text-sm text-[var(--muted-foreground)]">
                     Không có tài sản phù hợp bộ lọc.{' '}
                     <button type="button" className="text-[var(--accent-foreground)] underline" onClick={reset}>
                       Xoá bộ lọc
