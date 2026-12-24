@@ -15,13 +15,13 @@ import type { SqlSchemaResponse } from '@/lib/sql-schema';
 /** Sơ đồ quan hệ CSDL (ERD) đọc trực tiếp PK/FK từ PostgreSQL đang chạy — chỉ đọc. */
 export default function DatabaseRelationModelPage() {
   const user = useAuth((state) => state.user);
-  const isAdmin = !!user?.isSuperAdmin || (user?.roles ?? []).includes('ADMIN');
+  const isAdmin = !!user?.isSuperAdmin || (user?.permissions ?? []).includes('data-tools.view');
   const schema = useQuery({ queryKey: ['sql-console-schema'], queryFn: () => apiFetch<SqlSchemaResponse>('/admin/sql/schema'), enabled: isAdmin, staleTime: 5 * 60_000 });
   const tables = useMemo(() => schema.data?.tables ?? [], [schema.data]);
   const fkCount = tables.reduce((n, t) => n + (t.foreignKeys ?? []).length, 0);
   const pkCount = tables.reduce((n, t) => n + t.primaryKey.length, 0);
 
-  if (!isAdmin) return <EmptyState title="Sơ đồ quan hệ CSDL chỉ dành cho quản trị hệ thống" description="Thông tin bảng, khóa chính và khóa ngoại chỉ được mở cho ADMIN hoặc SUPER_ADMIN." />;
+  if (!isAdmin) return <EmptyState title="Chưa có quyền Xem công cụ dữ liệu" description="Thông tin bảng, khóa chính và khóa ngoại chỉ mở cho tài khoản được cấp quyền Xem công cụ dữ liệu (data-tools.view)." />;
 
   return (
     <div className="space-y-3">

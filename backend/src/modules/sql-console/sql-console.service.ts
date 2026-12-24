@@ -62,7 +62,7 @@ function excelCell(value: unknown): unknown {
   return value;
 }
 
-/** Console SQL nội bộ: chỉ ADMIN/SUPER_ADMIN, có rào chắn cú pháp và audit riêng. */
+/** Console SQL nội bộ: chỉ tài khoản có quyền data-tools.view (SUPER_ADMIN toàn quyền ngầm), có rào chắn cú pháp và audit riêng. */
 @Injectable()
 export class SqlConsoleService {
   constructor(
@@ -71,8 +71,8 @@ export class SqlConsoleService {
   ) {}
 
   private assertAdmin(user: AccessContext): void {
-    if (user.isSuperAdmin || user.roles.includes('ADMIN')) return;
-    throw new ForbiddenException('SQL Console chỉ dành cho tài khoản có vai trò Quản trị hệ thống (ADMIN) hoặc Quản trị tối cao');
+    if (user.isSuperAdmin || user.permissions.includes('data-tools.view')) return;
+    throw new ForbiddenException('Tài khoản chưa được cấp quyền Xem công cụ dữ liệu (data-tools.view)');
   }
 
   private auditSql(user: AccessContext, meta: ClientMeta, action: string, statement: string, detail: Record<string, unknown>): void {

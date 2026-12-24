@@ -134,6 +134,7 @@ const MODULE_LABEL: Record<string, string> = {
   utility: 'Tiện ích',
   file: 'Tệp đính kèm',
   data: 'Dữ liệu — nhập/xuất',
+  'data-tools': 'Công cụ dữ liệu',
   bhyt: 'BHYT — xử lý cảnh báo',
   'bhyt.icd10': 'BHYT — danh mục Mã ICD10',
   duty: 'Lịch trực khám',
@@ -154,7 +155,7 @@ const MODULE_LABEL: Record<string, string> = {
 /** Phân hệ (cột trái) suy từ module; backend gửi sẵn nhóm thì ưu tiên nhóm của backend */
 const ADMIN_MODULES = new Set([
   'user', 'role', 'department', 'job_title', 'management_position', 'employee_type',
-  'setting', 'backup', 'audit.log', 'job', 'utility', 'file', 'data', 'system',
+  'setting', 'backup', 'audit.log', 'job', 'utility', 'file', 'data', 'data-tools', 'system',
 ]);
 const GROUP_BY_PREFIX: Record<string, { key: string; label: string }> = {
   dashboard: { key: 'dashboard', label: 'Tổng quan' },

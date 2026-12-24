@@ -120,6 +120,7 @@ const MODULE_LABEL: Record<string, string> = {
   utility: 'Tiện ích',
   file: 'Tệp đính kèm',
   data: 'Dữ liệu — nhập/xuất',
+  'data-tools': 'Công cụ dữ liệu',
 };
 
 function RoleDot({ color }: { color?: string }) {

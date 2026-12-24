@@ -208,6 +208,7 @@ export const PERMISSIONS: PermissionSeed[] = [
   P('backup', 'delete', 'Xoá bản sao lưu'),
   P('backup', 'cleanup', 'Dọn bản sao lưu cũ'),
   P('system', 'info.view', 'Xem thông tin hệ thống chi tiết'),
+  P('data-tools', 'view', 'Xem công cụ dữ liệu', 'Hiện menu Công cụ dữ liệu (Sơ đồ quan hệ CSDL, SQL Console) và cho phép dùng các API tương ứng; quyền nhạy cảm, chỉ cấp cho người thật sự cần'),
   P('file', 'upload', 'Tải tệp lên'),
   P('file', 'delete', 'Xoá tệp đã tải lên'),
 
@@ -303,7 +304,7 @@ export const ROLES: RoleSeed[] = [
       'audit.log.view',
       'setting.view',
       'data.import', 'data.export',
-      'backup.view', 'backup.create', 'backup.download', 'backup.delete', 'backup.cleanup', 'system.info.view',
+      'backup.view', 'backup.create', 'backup.download', 'backup.delete', 'backup.cleanup', 'system.info.view', 'data-tools.view',
       'file.upload', 'file.delete',
       // Tra cứu xử lý sự cố (chỉ xem/in, không ký-duyệt-nhập)
       'hsba.request.view', 'hsba.request.view-all',

@@ -99,6 +99,7 @@ const MODULE_LABEL: Record<string, string> = {
   utility: 'Tiện ích',
   file: 'Tệp đính kèm',
   data: 'Dữ liệu — nhập/xuất',
+  'data-tools': 'Công cụ dữ liệu',
   bhyt: 'BHYT — xử lý cảnh báo', 'bhyt.icd10': 'BHYT — danh mục Mã ICD10',
   duty: 'Lịch trực khám', 'duty-attendance': 'Chấm công trực',
   'daily-strength.entry': 'Quân số — nhập khoa', 'daily-strength.summary': 'Quân số — tổng hợp',
@@ -110,7 +111,7 @@ const MODULE_LABEL: Record<string, string> = {
 };
 
 /** Quyền nhạy cảm: cần cân nhắc kỹ khi gán — hiển thị cảnh báo đỏ. */
-const SENSITIVE_PREFIXES = ['user.', 'role.', 'setting.', 'backup.', 'audit.', 'print.datasource.', 'data.', 'system.'];
+const SENSITIVE_PREFIXES = ['user.', 'role.', 'setting.', 'backup.', 'audit.', 'print.datasource.', 'data.', 'data-tools.', 'system.'];
 const SENSITIVE_CODES = new Set(['duty.manage-all','duty.exception.resolve','duty.period.manage','asset.delete','asset.import','asset.transaction.approve','asset.inventory.approve','asset.view-all','hsba.request.view-all','report.view.all-departments','bhyt.manage','job.run','file.delete']);
 
 /** Màu preset để gắn nhận diện vai trò trên giao diện. */
@@ -154,7 +155,7 @@ function RoleDot({ color }: { color?: string }) {
 /** Phân hệ (nhóm lớn) của một module quyền — đồng bộ với thẻ Quyền theo tài khoản. */
 const ADMIN_MODULES = new Set([
   'user', 'role', 'department', 'job_title', 'management_position', 'employee_type',
-  'setting', 'backup', 'audit.log', 'job', 'utility', 'file', 'data', 'system',
+  'setting', 'backup', 'audit.log', 'job', 'utility', 'file', 'data', 'data-tools', 'system',
 ]);
 const GROUP_BY_PREFIX: Record<string, { key: string; label: string }> = {
   dashboard: { key: 'dashboard', label: 'Tổng quan' },
@@ -252,7 +253,7 @@ function RolePermissionPicker({
   };
 
   return (
-    <div className="space-y-2.5">
+    <div className="relative space-y-2.5">
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-0 flex-1 sm:max-w-xs">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--muted-foreground)]" />
@@ -559,7 +560,7 @@ export default function RolesPage() {
   const editingIsSuper = editing !== 'new' && (form.code === SUPER_ADMIN_ROLE);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 lg:flex lg:h-[calc(100dvh-10.375rem)] lg:flex-col">
       <PageHeader
         title="Vai trò & phân quyền"
         description="Mỗi vai trò gồm tập quyền chi tiết theo chức năng và phạm vi dữ liệu được xem"
@@ -587,10 +588,10 @@ export default function RolesPage() {
           <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>{isFetching ? 'Đang tải…' : 'Thử lại'}</Button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[340px_minmax(0,1fr)]">
           {/* Chiều cao vừa khít phần còn lại của màn hình (trừ topbar/tiêu đề/tab/chân trang)
               để trang không cuộn thừa ra khoảng trắng dưới chân trang; chỉ hai cột tự cuộn. */}
-          <Card className="max-h-[46vh] min-w-0 overflow-y-auto lg:h-[calc(100dvh-18.75rem)] lg:max-h-none lg:min-h-[26rem]">
+          <Card className="max-h-[46vh] min-w-0 overflow-y-auto lg:h-full lg:max-h-none lg:min-h-0">
             <div className="space-y-2 border-b px-3 py-2">
               <div className="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
                 {roles.length} vai trò · nhóm theo phân hệ
@@ -639,7 +640,7 @@ export default function RolesPage() {
           </Card>
 
           {selected ? (
-            <Card className="flex max-h-none min-w-0 flex-col lg:h-[calc(100dvh-18.75rem)] lg:min-h-[26rem]">
+            <Card className="flex max-h-none min-w-0 flex-col lg:h-full lg:min-h-0">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
                 <div>
                   <div className="flex items-center gap-2 text-base font-semibold">

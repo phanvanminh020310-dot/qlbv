@@ -247,8 +247,8 @@ export const NAV_GROUPS: NavGroup[] = [
         label: 'Công cụ dữ liệu',
         icon: Database,
         children: [
-          { href: '/quan-tri/so-do-csdl', label: 'Sơ đồ quan hệ CSDL', icon: Network, adminOnly: true },
-          { href: '/quan-tri/truy-van-sql', label: 'SQL Console', icon: Terminal, adminOnly: true },
+          { href: '/quan-tri/so-do-csdl', label: 'Sơ đồ quan hệ CSDL', icon: Network, permission: 'data-tools.view' },
+          { href: '/quan-tri/truy-van-sql', label: 'SQL Console', icon: Terminal, permission: 'data-tools.view' },
         ],
       },
     ],

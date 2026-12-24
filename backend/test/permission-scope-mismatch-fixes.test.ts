@@ -319,7 +319,7 @@ test("mobile: không tràn ngang, bảng quyền cuộn trong khung, nút đủ 
   assert.ok(roles.includes("min-h-11"), "dòng quyền đủ cao để chạm");
   // Lưới 1 cột trên mobile phải khóa minmax(0,1fr)/min-w-0, nếu không thẻ phình
   // theo min-content của chip phân hệ và bị cắt mép phải (đo thật 405px ở viewport 390).
-  assert.ok(roles.includes("grid-cols-1 gap-4 lg:grid-cols-[340px_minmax(0,1fr)]"), "lưới vai trò không phình quá viewport mobile");
+  assert.ok(roles.includes("grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[340px_minmax(0,1fr)]"), "lưới vai trò không phình quá viewport mobile");
   assert.ok(tab.includes("grid-cols-1 items-start gap-4"), "lưới quyền theo tài khoản không phình quá viewport mobile");
   const users = fe("src/app/(app)/quan-tri/nguoi-dung/page.tsx");
   assert.ok(users.includes("grid gap-2.5 sm:grid-cols-3"), "lọc khoa/chức vụ/chức danh xếp dọc trên mobile");

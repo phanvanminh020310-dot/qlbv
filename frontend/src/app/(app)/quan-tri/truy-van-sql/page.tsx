@@ -70,10 +70,10 @@ function formatValue(value: unknown): string {
   return String(value);
 }
 
-/** SQL Console — công cụ kỹ thuật có kiểm soát, chỉ ADMIN/SUPER_ADMIN thấy và dùng được. */
+/** SQL Console — công cụ kỹ thuật có kiểm soát, chỉ tài khoản có quyền data-tools.view thấy và dùng được. */
 export default function SqlConsolePage() {
   const user = useAuth((state) => state.user);
-  const isAdmin = !!user?.isSuperAdmin || (user?.roles ?? []).includes('ADMIN');
+  const isAdmin = !!user?.isSuperAdmin || (user?.permissions ?? []).includes('data-tools.view');
   const [statement, setStatement] = useState(INITIAL_SQL);
   const [result, setResult] = useState<QueryResult | null>(null);
   const [reason, setReason] = useState('');
@@ -186,8 +186,8 @@ export default function SqlConsolePage() {
   if (!isAdmin) {
     return (
       <EmptyState
-        title="SQL Console chỉ dành cho quản trị hệ thống"
-        description="Công cụ này chỉ mở cho tài khoản có vai trò ADMIN hoặc SUPER_ADMIN. Mọi truy vấn đều được kiểm soát và ghi nhật ký kiểm toán."
+        title="Chưa có quyền Xem công cụ dữ liệu"
+        description="Công cụ này chỉ mở cho tài khoản được cấp quyền Xem công cụ dữ liệu (data-tools.view). Mọi truy vấn đều được kiểm soát và ghi nhật ký kiểm toán."
       />
     );
   }

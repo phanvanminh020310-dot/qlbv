@@ -6,9 +6,9 @@ import type { AccessContext } from '../src/common/types/access-context';
 
 const admin: AccessContext = {
   id: 1, username: 'admin', fullName: 'Quản trị', title: '', departmentId: null, departmentName: '',
-  roles: ['ADMIN'], permissions: [], dataScope: 'ALL', departmentIds: [], isSuperAdmin: false, sessionId: 'test',
+  roles: ['ADMIN'], permissions: ['data-tools.view'], dataScope: 'ALL', departmentIds: [], isSuperAdmin: false, sessionId: 'test',
 };
-const ordinary: AccessContext = { ...admin, id: 2, username: 'staff', roles: ['NHAN_VIEN'], dataScope: 'OWN' };
+const ordinary: AccessContext = { ...admin, id: 2, username: 'staff', roles: ['NHAN_VIEN'], permissions: [], dataScope: 'OWN' };
 const meta = { ip: '127.0.0.1', userAgent: 'test' };
 
 function fixture(result = { rows: [{ id: 1, name: 'A' }], rowCount: 1, fields: [{ name: 'id' }, { name: 'name' }] }) {
@@ -27,7 +27,7 @@ function fixture(result = { rows: [{ id: 1, name: 'A' }], rowCount: 1, fields: [
   return { service: new SqlConsoleService(db as never, auditService as never), calls, audit };
 }
 
-test('ADMIN chạy SELECT bằng giao dịch read-only, giới hạn preview và ghi audit', async () => {
+test('tài khoản có quyền data-tools.view chạy SELECT bằng giao dịch read-only, giới hạn preview và ghi audit', async () => {
   const { service, calls, audit } = fixture();
   const out = await service.query(admin, 'select id, name from users', meta);
   assert.deepEqual(out.rows, [{ id: 1, name: 'A' }]);
@@ -53,7 +53,7 @@ test('thao tác ghi chạy một transaction, cần lý do/xác nhận và audit
   );
 });
 
-test('tài khoản không có ADMIN/SUPER_ADMIN bị chặn trước khi chạm CSDL', async () => {
+test('tài khoản không có quyền data-tools.view bị chặn trước khi chạm CSDL', async () => {
   const { service, calls } = fixture();
   await assert.rejects(() => service.query(ordinary, 'select * from users', meta), ForbiddenException);
   assert.equal(calls.length, 0);

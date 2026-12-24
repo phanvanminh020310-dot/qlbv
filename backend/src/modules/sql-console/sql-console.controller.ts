@@ -37,7 +37,7 @@ export class SqlConsoleController {
 
   @AuthenticatedOnly()
   @Get('schema')
-  @ApiOperation({ summary: 'Danh sách bảng/cột/PK/FK public cho SQL Console và sơ đồ quan hệ (ADMIN/SUPER_ADMIN)' })
+  @ApiOperation({ summary: 'Danh sách bảng/cột/PK/FK public cho SQL Console và sơ đồ quan hệ (cần quyền data-tools.view)' })
   schema(@CurrentUser() user: AccessContext) {
     return this.service.schema(user);
   }
