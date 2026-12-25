@@ -80,6 +80,7 @@ export interface InventoryItemRow {
   actualLocationId: number | null; actualLocationName: string | null; actualCondition: string;
   result: string; scanCount: number; method: string; checkedAt: string | null; checkedByName: string;
   note: string; resolution: string; resolutionTxId: number | null;
+  syncState?: string; syncAt?: string | null; syncByName?: string; syncNote?: string;
 }
 
 export interface ScanOutcome {

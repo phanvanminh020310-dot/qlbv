@@ -230,8 +230,8 @@ export class AssetsController {
   @Delete(':id')
   @RequirePermissions('asset.delete')
   @Audit({ module: 'ASSET', action: 'DELETE', entity: 'asset', description: 'Xoá tài sản' })
-  remove(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AccessContext) {
-    return this.service.remove(id, user);
+  remove(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AccessContext, @Query('confirmInventory') confirmInventory?: string) {
+    return this.service.remove(id, user, confirmInventory === '1' || confirmInventory === 'true');
   }
 }
 

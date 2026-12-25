@@ -17,7 +17,7 @@ test('kiểm kê hàng loạt: xem trước, không ghi đè dòng đã kiểm, 
   const run = async (file: string) => {
     for (const part of readFileSync(resolve(__dirname, '../drizzle', file), 'utf8').split('--> statement-breakpoint')) await pg.exec(part);
   };
-  for (const m of ['0000_init_khoi_tao.sql', '0006_phan_he_tai_san.sql', '0007_kiem_ke_tai_san.sql', '0049_so_thiet_bi_cntt.sql', '0050_so_thiet_bi_lien_ket.sql', '0051_so_quan_ly_tai_san.sql', '0053_tang_cuong_toan_ven_tai_san.sql', '0054_bo_rang_buoc_xoa_mem_tai_san.sql']) await run(m);
+  for (const m of ['0000_init_khoi_tao.sql', '0006_phan_he_tai_san.sql', '0007_kiem_ke_tai_san.sql', '0049_so_thiet_bi_cntt.sql', '0050_so_thiet_bi_lien_ket.sql', '0051_so_quan_ly_tai_san.sql', '0053_tang_cuong_toan_ven_tai_san.sql', '0054_bo_rang_buoc_xoa_mem_tai_san.sql', '0074_dong_bo_kiem_ke_tai_san.sql']) await run(m);
   await pg.exec(`
     INSERT INTO departments (id, code, name) VALUES (901, 'A1', 'A1 - Khoa Nội'), (902, 'B5', 'B5 - Gây mê');
     INSERT INTO assets (id, code, name, department_id, book_id, original_cost, acquisition_date, condition, status) VALUES

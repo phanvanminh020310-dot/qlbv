@@ -243,6 +243,8 @@ export function InventoryResults({ id, detail: d }: { id: number; detail: Invent
                         <div className="max-w-[260px] truncate font-medium">{it.name}</div>
                         <div className="text-[11px] text-[var(--muted-foreground)]">{[it.model, it.serialNumber].filter(Boolean).join(' · ') || '—'}</div>
                         {!it.expected && <span className="mt-0.5 inline-block rounded bg-purple-100 px-1 text-[10px] font-bold text-purple-700 dark:bg-purple-950">QUÉT THÊM</span>}
+                        {it.syncState === 'BO_SUNG' && <span className="mt-0.5 ml-1 inline-block rounded bg-sky-100 px-1 text-[10px] font-bold text-sky-700 dark:bg-sky-950" title={it.syncNote}>BỔ SUNG TRONG ĐỢT</span>}
+                        {it.syncState === 'DA_XOA' && <span className="mt-0.5 ml-1 inline-block rounded bg-red-100 px-1 text-[10px] font-bold text-red-700 dark:bg-red-950" title={it.syncNote}>HỒ SƠ ĐÃ XOÁ TRONG ĐỢT</span>}
                       </td>
                       <td className="px-3 py-2 text-xs">
                         {it.expected ? (

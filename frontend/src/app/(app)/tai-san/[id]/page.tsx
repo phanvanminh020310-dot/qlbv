@@ -86,6 +86,7 @@ export default function AssetDetailPage() {
   const [tab, setTab] = useState('info');
   const [edit, setEdit] = useState<null | 'edit' | 'clone'>(null);
   const [del, setDel] = useState(false);
+  const [delInventoryWarn, setDelInventoryWarn] = useState('');
   const [txMenu, setTxMenu] = useState(false);
   const [qr, setQr] = useState('');
 
@@ -101,13 +102,18 @@ export default function AssetDetailPage() {
   }, [a]);
 
   const remove = useMutation({
-    mutationFn: () => apiFetch(`/assets/${id}`, { method: 'DELETE' }),
+    mutationFn: (confirmInventory: boolean) => apiFetch(`/assets/${id}${confirmInventory ? '?confirmInventory=1' : ''}`, { method: 'DELETE' }),
     onSuccess: () => {
       toast.success('Đã xoá tài sản');
       qc.invalidateQueries({ queryKey: ['assets'] });
       router.push('/tai-san/danh-sach');
     },
-    onError: (e) => toast.error((e as Error).message),
+    onError: (e) => {
+      const msg = (e as Error).message;
+      // Tài sản đang trong đợt kiểm kê: cảnh báo rõ, xác nhận lần hai mới xoá
+      if (msg.includes('đợt kiểm kê đang chạy')) { setDel(false); setDelInventoryWarn(msg); }
+      else toast.error(msg);
+    },
   });
 
   if (isLoading) return <PageLoading label="Đang tải hồ sơ tài sản…" variant="detail" />;
@@ -592,8 +598,17 @@ export default function AssetDetailPage() {
         message="Tài sản bị xoá sẽ không còn trong danh sách và báo cáo. Chỉ xoá được tài sản CHƯA phát sinh chứng từ đã duyệt và CHƯA chốt kỳ khấu hao. Nếu đã phát sinh: mở chứng từ ở mục Nghiệp vụ → bấm “Huỷ chứng từ đã duyệt” (nhập lý do), huỷ kỳ khấu hao ở mục Khấu hao, rồi xoá lại. Tài sản đã dùng thật thì nên lập chứng từ Thanh lý/Báo mất."
         confirmText="Xoá"
         loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        onConfirm={() => remove.mutate(false)}
         onClose={() => setDel(false)}
+      />
+      <ConfirmDialog
+        open={!!delInventoryWarn}
+        title="Tài sản đang trong đợt kiểm kê"
+        message={delInventoryWarn}
+        confirmText="Vẫn xoá"
+        loading={remove.isPending}
+        onConfirm={() => remove.mutate(true)}
+        onClose={() => setDelInventoryWarn('')}
       />
     </div>
   );

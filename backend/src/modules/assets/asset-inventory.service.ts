@@ -355,9 +355,10 @@ export class AssetInventoryService {
     const inv = await this.loadFor(id, user);
     const [stats] = await this.statsSql([id]);
     const bd = alias(departments, 'bd');
+    const deptExpr = sql<number | null>`case when ${assetInventoryItems.expected} then ${assetInventoryItems.bookDepartmentId} else ${assetInventoryItems.actualDepartmentId} end`;
     const byDept = await this.db.db
       .select({
-        departmentId: assetInventoryItems.bookDepartmentId,
+        departmentId: deptExpr,
         departmentName: bd.name,
         expected: sql<number>`count(*) filter (where ${assetInventoryItems.expected})::int`,
         checked: sql<number>`count(*) filter (where ${assetInventoryItems.expected} and ${assetInventoryItems.checkState} <> 'CHUA_KIEM')::int`,
@@ -368,9 +369,9 @@ export class AssetInventoryService {
         cost: sql<number>`coalesce(sum(${assetInventoryItems.bookCost}) filter (where ${assetInventoryItems.expected}), 0)::float8`,
       })
       .from(assetInventoryItems)
-      .leftJoin(bd, eq(bd.id, assetInventoryItems.bookDepartmentId))
+      .leftJoin(bd, sql`${bd.id} = ${deptExpr}`)
       .where(eq(assetInventoryItems.inventoryId, id))
-      .groupBy(assetInventoryItems.bookDepartmentId, bd.name)
+      .groupBy(deptExpr, bd.name)
       .orderBy(asc(bd.name));
     const scanners = await this.db.db
       .select({ userId: assetInventoryScans.userId, userName: assetInventoryScans.userName, n: sql<number>`count(*)::int`, last: sql<string>`max(${assetInventoryScans.scannedAt})` })
@@ -518,7 +519,7 @@ export class AssetInventoryService {
       .select({
         id: assetInventoryItems.id,
         assetId: assetInventoryItems.assetId,
-        code: sql<string>`coalesce(${assets.code}, ${assetInventoryItems.scannedCode})`,
+        code: sql<string>`case when ${assetInventoryItems.syncState} = 'DA_XOA' and ${assetInventoryItems.scannedCode} <> '' then ${assetInventoryItems.scannedCode} else coalesce(${assets.code}, ${assetInventoryItems.scannedCode}) end`,
         barcode: assets.barcode,
         name: sql<string>`coalesce(${assets.name}, '(Chưa có hồ sơ)')`,
         model: assets.model,
@@ -550,6 +551,11 @@ export class AssetInventoryService {
         note: assetInventoryItems.note,
         resolution: assetInventoryItems.resolution,
         resolutionTxId: assetInventoryItems.resolutionTxId,
+        syncState: assetInventoryItems.syncState,
+        syncAt: assetInventoryItems.syncAt,
+        syncByName: assetInventoryItems.syncByName,
+        syncNote: assetInventoryItems.syncNote,
+        snapshot: assetInventoryItems.snapshot,
       })
       .from(assetInventoryItems)
       .leftJoin(assets, eq(assets.id, assetInventoryItems.assetId))
@@ -1386,14 +1392,19 @@ export class AssetInventoryService {
     const deptLabel = deptSel.length
       ? [...deptPos.map((x) => deptNames.get(x) ?? `Khoa #${x}`), ...(deptStore ? ['Kho / chưa cấp phát'] : [])].join(', ')
       : '';
+    // Dòng sổ sách lọc theo khoa sổ sách; dòng Thừa/ngoài sổ lọc theo khoa thực tế nơi quét thấy
+    const itemDeptExpr = sql`case when i.expected then i.book_department_id else i.actual_department_id end`;
     const itemDeptCond = deptSel.length
-      ? sql`and (${deptPos.length ? sql`i.book_department_id in (${sql.join(deptPos.map((x) => sql`${x}`), sql`, `)})` : sql`false`} ${deptStore ? sql`or i.book_department_id is null` : sql``})`
+      ? sql`and (${deptPos.length ? sql`${itemDeptExpr} in (${sql.join(deptPos.map((x) => sql`${x}`), sql`, `)})` : sql`false`} ${deptStore ? sql`or ${itemDeptExpr} is null` : sql``})`
       : sql``;
     const assetDeptCond = deptSel.length
       ? sql`and (${deptPos.length ? sql`a.department_id in (${sql.join(deptPos.map((x) => sql`${x}`), sql`, `)})` : sql`false`} ${deptStore ? sql`or a.department_id is null` : sql``})`
       : sql``;
     const items = await rowsOf<Record<string, unknown>>(sql`
       select i.expected, i.check_state, i.result, i.book_cost, i.book_condition, i.actual_condition, i.book_status, i.resolution,
+        i.sync_state, i.sync_note, i.scanned_code, i.checked_by_name,
+        coalesce(case when i.sync_state = 'DA_XOA' and i.scanned_code <> '' then i.scanned_code else a.code end, i.scanned_code, '') as asset_code,
+        coalesce(a.serial_number, '') as serial_number, coalesce(ad.name, '') as actual_department_name,
         a.id as asset_id, coalesce(a.name, '') as name, coalesce(a.unit, '') as unit, coalesce(a.quantity, 1) as quantity, coalesce(a.original_cost, 0) as original_cost,
         a.quality_grade, (a.acquisition_date between ${yearStart}::date and ${snapIso}::date) as increased,
         m.id as model_id, coalesce(m.code, '') as model_code, coalesce(m.name, '') as model_name, coalesce(m.group_name, '') as model_group, coalesce(m.unit_price, 0) as model_price,
@@ -1402,6 +1413,7 @@ export class AssetInventoryService {
       left join assets a on a.id = i.asset_id
       left join asset_models m on m.id = a.model_id
       left join asset_categories c on c.id = a.category_id
+      left join departments ad on ad.id = i.actual_department_id
       where i.inventory_id = ${id} ${itemDeptCond}`);
     const scope = d.scope ?? {};
     const list = (ids?: number[]) => sql.join((ids ?? []).map((x) => sql`${Math.trunc(Number(x))}`), sql`, `);
@@ -1457,6 +1469,16 @@ export class AssetInventoryService {
       placeDateText: `${place ? `${place}, ngày` : 'Ngày'} ${dd} tháng ${mm} năm ${yy}`,
       draft: d.status !== 'HOAN_TAT',
       valueByBook,
+      appendix: items
+        .filter((r) => r.expected !== true || r.sync_state === 'DA_XOA' || r.sync_state === 'BO_SUNG')
+        .map((r) => ({
+          code: String(r.asset_code ?? ''), name: String(r.name ?? '(Chưa có hồ sơ)'), serial: String(r.serial_number ?? ''),
+          department: String(r.actual_department_name ?? ''),
+          checkedBy: String(r.checked_by_name ?? ''),
+          note: r.sync_state === 'DA_XOA' ? 'Hồ sơ tài sản đã bị xoá trong đợt kiểm kê'
+            : r.sync_state === 'BO_SUNG' ? 'Bổ sung trong đợt (thêm mới sau khi chốt sổ)'
+            : 'Thừa — ngoài sổ sách đợt này',
+        })),
       ...summary,
       signatures: summarySignatures(d.committee ?? [], fallback),
     };

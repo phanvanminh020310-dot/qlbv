@@ -608,6 +608,13 @@ export const assetInventoryItems = pgTable(
     /** Xử lý chênh lệch: DIEU_CHUYEN | BAO_MAT | BAO_HONG | GHI_NHAN (chấp nhận, không lập chứng từ) */
     resolution: text('resolution').default('').notNull(),
     resolutionTxId: integer('resolution_tx_id'),
+    /** Đồng bộ trong đợt: '' | BO_SUNG (thêm mới/sửa vào phạm vi khi đợt đang chạy) | DA_XOA (hồ sơ bị xoá trong đợt) */
+    syncState: text('sync_state').default('').notNull(),
+    syncAt: timestamp('sync_at', { withTimezone: true }),
+    syncByName: text('sync_by_name').default('').notNull(),
+    syncNote: text('sync_note').default('').notNull(),
+    /** Ảnh chụp giá trị lúc chốt sổ + lịch sử sửa hồ sơ trong đợt để đối chiếu */
+    snapshot: jsonb('snapshot').$type<Record<string, unknown>>().default({}).notNull(),
   },
   (t) => [
     index('asset_inv_items_inv_idx').on(t.inventoryId, t.result),
