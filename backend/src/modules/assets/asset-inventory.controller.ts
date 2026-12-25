@@ -132,10 +132,19 @@ export class AssetInventoryController {
     return this.service.removeItem(id, itemId, user);
   }
 
+  @Post(':id/items/bulk-preview')
+  @HttpCode(200)
+  @RequirePermissions(['asset.inventory.scan', 'asset.inventory.manage'], 'any')
+  @ApiOperation({ summary: 'Xem trước kiểm kê hàng loạt (số dòng ghi/bỏ qua, khác khoa/sổ)' })
+  bulkPreview(@Param('id', ParseIntPipe) id: number, @Body() body: Record<string, unknown>, @CurrentUser() user: AccessContext) {
+    return this.service.bulkPreview(id, body, user);
+  }
+
   @Post(':id/items/bulk')
   @HttpCode(200)
-  @RequirePermissions('asset.inventory.manage')
-  bulk(@Param('id', ParseIntPipe) id: number, @Body() body: { itemIds?: unknown; checkState?: string }, @CurrentUser() user: AccessContext) {
+  @RequirePermissions(['asset.inventory.scan', 'asset.inventory.manage'], 'any')
+  @Audit({ module: 'ASSET', action: 'UPDATE', entity: 'asset_inventory', description: 'Kiểm kê thủ công hàng loạt' })
+  bulk(@Param('id', ParseIntPipe) id: number, @Body() body: Record<string, unknown>, @CurrentUser() user: AccessContext) {
     return this.service.bulkMark(id, body, user);
   }
 

@@ -11,7 +11,7 @@ import { Card, Skeleton } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { apiFetch } from '@/lib/api';
-import { ASSET_CONDITION, money, useAssetOptions } from '@/lib/assets';
+import { ASSET_CONDITION, money, useAssetCatalog, useAssetOptions } from '@/lib/assets';
 import { CHECK_BUTTON, INVENTORY_RESOLUTION, INVENTORY_RESULT, type InventoryItemRow } from '@/lib/inventory';
 import { cn, formatDate } from '@/lib/utils';
 import type { InventoryDetail } from '@/app/(app)/tai-san/kiem-ke/[id]/page';
@@ -30,6 +30,8 @@ export function InventoryResults({ id, detail: d }: { id: number; detail: Invent
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<InventoryItemRow | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [allFiltered, setAllFiltered] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
   const opts = useAssetOptions();
   const qs = new URLSearchParams({ page: String(page), pageSize: '100', ...(f.q ? { q: f.q } : {}), ...(f.result ? { result: f.result } : {}), ...(f.checkState ? { checkState: f.checkState } : {}), ...(f.departmentId ? { departmentId: f.departmentId } : {}), ...(f.expected ? { expected: f.expected } : {}) });
   const q = useQuery({
@@ -60,9 +62,12 @@ export function InventoryResults({ id, detail: d }: { id: number; detail: Invent
     onError: (e) => toast.error((e as Error).message),
   });
   const bulk = useMutation({
-    mutationFn: (body: Record<string, unknown>) => apiFetch(`/asset-inventories/${id}/items/bulk`, { method: 'POST', body }),
-    onSuccess: () => {
+    mutationFn: (body: Record<string, unknown>) => apiFetch<{ updated: number; skippedAlreadyChecked: number; skippedResolved: number }>(`/asset-inventories/${id}/items/bulk`, { method: 'POST', body }),
+    onSuccess: (r) => {
       setSelected(new Set());
+      setAllFiltered(false);
+      setBulkOpen(false);
+      toast.success(`Đã kiểm kê hàng loạt ${r?.updated ?? 0} dòng${r?.skippedAlreadyChecked ? `, bỏ qua ${r.skippedAlreadyChecked} dòng đã kiểm` : ''}${r?.skippedResolved ? `, bỏ qua ${r.skippedResolved} dòng đã lập chứng từ` : ''}`);
       void qc.invalidateQueries({ queryKey: ['asset-inventory-items', id] });
       void qc.invalidateQueries({ queryKey: ['asset-inventory', id] });
     },
@@ -76,6 +81,10 @@ export function InventoryResults({ id, detail: d }: { id: number; detail: Invent
 
   const allSelected = items.length > 0 && items.filter((i) => i.expected).every((i) => selected.has(i.id));
   const pendingIds = items.filter((i) => i.expected && i.checkState === 'CHUA_KIEM').map((i) => i.id);
+  const canBulk = (d.status === 'DANG_KIEM_KE' && (d.can.scan || d.can.edit)) || (d.status === 'CHO_DUYET' && d.can.resolve);
+  const selectionBody = allFiltered
+    ? { selectAllFiltered: true, filter: { q: f.q, result: f.result, checkState: f.checkState, departmentId: f.departmentId } }
+    : { itemIds: [...selected] };
   const selectCls = 'h-8 rounded-lg border bg-transparent px-2 text-xs focus-visible:outline-none';
 
   return (
@@ -126,13 +135,15 @@ export function InventoryResults({ id, detail: d }: { id: number; detail: Invent
             <Eraser className="size-3.5" /> Xoá lọc
           </Button>
         )}
-        {selected.size > 0 && (d.status === 'DANG_KIEM_KE' || d.status === 'CHO_DUYET') && d.can.resolve && (
-          <span className="ml-auto flex items-center gap-1.5 text-xs">
-            <b>{selected.size}</b> dòng chọn:
-            <Button size="sm" variant="outline" onClick={() => bulk.mutate({ itemIds: [...selected], checkState: 'CO' })}>Có mặt</Button>
-            <Button size="sm" variant="outline" className="text-red-600" onClick={() => bulk.mutate({ itemIds: [...selected], checkState: 'KHONG_THAY' })}>Không thấy</Button>
-            <Button size="sm" variant="ghost" onClick={() => setSelected(new Set(pendingIds))}>Chọn chưa kiểm</Button>
-            <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Bỏ chọn</Button>
+        {canBulk && (selected.size > 0 || allFiltered) && (
+          <span className="ml-auto flex flex-wrap items-center gap-1.5 rounded-lg border border-[var(--primary)]/40 bg-[var(--primary)]/5 px-2 py-1 text-xs">
+            <b>{allFiltered ? `${total.toLocaleString('vi-VN')} dòng theo bộ lọc` : `${selected.size} dòng đã chọn`}</b>
+            <Button size="sm" onClick={() => setBulkOpen(true)}>Kiểm kê hàng loạt</Button>
+            {!allFiltered && total > selected.size && (
+              <Button size="sm" variant="outline" onClick={() => setAllFiltered(true)}>Chọn tất cả {total.toLocaleString('vi-VN')} theo lọc</Button>
+            )}
+            <Button size="sm" variant="ghost" onClick={() => setSelected(new Set(pendingIds))}>Chọn chưa kiểm trang này</Button>
+            <Button size="sm" variant="ghost" onClick={() => { setSelected(new Set()); setAllFiltered(false); }}>Bỏ chọn</Button>
           </span>
         )}
         <span className="ml-auto text-xs text-[var(--muted-foreground)]">{total.toLocaleString('vi-VN')} dòng</span>
@@ -147,7 +158,7 @@ export function InventoryResults({ id, detail: d }: { id: number; detail: Invent
               <thead>
                 <tr className="border-b bg-[var(--muted)]/50 text-left text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">
                   <th className="w-8 px-2 py-2">
-                    <input type="checkbox" className="accent-[var(--primary)]" checked={allSelected} onChange={(e) => setSelected(e.target.checked ? new Set(items.filter((i) => i.expected).map((i) => i.id)) : new Set())} aria-label="Chọn tất cả" />
+                    <input type="checkbox" className="accent-[var(--primary)]" checked={allSelected} onChange={(e) => { setAllFiltered(false); setSelected(e.target.checked ? new Set(items.filter((i) => i.expected).map((i) => i.id)) : new Set()); }} aria-label="Chọn tất cả" />
                   </th>
                   <th className="px-3 py-2 font-medium">Tài sản</th>
                   <th className="px-3 py-2 font-medium">Theo sổ sách</th>
@@ -173,14 +184,14 @@ export function InventoryResults({ id, detail: d }: { id: number; detail: Invent
                   const low = it.result === 'THIEU' || it.result === 'KHONG_RO';
                   const edit = canEditLine(it) && !it.resolutionTxId;
                   return (
-                    <tr key={it.id} className={cn('border-b last:border-0 align-top', low ? 'bg-red-50/60 dark:bg-red-950/20' : it.result === 'SAI_VI_TRI' || it.result === 'SAI_TINH_TRANG' ? 'bg-amber-50/50 dark:bg-amber-950/10' : it.result === 'THUA' ? 'bg-purple-50/50 dark:bg-purple-950/10' : 'hover:bg-[var(--muted)]/30')}>
+                    <tr key={it.id} className={cn('border-b last:border-0 align-top', selected.has(it.id) || allFiltered ? 'bg-[var(--primary)]/5' : low ? 'bg-red-50/60 dark:bg-red-950/20' : it.result === 'SAI_VI_TRI' || it.result === 'SAI_TINH_TRANG' ? 'bg-amber-50/50 dark:bg-amber-950/10' : it.result === 'THUA' ? 'bg-purple-50/50 dark:bg-purple-950/10' : 'hover:bg-[var(--muted)]/30')}>
                       <td className="px-2 py-2">
                         {it.expected && (
                           <input
                             type="checkbox"
                             className="accent-[var(--primary)]"
                             checked={selected.has(it.id)}
-                            onChange={(e) => setSelected((s) => { const t = new Set(s); e.target.checked ? t.add(it.id) : t.delete(it.id); return t; })}
+                            onChange={(e) => { setAllFiltered(false); setSelected((s) => { const t = new Set(s); e.target.checked ? t.add(it.id) : t.delete(it.id); return t; }); }}
                             aria-label="Chọn"
                           />
                         )}
@@ -279,6 +290,16 @@ export function InventoryResults({ id, detail: d }: { id: number; detail: Invent
         </Card>
       )}
 
+      {bulkOpen && (
+        <BulkCheckDialog
+          id={id}
+          selection={selectionBody}
+          label={allFiltered ? `${total.toLocaleString('vi-VN')} dòng theo bộ lọc hiện tại` : `${selected.size} dòng đã tích chọn`}
+          saving={bulk.isPending}
+          onClose={() => setBulkOpen(false)}
+          onConfirm={(body) => bulk.mutate({ ...selectionBody, ...body })}
+        />
+      )}
       <ItemEditDialog id={id} item={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void qc.invalidateQueries({ queryKey: ['asset-inventory-items', id] }); void qc.invalidateQueries({ queryKey: ['asset-inventory', id] }); }} />
     </div>
   );
@@ -364,6 +385,109 @@ function ItemEditDialog({ id, item, onClose, onSaved }: { id: number; item: Inve
         <div className="flex justify-end gap-2 border-t pt-3">
           <Button variant="outline" onClick={onClose}>Huỷ</Button>
           <Button disabled={saving} onClick={() => void save()}>Lưu</Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+interface BulkPreview { total: number; eligible: number; alreadyChecked: number; skippedAlreadyChecked: number; skippedResolved: number; departments: number; books: number; conditions: number }
+
+/** Hộp kiểm kê thủ công hàng loạt: một kết quả/tình trạng/vị trí áp cho mọi dòng đã chọn */
+function BulkCheckDialog({ id, selection, label, saving, onClose, onConfirm }: {
+  id: number;
+  selection: Record<string, unknown>;
+  label: string;
+  saving: boolean;
+  onClose: () => void;
+  onConfirm: (body: Record<string, unknown>) => void;
+}) {
+  const opts = useAssetOptions();
+  const locations = useAssetCatalog('locations');
+  const [form, setForm] = useState({ checkState: 'CO', actualDepartmentId: 'BOOK', actualLocationId: 'BOOK', actualCondition: '', checkedByName: '', note: '', overwriteChecked: false });
+  const preview = useQuery({
+    queryKey: ['asset-inventory-bulk-preview', id, JSON.stringify(selection), form.overwriteChecked],
+    queryFn: () => apiFetch<BulkPreview>(`/asset-inventories/${id}/items/bulk-preview`, { method: 'POST', body: { ...selection, overwriteChecked: form.overwriteChecked } }),
+  });
+  const p = preview.data;
+  const set = (k: string, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
+  const selCls = 'h-9 w-full rounded-lg border bg-transparent px-2 text-sm';
+
+  return (
+    <Dialog open onClose={onClose} title="Kiểm kê thủ công hàng loạt" description={`Áp cho ${label}. Kiểm kê từng dòng và quét mã vẫn giữ nguyên.`}>
+      <div className="space-y-3 px-4 py-3">
+        <Field label="Kết quả kiểm">
+          <div className="flex gap-2">
+            {(['CO', 'KHONG_THAY', 'CHUA_KIEM'] as const).map((k) => (
+              <button key={k} type="button" onClick={() => set('checkState', k)}
+                className={cn('flex-1 rounded-lg border px-3 py-2 text-sm font-medium transition-colors', form.checkState === k ? 'border-transparent text-white shadow-sm' : 'bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]')}
+                style={form.checkState === k ? { backgroundColor: CHECK_BUTTON[k].color } : {}}>
+                {CHECK_BUTTON[k].label}
+              </button>
+            ))}
+          </div>
+        </Field>
+        {form.checkState === 'CO' && (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Khoa/phòng thực tế">
+                <SearchableSelect className={selCls} value={form.actualDepartmentId} onChange={(e) => set('actualDepartmentId', e.target.value)}>
+                  <option value="BOOK">Giữ khoa sổ sách từng dòng</option>
+                  <option value="">Kho / chưa cấp phát</option>
+                  {(opts.data?.departments ?? []).map((dp) => <option key={dp.id} value={dp.id}>{dp.name}</option>)}
+                </SearchableSelect>
+              </Field>
+              <Field label="Vị trí thực tế">
+                <SearchableSelect className={selCls} value={form.actualLocationId} onChange={(e) => set('actualLocationId', e.target.value)}>
+                  <option value="BOOK">Giữ vị trí sổ sách từng dòng</option>
+                  <option value="">Không ghi vị trí</option>
+                  {(locations.data ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                </SearchableSelect>
+              </Field>
+            </div>
+            <Field label="Tình trạng thực tế">
+              <select className={selCls} value={form.actualCondition} onChange={(e) => set('actualCondition', e.target.value)}>
+                <option value="">Giữ tình trạng sổ sách từng dòng</option>
+                {Object.entries(ASSET_CONDITION).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </Field>
+          </>
+        )}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Người kiểm (để trống = tài khoản đang đăng nhập)">
+            <Input value={form.checkedByName} onChange={(e) => set('checkedByName', e.target.value)} placeholder="Họ tên người kiểm" />
+          </Field>
+          <Field label="Ghi chú chung (để trống = giữ ghi chú cũ)">
+            <Input value={form.note} onChange={(e) => set('note', e.target.value)} placeholder="VD: Kiểm tại phòng, đủ phụ kiện…" />
+          </Field>
+        </div>
+        <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs dark:border-amber-800 dark:bg-amber-950/30">
+          <input type="checkbox" className="mt-0.5 accent-[var(--primary)]" checked={form.overwriteChecked} onChange={(e) => set('overwriteChecked', e.target.checked)} />
+          <span><b>Ghi đè cả dòng đã kiểm trước đó.</b> Không tích thì chỉ ghi dòng chưa kiểm; dòng đã lập chứng từ xử lý luôn được bỏ qua.</span>
+        </label>
+        <div className="rounded-lg bg-[var(--muted)]/60 px-3 py-2 text-xs leading-relaxed">
+          {preview.isLoading ? 'Đang đếm số dòng…' : preview.isError ? <span className="text-red-600">{(preview.error as Error).message}</span> : p && (
+            <>
+              Sẽ ghi <b>{p.eligible.toLocaleString('vi-VN')}</b> / {p.total.toLocaleString('vi-VN')} dòng
+              {p.skippedAlreadyChecked > 0 && <> · bỏ qua <b>{p.skippedAlreadyChecked}</b> dòng đã kiểm</>}
+              {p.skippedResolved > 0 && <> · bỏ qua <b>{p.skippedResolved}</b> dòng đã lập chứng từ</>}
+              {(p.departments > 1 || p.books > 1) && <div className="mt-1 font-medium text-amber-700 dark:text-amber-400">⚠ Lựa chọn gồm {p.departments} khoa sổ sách{p.books > 1 ? ` và ${p.books} sổ quản lý` : ''} — kiểm tra lại trước khi xác nhận.</div>}
+              {form.checkState === 'CO' && form.actualDepartmentId !== 'BOOK' && p.departments > 1 && <div className="mt-1 font-medium text-amber-700 dark:text-amber-400">⚠ Mọi dòng sẽ ghi khoa thực tế chung, các khoa khác sổ sách sẽ thành “Sai vị trí”.</div>}
+            </>
+          )}
+        </div>
+        <div className="flex justify-end gap-2 border-t pt-3">
+          <Button variant="outline" onClick={onClose}>Huỷ</Button>
+          <Button disabled={saving || preview.isLoading || !p || p.eligible === 0}
+            onClick={() => onConfirm({
+              checkState: form.checkState,
+              ...(form.checkState === 'CO' ? { actualDepartmentId: form.actualDepartmentId, actualLocationId: form.actualLocationId, actualCondition: form.actualCondition } : {}),
+              ...(form.checkedByName.trim() ? { checkedByName: form.checkedByName.trim() } : {}),
+              ...(form.note.trim() ? { note: form.note.trim() } : {}),
+              overwriteChecked: form.overwriteChecked,
+            })}>
+            {saving ? 'Đang ghi…' : `Xác nhận kiểm kê ${p ? p.eligible.toLocaleString('vi-VN') : ''} dòng`}
+          </Button>
         </div>
       </div>
     </Dialog>

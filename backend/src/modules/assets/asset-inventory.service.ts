@@ -829,26 +829,103 @@ export class AssetInventoryService {
     return { id: itemId };
   }
 
-  /** Đánh dấu hàng loạt (vd: toàn bộ còn lại của khoa X là "không thấy") */
-  async bulkMark(id: number, body: { itemIds?: unknown; checkState?: string; departmentId?: number }, user: AccessContext) {
-    await this.loadFor(id, user, ['DANG_KIEM_KE', 'CHO_DUYET']);
-    if (!this.canManage(user)) throw new ForbiddenException('Cần quyền điều hành kiểm kê');
-    const st = String(body.checkState ?? '');
-    if (!['CO', 'KHONG_THAY', 'CHUA_KIEM'].includes(st)) throw new BadRequestException('Trạng thái kiểm không hợp lệ');
+  /** Chọn dòng cho kiểm kê hàng loạt: theo id đã tích, hoặc toàn bộ theo bộ lọc hiện tại */
+  private async bulkRows(id: number, body: Record<string, unknown>) {
+    const base = this.db.db
+      .select({ item: assetInventoryItems, bookId: assets.bookId, code: assets.code })
+      .from(assetInventoryItems)
+      .leftJoin(assets, eq(assets.id, assetInventoryItems.assetId));
+    if (body.selectAllFiltered) {
+      const f = (body.filter && typeof body.filter === 'object' ? body.filter : {}) as Record<string, unknown>;
+      const w: SQL[] = [eq(assetInventoryItems.inventoryId, id), eq(assetInventoryItems.expected, true)];
+      if (f.result) {
+        const list = String(f.result).split(',').filter(Boolean);
+        w.push(list.includes('PENDING') ? (or(eq(assetInventoryItems.result, ''), inArray(assetInventoryItems.result, list)) as SQL) : inArray(assetInventoryItems.result, list));
+      }
+      if (f.checkState) w.push(eq(assetInventoryItems.checkState, String(f.checkState)));
+      if (f.departmentId) w.push(Number(f.departmentId) === -1 ? isNull(assetInventoryItems.bookDepartmentId) : eq(assetInventoryItems.bookDepartmentId, Number(f.departmentId)));
+      const kw = String(f.q ?? '').trim();
+      if (kw) w.push(or(ilike(assets.code, `%${kw}%`), ilike(assetInventoryItems.scannedCode, `%${kw}%`), ilike(assets.serialNumber, `%${kw}%`), sql`${assets.searchText} like ${`%${normalizeVN(kw)}%`}`) as SQL);
+      return base.where(and(...w)).limit(20000);
+    }
     const ids = cleanIds(body.itemIds);
     if (!ids.length) throw new BadRequestException('Chưa chọn dòng nào');
-    const rows = await this.db.db.select().from(assetInventoryItems).where(and(eq(assetInventoryItems.inventoryId, id), inArray(assetInventoryItems.id, ids), eq(assetInventoryItems.expected, true)));
+    return base.where(and(eq(assetInventoryItems.inventoryId, id), inArray(assetInventoryItems.id, ids), eq(assetInventoryItems.expected, true)));
+  }
+
+  private bulkSummary(rows: { item: Item; bookId: number | null }[], overwrite: boolean) {
+    const already = rows.filter((r) => r.item.checkState !== 'CHUA_KIEM');
+    const resolved = rows.filter((r) => r.item.resolutionTxId);
+    const eligible = rows.filter((r) => !r.item.resolutionTxId && (overwrite || r.item.checkState === 'CHUA_KIEM'));
+    return {
+      total: rows.length,
+      eligible: eligible.length,
+      alreadyChecked: already.length,
+      skippedAlreadyChecked: overwrite ? 0 : already.filter((r) => !r.item.resolutionTxId).length,
+      skippedResolved: resolved.length,
+      departments: new Set(rows.map((r) => r.item.bookDepartmentId ?? 0)).size,
+      books: new Set(rows.map((r) => r.bookId ?? 0)).size,
+      conditions: new Set(rows.map((r) => r.item.bookCondition)).size,
+    };
+  }
+
+  /** Xem trước kiểm kê hàng loạt: số dòng sẽ ghi, dòng bỏ qua, cảnh báo khác khoa/sổ */
+  async bulkPreview(id: number, body: Record<string, unknown>, user: AccessContext) {
+    const inv = await this.loadFor(id, user, ['DANG_KIEM_KE', 'CHO_DUYET']);
+    if (inv.status === 'DANG_KIEM_KE' ? !this.canScan(user, inv) : !this.canManage(user)) throw new ForbiddenException('Bạn không kiểm kê hàng loạt được trong đợt này');
+    const rows = await this.bulkRows(id, body);
+    return this.bulkSummary(rows, body.overwriteChecked === true);
+  }
+
+  /**
+   * Kiểm kê thủ công hàng loạt: áp một kết quả/tình trạng/vị trí/ghi chú cho mọi dòng đã chọn
+   * trong một giao dịch. Mặc định không ghi đè dòng đã kiểm; dòng đã lập chứng từ xử lý luôn bỏ qua.
+   */
+  async bulkMark(id: number, body: Record<string, unknown>, user: AccessContext) {
+    const inv = await this.loadFor(id, user, ['DANG_KIEM_KE', 'CHO_DUYET']);
+    if (inv.status === 'DANG_KIEM_KE' ? !this.canScan(user, inv) : !this.canManage(user)) throw new ForbiddenException('Bạn không kiểm kê hàng loạt được trong đợt này');
+    const st = String(body.checkState ?? '');
+    if (!['CO', 'KHONG_THAY', 'CHUA_KIEM'].includes(st)) throw new BadRequestException('Trạng thái kiểm không hợp lệ');
+    const condition = String(body.actualCondition ?? '');
+    if (condition && !ASSET_CONDITION[condition]) throw new BadRequestException('Tình trạng không hợp lệ');
+    const overwrite = body.overwriteChecked === true;
+    const rows = await this.bulkRows(id, body);
+    if (!rows.length) throw new BadRequestException('Không có dòng nào khớp lựa chọn');
+    const summary = this.bulkSummary(rows, overwrite);
+    const eligible = rows.filter((r) => !r.item.resolutionTxId && (overwrite || r.item.checkState === 'CHUA_KIEM'));
+    const checkerName = String(body.checkedByName ?? '').trim().slice(0, 120) || user.fullName;
+    const note = 'note' in body ? String(body.note ?? '').slice(0, 500) : undefined;
+    const now = new Date();
     await this.db.db.transaction(async (tx) => {
-      for (const it of rows) {
+      const events: (typeof assetEvents.$inferInsert)[] = [];
+      for (const { item: it } of eligible) {
         const patch: Partial<Item> =
           st === 'CO'
-            ? { checkState: 'CO', actualDepartmentId: it.checkState === 'CO' ? it.actualDepartmentId : it.bookDepartmentId, actualLocationId: it.checkState === 'CO' ? it.actualLocationId : it.bookLocationId, actualCondition: it.checkState === 'CO' ? it.actualCondition : it.bookCondition, method: it.checkState === 'CO' ? it.method : 'MANUAL', checkedAt: new Date(), checkedBy: user.id, checkedByName: user.fullName }
-            : { checkState: st, actualDepartmentId: null, actualLocationId: null, actualCondition: '', method: st === 'KHONG_THAY' ? 'MANUAL' : '', checkedAt: st === 'CHUA_KIEM' ? null : new Date(), checkedBy: st === 'CHUA_KIEM' ? null : user.id, checkedByName: st === 'CHUA_KIEM' ? '' : user.fullName };
+            ? {
+                checkState: 'CO',
+                // 'BOOK' (mặc định) = giữ khoa/vị trí sổ sách từng dòng; số = khoa thực tế chung; null = Kho
+                actualDepartmentId: body.actualDepartmentId === undefined || body.actualDepartmentId === 'BOOK' ? it.bookDepartmentId : Number(body.actualDepartmentId) > 0 ? Number(body.actualDepartmentId) : null,
+                actualLocationId: body.actualLocationId === undefined || body.actualLocationId === 'BOOK' ? it.bookLocationId : Number(body.actualLocationId) > 0 ? Number(body.actualLocationId) : null,
+                actualCondition: condition || it.bookCondition,
+                method: 'MANUAL', checkedAt: now, checkedBy: user.id, checkedByName: checkerName,
+              }
+            : { checkState: st, actualDepartmentId: null, actualLocationId: null, actualCondition: '', method: st === 'KHONG_THAY' ? 'MANUAL' : '', checkedAt: st === 'CHUA_KIEM' ? null : now, checkedBy: st === 'CHUA_KIEM' ? null : user.id, checkedByName: st === 'CHUA_KIEM' ? '' : checkerName };
+        if (note !== undefined) patch.note = note;
         patch.result = inventoryResultOf({ ...it, ...patch });
         await tx.update(assetInventoryItems).set(patch).where(eq(assetInventoryItems.id, it.id));
+        if (it.assetId) {
+          events.push({
+            assetId: it.assetId, eventType: 'INVENTORY',
+            title: `Kiểm kê ${inv.code} (hàng loạt): ${INVENTORY_RESULT[patch.result]?.label ?? st}`,
+            detail: { inventoryId: id, bulk: true, checkState: st, result: patch.result, from: it.checkState, actualCondition: patch.actualCondition ?? '', note: patch.note ?? it.note, checkedByName: checkerName },
+            userId: user.id, userName: user.fullName,
+          });
+        }
       }
+      for (let i = 0; i < events.length; i += 1000) await tx.insert(assetEvents).values(events.slice(i, i + 1000));
     });
-    return { updated: rows.length };
+    this.ping('inventory.bulk', { id, code: inv.code, updated: eligible.length });
+    return { ...summary, updated: eligible.length };
   }
 
   /* ------------------------------------------------------------ Khoá số liệu / mở lại */
