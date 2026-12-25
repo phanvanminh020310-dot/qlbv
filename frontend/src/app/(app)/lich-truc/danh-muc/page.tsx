@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { CrudTable, type CrudField } from "@/components/shared/crud-table";
 import { PageHeader } from "@/components/shared/page-header";
+import { QueryError } from "@/components/ui/query-error";
 import { Tabs } from "@/components/ui/tabs";
 import { EmptyState } from "@/components/ui/card";
 import { apiFetch } from "@/lib/api";
@@ -95,6 +96,14 @@ export default function DanhMucTrucPage() {
         title="Danh mục lịch khám"
         description="Phòng khám, ca khám, vai trò khám và ngày nghỉ. Thay đổi ở đây áp dụng cho các kỳ lập sau; ca đã sinh không tự đổi."
       />
+      {departments.isError || jobTitles.isError ? (
+        <QueryError
+          error={departments.error ?? jobTitles.error}
+          onRetry={() => { void departments.refetch(); void jobTitles.refetch(); }}
+          what="danh sách khoa, chức danh"
+          className="mb-4"
+        />
+      ) : null}
       <Tabs
         value={tab}
         onChange={setTab}

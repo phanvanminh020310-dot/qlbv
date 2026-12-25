@@ -64,7 +64,7 @@ export function DrilldownDialog({
           <div className="mr-auto text-xs text-[var(--muted-foreground)]">
             {total ? `${formatNumber(total)} bản ghi · trang ${page}/${pages}` : 'Không có bản ghi khớp'}
           </div>
-          <button
+          <button aria-label="Trang trước" title="Trang trước"
             type="button"
             disabled={page <= 1}
             onClick={() => setOffset(Math.max(0, offset - DRILL_PAGE_SIZE))}
@@ -72,7 +72,7 @@ export function DrilldownDialog({
           >
             <ChevronLeft className="size-3.5" />
           </button>
-          <button
+          <button aria-label="Trang sau" title="Trang sau"
             type="button"
             disabled={page >= pages}
             onClick={() => setOffset(offset + DRILL_PAGE_SIZE)}

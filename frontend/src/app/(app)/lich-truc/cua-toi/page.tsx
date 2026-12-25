@@ -5,6 +5,7 @@ import { CalendarDays, Clock3, MapPin } from "lucide-react";
 import { useMemo } from "react";
 import { KpiTile, ShiftChip, SourceTag } from "@/components/duty/duty-shared";
 import { PageHeader } from "@/components/shared/page-header";
+import { QueryError } from "@/components/ui/query-error";
 import {
   Badge,
   Card,
@@ -65,6 +66,8 @@ export default function LichCuaToiPage() {
           <Skeleton className="h-72 w-full" />
         </div>
       ) : null}
+
+      {me.isError && !me.data ? <QueryError error={me.error} onRetry={() => void me.refetch()} retrying={me.isFetching} what="lịch của bạn" /> : null}
 
       {me.data ? (
         <div className="space-y-5">

@@ -44,6 +44,7 @@ interface Detail extends AssetRow {
   transactions: { id: number; code: string; type: string; typeLabel: string; txDate: string; status: string; reason: string; amount: number; itemNote: string }[];
   depreciation: { id: number; period: string; amount: number; accumulatedAfter: number; bookValueAfter: number; runId: number }[];
   schedule: { period: string; amount: number; accumulated: number; bookValue: number }[];
+  wearPolicy: { policyName: string; ruleName: string; lifeYears: number; rate: number; year: number; belowThreshold: boolean; thresholdCost: number; accumulated: number; bookValue: number; closed: boolean } | null;
   locked: boolean;
 }
 
@@ -437,6 +438,19 @@ export default function AssetDetailPage() {
                         <EmptyState title="Chưa có số liệu khấu hao" description={a.depreciationMethod === 'NONE' ? 'Tài sản không tính khấu hao.' : 'Chưa chốt kỳ nào và chưa đủ thông tin để dự báo.'} />
                       )}
                       <div className="grid gap-4 lg:grid-cols-2">
+                        {a.wearPolicy ? (
+                          <div className="rounded-md border bg-[var(--muted)]/40 px-3 py-2 text-sm md:col-span-2">
+                            {a.wearPolicy.belowThreshold ? (
+                              <>Nguyên giá dưới {money(a.wearPolicy.thresholdCost)} đ nên không tính hao mòn theo {a.wearPolicy.policyName}.</>
+                            ) : (
+                              <>
+                                Theo <b>{a.wearPolicy.policyName}</b>: {a.wearPolicy.ruleName}, {a.wearPolicy.lifeYears} năm ({a.wearPolicy.rate}%/năm).{' '}
+                                Tính đến hết {a.wearPolicy.year}: luỹ kế <b>{money(a.wearPolicy.accumulated)} đ</b>, còn lại <b>{money(a.wearPolicy.bookValue)} đ</b>
+                                {a.wearPolicy.closed ? '.' : ' (dự kiến, chưa chốt).'}
+                              </>
+                            )}
+                          </div>
+                        ) : null}
                         <div>
                           <div className="mb-1 text-xs font-semibold uppercase text-[var(--accent-foreground)]">Đã chốt</div>
                           <table className="w-full text-sm">
@@ -468,7 +482,7 @@ export default function AssetDetailPage() {
                           </table>
                         </div>
                         <div>
-                          <div className="mb-1 text-xs font-semibold uppercase text-[var(--muted-foreground)]">Dự kiến các năm tới</div>
+                          <div className="mb-1 text-xs font-semibold uppercase text-[var(--muted-foreground)]">Dự kiến các năm chưa chốt</div>
                           <table className="w-full text-sm">
                             <thead className="bg-[var(--muted)] text-left text-xs">
                               <tr>

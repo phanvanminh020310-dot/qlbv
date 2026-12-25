@@ -70,6 +70,8 @@ export const TABLE_COMMENTS: Record<string, string> = {
   'asset_events': 'Dòng thời gian sự kiện của tài sản (tạo, sửa, duyệt chứng từ, kiểm kê…)',
   'asset_depreciation_runs': 'Kỳ tính khấu hao/hao mòn (theo tháng/quý/năm, có chặn trùng kỳ)',
   'asset_depreciation_lines': 'Chi tiết khấu hao của từng tài sản trong một kỳ tính',
+  'asset_depreciation_policies': 'Quy định hao mòn theo thời kỳ (thông tư): năm áp dụng, ngưỡng nguyên giá, cách tính',
+  'asset_depreciation_rules': 'Nhóm tài sản trong một quy định hao mòn: số năm sử dụng, tỉ lệ, cách nhận loại tài sản',
   'asset_inventories': 'Đợt kiểm kê tài sản (phạm vi, thành phần, kiểm kê mù, kết luận)',
   'asset_inventory_items': 'Từng tài sản trong phạm vi đợt kiểm kê: sổ sách vs thực tế, cách xử lý chênh lệch',
   'asset_inventory_scans': 'Từng lượt quét mã khi kiểm kê (kể cả quét offline đồng bộ sau — idempotent)',

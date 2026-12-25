@@ -530,7 +530,7 @@ function ChecklistTab({ task }: { task: TaskDetail }) {
             <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={c.done} disabled={!can} onChange={(e) => toggle.mutate({ itemId: c.id, done: e.target.checked })} />
             <span className={cn('flex-1', c.done && 'text-[var(--muted-foreground)] line-through')}>{c.content}</span>
             {c.doneAt ? <span className="text-[11px] text-[var(--muted-foreground)]">{fmtShort(c.doneAt)}</span> : null}
-            {can ? <button type="button" className="opacity-0 group-hover:opacity-100" onClick={() => del.mutate(c.id)}><Trash2 className="size-3.5 text-red-600" /></button> : null}
+            {can ? <button aria-label="Xoá" title="Xoá" type="button" className="opacity-0 group-hover:opacity-100" onClick={() => del.mutate(c.id)}><Trash2 className="size-3.5 text-red-600" /></button> : null}
           </li>
         ))}
         {!task.checklist.length ? <li className="px-3 py-4 text-center text-sm text-[var(--muted-foreground)]">Chưa có mục kiểm tra</li> : null}
@@ -606,7 +606,7 @@ function WorklogTab({ task }: { task: TaskDetail }) {
             <span className="w-20 shrink-0 text-xs text-[var(--muted-foreground)]">{fmtDate(w.workDate)}</span>
             <b className="w-14 shrink-0">{w.hours} giờ</b>
             <span className="flex-1">{w.content}<span className="ml-2 text-xs text-[var(--muted-foreground)]">— {w.fullName}</span></span>
-            {w.mine || task.viewer.isManager ? <button type="button" className="opacity-0 group-hover:opacity-100" onClick={() => del.mutate(w.id)}><Trash2 className="size-3.5 text-red-600" /></button> : null}
+            {w.mine || task.viewer.isManager ? <button aria-label="Xoá" title="Xoá" type="button" className="opacity-0 group-hover:opacity-100" onClick={() => del.mutate(w.id)}><Trash2 className="size-3.5 text-red-600" /></button> : null}
           </li>
         ))}
         {logs.data && !logs.data.items.length ? <li className="px-3 py-4 text-center text-sm text-[var(--muted-foreground)]">Chưa ghi giờ công</li> : null}
@@ -690,7 +690,7 @@ function WatchersCard({ task }: { task: TaskDetail }) {
   const canEdit = task.viewer.isManager;
   return (
     <Card>
-      <CardHeader title={`Người theo dõi (${task.watchers.length})`} actions={canEdit && !edit ? <Button size="sm" variant="ghost" onClick={() => setEdit(true)}><Pencil /></Button> : null} />
+      <CardHeader title={`Người theo dõi (${task.watchers.length})`} actions={canEdit && !edit ? <Button aria-label="Sửa" title="Sửa" size="sm" variant="ghost" onClick={() => setEdit(true)}><Pencil /></Button> : null} />
       <CardBody className="text-sm">
         {edit ? (
           <div className="space-y-2">

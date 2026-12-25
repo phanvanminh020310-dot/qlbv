@@ -15,6 +15,8 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnApplicationBootstrap,
+  OnApplicationShutdown,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
@@ -44,6 +46,9 @@ import {
   pgdumpArtifactName,
   readManifestIfPresent,
   restoreStorageArchive,
+  assertFreeDiskSpace,
+  bundleSizeOnDisk,
+  describeRetention,
   rotateBackups,
   storageArchiveFileName,
   validateStorageArchive,
@@ -70,6 +75,7 @@ import { spawn } from 'child_process';
 import { preflightSchemaCompatibility, validateBackupForRestore } from './backup-validator';
 import { AuditService } from '../audit/audit.service';
 import { SchedulerService } from '../scheduler/scheduler.service';
+import { SystemAlertsService } from '../scheduler/system-alerts.service';
 import { SettingsService } from '../settings/settings.service';
 import type { AccessContext } from '../../common/types/access-context';
 
@@ -122,7 +128,7 @@ interface ColumnInfo {
 }
 
 @Injectable()
-export class BackupsService {
+export class BackupsService implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger(BackupsService.name);
   private restoring = false;
 
@@ -134,7 +140,52 @@ export class BackupsService {
     private readonly scheduler: SchedulerService,
     private readonly maintenance: MaintenanceService,
     private readonly settings: SettingsService,
+    private readonly alerts: SystemAlertsService,
   ) {}
+
+  private watchTimer?: NodeJS.Timeout;
+
+  /** Canh độc lập với lịch chạy: nếu chính bộ lập lịch bị hỏng thì vẫn có người được báo. */
+  onApplicationBootstrap(): void {
+    if (!config.queue.autoSchedule) return;
+    this.watchTimer = setInterval(() => void this.watch(), 3_600_000);
+    this.watchTimer.unref();
+  }
+
+  onApplicationShutdown(): void {
+    clearInterval(this.watchTimer);
+  }
+
+  async watch(): Promise<void> {
+    if (this.restoring || this.maintenance.current()) return;
+    try {
+      const job = await this.backupJob();
+      if (job && !job.active) return; // quản trị viên chủ động tắt sao lưu tự động
+      const { warnings } = await this.status();
+      if (!warnings.length) return;
+      await this.alerts.raise({
+        key: 'backup:watch',
+        title: 'Sao lưu cần được kiểm tra',
+        body: warnings.join(' '),
+        level: 'WARNING',
+        link: '/quan-tri/sao-luu',
+        permission: 'backup.view',
+      });
+    } catch (error) {
+      this.logger.warn(`Không kiểm tra được tình trạng sao lưu: ${(error as Error).message}`);
+    }
+  }
+
+  /** Phục hồi cần chỗ cho bản an toàn + tệp giải nén; kiểm tra khi dữ liệu còn nguyên. */
+  private assertRestoreSpace(fileName: string): void {
+    const size = Math.max(bundleSizeOnDisk(this.dir, fileName), 64 * 1024 ** 2);
+    try {
+      assertFreeDiskSpace(this.dir, size * 2, 'tạo bản an toàn trước phục hồi');
+      assertFreeDiskSpace(config.storage.dir, size * 2, 'giải nén kho tệp');
+    } catch (error) {
+      throw new ServiceUnavailableException((error as Error).message);
+    }
+  }
 
   private get dir(): string {
     return config.storage.backupsDir;
@@ -235,8 +286,8 @@ export class BackupsService {
     } catch {
       /* statfs không khả dụng */
     }
-    const [keepCount, exportRetentionDays, temporaryRetentionHours] = await Promise.all([
-      this.settings.backupKeepCount(),
+    const [policy, exportRetentionDays, temporaryRetentionHours] = await Promise.all([
+      this.settings.backupRetention(),
       this.settings.exportRetentionDays(),
       this.settings.backupTemporaryRetentionHours(),
     ]);
@@ -247,7 +298,12 @@ export class BackupsService {
       totalSize,
       diskFree,
       restoring: this.restoring,
-      retention: { keepCount, exportRetentionDays, temporaryRetentionHours },
+      retention: {
+        keepCount: policy.keepLast,
+        daily: policy.daily ?? 0,
+        weekly: policy.weekly ?? 0,
+        monthly: policy.monthly ?? 0,
+        exportRetentionDays, temporaryRetentionHours },
     };
   }
 
@@ -492,14 +548,15 @@ export class BackupsService {
 
   /** Chạy ngay chính sách retention đã cấu hình, không tạo thêm backup và không đụng uploads. */
   async cleanup(user: AccessContext) {
-    const [keep, temporaryHours] = await Promise.all([
-      this.settings.backupKeepCount(),
+    const [retention, temporaryHours] = await Promise.all([
+      this.settings.backupRetention(),
       this.settings.backupTemporaryRetentionHours(),
     ]);
-    const removed = rotateBackups(this.dir, keep);
+    const keep = retention.keepLast;
+    const removed = rotateBackups(this.dir, retention);
     const temporary = cleanupBackupTemporaryArtifacts(this.dir, temporaryHours * 3_600_000);
     const storageTemporary = cleanupStorageWriteTemporaryArtifacts(config.storage.dir, temporaryHours * 3_600_000);
-    const message = `Đã áp dụng chính sách lưu trữ: giữ ${keep} bộ backup mới nhất, xoá ${removed.length} bộ cũ và ${temporary.removed + storageTemporary.removed} tệp dở dang có marker QLBS.`;
+    const message = `Đã áp dụng chính sách lưu trữ: ${describeRetention(retention)}; xoá ${removed.length} bộ cũ và ${temporary.removed + storageTemporary.removed} tệp dở dang có marker QLBS.`;
     await this.audit.log({
       userId: user.id,
       username: user.username,
@@ -720,6 +777,7 @@ export class BackupsService {
 
       // 2) Bật bảo trì: yêu cầu mới của người khác nhận 503 "đang phục hồi" thay vì treo/ghi mất.
       //    Chờ các thao tác ghi đang xử lý dở hoàn tất (tối đa 10 giây).
+      this.assertRestoreSpace(path.basename(full));
       await this.maintenance.start(
         'restore',
         'Hệ thống đang phục hồi dữ liệu từ bản sao lưu — thao tác tạm dừng trong ít phút. Trang sẽ tự tải lại khi xong.',
@@ -812,8 +870,7 @@ export class BackupsService {
       await this.afterRestore();
 
       // Xoay vòng theo cấu hình chung; không bao giờ xoá bản an toàn vừa tạo.
-      const keep = await this.settings.backupKeepCount();
-      rotateBackups(this.dir, keep, [safetyName]);
+      rotateBackups(this.dir, await this.settings.backupRetention(), [safetyName]);
 
       const durationMs = Date.now() - started;
       const message = `Đã phục hồi ${summary.tables} bảng · ${summary.rows.toLocaleString('vi-VN')} dòng${storageRestored ? ' · toàn bộ tệp lưu trữ đi kèm' : ' · ảnh khuôn mặt từ CSDL'} từ ${path.basename(full)} (${(durationMs / 1000).toFixed(1)}s). Bản an toàn trước phục hồi: ${safetyName}`;
@@ -929,6 +986,7 @@ export class BackupsService {
         );
       }
 
+      this.assertRestoreSpace(path.basename(full));
       await this.maintenance.start(
         'restore',
         'Hệ thống đang phục hồi dữ liệu từ bản sao lưu — thao tác tạm dừng trong ít phút. Trang sẽ tự tải lại khi xong.',
@@ -1019,8 +1077,7 @@ export class BackupsService {
       }
 
       await this.afterRestore();
-      const keep = await this.settings.backupKeepCount();
-      rotateBackups(this.dir, keep, [safetyName]);
+      rotateBackups(this.dir, await this.settings.backupRetention(), [safetyName]);
 
       const counts = manifest.database.counts ?? {};
       const tables = Object.values(counts).filter((n) => n > 0).length;

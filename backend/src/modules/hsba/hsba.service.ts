@@ -733,6 +733,14 @@ export class HsbaService {
     return this.list(query, user);
   }
 
+  /** Số phiếu đang chờ chính người dùng xử lý — cùng điều kiện với danh sách `myTurn`. */
+  async countMyTurn(user: AccessContext): Promise<number> {
+    const where = await this.listWhere({ myTurn: true } as RequestQueryDto, user);
+    if (!where) return 0;
+    const [row] = await this.db.db.select({ total: sql<number>`count(*)::int` }).from(hsbaRequests).where(and(...where));
+    return row?.total ?? 0;
+  }
+
   /**
    * Các phiếu ĐANG MỞ (chưa hoàn tất, chưa huỷ) trùng mã KCB hoặc mã thẻ BHYT —
    * dùng cho cảnh báo trùng lúc tạo phiếu và ô tra cứu trùng trên giao diện.

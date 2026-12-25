@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { AssetSubnav, BookTabs, DueBadge, Pill } from '@/components/assets/asset-ui';
 import { PageHeader } from '@/components/shared/page-header';
+import { QueryError } from '@/components/ui/query-error';
 import { Button } from '@/components/ui/button';
 import { Card, Skeleton } from '@/components/ui/card';
 import { apiFetch } from '@/lib/api';
@@ -152,7 +153,9 @@ export default function MaintenancePage() {
         </label>
       </div>
 
-      {q.isLoading || !d ? (
+      {q.isError && !d ? (
+        <QueryError error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} what="lịch bảo trì" />
+      ) : q.isLoading || !d ? (
         <Skeleton className="h-[520px]" />
       ) : (
         <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
@@ -160,11 +163,11 @@ export default function MaintenancePage() {
             {/* Điều hướng tháng */}
             <div className="flex items-center justify-between border-b px-4 py-2">
               <div className="flex items-center gap-1">
-                <Button variant="ghost" size="sm" onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() - 1, 1))}>
+                <Button aria-label="Tháng trước" title="Tháng trước" variant="ghost" size="sm" onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() - 1, 1))}>
                   <ChevronLeft className="size-4" />
                 </Button>
                 <Button variant="ghost" size="sm" onClick={() => setCursor(monthStart(new Date()))}>Hôm nay</Button>
-                <Button variant="ghost" size="sm" onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() + 1, 1))}>
+                <Button aria-label="Tháng sau" title="Tháng sau" variant="ghost" size="sm" onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() + 1, 1))}>
                   <ChevronRight className="size-4" />
                 </Button>
               </div>

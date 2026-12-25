@@ -71,7 +71,7 @@ export default function ProjectDetailPage() {
               <>
                 <Button variant="outline" onClick={() => setEditing(true)}><Pencil /> Sửa</Button>
                 <Button variant="ghost" onClick={() => archive.mutate(!p.archived)} loading={archive.isPending}>{p.archived ? <><ArchiveRestore /> Khôi phục</> : <><Archive /> Lưu trữ</>}</Button>
-                <Button variant="ghost" className="text-red-600" onClick={() => setConfirmDelete(true)}><Trash2 /></Button>
+                <Button aria-label="Xoá" title="Xoá" variant="ghost" className="text-red-600" onClick={() => setConfirmDelete(true)}><Trash2 /></Button>
               </>
             ) : null}
           </>

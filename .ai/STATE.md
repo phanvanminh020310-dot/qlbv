@@ -11,6 +11,11 @@
 
 ## 0. TRẠNG THÁI MỚI NHẤT (cập nhật 25/12/2026 — đọc mục này trước)
 
+- **Nâng cấp tổng thể (25/12/2026, nhánh `nang-cap-giao-dien-toi-uu`, CHƯA merge `main`, chưa deploy; migration `0075`, `0076` chỉ thêm):**
+  - *Hao mòn theo quy định có ngày hiệu lực:* `depreciation-policy.ts` (hàm thuần) + bảng `asset_depreciation_policies/rules`. Mỗi năm lấy quy định có `effective_year` gần nhất, quy định riêng của sổ ưu tiên hơn quy định chung. Nạp sẵn "Trước năm 2026" (theo hồ sơ) và "TT 141/2025/TT-BTC" (từ 2026, ngưỡng 10 triệu, Phụ lục I). Thông tư mới = "Tạo bản mới" ở trang Khấu hao; quy định đã dùng chốt sổ thì khoá. Loại tài sản → nhóm: gán tay > loại cha > từ khoá tên > mặc định. Chốt lần đầu truy tính các năm trước (`catch_up_amount`), huỷ kỳ trả đủ. Một kỳ chốt được nhiều lần cho tài sản chưa tính (vd sổ Dược nhập sau).
+  - *Kiểm kê:* `asset-inventory-sync.ts` là nơi DUY NHẤT đồng bộ danh mục → đợt đang chạy, so lệch rồi vá (gọi trong giao dịch của sửa/xoá/thêm/chứng từ/nghiệm thu/bàn giao, khi mở đợt và trước khi khoá sổ). Đường ghi `assets` mới phải gọi `syncRunningInventories`. Dòng `DA_XOA`/`NGOAI_PHAM_VI` không tính vào số liệu: mọi truy vấn đếm phải kèm `activeItem()`. Mẫu in không đổi.
+  - *Tài sản:* người lập không tự duyệt chứng từ; vai trò mới `KE_TOAN_TAI_SAN`. *Sao lưu:* giữ theo ngày/tuần/tháng, cảnh báo. *Trang chủ:* "Việc cần xử lý của tôi", số liệu theo quyền. *Giao diện:* màu đủ tương phản, `QueryError`, trang lỗi/404. *Hiệu năng:* chỉ mục `0075`. *Thư viện:* `npm audit` sạch.
+
 - **Đồng bộ có kiểm soát danh sách tài sản ↔ đợt kiểm kê đang chạy (25/12/2026, migration `0074`):** chỉ đợt `DANG_KIEM_KE` (chờ duyệt/hoàn tất/huỷ không đồng bộ). Thêm mới tài sản thuộc phạm vi đợt → tự vào đợt chưa kiểm, dấu `BO_SUNG` "Bổ sung trong đợt", vào tiến độ + bản in; ngoài phạm vi không vào. Sửa hồ sơ → dòng kiểm kê cập nhật theo hồ sơ hiện tại (khoa/vị trí/tình trạng/nguyên giá, tính lại kết quả), ảnh chụp chốt sổ + lịch sử sửa giữ trong `snapshot` để đối chiếu; sửa đưa tài sản vào phạm vi cũng bổ sung vào đợt. Xoá tài sản đang trong đợt → máy chủ chặn cảnh báo nêu mã đợt, giao diện xác nhận lần hai (`?confirmInventory=1`) mới xoá; dòng đánh dấu `DA_XOA` "Hồ sơ đã xoá trong đợt", giữ mã gốc, không biến mất. Bản in tổng hợp thêm phụ lục từng chiếc Thừa/ngoài sổ + bổ sung + đã xoá trong đợt; in theo khoa và tiến độ khoa tính dòng Thừa theo khoa thực tế. Test mới `asset-inventory-sync.test.ts` + bulk/summary 12/12, typecheck/build hai phía đạt. Chỉ deploy dexx chờ duyệt, chưa đụng VPS qlbv.
 
 - **Hoàn nguyên bản sửa HN2 cạnh T (25/12/2026):** chủ dự án xác định tình huống Nguyễn Thị Thúy 13–14/12/2026 là người dùng nhập sai, không phải phần mềm sai — ngày 14 đã nhập NB thì ngày 13 nhập T là đúng, muốn thêm HN2/ký hiệu khác vào ngày 13 phải bỏ NB ngày 14 trước. Đã hoàn nguyên đúng thay đổi `1ba67ad` (kiểm tra nghỉ bù khi lưu trở lại hành vi cũ), giữ nguyên kiểm kê hàng loạt + bố cục kiểm kê/in theo khoa; test khóa quy tắc cũ: T hôm trước + NB2 hôm sau thì thêm HN2 cạnh T bị chặn, bỏ NB2 trước mới thêm được. Chỉ deploy dexx, VPS qlbv chưa từng nhận bản HN2.
@@ -208,6 +213,7 @@
 | 70 | **Phân hệ BHYT**: phiên làm việc + nhập Excel cảnh báo (sheet/ánh xạ/xem trước/cấu hình mặc định, đọc file HIS tiền tố `x:`), ca lỗi gán bác sĩ BHYT-BS (chỉ thấy ca của mình), máy trạng thái Đang xử lý → Đã xác nhận lỗi → Chờ đối chiếu → Đã kết thúc ca + hoàn lùi, chip mã bệnh ICD10 tra lô, thông báo, migration `0069` chỉ thêm bảng/quyền/vai trò BHYT + BHYT_BS | (commit này) |
 
 | 71 | **Sửa 5 điểm lệch quyền còn lại + tích ô/cột Quyền theo tài khoản (nguyên nhân gốc: bảng dựng từ `permissions` thay vì `allPermissions`) + ngoại lệ phạm vi theo tài khoản migration `0072` (lý do/thời hạn/audit, API ép phạm vi hiệu lực trung tâm) + accordion phân hệ tab Vai trò/thêm vai trò + responsive mobile Vai trò/Quyền theo tài khoản/người dùng** | (commit này) |
+| 72 | **Nâng cấp tổng thể + tài sản chuyên sâu**: hao mòn theo quy định đổi được, đồng bộ kiểm kê tự vá, chốt bổ sung theo sổ, sao lưu, trang chủ theo quyền, giao diện, chỉ mục (migration `0075`, `0076`) | nhánh `nang-cap-giao-dien-toi-uu` |
 
 ## 5. Kiến trúc tham chiếu nhanh (bản in · lịch trực)
 
@@ -258,6 +264,8 @@
 | 52 | **Bộ sao lưu gọn v3 `.qlbsbak.tar.zst`**: bỏ JSON.gz sinh song song của v2, chỉ pg_dump zstd-9 + tệp tar.zst-9 + manifest v3; bộ cũ v1/v2/`.bundle.tar.gz` vẫn phục hồi/tải lên; trang Sao lưu hiện dung lượng từng thành phần; test sao lưu 24/24, backend 340 đạt/9 bỏ qua, typecheck/build hai phía đạt; chỉ deploy dexx | (commit này) |
 
 ## 6. Việc đang mở / đề xuất
+
+- **Trước khi chốt hao mòn 2026 trên máy thật:** kế toán đối chiếu TT 141/2025 bản gốc (năm đầu tính cả năm hay theo tháng, thiết bị mạng/y tế đang xếp nhóm 5 năm), luỹ kế các năm trước, tài sản chưa có nguyên giá; đơn vị quân đội xem thêm TT 72/2024/TT-BQP cho trang bị chuyên dùng (có thể tạo quy định riêng cho sổ Dược). Chọn khoa chủ quản và thành viên cho từng sổ.
 
 - **Phân quyền 23/12/2026 tối:** đã sửa lệch quyền + ngoại lệ phạm vi + accordion + mobile, chỉ deploy dexx chờ chủ dự án duyệt mới cập nhật VPS qlbv. Ngoại lệ phạm vi không thay quyền toàn viện riêng từng phân hệ (`asset.view-all`, `report.view.all-departments` vẫn cần riêng); cache ngữ cảnh quyền tối đa ~5 phút nên ngoại lệ hết hạn có thể còn hiệu lực trong cache chừng đó.
 

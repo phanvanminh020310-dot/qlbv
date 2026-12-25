@@ -338,8 +338,35 @@ export class AssetDepreciationController {
 
   @Get('preview')
   @RequirePermissions('asset.depreciation.view')
-  preview(@Query('period') period: string) {
-    return this.service.preview(String(period ?? ''));
+  preview(@Query('period') period: string, @Query('bookId') bookId?: string) {
+    return this.service.preview(String(period ?? ''), Number(bookId) || null);
+  }
+
+  @Get('policies')
+  @RequirePermissions('asset.depreciation.view')
+  policies() {
+    return this.service.policies();
+  }
+
+  @Post('policies')
+  @RequirePermissions('asset.depreciation.run')
+  @Audit({ module: 'ASSET', action: 'CREATE', entity: 'asset_depreciation_policy', description: 'Thêm quy định hao mòn' })
+  createPolicy(@Body() body: Record<string, unknown>) {
+    return this.service.savePolicy(null, body ?? {});
+  }
+
+  @Put('policies/:id')
+  @RequirePermissions('asset.depreciation.run')
+  @Audit({ module: 'ASSET', action: 'UPDATE', entity: 'asset_depreciation_policy', description: 'Sửa quy định hao mòn' })
+  updatePolicy(@Param('id', ParseIntPipe) id: number, @Body() body: Record<string, unknown>) {
+    return this.service.savePolicy(id, body ?? {});
+  }
+
+  @Delete('policies/:id')
+  @RequirePermissions('asset.depreciation.run')
+  @Audit({ module: 'ASSET', action: 'DELETE', entity: 'asset_depreciation_policy', description: 'Xoá quy định hao mòn' })
+  removePolicy(@Param('id', ParseIntPipe) id: number) {
+    return this.service.removePolicy(id);
   }
 
   @Get('runs')
@@ -365,8 +392,8 @@ export class AssetDepreciationController {
   @Post('runs')
   @RequirePermissions('asset.depreciation.run')
   @Audit({ module: 'ASSET', action: 'RUN', entity: 'asset_depreciation', description: 'Chốt kỳ khấu hao / hao mòn' })
-  create(@Body() body: { period: string; note?: string }, @CurrentUser() user: AccessContext) {
-    return this.service.run(String(body?.period ?? ''), String(body?.note ?? ''), user);
+  create(@Body() body: { period: string; note?: string; bookId?: number | null }, @CurrentUser() user: AccessContext) {
+    return this.service.run(String(body?.period ?? ''), String(body?.note ?? ''), user, Number(body?.bookId) || null);
   }
 
   @Post('runs/:id/cancel')

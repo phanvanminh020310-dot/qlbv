@@ -52,10 +52,10 @@ export function Badge({
   const tones: Record<string, string> = {
     default: 'border bg-[var(--muted)] text-[var(--muted-foreground)]',
     muted: 'border bg-[var(--muted)] text-[var(--text-muted)]',
-    success: 'border border-[rgb(47_179_68/0.2)] bg-[rgb(47_179_68/0.06)] text-[#2fb344] dark:bg-[rgb(47_179_68/0.16)]',
-    warning: 'border border-[rgb(245_159_0/0.2)] bg-[rgb(245_159_0/0.06)] text-[#b45309] dark:bg-[rgb(245_159_0/0.16)]',
-    danger: 'border border-[rgb(214_57_57/0.2)] bg-[rgb(214_57_57/0.06)] text-[#d63939] dark:bg-[rgb(214_57_57/0.16)]',
-    info: 'border border-[rgb(6_111_209/0.2)] bg-[rgb(6_111_209/0.06)] text-[#066fd1] dark:bg-[rgb(6_111_209/0.18)] dark:text-[#4299e1]',
+    success: 'border border-[rgb(47_179_68/0.2)] bg-[rgb(47_179_68/0.06)] text-[#1a7f37] dark:bg-[rgb(47_179_68/0.16)] dark:text-[#6fd384]',
+    warning: 'border border-[rgb(245_159_0/0.2)] bg-[rgb(245_159_0/0.06)] text-[#9a4a06] dark:bg-[rgb(245_159_0/0.16)] dark:text-[#f8ba47]',
+    danger: 'border border-[rgb(214_57_57/0.2)] bg-[rgb(214_57_57/0.06)] text-[#c02f2f] dark:bg-[rgb(214_57_57/0.16)] dark:text-[#ef8f8f]',
+    info: 'border border-[rgb(6_111_209/0.2)] bg-[rgb(6_111_209/0.06)] text-[#0562b8] dark:bg-[rgb(6_111_209/0.18)] dark:text-[#77b6e9]',
     brand: 'border border-[rgb(26_187_156/0.2)] bg-[var(--primary-lt)] text-[var(--accent-foreground)]',
   };
   return (

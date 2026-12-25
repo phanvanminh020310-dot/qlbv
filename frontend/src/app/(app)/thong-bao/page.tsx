@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/page-header';
+import { QueryError } from '@/components/ui/query-error';
 import { Button } from '@/components/ui/button';
 import { Badge, Card, Skeleton } from '@/components/ui/card';
 import {
@@ -100,10 +101,12 @@ export default function NotificationsPage() {
   if (read !== 'all') params.set('read', read);
   if (moduleFilter) params.set('module', moduleFilter);
 
-  const { data, isLoading, isFetching } = useQuery({
+  const center = useQuery({
     queryKey: ['notifications', 'center', read, moduleFilter, page],
     queryFn: () => apiFetch<NotificationPage>(`/notifications?${params.toString()}`),
   });
+
+  const { data, isLoading, isFetching } = center;
 
   const { data: moduleRows } = useQuery({
     queryKey: ['notifications', 'modules'],
@@ -247,6 +250,8 @@ export default function NotificationsPage() {
               <Skeleton key={i} className="h-14 w-full" />
             ))}
           </div>
+        ) : center.isError && !data ? (
+          <QueryError error={center.error} onRetry={() => void center.refetch()} retrying={center.isFetching} what="thông báo" className="m-4" />
         ) : (data?.items.length ?? 0) === 0 ? (
           <div className="flex flex-col items-center gap-2 p-10 text-center text-sm text-[var(--muted-foreground)]">
             <BellOff className="size-8" />
@@ -314,10 +319,10 @@ export default function NotificationsPage() {
             Trang {data.page}/{data.totalPages} · {data.total} thông báo
             {isFetching ? ' (đang tải…)' : ''}
           </span>
-          <Button variant="outline" size="icon" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+          <Button aria-label="Trang trước" title="Trang trước" variant="outline" size="icon" disabled={page <= 1} onClick={() => setPage(page - 1)}>
             <ChevronLeft />
           </Button>
-          <Button variant="outline" size="icon" disabled={page >= data.totalPages} onClick={() => setPage(page + 1)}>
+          <Button aria-label="Trang sau" title="Trang sau" variant="outline" size="icon" disabled={page >= data.totalPages} onClick={() => setPage(page + 1)}>
             <ChevronRight />
           </Button>
         </div>

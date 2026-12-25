@@ -349,7 +349,7 @@ export function AssetFormDialog({
         <F label="Thời gian sử dụng (tháng)" hint={f.usefulLifeMonths ? `${Math.round((Number(f.usefulLifeMonths) / 12) * 10) / 10} năm` : undefined}>
           <Input type="number" min={1} value={v('usefulLifeMonths')} onChange={(e) => set('usefulLifeMonths', e.target.value)} />
         </F>
-        <F label="Tỉ lệ hao mòn (%/năm)" hint="Theo năm (TT23): mức năm = nguyên giá × tỉ lệ">
+        <F label="Tỉ lệ hao mòn (%/năm)" hint="Chỉ dùng khi quy định đặt là theo hồ sơ; còn lại lấy tỉ lệ ở trang Hao mòn">
           <Input type="number" min={0} max={100} step="0.01" value={v('annualRate')} onChange={(e) => set('annualRate', e.target.value)} />
         </F>
         <F label="Giá trị thu hồi ước tính (đ)" hint="Chỉ áp dụng khấu hao theo tháng">

@@ -61,7 +61,7 @@ function MultiDepartmentPicker({ items, value, onChange }: { items: Array<{ id: 
 
 /** Bảng chỉ luôn làm việc với một khoa để tránh sửa nhầm dữ liệu giữa các khoa. */
 function DepartmentPicker({ items, value, onChange }: { items: Array<{ id: number; name: string; code: string; shortName: string }>; value?: number; onChange: (id: number) => void }) {
-  return <label className="flex h-9 min-w-52 items-center gap-2 rounded-lg border bg-white px-3 text-sm font-medium shadow-sm"><span className="sr-only">Khoa/phòng đang chấm công</span><select aria-label="Khoa/phòng đang chấm công" value={value ?? ''} onChange={(event) => onChange(Number(event.target.value))} className="min-w-0 flex-1 bg-transparent outline-none">{items.map((department) => <option key={department.id} value={department.id}>{department.shortName || department.name}{department.code ? ` (${department.code})` : ''}</option>)}</select></label>;
+  return <label className="flex h-9 min-w-52 items-center gap-2 rounded-lg border bg-[var(--card)] px-3 text-sm font-medium shadow-sm"><span className="sr-only">Khoa/phòng đang chấm công</span><select aria-label="Khoa/phòng đang chấm công" value={value ?? ''} onChange={(event) => onChange(Number(event.target.value))} className="min-w-0 flex-1 bg-transparent outline-none">{items.map((department) => <option key={department.id} value={department.id}>{department.shortName || department.name}{department.code ? ` (${department.code})` : ''}</option>)}</select></label>;
 }
 
 /** Nút chọn nhiều ký hiệu: danh sách tick mở trong Dialog nên không bị cắt bởi vùng cuộn của bảng. */
@@ -274,7 +274,7 @@ export default function ChamCongTrucPage() {
 
   return <>
     <PageHeader title="Bảng chấm công trực và chấm công khác" description={`Nhập ký hiệu theo ngày cho ${data.department.name}; tổng ký hiệu, công thức và số liệu tự nhập được tách thành các phần độc lập.`} actions={<div className="flex w-full flex-wrap gap-2 sm:w-auto">
-      <div className="flex items-center rounded-lg border bg-white shadow-sm"><Button variant="ghost" size="sm" aria-label="Tháng trước" onClick={() => setMonth(previousMonth(month, -1))}><ChevronLeft className="h-4 w-4" /></Button><VietnameseMonthPicker value={month} onChange={setMonth} /><Button variant="ghost" size="sm" aria-label="Tháng sau" onClick={() => setMonth(previousMonth(month, 1))}><ChevronRight className="h-4 w-4" /></Button></div>
+      <div className="flex items-center rounded-lg border bg-[var(--card)] shadow-sm"><Button variant="ghost" size="sm" aria-label="Tháng trước" onClick={() => setMonth(previousMonth(month, -1))}><ChevronLeft className="h-4 w-4" /></Button><VietnameseMonthPicker value={month} onChange={setMonth} /><Button variant="ghost" size="sm" aria-label="Tháng sau" onClick={() => setMonth(previousMonth(month, 1))}><ChevronRight className="h-4 w-4" /></Button></div>
       {departmentScope.data?.canSelect && <DepartmentPicker items={departmentScope.data.items} value={selectedDepartmentId} onChange={(id) => { setSelectedDepartmentUserId(userId); setSelectedDepartmentId(id); }} />}
       {canExport && <><Button variant="outline" size="sm" onClick={() => openExport('xlsx')}><FileSpreadsheet className="h-4 w-4" /> <span className="hidden sm:inline">Excel</span></Button></>}
       {canCatalog && <Link href="/cham-cong-truc/danh-muc"><Button variant="outline" size="sm"><Settings2 className="h-4 w-4" /> <span className="hidden sm:inline">Khai báo bảng</span></Button></Link>}

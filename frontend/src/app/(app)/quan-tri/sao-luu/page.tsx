@@ -60,7 +60,17 @@ interface BackupList {
   totalSize: number;
   diskFree: number | null;
   restoring: boolean;
-  retention: { keepCount: number; exportRetentionDays: number; temporaryRetentionHours: number };
+  retention: { keepCount: number; daily?: number; weekly?: number; monthly?: number; exportRetentionDays: number; temporaryRetentionHours: number };
+}
+
+/** Diễn giải chính sách giữ bản sao lưu bằng lời. */
+function retentionText(r?: BackupList['retention']) {
+  const tiers = [
+    r?.daily ? `${r.daily} ngày` : '',
+    r?.weekly ? `${r.weekly} tuần` : '',
+    r?.monthly ? `${r.monthly} tháng` : '',
+  ].filter(Boolean);
+  return `${r?.keepCount ?? 3} bộ mới nhất${tiers.length ? `, cộng mỗi kỳ một bản trong ${tiers.join(' / ')} gần đây` : ''}`;
 }
 
 interface BackupDetail {
@@ -430,7 +440,7 @@ export default function BackupsPage() {
 ). Nếu máy chủ hỏng ổ đĩa, các bản này cũng mất — mở chi tiết một bộ đầy đủ, chọn <b>Tải bộ đầy đủ</b> và cất ở nơi khác. Tệp đó có thể tải lên lại để phục hồi cả CSDL lẫn tệp lưu trữ.
           </div>
           <div className="text-xs opacity-80">
-            Bộ mới là <b>bộ gọn .qlbsbak.tar.zst</b>: chỉ gồm CSDL pg_dump nén zstd + tệp lưu trữ nén zstd (HSBA, phông, ảnh khuôn mặt) + manifest — không còn sinh JSON trùng như bộ song song cũ, nên nhẹ hơn khoảng một phần ba. Bộ cũ .json.gz/.bundle.tar.gz vẫn phục hồi và tải lên được. Hệ thống chạy lúc 23:30 hằng ngày, đang giữ {data?.retention?.keepCount ?? 3} bộ mới nhất; chỉnh tại <i>Cấu hình hệ thống → Sao lưu & lưu trữ</i>.
+            Bộ mới là <b>bộ gọn .qlbsbak.tar.zst</b>: chỉ gồm CSDL pg_dump nén zstd + tệp lưu trữ nén zstd (HSBA, phông, ảnh khuôn mặt) + manifest — không còn sinh JSON trùng như bộ song song cũ, nên nhẹ hơn khoảng một phần ba. Bộ cũ .json.gz/.bundle.tar.gz vẫn phục hồi và tải lên được. Hệ thống chạy lúc 23:30 hằng ngày, đang giữ {retentionText(data?.retention)}; chỉnh tại <i>Cấu hình hệ thống → Sao lưu & lưu trữ</i>.
           </div>
         </div>
       </div>
@@ -635,7 +645,7 @@ export default function BackupsPage() {
       <ConfirmDialog
         open={confirmCleanup}
         title="Dọn theo chính sách lưu trữ"
-        message={`Chỉ giữ ${data?.retention?.keepCount ?? 3} bộ backup mới nhất và xoá tệp QLBS ghi dở dang đã quá ${data?.retention?.temporaryRetentionHours ?? 24} giờ. Tệp HSBA, ảnh khuôn mặt, phông, uploads hoàn chỉnh và dữ liệu CSDL không bị xoá.`}
+        message={`Giữ ${retentionText(data?.retention)}. Xoá các bộ cũ còn lại và tệp QLBS ghi dở dang đã quá ${data?.retention?.temporaryRetentionHours ?? 24} giờ. Tệp HSBA, ảnh khuôn mặt, phông, uploads hoàn chỉnh và dữ liệu CSDL không bị xoá.`}
         confirmText="Dọn an toàn"
         loading={cleanup.isPending}
         onConfirm={() => cleanup.mutate()}

@@ -197,7 +197,7 @@ export default function AssetScanPage() {
           <div className="flex items-center justify-between border-b px-4 py-2">
             <div className="text-sm font-semibold">Lịch sử quét ({hits.length})</div>
             {hits.length ? (
-              <Button size="sm" variant="ghost" onClick={() => setHits([])}>
+              <Button aria-label="Xoá kết quả tra cứu" title="Xoá kết quả tra cứu" size="sm" variant="ghost" onClick={() => setHits([])}>
                 <Trash2 className="size-4" />
               </Button>
             ) : null}

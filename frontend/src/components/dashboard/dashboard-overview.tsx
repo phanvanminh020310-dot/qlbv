@@ -18,29 +18,28 @@ import {
   FileSpreadsheet,
   HeartPulse,
   LayoutDashboard,
-  RefreshCw,
   ShieldCheck,
   Users,
 } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import { Badge, Card, CardBody, Skeleton } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { QueryError } from '@/components/ui/query-error';
 import { useAuth } from '@/lib/auth';
 import { apiFetch } from '@/lib/api';
 import { RealtimeDot, useRealtimeInvalidate } from '@/lib/realtime';
 import { cn, formatDateTime, formatNumber } from '@/lib/utils';
 
+const HsbaTrendChart = dynamic(() => import('./hsba-trend-chart'), { ssr: false, loading: () => <Skeleton className="h-full" /> });
+
+type MyWork = {
+  total: number;
+  items: Array<{ key: string; module: string; label: string; count: number; href: string; urgency: 'urgent' | 'today' | 'normal' }>;
+};
+
 type DashboardSummary = {
+  access?: { users: boolean; jobs: boolean; audit: boolean };
   scope: { dataScope: 'OWN' | 'DEPT' | 'ALL'; departmentIds: number[]; departmentId: number | null; isSuperAdmin: boolean };
   hsba: {
     total: number;
@@ -114,12 +113,59 @@ function MetricCard({
   return href ? <Link href={href} className="block min-w-0">{body}</Link> : body;
 }
 
+/** Việc đang chờ chính người dùng xử lý, gom từ mọi phân hệ; bấm vào là tới đúng danh sách đã lọc. */
+function MyWorkPanel() {
+  const work = useQuery({
+    queryKey: ['dashboard-summary', 'my-work'],
+    queryFn: () => apiFetch<MyWork>('/dashboard/my-work'),
+    staleTime: 15_000,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+  });
+  const items = work.data?.items ?? [];
+  return (
+    <Card className="overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+        <div>
+          <h2 className="text-base font-semibold">Việc cần xử lý của tôi</h2>
+          <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">Gom từ hồ sơ, công việc, lịch trực, tài sản và giám định</p>
+        </div>
+        {items.length ? <Badge tone={items.some((i) => i.urgency === 'urgent') ? 'danger' : 'warning'}>{formatNumber(work.data!.total)} việc</Badge> : null}
+      </div>
+      {work.isLoading ? (
+        <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-14" />)}</div>
+      ) : work.isError && !work.data ? (
+        <QueryError error={work.error} onRetry={() => void work.refetch()} retrying={work.isFetching} what="việc cần xử lý" className="m-4" />
+      ) : items.length ? (
+        <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-px bg-[var(--border-light)]">
+          {items.map((item) => (
+            <li key={item.key} className="bg-[var(--card)]">
+              <Link href={item.href} className="group flex h-full items-center gap-3 px-4 py-3 transition-colors hover:bg-[var(--accent)]">
+                <span className={cn('min-w-9 text-right text-[22px] font-semibold leading-none tabular-nums', item.urgency === 'urgent' ? 'text-red-700 dark:text-red-300' : 'text-[var(--foreground)]')}>{formatNumber(item.count)}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13px] font-medium leading-snug">{item.label}</span>
+                  <span className="block text-xs text-[var(--text-muted)]">{WORK_MODULE[item.module] ?? item.module}{item.urgency === 'urgent' ? ' · cần xử lý ngay' : ''}</span>
+                </span>
+                <ArrowRight className="size-4 shrink-0 text-[var(--text-muted)] transition group-hover:translate-x-0.5" aria-hidden />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="flex items-center gap-2 px-4 py-4 text-[13px] text-[var(--muted-foreground)]"><CheckCircle2 className="size-4 text-emerald-700 dark:text-emerald-300" aria-hidden /> Không có việc nào đang chờ bạn.</p>
+      )}
+    </Card>
+  );
+}
+
 function JobStatus({ status, active }: { status: string | null; active: boolean }) {
   if (!active) return <Badge tone="muted">Tạm dừng</Badge>;
   if (status === 'SUCCESS') return <Badge tone="success"><CheckCircle2 className="size-3" /> Ổn định</Badge>;
   if (status === 'FAILED') return <Badge tone="danger">Cần kiểm tra</Badge>;
   return <Badge tone="warning">Chờ chạy</Badge>;
 }
+
+const WORK_MODULE: Record<string, string> = { hsba: 'Hồ sơ bệnh án', task: 'Công việc', duty: 'Lịch trực', asset: 'Tài sản', bhyt: 'BHYT' };
 
 export function DashboardOverview() {
   const user = useAuth((state) => state.user);
@@ -183,11 +229,15 @@ export function DashboardOverview() {
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <MyWorkPanel />
+
+      {summary.isError ? <QueryError error={summary.error} onRetry={() => void summary.refetch()} retrying={summary.isFetching} what="một phần số liệu tổng quan" /> : null}
+
+      <div className={cn('grid gap-3 sm:grid-cols-2', data?.access?.users === false ? 'xl:grid-cols-3' : 'xl:grid-cols-4')}>
         <MetricCard label="Hồ sơ chờ xử lý" value={data ? formatNumber(data.hsba.pending) : '—'} hint={`${data ? formatNumber(data.hsba.today) : '—'} hồ sơ tạo hôm nay`} icon={<ClipboardList className="size-5" />} tone="blue" href={can('hsba.request.view') ? '/ho-so-benh-an' : undefined} />
         <MetricCard label="Hoàn tất trong kỳ" value={data ? formatNumber(data.hsba.completed) : '—'} hint={`${data ? formatNumber(data.hsba.total) : '—'} hồ sơ trong phạm vi`} icon={<CheckCircle2 className="size-5" />} tone="emerald" href={can('hsba.request.view') ? '/ho-so-benh-an' : undefined} />
         <MetricCard label="Báo cáo hôm nay" value={data ? formatNumber(data.reports.entriesToday) : '—'} hint={`${data ? formatNumber(data.reports.departmentsToday) : '—'} khoa đã nhập dữ liệu`} icon={<FileSpreadsheet className="size-5" />} tone="violet" href={can('report.view.view') ? '/bao-cao' : undefined} />
-        <MetricCard label="Người dùng hoạt động" value={data ? formatNumber(data.users.active) : '—'} hint={`${data ? formatNumber(data.departments.reportable) : '—'} khoa có báo cáo`} icon={<Users className="size-5" />} tone="amber" href={can('user.view') ? '/quan-tri/nguoi-dung' : undefined} />
+        {data?.access?.users === false ? null : <MetricCard label="Người dùng hoạt động" value={data ? formatNumber(data.users.active) : '—'} hint={`${data ? formatNumber(data.departments.reportable) : '—'} khoa có báo cáo`} icon={<Users className="size-5" />} tone="amber" href={can('user.view') ? '/quan-tri/nguoi-dung' : undefined} />}
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(19rem,0.8fr)]">
@@ -201,26 +251,7 @@ export function DashboardOverview() {
           </div>
           <CardBody className="h-64 p-3 sm:h-[17.5rem] sm:p-4">
             {summary.isLoading ? <Skeleton className="h-full" /> : trend.length ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={trend} margin={{ top: 12, right: 8, left: -18, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="dashboardTotal" x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="0%" stopColor="#066fd1" stopOpacity={0.35} />
-                      <stop offset="100%" stopColor="#066fd1" stopOpacity={0.02} />
-                    </linearGradient>
-                    <linearGradient id="dashboardDone" x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="0%" stopColor="#1abb9c" stopOpacity={0.28} />
-                      <stop offset="100%" stopColor="#1abb9c" stopOpacity={0.02} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 3" />
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} minTickGap={22} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} />
-                  <Tooltip contentStyle={{ borderRadius: 12, borderColor: 'var(--border)', background: 'var(--card)', fontSize: 12 }} labelStyle={{ color: 'var(--muted-foreground)' }} />
-                  <Area type="monotone" dataKey="total" name="Phát sinh" stroke="#066fd1" strokeWidth={2.5} fill="url(#dashboardTotal)" />
-                  <Area type="monotone" dataKey="completed" name="Hoàn tất" stroke="#1abb9c" strokeWidth={2.5} fill="url(#dashboardDone)" />
-                </AreaChart>
-              </ResponsiveContainer>
+              <HsbaTrendChart data={trend} />
             ) : <div className="flex h-full items-center justify-center text-sm text-[var(--muted-foreground)]">Chưa có dữ liệu hồ sơ trong 14 ngày gần nhất</div>}
           </CardBody>
         </Card>
@@ -249,10 +280,10 @@ export function DashboardOverview() {
         </Card>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className={cn('grid gap-4', data?.access?.jobs === false ? '' : 'xl:grid-cols-2')}>
         <Card className="overflow-hidden">
           <div className="flex items-center justify-between border-b px-4 py-3.5">
-            <div><div className="text-base font-semibold">Hoạt động gần đây</div><div className="mt-0.5 text-xs text-[var(--muted-foreground)]">Nhật ký thao tác hệ thống mới nhất</div></div>
+            <div><div className="text-base font-semibold">{data?.access?.audit === false ? 'Hoạt động của bạn' : 'Hoạt động gần đây'}</div><div className="mt-0.5 text-xs text-[var(--muted-foreground)]">{data?.access?.audit === false ? 'Các thao tác bạn vừa thực hiện' : 'Nhật ký thao tác hệ thống mới nhất'}</div></div>
             <BellRing className="size-4 text-[var(--accent-foreground)]" />
           </div>
           <CardBody className="p-0">
@@ -269,6 +300,7 @@ export function DashboardOverview() {
           </CardBody>
         </Card>
 
+        {data?.access?.jobs === false ? null : (
         <Card className="overflow-hidden">
           <div className="flex items-center justify-between border-b px-4 py-3.5">
             <div><div className="text-base font-semibold">Tình trạng tác vụ hệ thống</div><div className="mt-0.5 text-xs text-[var(--muted-foreground)]">Theo dõi các tác vụ định kỳ đang bật</div></div>
@@ -288,14 +320,9 @@ export function DashboardOverview() {
             ) : <div className="px-4 py-12 text-center text-sm text-[var(--muted-foreground)]">Chưa có tác vụ định kỳ đang bật</div>}
           </CardBody>
         </Card>
+        )}
       </div>
 
-      {summary.isError ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
-          <span>Không thể nạp một phần số liệu tổng quan. Các phân hệ khác vẫn hoạt động bình thường.</span>
-          <Button size="sm" variant="outline" onClick={() => void summary.refetch()}><RefreshCw className="size-3.5" /> Thử lại</Button>
-        </div>
-      ) : null}
     </section>
   );
 }

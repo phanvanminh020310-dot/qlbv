@@ -44,17 +44,13 @@ import { SOURCE_REALTIME_TOPIC } from '@/lib/studio';
 import { StudioCanvas } from './studio-canvas';
 import { SubscriptionsDialog } from './subscriptions-dialog';
 import { WidgetConfigDialog } from './widget-config-dialog';
+import { toast } from 'sonner';
+import { useStudioMeta } from './use-studio-meta';
 import { confirmAction } from '@/components/ui/confirm-host';
 
 /* ---------------------------------------------------------------- helpers */
 
-export function useStudioMeta() {
-  return useQuery({
-    queryKey: ['studio', 'sources'],
-    queryFn: studioApi.sources,
-    staleTime: 5 * 60_000,
-  });
-}
+export { useStudioMeta };
 
 export function scopeBadge(scope: StudioPage['scope']) {
   if (scope === 'SYSTEM') return <Badge tone="brand">Hệ thống</Badge>;
@@ -291,7 +287,7 @@ export function StudioPageFrame({ page, pages, sources, vocabulary, onNavigate, 
                       await queryClient.invalidateQueries({ queryKey: ['studio'] });
                       router.refresh();
                     } catch (e) {
-                      alert(e instanceof Error ? e.message : 'Xoá thất bại');
+                      toast.error(e instanceof Error ? e.message : 'Xoá thất bại');
                     }
                   }}
                 >

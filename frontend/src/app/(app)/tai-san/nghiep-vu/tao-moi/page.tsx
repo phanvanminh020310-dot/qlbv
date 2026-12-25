@@ -33,13 +33,16 @@ interface TxDetail {
   id: number; code: string; type: string; status: string; txDate: string; toDepartmentId: number | null; toLocationId: number | null; toCustodianId: number | null; toCustodianName: string;
   delivererName: string; receiverName: string; reason: string; decisionNo: string; supplierId: number | null; note: string;
   items: (Line['asset'] & { assetId: number; amount: number; condition: string; note: string })[];
-  can: { edit: boolean };
+  can: { edit: boolean; approve: boolean };
 }
 
 function CreateContent() {
   const params = useSearchParams();
   const router = useRouter();
   const can = useAuth((s) => s.can);
+  const isSuperAdmin = useAuth((s) => Boolean(s.user?.isSuperAdmin));
+  // Người lập không được tự duyệt: chỉ hiện nút khi máy chủ xác nhận duyệt được chứng từ đang sửa.
+  const [canApproveNow, setCanApproveNow] = useState(isSuperAdmin);
   const meta = useAssetMeta();
   const opts = useAssetOptions();
   const locs = useAssetCatalog('locations', true);
@@ -64,6 +67,7 @@ function CreateContent() {
             router.replace(`/tai-san/nghiep-vu/${editId}`);
             return;
           }
+          setCanApproveNow(t.can.approve);
           setType(t.type);
           const s = (v: unknown) => (v === null || v === undefined ? '' : String(v));
           setH({
@@ -390,7 +394,7 @@ function CreateContent() {
         <Button variant="subtle" loading={busy === 'submit'} disabled={!!busy} onClick={() => save('submit')}>
           Gửi duyệt
         </Button>
-        {can('asset.transaction.approve') ? (
+        {canApproveNow ? (
           <Button className="bg-[var(--primary)] hover:bg-[var(--primary-hover)]" loading={busy === 'approve'} disabled={!!busy} onClick={() => save('approve')}>
             Lưu & duyệt ngay
           </Button>

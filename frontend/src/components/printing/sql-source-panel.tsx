@@ -269,7 +269,7 @@ export function SqlSourceDialog({
             <div className="grid gap-2 sm:grid-cols-[180px_1fr_auto]">
               <Input className="font-mono" value={q.key} disabled={!editable} onChange={(e) => setQuery({ key: e.target.value.toLowerCase() })} placeholder="ma_truy_van" />
               <Input value={q.label ?? ''} disabled={!editable} onChange={(e) => setQuery({ label: e.target.value })} placeholder="Mô tả (không bắt buộc)" />
-              {editable && draft.queries.length > 1 ? <Button variant="ghost" className="text-red-600" onClick={() => { setDraft({ ...draft, queries: draft.queries.filter((_, i) => i !== active) }); setActive(0); }}><Trash2 /></Button> : <span />}
+              {editable && draft.queries.length > 1 ? <Button aria-label="Xoá" title="Xoá" variant="ghost" className="text-red-600" onClick={() => { setDraft({ ...draft, queries: draft.queries.filter((_, i) => i !== active) }); setActive(0); }}><Trash2 /></Button> : <span />}
             </div>
           ) : null}
           {q ? (
@@ -328,7 +328,7 @@ export function SqlSourceDialog({
                       <td className="text-center"><input type="checkbox" checked={!!p.required} disabled={!editable} onChange={(e) => setParams(params.map((x, j) => (j === i ? { ...x, required: e.target.checked } : x)))} /></td>
                       <td className="pr-1"><Input className="h-8 text-xs" value={p.default ?? ''} disabled={!editable} placeholder={p.type === 'date' ? 'today / YYYY-MM-DD' : ''} onChange={(e) => setParams(params.map((x, j) => (j === i ? { ...x, default: e.target.value } : x)))} /></td>
                       <td className="pr-1"><Input className="h-8 text-xs" type={p.type === 'date' ? 'date' : p.type === 'number' ? 'number' : 'text'} value={testParams[p.name] ?? ''} onChange={(e) => setTestParams({ ...testParams, [p.name]: e.target.value })} /></td>
-                      <td>{editable ? <button type="button" onClick={() => setParams(params.filter((_, j) => j !== i))}><Trash2 className="size-3.5 text-red-600" /></button> : null}</td>
+                      <td>{editable ? <button aria-label="Xoá" title="Xoá" type="button" onClick={() => setParams(params.filter((_, j) => j !== i))}><Trash2 className="size-3.5 text-red-600" /></button> : null}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -92,7 +92,7 @@ export default function AssetBooksPage() {
     <div className="space-y-4">
       <PageHeader
         title="Sổ quản lý tài sản"
-        description="Một phân hệ — nhiều sổ: CNTT, Dược – thiết bị y tế, tài sản chung… Mỗi sổ có tiền tố mã, trường thông tin riêng, loại chứng từ, người quản lý / người duyệt riêng; dùng chung hồ sơ, chứng từ, kiểm kê, tem QR, báo cáo."
+        description="Mỗi sổ là một đơn vị quản lý (CNTT, Dược, tài sản chung) với mã, trường thông tin và người duyệt riêng. Kiểm kê, hao mòn, tem QR và báo cáo dùng chung, lọc được theo sổ."
         breadcrumb={<Link href="/tai-san">Quản lý tài sản</Link>}
         actions={
           manage ? (
@@ -122,7 +122,7 @@ export default function AssetBooksPage() {
                   </div>
                   <div className="mt-0.5 text-xs text-[var(--muted-foreground)]">
                     Mã tài sản: <span className="font-mono">{b.codePrefix || b.code}-…-000001</span>
-                    {b.managingDepartmentName ? ` · Chủ quản: ${b.managingDepartmentName}` : ''}
+                    {b.managingDepartmentName ? ` · Chủ quản: ${b.managingDepartmentName}` : ' · Chưa chọn khoa chủ quản'}
                   </div>
                 </div>
               </div>
@@ -149,7 +149,7 @@ export default function AssetBooksPage() {
                     </Pill>
                   ))
                 ) : (
-                  <span className="text-xs text-[var(--muted-foreground)]">Chưa phân công riêng — theo quyền chung của phân hệ</span>
+                  <span className="text-xs text-amber-800 dark:text-amber-200">Chưa phân công người quản lý: ai có quyền tài sản toàn viện cũng sửa được sổ này</span>
                 )}
               </div>
               <div className="mt-auto flex flex-wrap gap-2 border-t pt-3">
@@ -321,7 +321,7 @@ export default function AssetBooksPage() {
                         <input type="checkbox" className="mt-2 accent-[var(--primary)]" checked={!!f.required} onChange={(e) => setFieldAt(i, { required: e.target.checked })} />
                       </td>
                       <td className="p-1">
-                        <Button size="sm" variant="ghost" className="text-red-600" onClick={() => set('fields', fields.filter((_, j) => j !== i))}>
+                        <Button aria-label="Xoá" title="Xoá" size="sm" variant="ghost" className="text-red-600" onClick={() => set('fields', fields.filter((_, j) => j !== i))}>
                           <Trash2 className="size-4" />
                         </Button>
                       </td>
@@ -387,7 +387,7 @@ export default function AssetBooksPage() {
                       </option>
                     ))}
                   </Select>
-                  <Button size="sm" variant="ghost" className="text-red-600" onClick={() => set('members', members.filter((_, j) => j !== i))}>
+                  <Button aria-label="Xoá" title="Xoá" size="sm" variant="ghost" className="text-red-600" onClick={() => set('members', members.filter((_, j) => j !== i))}>
                     <Trash2 className="size-4" />
                   </Button>
                 </div>

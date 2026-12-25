@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { Area, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AssetSubnav, Kpi, Pill } from '@/components/assets/asset-ui';
 import { PageHeader } from '@/components/shared/page-header';
+import { QueryError } from '@/components/ui/query-error';
 import { Card, Skeleton } from '@/components/ui/card';
 import { apiFetch } from '@/lib/api';
 import { daysUntil, GROUP_COLORS, money, moneyShort, pct, useAssetMeta } from '@/lib/assets';
@@ -55,13 +56,24 @@ const tooltipMoney = (v: unknown, name: unknown) => [String(name).includes('Số
 export default function AssetDashboardPage() {
   const can = useAuth((s) => s.can);
   const meta = useAssetMeta();
-  const { data, isLoading, dataUpdatedAt, isFetching } = useQuery({
+  const dash = useQuery({
     queryKey: ['asset-dashboard'],
     queryFn: () => apiFetch<Dash>('/assets/dashboard'),
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,
   });
 
+  const { data, isLoading, dataUpdatedAt, isFetching } = dash;
+
+  if (dash.isError && !data) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Quản lý tài sản" />
+        <AssetSubnav />
+        <QueryError error={dash.error} onRetry={() => void dash.refetch()} retrying={dash.isFetching} what="số liệu tài sản" />
+      </div>
+    );
+  }
   if (isLoading || !data) {
     return (
       <div className="space-y-4">

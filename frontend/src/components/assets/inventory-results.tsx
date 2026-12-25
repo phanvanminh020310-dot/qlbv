@@ -32,7 +32,7 @@ const stateMap: Record<string, { label: string; color: string }> = {
 /** Bộ lọc + bảng chi tiết dòng kiểm kê */
 export function InventoryResults({ id, detail: d }: { id: number; detail: InventoryDetail }) {
   const qc = useQueryClient();
-  const [f, setF] = useState({ q: '', result: '', checkState: '', departmentId: '', expected: '' });
+  const [f, setF] = useState({ q: '', result: '', checkState: '', departmentId: '', expected: '', removed: '' });
   const [colFilters, setColFilters] = useState<ColumnFilters>({});
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
@@ -52,7 +52,7 @@ export function InventoryResults({ id, detail: d }: { id: number; detail: Invent
   const qs = new URLSearchParams({
     page: String(page), pageSize: String(pageSize),
     ...(f.q ? { q: f.q } : {}), ...(f.result ? { result: f.result } : {}), ...(f.checkState ? { checkState: f.checkState } : {}),
-    ...(f.departmentId ? { departmentId: f.departmentId } : {}), ...(f.expected ? { expected: f.expected } : {}),
+    ...(f.departmentId ? { departmentId: f.departmentId } : {}), ...(f.expected ? { expected: f.expected } : {}), ...(f.removed ? { removed: f.removed } : {}),
     ...(colQs ? { colFilters: colQs } : {}),
     ...(colSort ? { sortBy: colSort.sortBy, sortDir: colSort.sortDir } : {}),
   });
@@ -98,13 +98,13 @@ export function InventoryResults({ id, detail: d }: { id: number; detail: Invent
   });
 
   const diffOnly = (it: InventoryItemRow) => ['SAI_VI_TRI', 'SAI_TINH_TRANG', 'THUA', 'KHONG_RO', 'KHOP'].includes(it.result);
-  const canEditLine = (it: InventoryItemRow) =>
-    (d.status === 'DANG_KIEM_KE' && (d.can.scan || d.can.edit)) || (d.status === 'CHO_DUYET' && d.can.resolve);
+  const canEditLine = (it: InventoryItemRow) => !f.removed && (
+    (d.status === 'DANG_KIEM_KE' && (d.can.scan || d.can.edit)) || (d.status === 'CHO_DUYET' && d.can.resolve));
   const lintCls = 'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium hover:bg-[var(--muted)]';
 
   const allSelected = items.length > 0 && items.filter((i) => i.expected).every((i) => selected.has(i.id));
   const pendingIds = items.filter((i) => i.expected && i.checkState === 'CHUA_KIEM').map((i) => i.id);
-  const canBulk = (d.status === 'DANG_KIEM_KE' && (d.can.scan || d.can.edit)) || (d.status === 'CHO_DUYET' && d.can.resolve);
+  const canBulk = !f.removed && ((d.status === 'DANG_KIEM_KE' && (d.can.scan || d.can.edit)) || (d.status === 'CHO_DUYET' && d.can.resolve));
   const selectionBody = allFiltered
     ? { selectAllFiltered: true, filter: { q: f.q, result: f.result, checkState: f.checkState, departmentId: f.departmentId, expected: f.expected, ...(colQs ? { colFilters: colQs } : {}) } }
     : { itemIds: [...selected] };
@@ -154,13 +154,14 @@ export function InventoryResults({ id, detail: d }: { id: number; detail: Invent
             <option key={dp.id} value={dp.id}>{dp.name}</option>
           ))}
         </SearchableSelect>
-        <select className={selectCls} value={f.expected} onChange={(e) => changeTop({ expected: e.target.value })}>
+        <select className={selectCls} value={f.removed ? 'removed' : f.expected} onChange={(e) => changeTop(e.target.value === 'removed' ? { expected: '', removed: 'true' } : { expected: e.target.value, removed: '' })}>
           <option value="">Sổ + quét thêm</option>
           <option value="true">Chỉ theo sổ sách</option>
           <option value="false">Chỉ quét phát hiện thêm</option>
+          <option value="removed">Hồ sơ đã xoá / ra khỏi phạm vi</option>
         </select>
-        {(f.q || f.result || f.checkState || f.departmentId || f.expected || activeCols > 0) && (
-          <Button variant="ghost" size="sm" onClick={() => { setF({ q: '', result: '', checkState: '', departmentId: '', expected: '' }); setColFilters({}); setPage(1); setAllFiltered(false); }}>
+        {(f.q || f.result || f.checkState || f.departmentId || f.expected || f.removed || activeCols > 0) && (
+          <Button variant="ghost" size="sm" onClick={() => { setF({ q: '', result: '', checkState: '', departmentId: '', expected: '', removed: '' }); setColFilters({}); setPage(1); setAllFiltered(false); }}>
             <Eraser className="size-3.5" /> Xoá lọc{activeCols ? ` (${activeCols} cột)` : ''}
           </Button>
         )}
@@ -245,6 +246,7 @@ export function InventoryResults({ id, detail: d }: { id: number; detail: Invent
                         {!it.expected && <span className="mt-0.5 inline-block rounded bg-purple-100 px-1 text-[10px] font-bold text-purple-700 dark:bg-purple-950">QUÉT THÊM</span>}
                         {it.syncState === 'BO_SUNG' && <span className="mt-0.5 ml-1 inline-block rounded bg-sky-100 px-1 text-[10px] font-bold text-sky-700 dark:bg-sky-950" title={it.syncNote}>BỔ SUNG TRONG ĐỢT</span>}
                         {it.syncState === 'DA_XOA' && <span className="mt-0.5 ml-1 inline-block rounded bg-red-100 px-1 text-[10px] font-bold text-red-700 dark:bg-red-950" title={it.syncNote}>HỒ SƠ ĐÃ XOÁ TRONG ĐỢT</span>}
+                        {it.syncState === 'NGOAI_PHAM_VI' && <span className="mt-0.5 ml-1 inline-block rounded bg-amber-100 px-1 text-[10px] font-bold text-amber-800 dark:bg-amber-950" title={it.syncNote}>RA KHỎI PHẠM VI</span>}
                       </td>
                       <td className="px-3 py-2 text-xs">
                         {it.expected ? (

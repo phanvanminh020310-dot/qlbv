@@ -25,7 +25,9 @@ export default function YeuCauPage() {
   const canApprove = can("duty.swap.approve") || can("duty.exception.resolve");
   const isKhth = can("duty.exception.resolve");
   const canRequestDepartmentChange = can("duty.manage") || can("duty.manage-all");
-  const [selectedTab, setTab] = useState<string>();
+  // Trang chủ mở thẳng hộp cần xử lý bằng ?tab=approval.
+  const [selectedTab, setTab] = useState<string | undefined>(() =>
+    typeof window === "undefined" ? undefined : new URLSearchParams(window.location.search).get("tab") ?? undefined);
   const tab = selectedTab ?? (canRequestDepartmentChange ? "mine" : canApprove ? "approval" : "incoming");
   const [review, setReview] = useState<{ row: RequestRow; kind: "approve" | "reject" | "decline" } | null>(null);
   const [override, setOverride] = useState(false);

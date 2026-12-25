@@ -234,7 +234,7 @@ export default function AssetCatalogPage() {
                     <td className="whitespace-nowrap p-2 text-right">
                       {manage ? (
                         <>
-                          <Button size="sm" variant="ghost" onClick={() => setEdit({ ...r })}>
+                          <Button aria-label="Sửa" title="Sửa" size="sm" variant="ghost" onClick={() => setEdit({ ...r })}>
                             <Pencil className="size-4" />
                           </Button>
                           <Button size="sm" variant="ghost" className="text-red-600" disabled={r.usage > 0 || r.hasChildren} title={r.usage > 0 ? 'Đang được dùng' : r.hasChildren ? 'Còn mục con' : 'Xoá'} onClick={() => setDel(r)}>

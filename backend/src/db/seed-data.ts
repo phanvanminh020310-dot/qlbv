@@ -438,6 +438,23 @@ export const ROLES: RoleSeed[] = [
     ],
   },
   {
+    code: 'KE_TOAN_TAI_SAN',
+    name: 'Kế toán tài sản',
+    description: 'Theo dõi giá trị tài sản toàn viện: xem hồ sơ, tính và chốt hao mòn/khấu hao, báo cáo. Không sửa hồ sơ, không lập hay duyệt chứng từ',
+    dataScope: 'ALL',
+    priority: 25,
+    color: '#0f766e',
+    isSystem: true,
+    permissions: [
+      'dashboard.view',
+      'asset.view', 'asset.view-all', 'asset.export', 'asset.dashboard',
+      'asset.catalog.view', 'asset.transaction.view',
+      'asset.depreciation.view', 'asset.depreciation.run',
+      'asset.inventory.view', 'asset.report.view',
+      'print.render.view', 'print.render.export',
+    ],
+  },
+  {
     code: 'TRUONG_KHOA',
     name: 'Trưởng khoa',
     description: 'Nhập & chịu trách nhiệm số liệu báo cáo của khoa; xem tài sản của khoa, lập đề nghị chứng từ, tham gia kiểm kê tại khoa',

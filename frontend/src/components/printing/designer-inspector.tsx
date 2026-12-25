@@ -667,7 +667,7 @@ function TableEditor({
                 <option value="center">Giữa</option>
                 <option value="right">Phải</option>
               </Select>
-              <Button
+              <Button aria-label="Xoá" title="Xoá"
                 size="sm"
                 variant="ghost"
                 className="text-[var(--danger)]"

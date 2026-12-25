@@ -41,6 +41,8 @@ const MANIFEST_RE = /^qlbs-[A-Za-z0-9._-]+\.manifest\.json$/;
 const TEMP_ARTIFACT_RE = /^(?:qlbs-[A-Za-z0-9._-]+|\.upload-[A-Za-z0-9._-]+)(?:\.[A-Za-z0-9_-]+)*\.(?:partial|building|tmp)$/;
 /** Hard-link/copy giữ archive nguồn trong lúc restore nếu một backup chạy dở đã xoay vòng file gốc. */
 const RESTORE_SOURCE_HOLD_RE = /^qlbs-restore-source-[A-Za-z0-9_-]+\.hold$/;
+/** Thư mục tráo tạm trong STORAGE_DIR khi phục hồi (moi- = bản đang giải nén, cu- = tệp đang dùng). */
+const STORAGE_SWAP_PREFIX = '.qlbs-phuc-hoi-';
 /** Marker riêng cho ghi tệp người dùng theo kiểu atomic write; không khớp tên tệp người dùng bình thường. */
 const STORAGE_WRITE_TEMP_RE = /^[A-Za-z0-9._-]+\.qlbs-write-[0-9a-f-]{36}\.partial$/;
 
@@ -521,23 +523,41 @@ export async function validateStorageArchive(archivePath: string): Promise<void>
  */
 export async function restoreStorageArchive(archivePath: string, storageDir: string): Promise<void> {
   await validateStorageArchive(archivePath);
-  // Stage trên cùng bind-mount backups thay vì overlay Docker, tránh làm đầy filesystem layer
-  // khi phục hồi kho tệp HSBA lớn. Tên allow-list này cũng được daily cleanup dọn nếu tiến trình bị ngắt.
-  const stage = path.join(path.dirname(archivePath), `qlbs-restore-stage-${Date.now()}-${process.pid}.tmp`);
-  fs.rmSync(stage, { recursive: true, force: true });
-  fs.mkdirSync(stage, { recursive: true, mode: 0o700 });
+  fs.mkdirSync(storageDir, { recursive: true });
+  // Giải nén ngay trong ổ chứa kho tệp để bước thay thế chỉ là đổi tên: hết đĩa hay archive hỏng
+  // thì lỗi xảy ra khi kho thật còn nguyên. Không đụng mount root của Docker.
+  const token = `${Date.now()}-${process.pid}`;
+  const incoming = path.join(storageDir, `${STORAGE_SWAP_PREFIX}moi-${token}`);
+  const previous = path.join(storageDir, `${STORAGE_SWAP_PREFIX}cu-${token}`);
+  const moveAll = (from: string, to: string, skip: (name: string) => boolean = () => false) => {
+    for (const name of fs.readdirSync(from)) if (!skip(name)) fs.renameSync(path.join(from, name), path.join(to, name));
+  };
+  const isSwap = (name: string) => name.startsWith(STORAGE_SWAP_PREFIX);
   try {
-    await runPipeline(decompressCommand(archivePath), { command: 'tar', args: ['-xf', '-', '-C', stage] });
-    assertRegularStorageTree(stage);
-    fs.mkdirSync(storageDir, { recursive: true });
-    // Không xóa chính mount root; chỉ xóa nội dung để bind mount Docker vẫn nguyên.
-    for (const name of fs.readdirSync(storageDir)) fs.rmSync(path.join(storageDir, name), { recursive: true, force: true });
-    for (const name of fs.readdirSync(stage)) {
-      fs.cpSync(path.join(stage, name), path.join(storageDir, name), { recursive: true, force: true, dereference: false });
-    }
-  } finally {
-    fs.rmSync(stage, { recursive: true, force: true });
+    fs.mkdirSync(incoming, { mode: 0o700 });
+    await runPipeline(decompressCommand(archivePath), { command: 'tar', args: ['-xf', '-', '-C', incoming] });
+    assertRegularStorageTree(incoming);
+    // Bộ sao lưu chụp lúc còn thư mục tráo dở của lần trước: không đưa nó trở lại.
+    for (const name of fs.readdirSync(incoming)) if (isSwap(name)) fs.rmSync(path.join(incoming, name), { recursive: true, force: true });
+  } catch (error) {
+    fs.rmSync(incoming, { recursive: true, force: true });
+    throw error;
   }
+  fs.mkdirSync(previous, { mode: 0o700 });
+  try {
+    moveAll(storageDir, previous, isSwap);
+    moveAll(incoming, storageDir);
+  } catch (error) {
+    // Trả nguyên trạng: phần mới quay về thư mục tạm, phần cũ về chỗ cũ. Nếu ngay cả bước này lỗi
+    // thì KHÔNG xoá `previous` — đó là bản duy nhất của tệp đang dùng.
+    moveAll(storageDir, incoming, isSwap);
+    moveAll(previous, storageDir);
+    fs.rmSync(previous, { recursive: true, force: true });
+    fs.rmSync(incoming, { recursive: true, force: true });
+    throw error;
+  }
+  fs.rmSync(incoming, { recursive: true, force: true });
+  fs.rmSync(previous, { recursive: true, force: true });
 }
 
 /**
@@ -856,17 +876,142 @@ export async function importPortableBundle(
   }
 }
 
-/** Giữ lại `keep` bộ mới nhất (gọn lẫn cũ), xóa đồng thời mọi thành phần cùng stem. */
-export function rotateBackups(dir: string, keep: number, protect: string[] = []): string[] {
-  if (!fs.existsSync(dir)) return [];
-  const safeKeep = Math.max(1, Math.floor(Number.isFinite(keep) ? keep : 1));
-  const olds = discoverBackupBundles(dir)
-    .slice(safeKeep)
-    .filter((bundle) => !protect.includes(bundle.name));
-  for (const old of olds) {
-    for (const artifact of allBundleArtifactNames(old.name)) fs.rmSync(path.join(dir, artifact), { force: true });
+/**
+ * Chính sách giữ bản sao lưu nhiều tầng (ông – cha – con).
+ *
+ * Trước đây chỉ giữ N bộ mới nhất, trong khi bản tải lên và bản an toàn trước phục hồi cũng
+ * chiếm suất: vài lần thao tác trong ngày là đẩy hết bản tự động cũ, dữ liệu hỏng âm thầm vài
+ * ngày mới phát hiện thì không còn điểm nào để quay lại.
+ */
+export interface BackupRetentionPolicy {
+  /** Số bộ mới nhất luôn giữ — tính riêng cho mọi loại và cho riêng bản tự động/thủ công. */
+  keepLast: number;
+  /** Mỗi ngày giữ một bản, trong bấy nhiêu ngày gần nhất có bản sao lưu. */
+  daily?: number;
+  /** Mỗi tuần (thứ Hai → Chủ nhật) giữ một bản. */
+  weekly?: number;
+  /** Mỗi tháng giữ một bản. */
+  monthly?: number;
+  /** Đĩa trống dưới mức này thì bỏ dần bản dài hạn cũ nhất; không bao giờ đụng tới nhóm keepLast. */
+  minFreeBytes?: number;
+}
+
+/** Bản sinh ra do thao tác tay (tải lên, bản an toàn trước phục hồi) không đại diện cho một ngày làm việc. */
+function isAuxiliaryBundle(name: string): boolean {
+  return /-(?:truoc-phuc-hoi|tai-len[a-z-]*)\./.test(name);
+}
+
+/** Các mốc ngày/tuần/tháng theo giờ Việt Nam (không có giờ mùa hè). */
+function retentionKeys(timeMs: number): { day: string; week: string; month: string } {
+  const local = new Date(timeMs + 7 * 3_600_000);
+  const day = local.toISOString().slice(0, 10);
+  const monday = new Date(local);
+  monday.setUTCDate(local.getUTCDate() - ((local.getUTCDay() + 6) % 7));
+  return { day, week: monday.toISOString().slice(0, 10), month: day.slice(0, 7) };
+}
+
+/** Chia các bộ (mới → cũ) thành nhóm bắt buộc giữ và nhóm giữ dài hạn. Hàm thuần để kiểm thử được. */
+export function selectRetainedBackups(
+  bundles: { name: string; sortTimeMs: number }[],
+  policy: BackupRetentionPolicy,
+): { required: Set<string>; longTerm: Set<string> } {
+  const count = (value: number | undefined) => Math.max(0, Math.floor(Number.isFinite(value) ? Number(value) : 0));
+  const keepLast = Math.max(1, count(policy.keepLast));
+  const sorted = [...bundles].sort((a, b) => b.sortTimeMs - a.sortTimeMs);
+  const regular = sorted.filter((bundle) => !isAuxiliaryBundle(bundle.name));
+  const required = new Set([...sorted.slice(0, keepLast), ...regular.slice(0, keepLast)].map((bundle) => bundle.name));
+  const longTerm = new Set<string>();
+  for (const [key, limit] of [['day', count(policy.daily)], ['week', count(policy.weekly)], ['month', count(policy.monthly)]] as const) {
+    const seen = new Set<string>();
+    for (const bundle of regular) {
+      if (seen.size >= limit) break;
+      const period = retentionKeys(bundle.sortTimeMs)[key];
+      if (seen.has(period)) continue;
+      seen.add(period); // danh sách mới → cũ nên đây là bản cuối cùng của kỳ
+      if (!required.has(bundle.name)) longTerm.add(bundle.name);
+    }
   }
-  return olds.map((old) => old.name);
+  return { required, longTerm };
+}
+
+/** Diễn giải chính sách bằng lời cho nhật ký và giao diện. */
+export function describeRetention(policy: BackupRetentionPolicy): string {
+  const tiers = [
+    policy.daily ? `${policy.daily} ngày` : '',
+    policy.weekly ? `${policy.weekly} tuần` : '',
+    policy.monthly ? `${policy.monthly} tháng` : '',
+  ].filter(Boolean);
+  return `giữ ${policy.keepLast} bộ mới nhất${tiers.length ? `, thêm mỗi kỳ một bản trong ${tiers.join(' / ')}` : ''}`;
+}
+
+/** Dung lượng còn trống tại thư mục; null nếu hệ tệp không cho biết. */
+export function freeDiskBytes(dir: string): number | null {
+  try {
+    const stat = fs.statfsSync(dir);
+    return Number(stat.bavail) * Number(stat.bsize);
+  } catch {
+    return null;
+  }
+}
+
+/** Dừng sớm với lời giải thích rõ ràng thay vì để đĩa đầy giữa chừng (làm treo cả CSDL). */
+export function assertFreeDiskSpace(dir: string, neededBytes: number, purpose: string, free = freeDiskBytes(dir)): void {
+  if (free === null || free >= neededBytes) return;
+  throw new Error(
+    `Không đủ dung lượng đĩa để ${purpose}: cần khoảng ${formatBytes(neededBytes)}, chỉ còn trống ${formatBytes(free)}. ` +
+      'Chưa có dữ liệu nào bị thay đổi — hãy giải phóng đĩa rồi thử lại.',
+  );
+}
+
+/** Tổng dung lượng các thành phần của một bộ trên đĩa. */
+export function bundleSizeOnDisk(dir: string, fileName: string): number {
+  return bundleArtifactNames(fileName).reduce((sum, artifact) => {
+    try {
+      return sum + fs.statSync(path.join(dir, artifact)).size;
+    } catch {
+      return sum;
+    }
+  }, 0);
+}
+
+/**
+ * Xoay vòng bản sao lưu. Truyền số = chỉ giữ N bộ mới nhất (hành vi cũ);
+ * truyền chính sách = giữ thêm bản theo ngày/tuần/tháng.
+ */
+export function rotateBackups(
+  dir: string,
+  keep: number | BackupRetentionPolicy,
+  protect: string[] = [],
+  freeBytes: (dir: string) => number | null = freeDiskBytes,
+): string[] {
+  if (!fs.existsSync(dir)) return [];
+  const bundles = discoverBackupBundles(dir);
+  let required: Set<string>;
+  let longTerm = new Set<string>();
+  if (typeof keep === 'number') {
+    const safeKeep = Math.max(1, Math.floor(Number.isFinite(keep) ? keep : 1));
+    required = new Set(bundles.slice(0, safeKeep).map((bundle) => bundle.name));
+  } else {
+    ({ required, longTerm } = selectRetainedBackups(bundles, keep));
+  }
+  for (const name of protect) required.add(name);
+  const removed: string[] = [];
+  const drop = (name: string) => {
+    for (const artifact of allBundleArtifactNames(name)) fs.rmSync(path.join(dir, artifact), { force: true });
+    removed.push(name);
+  };
+  for (const bundle of bundles) if (!required.has(bundle.name) && !longTerm.has(bundle.name)) drop(bundle.name);
+  const minFree = typeof keep === 'number' ? 0 : (keep.minFreeBytes ?? 0);
+  if (minFree > 0) {
+    // Cũ nhất trước; dừng ngay khi đủ chỗ.
+    for (const bundle of [...bundles].reverse()) {
+      if (!longTerm.has(bundle.name) || required.has(bundle.name)) continue;
+      const free = freeBytes(dir);
+      if (free === null || free >= minFree) break;
+      drop(bundle.name);
+    }
+  }
+  return removed;
 }
 
 /** Dọn duy nhất file staging/orphan do backup bị ngắt; không chạm dữ liệu người dùng trong uploads. */

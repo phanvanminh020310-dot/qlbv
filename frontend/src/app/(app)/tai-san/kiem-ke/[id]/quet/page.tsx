@@ -6,7 +6,8 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { InventoryScanPane } from '@/components/assets/inventory-scan';
 import { PageHeader } from '@/components/shared/page-header';
-import { apiFetch } from '@/lib/api';
+import { QueryError } from '@/components/ui/query-error';
+import { ApiRequestError, apiFetch } from '@/lib/api';
 import type { InventoryDetail } from '@/app/(app)/tai-san/kiem-ke/[id]/page';
 import { PageLoading } from '@/components/ui/page-loading';
 
@@ -21,6 +22,10 @@ export default function InventoryScanPage() {
   });
   if (detail.isLoading) return <PageLoading label="Đang tải phiên kiểm kê…" variant="detail" />;
   const d = detail.data;
+  // Mất mạng khác với "không có quyền": phải cho thử lại, không báo đợt kiểm kê không tồn tại.
+  if (!d && detail.isError && !(detail.error instanceof ApiRequestError && [403, 404].includes(detail.error.statusCode))) {
+    return <QueryError error={detail.error} onRetry={() => void detail.refetch()} retrying={detail.isFetching} what="đợt kiểm kê" className="mx-auto mt-8 max-w-xl" />;
+  }
   if (!d) {
     return (
       <div className="mx-auto max-w-md p-8 text-center">

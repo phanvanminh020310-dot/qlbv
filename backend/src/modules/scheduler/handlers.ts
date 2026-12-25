@@ -24,7 +24,13 @@ import {
   cleanupStorageWriteTemporaryArtifacts,
   compactBundleFileName,
   formatBytes,
+  assertFreeDiskSpace,
+  bundleSizeOnDisk,
+  describeRetention,
+  discoverBackupBundles,
+  freeDiskBytes,
   rotateBackups,
+  verifyBackupBundle,
   writeBackupBundle,
   type SqlExecutor,
 } from '../backups/backup-writer';
@@ -131,8 +137,8 @@ export function builtinHandlers(deps: HandlerDeps): Map<string, JobHandler> {
     if (maintenance.current()) {
       throw new Error('Đang phục hồi dữ liệu; tác vụ dọn lưu trữ được hoãn để không đụng vào archive/staging đang sử dụng.');
     }
-    const [keep, exportDays, temporaryHours, jobRunDays] = await Promise.all([
-      settings.backupKeepCount(),
+    const [retention, exportDays, temporaryHours, jobRunDays] = await Promise.all([
+      settings.backupRetention(),
       settings.exportRetentionDays(),
       settings.backupTemporaryRetentionHours(),
       settings.jobRunRetentionDays(),
@@ -140,7 +146,7 @@ export function builtinHandlers(deps: HandlerDeps): Map<string, JobHandler> {
     const exports = cleanupExpiredExports(config.storage.exportsDir, Date.now() - exportDays * 86_400_000);
     // Backup chỉ xoay vòng theo số lượng, không xóa theo tuổi: nếu tác vụ backup bị ngừng,
     // các điểm khôi phục tốt cuối cùng vẫn không bị mất chỉ vì đã quá ngày.
-    const backupRemoved = rotateBackups(config.storage.backupsDir, keep);
+    const backupRemoved = rotateBackups(config.storage.backupsDir, retention);
     const temporary = cleanupBackupTemporaryArtifacts(config.storage.backupsDir, temporaryHours * 3_600_000);
     // Chỉ temporary có marker QLBS (atomic write bị ngắt), không quét/xóa tệp HSBA hay uploads hoàn chỉnh.
     const storageTemporary = cleanupStorageWriteTemporaryArtifacts(config.storage.dir, temporaryHours * 3_600_000);
@@ -153,7 +159,7 @@ export function builtinHandlers(deps: HandlerDeps): Map<string, JobHandler> {
     const removed = exports.removed + backupRemoved.length + temporary.removed + storageTemporary.removed;
     const freedBytes = exports.freedBytes + temporary.freedBytes + storageTemporary.freedBytes;
     return {
-      message: `Đã dọn ${exports.removed} tệp xuất, ${temporary.removed + storageTemporary.removed} tệp dở dang có marker QLBS, ${backupRemoved.length} bộ backup cũ; giữ ${keep} bộ backup đầy đủ`,
+      message: `Đã dọn ${exports.removed} tệp xuất, ${temporary.removed + storageTemporary.removed} tệp dở dang có marker QLBS, ${backupRemoved.length} bộ backup cũ; chính sách giữ: ${describeRetention(retention)}`,
       removed,
       freedBytes,
       exportsRemoved: exports.removed,
@@ -162,7 +168,7 @@ export function builtinHandlers(deps: HandlerDeps): Map<string, JobHandler> {
       storageTemporaryRemoved: storageTemporary.removed,
       studioRowsRemoved: studioRows,
       jobRunsRemoved: jobRuns,
-      keep,
+      keep: retention.keepLast,
     };
   });
 
@@ -181,8 +187,8 @@ export function builtinHandlers(deps: HandlerDeps): Map<string, JobHandler> {
       throw new Error('Đang phục hồi dữ liệu; tác vụ dọn đĩa được hoãn để không đụng archive/staging đang sử dụng.');
     }
     const dryRun = ctx.payload?.['dryRun'] === true;
-    const [keep, exportDays, temporaryHours] = await Promise.all([
-      settings.backupKeepCount(),
+    const [retention, exportDays, temporaryHours] = await Promise.all([
+      settings.backupRetention(),
       settings.exportRetentionDays(),
       settings.backupTemporaryRetentionHours(),
     ]);
@@ -192,21 +198,21 @@ export function builtinHandlers(deps: HandlerDeps): Map<string, JobHandler> {
     const usedPercent = totalBytes > 0 ? Math.round(((totalBytes - freeBytes) / totalBytes) * 1000) / 10 : 0;
     if (dryRun) {
       return {
-        message: `Xem trước dọn đĩa: đĩa dùng ${usedPercent}%, còn trống ${formatBytes(freeBytes)}; giữ ${keep} bộ sao lưu, tệp kết xuất quá ${exportDays} ngày và tệp dở dang quá ${temporaryHours} giờ sẽ được dọn khi chạy thật`,
-        dryRun: true, usedPercent, freeBytes, keep,
+        message: `Xem trước dọn đĩa: đĩa dùng ${usedPercent}%, còn trống ${formatBytes(freeBytes)}; chính sách sao lưu: ${describeRetention(retention)}; tệp kết xuất quá ${exportDays} ngày và tệp dở dang quá ${temporaryHours} giờ sẽ được dọn khi chạy thật`,
+        dryRun: true, usedPercent, freeBytes, keep: retention.keepLast,
       };
     }
     const exports = cleanupExpiredExports(config.storage.exportsDir, Date.now() - exportDays * 86_400_000);
-    const backupRemoved = rotateBackups(config.storage.backupsDir, keep);
+    const backupRemoved = rotateBackups(config.storage.backupsDir, retention);
     const temporary = cleanupBackupTemporaryArtifacts(config.storage.backupsDir, temporaryHours * 3_600_000);
     const storageTemporary = cleanupStorageWriteTemporaryArtifacts(config.storage.dir, temporaryHours * 3_600_000);
     const freedBytes = exports.freedBytes + temporary.freedBytes + storageTemporary.freedBytes;
     const warn = usedPercent >= 80 ? ` CẢNH BÁO đĩa đã dùng ${usedPercent}%.` : '';
     return {
-      message: `Đã dọn đĩa: giải phóng ${formatBytes(freedBytes)} (${exports.removed} tệp kết xuất, ${temporary.removed + storageTemporary.removed} tệp dở dang, ${backupRemoved.length} bộ sao lưu cũ; giữ ${keep} bộ). Đĩa dùng ${usedPercent}%, còn trống ${formatBytes(freeBytes)}.${warn}`,
+      message: `Đã dọn đĩa: giải phóng ${formatBytes(freedBytes)} (${exports.removed} tệp kết xuất, ${temporary.removed + storageTemporary.removed} tệp dở dang, ${backupRemoved.length} bộ sao lưu cũ). Đĩa dùng ${usedPercent}%, còn trống ${formatBytes(freeBytes)}.${warn}`,
       dryRun: false, usedPercent, freeBytes, freedBytes,
       exportsRemoved: exports.removed, backupsRemoved: backupRemoved,
-      temporaryRemoved: temporary.removed + storageTemporary.removed, keep,
+      temporaryRemoved: temporary.removed + storageTemporary.removed, keep: retention.keepLast,
     };
   });
 
@@ -289,7 +295,14 @@ export function builtinHandlers(deps: HandlerDeps): Map<string, JobHandler> {
      */
     const dir = config.storage.backupsDir;
     const label = String((ctx?.payload as { label?: unknown } | undefined)?.label ?? '');
-    const keep = await settings.backupKeepCount();
+    const retention = await settings.backupRetention();
+    // Ước lượng theo bộ gần nhất: thiếu chỗ thì bỏ bớt bản dài hạn trước, vẫn thiếu thì dừng và báo rõ.
+    fs.mkdirSync(dir, { recursive: true });
+    const previous = discoverBackupBundles(dir)[0];
+    const needed = Math.max(256 * 1024 ** 2, previous ? Math.ceil(bundleSizeOnDisk(dir, previous.name) * 1.5) : 0);
+    const free = freeDiskBytes(dir);
+    if (free !== null && free < needed) rotateBackups(dir, { ...retention, minFreeBytes: needed });
+    assertFreeDiskSpace(dir, needed, 'tạo bản sao lưu mới');
 
     if (pgToolsStatus().pgDump) {
       const fileName = compactBundleFileName(label);
@@ -306,8 +319,9 @@ export function builtinHandlers(deps: HandlerDeps): Map<string, JobHandler> {
         },
         { isolationLevel: 'repeatable read', accessMode: 'read only' },
       );
-      // Chỉ xoay vòng sau khi cả CSDL lẫn archive uploads đã hoàn tất.
-      const removed = rotateBackups(dir, keep, [fileName]);
+      // Đọc lại từ đĩa và đối chiếu SHA-256 trước khi bỏ bất kỳ bản cũ nào.
+      await verifyBackupBundle(dir, fileName);
+      const removed = rotateBackups(dir, retention, [fileName]);
       const sizeText = formatBytes(bundle.totalSize);
       logger.log(
         `Sao lưu đầy đủ gọn (v3-compact): ${fileName} — ${bundle.tables} bảng, ${bundle.totalRows} dòng, ` +
@@ -318,7 +332,7 @@ export function builtinHandlers(deps: HandlerDeps): Map<string, JobHandler> {
         message:
           `Đã sao lưu ${bundle.tables} bảng · ${bundle.totalRows.toLocaleString('vi-VN')} dòng · ${bundle.storageFiles} tệp lưu trữ · ` +
           `bộ gọn ${sizeText} (CSDL pg_dump ${formatBytes(bundle.pgdumpSize)} + tệp ${formatBytes(bundle.storageSize)}, không còn JSON trùng)` +
-          `${removed.length ? ` (đã xoá ${removed.length} bộ cũ, giữ ${keep})` : ` (giữ ${keep} bộ mới nhất)`}`,
+          `${removed.length ? ` (đã xoá ${removed.length} bộ cũ)` : ''}`,
         fileName,
         format: 'v3-compact',
         size: bundle.totalSize,
@@ -375,13 +389,13 @@ export function builtinHandlers(deps: HandlerDeps): Map<string, JobHandler> {
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );
-    const removed = rotateBackups(dir, keep, [fileName]);
+    const removed = rotateBackups(dir, retention, [fileName]);
     const sizeText = formatBytes(bundle.database.size + bundle.storage.size);
     logger.log(
       `Sao lưu đầy đủ (json dự phòng): ${fileName} — ${Object.keys(bundle.database.counts).length} bảng, ${bundle.database.totalRows} dòng, ${bundle.storage.files} tệp lưu trữ, ${sizeText}`,
     );
     return {
-      message: `Đã sao lưu ${Object.keys(bundle.database.counts).length} bảng · ${bundle.database.totalRows.toLocaleString('vi-VN')} dòng · ${bundle.storage.files} tệp lưu trữ · ${sizeText} · định dạng JSON cũ (máy chủ thiếu pg_dump)${removed.length ? ` (đã xoá ${removed.length} bộ cũ, giữ ${keep})` : ` (giữ ${keep} bộ mới nhất)`}`,
+      message: `Đã sao lưu ${Object.keys(bundle.database.counts).length} bảng · ${bundle.database.totalRows.toLocaleString('vi-VN')} dòng · ${bundle.storage.files} tệp lưu trữ · ${sizeText} · định dạng JSON cũ (máy chủ thiếu pg_dump)${removed.length ? ` (đã xoá ${removed.length} bộ cũ)` : ''}`,
       fileName,
       format: 'json',
       size: bundle.database.size + bundle.storage.size,

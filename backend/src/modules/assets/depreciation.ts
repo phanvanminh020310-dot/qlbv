@@ -28,7 +28,7 @@ export interface DepreciableAsset {
 
 export const METHOD_LABEL: Record<string, string> = {
   NONE: 'Không tính',
-  STRAIGHT_LINE_YEARLY: 'Hao mòn theo năm (TT23/2023)',
+  STRAIGHT_LINE_YEARLY: 'Hao mòn theo năm (theo quy định hiện hành)',
   STRAIGHT_LINE_MONTHLY: 'Khấu hao đường thẳng theo tháng',
   DECLINING_BALANCE: 'Số dư giảm dần có điều chỉnh',
 };

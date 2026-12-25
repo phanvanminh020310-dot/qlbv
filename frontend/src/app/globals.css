@@ -320,21 +320,24 @@
   --card-foreground: #1e2633;
   --muted: #f9fafb;
   --muted-foreground: #626d7d;
-  --text-muted: #7e8896;
-  --text-disabled: #c0c7cf;
+  --text-muted: #667085;
+  --text-disabled: #8a94a3;
   --border: #e6e7eb;
   --border-light: #eff0f3;
-  --primary: #1abb9c;
-  --primary-hover: #169f85;
+  /* Teal của thương hiệu (#1abb9c) chỉ đạt 2,4:1 với chữ trắng nên dùng cho mảng trang trí;
+     nút bấm dùng sắc đậm hơn cùng họ để đạt 4,5:1, đọc rõ trên màn hình cũ. */
+  --brand: #1abb9c;
+  --primary: #0f7f69;
+  --primary-hover: #0c6957;
   --primary-foreground: #ffffff;
   --primary-lt: rgb(26 187 156 / 0.06);
   --accent: rgb(26 187 156 / 0.08);
-  --accent-foreground: #12876f;
-  --success: #2fb344;
+  --accent-foreground: #0e7762;
+  --success: #1a7f37;
   --warning: #f59f00;
   --danger: #d63939;
   --info: #066fd1;
-  --ring: rgb(26 187 156 / 0.06);
+  --ring: rgb(15 127 105 / 0.22);
   --sidebar-bg: #1a2332;
   --sidebar-hover: rgb(255 255 255 / 0.04);
   --sidebar-active: rgb(26 187 156 / 0.08);
@@ -346,15 +349,15 @@
   --login-card: #ffffff;
   --login-card-border: #e6e7eb;
   --login-foreground: #1e2633;
-  --login-muted-foreground: #7e8896;
-  --login-primary: #1abb9c;
-  --login-primary-hover: #169f85;
+  --login-muted-foreground: #667085;
+  --login-primary: #0f7f69;
+  --login-primary-hover: #0c6957;
   --login-primary-foreground: #ffffff;
   --login-input-background: #ffffff;
   --login-input-border: #e6e7eb;
   --login-input-icon: #7e8896;
-  --login-placeholder: #c0c7cf;
-  --login-ring: rgb(26 187 156 / 0.06);
+  --login-placeholder: #8a94a3;
+  --login-ring: rgb(15 127 105 / 0.22);
   --login-shadow: 0 0 0 1px rgb(4 32 69 / 0.08), 0 2px 4px rgb(30 38 51 / 0.04);
   /* Replaced by MobileViewportStabilizer on iPhone Safari. */
   --qlbs-viewport-height: 100dvh;
@@ -380,34 +383,35 @@ select option:disabled { color: var(--text-disabled); }
   --card-foreground: #e6ebf2;
   --muted: #141d2b;
   --muted-foreground: #b3bccb;
-  --text-muted: #8a93a3;
-  --text-disabled: #5a6473;
+  --text-muted: #98a2b3;
+  --text-disabled: #75808f;
   --border: rgb(255 255 255 / 0.08);
   --border-light: rgb(255 255 255 / 0.05);
-  --primary: #1abb9c;
-  --primary-hover: #21d4ae;
+  --brand: #1abb9c;
+  --primary: #11826b;
+  --primary-hover: #0f7460;
   --primary-foreground: #ffffff;
   --primary-lt: rgb(26 187 156 / 0.14);
   --accent: rgb(26 187 156 / 0.14);
   --accent-foreground: #21d4ae;
-  --success: #2fb344;
+  --success: #1f8a3d;
   --warning: #f59f00;
   --danger: #d63939;
   --info: #4299e1;
-  --ring: rgb(26 187 156 / 0.14);
+  --ring: rgb(26 187 156 / 0.38);
   --login-background: #0f1623;
   --login-card: #1a2332;
   --login-card-border: rgb(255 255 255 / 0.08);
   --login-foreground: #e6ebf2;
   --login-muted-foreground: #8a93a3;
-  --login-primary: #1abb9c;
-  --login-primary-hover: #21d4ae;
+  --login-primary: #11826b;
+  --login-primary-hover: #0f7460;
   --login-primary-foreground: #ffffff;
   --login-input-background: #1a2332;
   --login-input-border: rgb(255 255 255 / 0.08);
   --login-input-icon: #8a93a3;
   --login-placeholder: #5a6473;
-  --login-ring: rgb(26 187 156 / 0.14);
+  --login-ring: rgb(26 187 156 / 0.38);
   --login-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 2px 4px rgb(0 0 0 / 0.3);
 }
 
@@ -687,11 +691,6 @@ canvas {
 /* ───────── Lịch trực khám bệnh: bảng màu tươi mát, dịu mắt, phù hợp y khoa.
    Chỉ áp dụng trong khu vực Lịch trực (lớp .duty-theme); các module khác không đổi. */
 .duty-theme {
-  --primary: #1abb9c;
-  --primary-foreground: #ffffff;
-  --accent: rgb(26 187 156 / 0.08);
-  --accent-foreground: #12876f;
-  --ring: rgb(26 187 156 / 0.06);
   --duty-mint: #f5f7fb;
   --duty-sky: #f0f7fd;
   --duty-sand: #fdf6e3;
@@ -699,11 +698,6 @@ canvas {
   --duty-line: #e6e7eb;
 }
 .dark .duty-theme {
-  --primary: #1abb9c;
-  --primary-foreground: #ffffff;
-  --accent: rgb(26 187 156 / 0.14);
-  --accent-foreground: #21d4ae;
-  --ring: rgb(26 187 156 / 0.14);
   --duty-mint: #141d2b;
   --duty-sky: #12202f;
   --duty-sand: #2b2110;
@@ -879,3 +873,75 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
 @media (prefers-reduced-motion: reduce) {
   .rail-tip, .rail-flyout { animation: none; }
 }
+
+/* Chữ quá nhỏ (9–10px) khó đọc trên màn hình bệnh viện: nâng cỡ ở mọi nơi trừ bảng lưới dày đặc
+   (chấm công, lịch trực) và bản in, nơi cỡ chữ quyết định bố cục. */
+@media screen {
+  .text-\[9px\] { font-size: 10.5px; }
+  .text-\[10px\] { font-size: 11px; }
+  table .text-\[9px\] { font-size: 9px; }
+  table .text-\[10px\] { font-size: 10px; }
+}
+
+/* Nền tối: nền nhạt màu (bg-*-50/100) phải tối theo, vì chữ *-600…900 đã được đổi sang sáng ở trên.
+   Phần tử tự khai báo dark:bg-* / dark:border-* thì giữ nguyên màu của nó. */
+.dark .bg-amber-50:not([class*='dark:bg-']), .dark [class*=' bg-amber-50/']:not([class*='dark:bg-']), .dark [class^='bg-amber-50/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-amber-500) 13%, var(--card)); }
+.dark .hover\:bg-amber-50:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-amber-500) 18%, var(--card)); }
+.dark .bg-amber-100:not([class*='dark:bg-']), .dark [class*=' bg-amber-100/']:not([class*='dark:bg-']), .dark [class^='bg-amber-100/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-amber-500) 22%, var(--card)); }
+.dark .hover\:bg-amber-100:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-amber-500) 27%, var(--card)); }
+.dark .border-amber-100:not([class*='dark:border-']), .dark .border-amber-200:not([class*='dark:border-']), .dark .border-amber-300:not([class*='dark:border-']) { border-color: color-mix(in srgb, var(--color-amber-500) 38%, var(--card)); }
+.dark .bg-red-50:not([class*='dark:bg-']), .dark [class*=' bg-red-50/']:not([class*='dark:bg-']), .dark [class^='bg-red-50/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-red-500) 13%, var(--card)); }
+.dark .hover\:bg-red-50:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-red-500) 18%, var(--card)); }
+.dark .bg-red-100:not([class*='dark:bg-']), .dark [class*=' bg-red-100/']:not([class*='dark:bg-']), .dark [class^='bg-red-100/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-red-500) 22%, var(--card)); }
+.dark .hover\:bg-red-100:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-red-500) 27%, var(--card)); }
+.dark .border-red-100:not([class*='dark:border-']), .dark .border-red-200:not([class*='dark:border-']), .dark .border-red-300:not([class*='dark:border-']) { border-color: color-mix(in srgb, var(--color-red-500) 38%, var(--card)); }
+.dark .bg-emerald-50:not([class*='dark:bg-']), .dark [class*=' bg-emerald-50/']:not([class*='dark:bg-']), .dark [class^='bg-emerald-50/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-emerald-500) 13%, var(--card)); }
+.dark .hover\:bg-emerald-50:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-emerald-500) 18%, var(--card)); }
+.dark .bg-emerald-100:not([class*='dark:bg-']), .dark [class*=' bg-emerald-100/']:not([class*='dark:bg-']), .dark [class^='bg-emerald-100/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-emerald-500) 22%, var(--card)); }
+.dark .hover\:bg-emerald-100:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-emerald-500) 27%, var(--card)); }
+.dark .border-emerald-100:not([class*='dark:border-']), .dark .border-emerald-200:not([class*='dark:border-']), .dark .border-emerald-300:not([class*='dark:border-']) { border-color: color-mix(in srgb, var(--color-emerald-500) 38%, var(--card)); }
+.dark .bg-sky-50:not([class*='dark:bg-']), .dark [class*=' bg-sky-50/']:not([class*='dark:bg-']), .dark [class^='bg-sky-50/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-sky-500) 13%, var(--card)); }
+.dark .hover\:bg-sky-50:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-sky-500) 18%, var(--card)); }
+.dark .bg-sky-100:not([class*='dark:bg-']), .dark [class*=' bg-sky-100/']:not([class*='dark:bg-']), .dark [class^='bg-sky-100/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-sky-500) 22%, var(--card)); }
+.dark .hover\:bg-sky-100:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-sky-500) 27%, var(--card)); }
+.dark .border-sky-100:not([class*='dark:border-']), .dark .border-sky-200:not([class*='dark:border-']), .dark .border-sky-300:not([class*='dark:border-']) { border-color: color-mix(in srgb, var(--color-sky-500) 38%, var(--card)); }
+.dark .bg-blue-50:not([class*='dark:bg-']), .dark [class*=' bg-blue-50/']:not([class*='dark:bg-']), .dark [class^='bg-blue-50/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-blue-500) 13%, var(--card)); }
+.dark .hover\:bg-blue-50:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-blue-500) 18%, var(--card)); }
+.dark .bg-blue-100:not([class*='dark:bg-']), .dark [class*=' bg-blue-100/']:not([class*='dark:bg-']), .dark [class^='bg-blue-100/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-blue-500) 22%, var(--card)); }
+.dark .hover\:bg-blue-100:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-blue-500) 27%, var(--card)); }
+.dark .border-blue-100:not([class*='dark:border-']), .dark .border-blue-200:not([class*='dark:border-']), .dark .border-blue-300:not([class*='dark:border-']) { border-color: color-mix(in srgb, var(--color-blue-500) 38%, var(--card)); }
+.dark .bg-purple-50:not([class*='dark:bg-']), .dark [class*=' bg-purple-50/']:not([class*='dark:bg-']), .dark [class^='bg-purple-50/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-purple-500) 13%, var(--card)); }
+.dark .hover\:bg-purple-50:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-purple-500) 18%, var(--card)); }
+.dark .bg-purple-100:not([class*='dark:bg-']), .dark [class*=' bg-purple-100/']:not([class*='dark:bg-']), .dark [class^='bg-purple-100/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-purple-500) 22%, var(--card)); }
+.dark .hover\:bg-purple-100:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-purple-500) 27%, var(--card)); }
+.dark .border-purple-100:not([class*='dark:border-']), .dark .border-purple-200:not([class*='dark:border-']), .dark .border-purple-300:not([class*='dark:border-']) { border-color: color-mix(in srgb, var(--color-purple-500) 38%, var(--card)); }
+.dark .bg-violet-50:not([class*='dark:bg-']), .dark [class*=' bg-violet-50/']:not([class*='dark:bg-']), .dark [class^='bg-violet-50/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-violet-500) 13%, var(--card)); }
+.dark .hover\:bg-violet-50:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-violet-500) 18%, var(--card)); }
+.dark .bg-violet-100:not([class*='dark:bg-']), .dark [class*=' bg-violet-100/']:not([class*='dark:bg-']), .dark [class^='bg-violet-100/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-violet-500) 22%, var(--card)); }
+.dark .hover\:bg-violet-100:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-violet-500) 27%, var(--card)); }
+.dark .border-violet-100:not([class*='dark:border-']), .dark .border-violet-200:not([class*='dark:border-']), .dark .border-violet-300:not([class*='dark:border-']) { border-color: color-mix(in srgb, var(--color-violet-500) 38%, var(--card)); }
+.dark .bg-indigo-50:not([class*='dark:bg-']), .dark [class*=' bg-indigo-50/']:not([class*='dark:bg-']), .dark [class^='bg-indigo-50/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-indigo-500) 13%, var(--card)); }
+.dark .hover\:bg-indigo-50:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-indigo-500) 18%, var(--card)); }
+.dark .bg-indigo-100:not([class*='dark:bg-']), .dark [class*=' bg-indigo-100/']:not([class*='dark:bg-']), .dark [class^='bg-indigo-100/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-indigo-500) 22%, var(--card)); }
+.dark .hover\:bg-indigo-100:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-indigo-500) 27%, var(--card)); }
+.dark .border-indigo-100:not([class*='dark:border-']), .dark .border-indigo-200:not([class*='dark:border-']), .dark .border-indigo-300:not([class*='dark:border-']) { border-color: color-mix(in srgb, var(--color-indigo-500) 38%, var(--card)); }
+.dark .bg-rose-50:not([class*='dark:bg-']), .dark [class*=' bg-rose-50/']:not([class*='dark:bg-']), .dark [class^='bg-rose-50/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-rose-500) 13%, var(--card)); }
+.dark .hover\:bg-rose-50:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-rose-500) 18%, var(--card)); }
+.dark .bg-rose-100:not([class*='dark:bg-']), .dark [class*=' bg-rose-100/']:not([class*='dark:bg-']), .dark [class^='bg-rose-100/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-rose-500) 22%, var(--card)); }
+.dark .hover\:bg-rose-100:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-rose-500) 27%, var(--card)); }
+.dark .border-rose-100:not([class*='dark:border-']), .dark .border-rose-200:not([class*='dark:border-']), .dark .border-rose-300:not([class*='dark:border-']) { border-color: color-mix(in srgb, var(--color-rose-500) 38%, var(--card)); }
+.dark .bg-green-50:not([class*='dark:bg-']), .dark [class*=' bg-green-50/']:not([class*='dark:bg-']), .dark [class^='bg-green-50/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-green-500) 13%, var(--card)); }
+.dark .hover\:bg-green-50:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-green-500) 18%, var(--card)); }
+.dark .bg-green-100:not([class*='dark:bg-']), .dark [class*=' bg-green-100/']:not([class*='dark:bg-']), .dark [class^='bg-green-100/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-green-500) 22%, var(--card)); }
+.dark .hover\:bg-green-100:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-green-500) 27%, var(--card)); }
+.dark .border-green-100:not([class*='dark:border-']), .dark .border-green-200:not([class*='dark:border-']), .dark .border-green-300:not([class*='dark:border-']) { border-color: color-mix(in srgb, var(--color-green-500) 38%, var(--card)); }
+.dark .bg-orange-50:not([class*='dark:bg-']), .dark [class*=' bg-orange-50/']:not([class*='dark:bg-']), .dark [class^='bg-orange-50/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-orange-500) 13%, var(--card)); }
+.dark .hover\:bg-orange-50:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-orange-500) 18%, var(--card)); }
+.dark .bg-orange-100:not([class*='dark:bg-']), .dark [class*=' bg-orange-100/']:not([class*='dark:bg-']), .dark [class^='bg-orange-100/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-orange-500) 22%, var(--card)); }
+.dark .hover\:bg-orange-100:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-orange-500) 27%, var(--card)); }
+.dark .border-orange-100:not([class*='dark:border-']), .dark .border-orange-200:not([class*='dark:border-']), .dark .border-orange-300:not([class*='dark:border-']) { border-color: color-mix(in srgb, var(--color-orange-500) 38%, var(--card)); }
+.dark .bg-yellow-50:not([class*='dark:bg-']), .dark [class*=' bg-yellow-50/']:not([class*='dark:bg-']), .dark [class^='bg-yellow-50/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-yellow-500) 13%, var(--card)); }
+.dark .hover\:bg-yellow-50:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-yellow-500) 18%, var(--card)); }
+.dark .bg-yellow-100:not([class*='dark:bg-']), .dark [class*=' bg-yellow-100/']:not([class*='dark:bg-']), .dark [class^='bg-yellow-100/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-yellow-500) 22%, var(--card)); }
+.dark .hover\:bg-yellow-100:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-yellow-500) 27%, var(--card)); }
+.dark .border-yellow-100:not([class*='dark:border-']), .dark .border-yellow-200:not([class*='dark:border-']), .dark .border-yellow-300:not([class*='dark:border-']) { border-color: color-mix(in srgb, var(--color-yellow-500) 38%, var(--card)); }

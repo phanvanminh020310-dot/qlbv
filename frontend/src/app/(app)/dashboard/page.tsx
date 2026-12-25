@@ -6,14 +6,22 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, LayoutPanelTop, Plus } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { CardBody, Skeleton } from '@/components/ui/card';
 import { DashboardOverview } from '@/components/dashboard/dashboard-overview';
+import { QueryError } from '@/components/ui/query-error';
 import { useAuth } from '@/lib/auth';
 import { studioApi } from '@/lib/studio';
-import { StudioPageFrame, useStudioMeta } from '@/components/studio/studio-page';
+import { useStudioMeta } from '@/components/studio/use-studio-meta';
+
+/** Chỉ tải bộ Studio khi người dùng mở phần tuỳ biến. */
+const StudioPageFrame = dynamic(() => import('@/components/studio/studio-page').then((m) => m.StudioPageFrame), {
+  ssr: false,
+  loading: () => <Skeleton className="h-72" />,
+});
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -26,10 +34,12 @@ export default function DashboardPage() {
   const pages = useQuery({
     queryKey: ['studio', 'pages', 'DASHBOARD'],
     queryFn: () => studioApi.pages('DASHBOARD'),
+    enabled: studioOpen,
   });
   const def = useQuery({
     queryKey: ['studio', 'default', 'DASHBOARD'],
     queryFn: () => studioApi.defaultPage('DASHBOARD'),
+    enabled: studioOpen,
   });
 
   // Ưu tiên trang mặc định; nếu chưa có thì lấy trang đầu tiên người dùng được xem.
@@ -90,6 +100,8 @@ export default function DashboardPage() {
                 </div>
                 <Skeleton className="h-72" />
               </div>
+            ) : (def.isError || pages.isError) && !activePage ? (
+              <QueryError error={def.error ?? pages.error} onRetry={() => { void def.refetch(); void pages.refetch(); }} what="bảng điều khiển tuỳ biến" />
             ) : !activePage ? (
               <div className="rounded-xl border border-dashed px-4 py-10 text-center text-sm text-[var(--muted-foreground)]">
                 Chưa có bảng Studio nào được chia sẻ cho bạn. {canDesign ? 'Bấm “Trang mới” để tự thiết kế.' : 'Liên hệ quản trị viên để được cấp trang phù hợp.'}

@@ -14,6 +14,7 @@ const MIGRATIONS = [
   '0000_init_khoi_tao.sql', '0006_phan_he_tai_san.sql', '0049_so_thiet_bi_cntt.sql', '0050_so_thiet_bi_lien_ket.sql',
   '0051_so_quan_ly_tai_san.sql', '0053_tang_cuong_toan_ven_tai_san.sql', '0054_bo_rang_buoc_xoa_mem_tai_san.sql',
   '0055_asset_enterprise.sql', '0056_asset_enterprise_complete.sql', '0057_asset_partial_receipts.sql', '0058_asset_receipt_serials.sql', '0059_asset_receipt_warehouse.sql', '0060_asset_purchase_order_lines.sql', '0061_asset_purchase_technical_inspection.sql', '0062_asset_receipt_classification.sql',
+  '0007_kiem_ke_tai_san.sql', '0074_dong_bo_kiem_ke_tai_san.sql',
 ];
 
 test('PO nhận từng phần: tạo tài sản chỉ cho hàng đạt, chống retry trùng, ghi nhận hàng lỗi và kết thúc PO', async (t) => {

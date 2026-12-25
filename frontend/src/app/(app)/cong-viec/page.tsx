@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { PageHeader, StatCard } from '@/components/shared/page-header';
+import { QueryError } from '@/components/ui/query-error';
 import { TaskFormDialog } from '@/components/tasks/task-form-dialog';
 import { DueBadge, PriorityBadge, TaskStatusBadge, TaskSubnav } from '@/components/tasks/task-ui';
 import { Button } from '@/components/ui/button';
@@ -60,7 +61,7 @@ export default function TaskOverviewPage() {
   useRealtimeInvalidate({ tasks: [[...taskKeys.all]] });
   const c = summary.data?.counts ?? {};
   const st = summary.data?.stats;
-  const n = (v?: number) => (summary.isLoading ? '…' : (v ?? 0));
+  const n = (v?: number) => (summary.isLoading ? '…' : summary.data ? (v ?? 0) : '—');
   const statusData = (st?.byStatus ?? []).filter((s) => s.count > 0);
   const hasActivity = (st?.series ?? []).some((d) => d.assigned || d.done);
   const canAssign = meta.data?.permissions.canAssign;
@@ -78,6 +79,7 @@ export default function TaskOverviewPage() {
         }
       />
       <TaskSubnav />
+      {summary.isError ? <QueryError error={summary.error} onRetry={() => void summary.refetch()} retrying={summary.isFetching} what="tổng quan công việc" className="mb-4" /> : null}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <Link href="/cong-viec/danh-sach?view=mine&status=ASSIGNED"><StatCard label="Chờ tôi nhận" value={n(c.myToAccept)} tone="primary" icon={<Inbox className="size-4" />} hint={`${c.myOpen ?? 0} việc đang mở`} /></Link>

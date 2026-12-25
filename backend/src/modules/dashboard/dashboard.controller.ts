@@ -13,7 +13,8 @@ import {
 } from '../../db/schema';
 import { CacheService } from '../../infra/cache/cache.service';
 import { CurrentUser, AuthenticatedOnly } from '../../common/decorators';
-import type { AccessContext } from '../../common/types/access-context';
+import { scopedDepartmentIds, type AccessContext } from '../../common/types/access-context';
+import { MyWorkService } from './my-work.service';
 import { resolvePeriod, eachDay, addDays, today } from '../../common/utils/date.util';
 
 /**
@@ -27,7 +28,15 @@ export class DashboardController {
   constructor(
     @Inject(DB) private readonly db: Database,
     private readonly cache: CacheService,
+    private readonly myWork: MyWorkService,
   ) {}
+
+  @AuthenticatedOnly()
+  @Get('my-work')
+  @ApiOperation({ summary: 'Việc đang chờ chính người đăng nhập, gom từ mọi phân hệ' })
+  async work(@CurrentUser() user: AccessContext) {
+    return this.cache.remember(`dashboard:my-work:${user.id}`, 10, () => this.myWork.forUser(user));
+  }
 
   @AuthenticatedOnly()
   @Get('summary')
@@ -48,15 +57,20 @@ export class DashboardController {
     const period = resolvePeriod('day', today());
 
     const scoped = !user.isSuperAdmin && user.dataScope !== 'ALL';
+    const can = (permission: string) => user.isSuperAdmin || user.permissions.includes(permission);
+    const seesUsers = can('user.view');
+    const seesJobs = can('job.view');
+    const seesAudit = can('audit.log.view');
 
-    const scopeCondition = user.departmentIds.length
-      ? or(inArray(hsbaRequests.departmentId, user.departmentIds), eq(hsbaRequests.createdBy, user.id))
+    const departmentIds = scopedDepartmentIds(user);
+    const scopeCondition = departmentIds.length
+      ? or(inArray(hsbaRequests.departmentId, departmentIds), eq(hsbaRequests.createdBy, user.id))
       : eq(hsbaRequests.createdBy, user.id);
     const hsbaWhere = scoped
       ? and(isNull(hsbaRequests.deletedAt), scopeCondition)
       : isNull(hsbaRequests.deletedAt);
 
-    const [hsbaTotals] = await this.db
+    const hsbaTotalsQ = this.db
       .select({
         total: sql<number>`count(*)::int`,
         pending: sql<number>`count(*) filter (where ${hsbaRequests.status} like 'CHO_%' or ${hsbaRequests.status} = 'TRA_LAI')::int`,
@@ -67,7 +81,7 @@ export class DashboardController {
       .from(hsbaRequests)
       .where(hsbaWhere);
 
-    const hsbaByDay = await this.db
+    const hsbaByDayQ = this.db
       .select({
         day: sql<string>`${hsbaRequests.createdAt}::date::text`,
         total: sql<number>`count(*)::int`,
@@ -82,14 +96,7 @@ export class DashboardController {
       .groupBy(sql`${hsbaRequests.createdAt}::date`)
       .orderBy(asc(sql`${hsbaRequests.createdAt}::date`));
 
-    const dayMap = new Map(hsbaByDay.map((r) => [r.day, r]));
-    const hsbaTrend = eachDay(from, today()).map((d) => ({
-      day: d,
-      total: dayMap.get(d)?.total ?? 0,
-      completed: dayMap.get(d)?.completed ?? 0,
-    }));
-
-    const [reportStats] = await this.db
+    const reportStatsQ = this.db
       .select({
         departments: sql<number>`(select count(*)::int from ${departments} where report_enabled = true and active = true and deleted_at is null)`,
         entriesToday: sql<number>`(select count(*)::int from ${reportEntries} where entry_date = current_date)`,
@@ -99,7 +106,7 @@ export class DashboardController {
       .from(departments)
       .limit(1);
 
-    const reportsByDay = await this.db
+    const reportsByDayQ = this.db
       .select({
         day: sql<string>`${reportEntries.entryDate}::text`,
         cells: sql<number>`count(*)::int`,
@@ -108,9 +115,8 @@ export class DashboardController {
       .where(sql`${reportEntries.entryDate} between ${from} and ${today()}`)
       .groupBy(reportEntries.entryDate)
       .orderBy(asc(reportEntries.entryDate));
-    const reportDayMap = new Map(reportsByDay.map((r) => [r.day, r.cells]));
 
-    const [userStats] = await this.db
+    const userStatsQ = this.db
       .select({
         users: sql<number>`count(*)::int`,
         active: sql<number>`count(*) filter (where ${users.active})::int`,
@@ -118,7 +124,7 @@ export class DashboardController {
       .from(users)
       .where(isNull(users.deletedAt));
 
-    const [deptStats] = await this.db
+    const deptStatsQ = this.db
       .select({
         total: sql<number>`count(*)::int`,
         reportable: sql<number>`count(*) filter (where ${departments.reportEnabled})::int`,
@@ -126,7 +132,7 @@ export class DashboardController {
       .from(departments)
       .where(isNull(departments.deletedAt));
 
-    const jobs = await this.db
+    const jobsQ = this.db
       .select({
         id: scheduledJobs.id,
         code: scheduledJobs.code,
@@ -143,7 +149,7 @@ export class DashboardController {
       .orderBy(asc(scheduledJobs.nextRunAt))
       .limit(5);
 
-    const recentAudit = await this.db
+    const recentAuditQ = this.db
       .select({
         id: auditLogs.id,
         username: auditLogs.username,
@@ -155,8 +161,32 @@ export class DashboardController {
         createdAt: auditLogs.createdAt,
       })
       .from(auditLogs)
+      // Nhật ký toàn viện chỉ dành cho người có quyền; người khác thấy thao tác của chính mình.
+      .where(seesAudit ? undefined : eq(auditLogs.userId, user.id))
       .orderBy(desc(auditLogs.createdAt))
       .limit(8);
+
+    // Các truy vấn độc lập nên chạy song song; drizzle chỉ gửi lệnh khi được await.
+    const [[hsbaTotals], hsbaByDay, [reportStats], reportsByDay, [userStats], [deptStats], jobs, recentAudit] =
+      await Promise.all([
+        hsbaTotalsQ,
+        hsbaByDayQ,
+        reportStatsQ,
+        reportsByDayQ,
+        seesUsers ? userStatsQ : Promise.resolve([]),
+        deptStatsQ,
+        seesJobs ? jobsQ : Promise.resolve([]),
+        recentAuditQ,
+      ]);
+
+    const dayMap = new Map(hsbaByDay.map((r) => [r.day, r]));
+    const hsbaTrend = eachDay(from, today()).map((d) => ({
+      day: d,
+      total: dayMap.get(d)?.total ?? 0,
+      completed: dayMap.get(d)?.completed ?? 0,
+    }));
+
+    const reportDayMap = new Map(reportsByDay.map((r) => [r.day, r.cells]));
 
     return {
       scope: {
@@ -180,6 +210,7 @@ export class DashboardController {
       departments: deptStats ?? { total: 0, reportable: 0 },
       jobs,
       recentAudit,
+      access: { users: seesUsers, jobs: seesJobs, audit: seesAudit },
     };
   }
 }

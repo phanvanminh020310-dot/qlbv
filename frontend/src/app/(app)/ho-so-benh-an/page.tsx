@@ -134,7 +134,7 @@ function RequestsContent() {
   const [status, setStatus] = useState('');
   const [keyword, setKeyword] = useState(params.get('q') ?? '');
   const [search, setSearch] = useState(params.get('q') ?? '');
-  const [myTurn, setMyTurn] = useState(false);
+  const [myTurn, setMyTurn] = useState(params.get('myTurn') === 'true');
   const [mine, setMine] = useState(false);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');

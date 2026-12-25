@@ -673,13 +673,13 @@ function ListContent() {
             / trang
           </div>
           <div className="flex items-center gap-1">
-            <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+            <Button aria-label="Trang trước" title="Trang trước" size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
               <ChevronLeft className="size-4" />
             </Button>
             <span className="px-2 tabular-nums">
               {page} / {totalPages}
             </span>
-            <Button size="sm" variant="outline" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
+            <Button aria-label="Trang sau" title="Trang sau" size="sm" variant="outline" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
               <ChevronRight className="size-4" />
             </Button>
           </div>

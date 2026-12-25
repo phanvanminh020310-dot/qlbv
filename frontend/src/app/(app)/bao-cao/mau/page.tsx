@@ -485,13 +485,13 @@ export default function ReportTemplatesPage() {
                     <Input aria-label={`Độ rộng cột ${index + 1}`} type="number" className="h-8 w-16" value={col.width ?? 90} onChange={(e) => setColumns((s) => s.map((c, i) => (i === index ? { ...c, width: Number(e.target.value) } : c)))} />
                   </Td>
                   <Td className="text-right">
-                    <Button variant="ghost" size="icon" disabled={index === 0} onClick={() => setColumns((s) => { const n = [...s]; [n[index - 1], n[index]] = [n[index], n[index - 1]]; return n; })}>
+                    <Button aria-label="Đưa lên trên" title="Đưa lên trên" variant="ghost" size="icon" disabled={index === 0} onClick={() => setColumns((s) => { const n = [...s]; [n[index - 1], n[index]] = [n[index], n[index - 1]]; return n; })}>
                       <ArrowUp />
                     </Button>
-                    <Button variant="ghost" size="icon" disabled={index === columns.length - 1} onClick={() => setColumns((s) => { const n = [...s]; [n[index + 1], n[index]] = [n[index], n[index + 1]]; return n; })}>
+                    <Button aria-label="Đưa xuống dưới" title="Đưa xuống dưới" variant="ghost" size="icon" disabled={index === columns.length - 1} onClick={() => setColumns((s) => { const n = [...s]; [n[index + 1], n[index]] = [n[index], n[index + 1]]; return n; })}>
                       <ArrowDown />
                     </Button>
-                    <Button variant="ghost" size="icon" className="text-[var(--danger)]" onClick={() => setColumns((s) => s.filter((_, i) => i !== index))}>
+                    <Button aria-label="Xoá" title="Xoá" variant="ghost" size="icon" className="text-[var(--danger)]" onClick={() => setColumns((s) => s.filter((_, i) => i !== index))}>
                       <Trash2 />
                     </Button>
                   </Td>
@@ -596,7 +596,7 @@ export default function ReportTemplatesPage() {
                             <Input aria-label={`Ghi chú chỉ tiêu ${row.rowLabel}`} className="h-8" value={row.note} onChange={(e) => setSections((s) => s.map((x, i) => (i === si ? { ...x, blocks: x.blocks.map((b, j) => (j === bi ? { ...b, rows: b.rows.map((r, k) => (k === ri ? { ...r, note: e.target.value } : r)) } : b)) } : x)))} />
                           </Td>
                           <Td className="text-right">
-                            <Button
+                            <Button aria-label="Xoá" title="Xoá"
                               variant="ghost"
                               size="icon"
                               className="text-[var(--danger)]"

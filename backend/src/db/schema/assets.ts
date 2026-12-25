@@ -462,6 +462,52 @@ export const assetEvents = pgTable(
 
 /* ------------------------------------------------------------------ Khấu hao */
 
+/** Quy định hao mòn theo thời kỳ (thông tư): năm áp dụng = quy định có effectiveYear gần nhất */
+export const assetDepreciationPolicies = pgTable(
+  'asset_depreciation_policies',
+  {
+    id: serial('id').primaryKey(),
+    code: text('code').notNull(),
+    name: text('name').notNull(),
+    legalBasis: text('legal_basis').default('').notNull(),
+    effectiveYear: integer('effective_year').notNull(),
+    /** Sổ áp dụng riêng ([] = mọi sổ) */
+    bookIds: jsonb('book_ids').$type<number[]>().default([]).notNull(),
+    /** Dưới mức này không phải TSCĐ → không tính hao mòn */
+    thresholdCost: money('threshold_cost').default(10_000_000).notNull(),
+    /** FULL = năm đầu tính cả năm | MONTHLY = năm đầu tính theo số tháng dùng */
+    firstYearRule: text('first_year_rule').default('FULL').notNull(),
+    /** Dùng thời gian/tỉ lệ ghi trên từng hồ sơ thay cho bảng nhóm */
+    useAssetRate: boolean('use_asset_rate').default(false).notNull(),
+    /** Tài sản đang dùng bị đổi thời gian: chia đều phần còn lại cho số năm còn lại */
+    spreadRemaining: boolean('spread_remaining').default(true).notNull(),
+    active: boolean('active').default(true).notNull(),
+    note: text('note').default('').notNull(),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [uniqueIndex('asset_depr_policies_code_uq').on(sql`lower(${t.code})`)],
+);
+
+/** Nhóm tài sản trong một quy định: số năm, tỉ lệ, cách nhận loại tài sản */
+export const assetDepreciationRules = pgTable(
+  'asset_depreciation_rules',
+  {
+    id: serial('id').primaryKey(),
+    policyId: integer('policy_id').notNull().references(() => assetDepreciationPolicies.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    lifeYears: numeric('life_years', { precision: 6, scale: 2, mode: 'number' }).default(0).notNull(),
+    annualRate: numeric('annual_rate', { precision: 7, scale: 3, mode: 'number' }).default(0).notNull(),
+    keywords: jsonb('keywords').$type<string[]>().default([]).notNull(),
+    categoryIds: jsonb('category_ids').$type<number[]>().default([]).notNull(),
+    noThreshold: boolean('no_threshold').default(false).notNull(),
+    useAssetLife: boolean('use_asset_life').default(false).notNull(),
+    isDefault: boolean('is_default').default(false).notNull(),
+    sortOrder: integer('sort_order').default(0).notNull(),
+  },
+  (t) => [index('asset_depr_rules_policy_idx').on(t.policyId, t.sortOrder)],
+);
+
 export const assetDepreciationRuns = pgTable(
   'asset_depreciation_runs',
   {
@@ -474,12 +520,18 @@ export const assetDepreciationRuns = pgTable(
     status: text('status').default('DA_CHOT').notNull(),
     assetCount: integer('asset_count').default(0).notNull(),
     totalAmount: money('total_amount').default(0).notNull(),
+    /** Chỉ chốt cho một sổ (NULL = mọi sổ) */
+    bookId: integer('book_id').references(() => assetBooks.id, { onDelete: 'set null' }),
+    /** Hao mòn các năm trước chưa chốt, truy tính vào luỹ kế cùng lần này */
+    catchUpTotal: money('catch_up_total').default(0).notNull(),
+    /** Bản sao quy định đã dùng để kiểm tra lại về sau */
+    policySnapshot: jsonb('policy_snapshot').$type<unknown[]>().default([]).notNull(),
     note: text('note').default('').notNull(),
     createdBy: integer('created_by'),
     createdByName: text('created_by_name').default('').notNull(),
     createdAt: created(),
   },
-  (t) => [uniqueIndex('asset_depr_runs_period_uq').on(t.period).where(sql`status = 'DA_CHOT'`)],
+  (t) => [index('asset_depr_runs_period_idx').on(t.period, t.status)],
 );
 
 export const assetDepreciationLines = pgTable(
@@ -498,6 +550,11 @@ export const assetDepreciationLines = pgTable(
     accumulatedBefore: money('accumulated_before').default(0).notNull(),
     accumulatedAfter: money('accumulated_after').default(0).notNull(),
     bookValueAfter: money('book_value_after').default(0).notNull(),
+    /** Phần của các năm trước đã gộp vào accumulatedBefore ở lần chốt này */
+    catchUpAmount: money('catch_up_amount').default(0).notNull(),
+    policyId: integer('policy_id'),
+    ruleName: text('rule_name').default('').notNull(),
+    annualRate: numeric('annual_rate', { precision: 7, scale: 3, mode: 'number' }).default(0).notNull(),
     departmentId: integer('department_id'),
     categoryId: integer('category_id'),
   },

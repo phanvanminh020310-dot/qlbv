@@ -21,6 +21,6 @@ import { AssetEnterpriseService } from './asset-enterprise.service';
   imports: [SettingsModule],
   controllers: [AssetBooksController, AssetCatalogsController, AssetsController, AssetTransactionsController, AssetDepreciationController, AssetInventoryController, AssetReportsController, AssetEnterpriseController],
   providers: [AssetAuditService, AssetBooksService, AssetsService, AssetCatalogsService, AssetTransactionsService, AssetDepreciationService, AssetLabelsService, AssetIoService, AssetVoucherService, AssetInventoryService, AssetReportsService, AssetEnterpriseService],
-  exports: [AssetsService, AssetBooksService, AssetAuditService],
+  exports: [AssetsService, AssetTransactionsService, AssetBooksService, AssetAuditService],
 })
 export class AssetsModule {}

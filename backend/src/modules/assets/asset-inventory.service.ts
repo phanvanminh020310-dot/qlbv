@@ -64,6 +64,7 @@ import { defaultInventoryDocument, INVENTORY_TEMPLATE_CODE } from './asset-inven
 import { renderInventorySummaryPdf, summarizeInventory, summarySignatures, signatureSlotTraits, SIGNATURE_KEY_RE, INVENTORY_SUMMARY_TEMPLATE_DOC_TYPE, type InventorySummaryPrintInput, type SummaryDecreaseInput, type SummaryItemInput } from './asset-inventory-summary';
 import { buildInventorySummaryTemplateData, defaultInventorySummaryDocument } from './asset-inventory-summary-template';
 import { AssetTransactionsService } from './asset-transactions.service';
+import { activeItem, inventoryResultOf, inventoryScopeWhere, SYNC_OUT_OF_SCOPE, syncRunningInventories } from './asset-inventory-sync';
 import { AssetsService } from './assets.service';
 
 type Item = typeof assetInventoryItems.$inferSelect;
@@ -81,6 +82,8 @@ export interface ScanInput {
 }
 
 export interface InventoryItemsQuery {
+  /** 'true' = chỉ xem dòng đã xoá hồ sơ hoặc ra khỏi phạm vi */
+  removed?: string;
   q?: string;
   result?: string;
   checkState?: string;
@@ -110,16 +113,7 @@ export function extractAssetCode(raw: string): string {
   return (m ? decodeURIComponent(m[1]) : s).slice(0, 120);
 }
 
-/** Đối chiếu sổ sách ↔ thực tế cho một dòng kiểm kê */
-export function inventoryResultOf(it: Pick<Item, 'expected' | 'assetId' | 'checkState' | 'actualDepartmentId' | 'bookDepartmentId' | 'actualLocationId' | 'bookLocationId' | 'actualCondition' | 'bookCondition'>): string {
-  if (!it.expected) return it.assetId ? 'THUA' : 'KHONG_RO';
-  if (it.checkState === 'CHUA_KIEM') return '';
-  if (it.checkState === 'KHONG_THAY') return 'THIEU';
-  if ((it.actualDepartmentId ?? null) !== (it.bookDepartmentId ?? null)) return 'SAI_VI_TRI';
-  if (it.actualLocationId && it.bookLocationId && it.actualLocationId !== it.bookLocationId) return 'SAI_VI_TRI';
-  if (it.actualCondition && it.bookCondition && it.actualCondition !== it.bookCondition) return 'SAI_TINH_TRANG';
-  return 'KHOP';
-}
+export { inventoryResultOf };
 
 @Injectable()
 export class AssetInventoryService {
@@ -178,9 +172,28 @@ export class AssetInventoryService {
     if (!inv) throw new NotFoundException('Không tìm thấy đợt kiểm kê');
     return inv;
   }
+  /** Lần đối chiếu gần nhất của từng đợt: mở trang liên tục không phải so lại cả danh sách. */
+  private readonly lastSync = new Map<number, number>();
+  private async catchUp(inv: Inventory) {
+    if (inv.status !== 'DANG_KIEM_KE' || Date.now() - (this.lastSync.get(inv.id) ?? 0) < 10_000) return;
+    this.lastSync.set(inv.id, Date.now());
+    try {
+      const n = await this.db.db.transaction((tx) => syncRunningInventories(tx, { inventoryId: inv.id }));
+      if (n) {
+        this.logger.log(`Kiểm kê ${inv.code}: đối chiếu lại ${n} dòng theo danh mục tài sản`);
+        this.ping('inventory.progress', { id: inv.id, code: inv.code });
+      }
+    } catch (error) {
+      // Không chặn người đang quét; lần mở sau và lúc khoá sổ sẽ đối chiếu lại.
+      this.lastSync.delete(inv.id);
+      this.logger.error(`Kiểm kê ${inv.code}: đối chiếu danh mục lỗi: ${(error as Error).message}`);
+    }
+  }
+
   private async loadFor(id: number, user: AccessContext, statuses?: string[]) {
     const inv = await this.load(id);
     if (!this.isInvolved(user, inv)) throw new ForbiddenException('Bạn không tham gia đợt kiểm kê này');
+    await this.catchUp(inv);
     if (statuses && !statuses.includes(inv.status)) {
       throw new ConflictException(`Đợt kiểm kê đang "${INVENTORY_STATUS[inv.status]?.label ?? inv.status}" — không thực hiện được thao tác này`);
     }
@@ -201,21 +214,7 @@ export class AssetInventoryService {
   }
 
   private scopeWhere(scope: InventoryScope): SQL[] {
-    const w: SQL[] = [isNull(assets.deletedAt), inArray(assets.status, ACTIVE_STATUSES as never[])];
-    if (scope.bookIds?.length) w.push(inArray(assets.bookId, scope.bookIds));
-    const depts = scope.departmentIds ?? [];
-    if (depts.length) w.push((scope.includeStore ? or(inArray(assets.departmentId, depts), isNull(assets.departmentId)) : inArray(assets.departmentId, depts)) as SQL);
-    else if (scope.includeStore === false) w.push(sql`${assets.departmentId} is not null`);
-    const locs = scope.locationIds ?? [];
-    if (locs.length) {
-      w.push(sql`${assets.locationId} in (select l.id from ${assetLocations} l join ${assetLocations} p on l.path like p.path || '%' where p.id = any(${intArr(locs)}))`);
-    }
-    const cats = scope.categoryIds ?? [];
-    if (cats.length) {
-      w.push(sql`${assets.categoryId} in (select c.id from ${assetCategories} c join ${assetCategories} p on c.path like p.path || '%' where p.id = any(${intArr(cats)}))`);
-    }
-    if (scope.groups?.length) w.push(sql`${assets.categoryId} in (select id from ${assetCategories} where group_code in (${sql.join(scope.groups.map((g) => sql`${g}`), sql`, `)}))`);
-    return w;
+    return inventoryScopeWhere(scope);
   }
 
   /** Người không xem toàn viện chỉ được kiểm kê trong khoa của mình */
@@ -268,7 +267,7 @@ export class AssetInventoryService {
         lastScanAt: sql<string | null>`max(${assetInventoryItems.checkedAt})`,
       })
       .from(assetInventoryItems)
-      .where(inArray(assetInventoryItems.inventoryId, ids.length ? ids : [0]))
+      .where(and(inArray(assetInventoryItems.inventoryId, ids.length ? ids : [0]), activeItem()))
       .groupBy(assetInventoryItems.inventoryId);
   }
 
@@ -370,7 +369,7 @@ export class AssetInventoryService {
       })
       .from(assetInventoryItems)
       .leftJoin(bd, sql`${bd.id} = ${deptExpr}`)
-      .where(eq(assetInventoryItems.inventoryId, id))
+      .where(and(eq(assetInventoryItems.inventoryId, id), activeItem()))
       .groupBy(deptExpr, bd.name)
       .orderBy(asc(bd.name));
     const scanners = await this.db.db
@@ -434,7 +433,8 @@ export class AssetInventoryService {
   /** Điều kiện lọc dòng kiểm kê dùng chung: danh sách, giá trị popup, chọn hàng loạt theo lọc. */
   private itemWhere(id: number, query: InventoryItemsQuery, seeExpected: boolean, excludeCol?: string) {
     const { bd, ad, bl, al, exprs } = this.itemColumnExprs();
-    const w: SQL[] = [eq(assetInventoryItems.inventoryId, id)];
+    // Mặc định ẩn dòng đã xoá hồ sơ/ra khỏi phạm vi; lọc removed=true để xem lại dấu vết.
+    const w: SQL[] = [eq(assetInventoryItems.inventoryId, id), String(query.removed ?? '') === 'true' ? sql`not (${activeItem()})` : activeItem()];
     if (!seeExpected) w.push(sql`${assetInventoryItems.checkState} <> 'CHUA_KIEM'`);
     if (query.result) {
       const list = String(query.result).split(',').filter(Boolean);
@@ -747,6 +747,10 @@ export class AssetInventoryService {
         let outcome = 'FOUND';
         if (asset) {
           [item] = await tx.select().from(assetInventoryItems).where(and(eq(assetInventoryItems.inventoryId, id), eq(assetInventoryItems.assetId, asset.id)));
+          // Tài sản từng ra khỏi phạm vi nhưng vẫn quét thấy: tính là thừa, không bỏ qua.
+          if (item?.syncState === SYNC_OUT_OF_SCOPE) {
+            [item] = await tx.update(assetInventoryItems).set({ syncState: '', expected: false }).where(eq(assetInventoryItems.id, item.id)).returning();
+          }
           if (!item) {
             outcome = 'EXTRA';
             const draft = {
@@ -848,7 +852,7 @@ export class AssetInventoryService {
       })
       .from(assetInventoryItems)
       .leftJoin(assets, eq(assets.id, assetInventoryItems.assetId))
-      .where(eq(assetInventoryItems.inventoryId, id));
+      .where(and(eq(assetInventoryItems.inventoryId, id), activeItem()));
     const [depts, locs] = await Promise.all([
       this.db.db.select({ id: departments.id, name: departments.name }).from(departments).where(and(eq(departments.active, true), isNull(departments.deletedAt))).orderBy(asc(departments.name)),
       this.db.db.select({ id: assetLocations.id, name: assetLocations.name, level: assetLocations.level, path: assetLocations.path }).from(assetLocations).where(eq(assetLocations.active, true)).orderBy(asc(assetLocations.path)),
@@ -941,11 +945,11 @@ export class AssetInventoryService {
         this.db.db.select({ item: assetInventoryItems, bookId: assets.bookId, code: assets.code }).from(assetInventoryItems),
         j,
       );
-      return joined.where(and(j.where, eq(assetInventoryItems.expected, true))).limit(20000);
+      return joined.where(and(j.where, eq(assetInventoryItems.expected, true), activeItem())).limit(20000);
     }
     const ids = cleanIds(body.itemIds);
     if (!ids.length) throw new BadRequestException('Chưa chọn dòng nào');
-    return base.where(and(eq(assetInventoryItems.inventoryId, id), inArray(assetInventoryItems.id, ids), eq(assetInventoryItems.expected, true)));
+    return base.where(and(eq(assetInventoryItems.inventoryId, id), inArray(assetInventoryItems.id, ids), eq(assetInventoryItems.expected, true), activeItem()));
   }
 
   private bulkSummary(rows: { item: Item; bookId: number | null }[], overwrite: boolean) {
@@ -1029,11 +1033,13 @@ export class AssetInventoryService {
     if (!this.canManage(user)) throw new ForbiddenException('Cần quyền điều hành kiểm kê');
     await this.db.db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext('asset_inv'), ${id})`);
+      // Đối chiếu lần cuối với danh mục trước khi khoá: tài sản đã xoá không được thành "Thiếu".
+      await syncRunningInventories(tx, { inventoryId: id, by: user.fullName });
       // Còn chưa kiểm → coi là không tìm thấy (đánh dấu AUTO để mở lại thì trả về như cũ)
       await tx
         .update(assetInventoryItems)
         .set({ checkState: 'KHONG_THAY', result: 'THIEU', method: 'AUTO' })
-        .where(and(eq(assetInventoryItems.inventoryId, id), eq(assetInventoryItems.expected, true), eq(assetInventoryItems.checkState, 'CHUA_KIEM')));
+        .where(and(eq(assetInventoryItems.inventoryId, id), eq(assetInventoryItems.expected, true), eq(assetInventoryItems.checkState, 'CHUA_KIEM'), activeItem()));
       await tx
         .update(assetInventories)
         .set({ status: 'CHO_DUYET', finishedAt: new Date(), updatedAt: new Date(), ...(body.conclusion !== undefined ? { conclusion: String(body.conclusion).trim() } : {}) })
@@ -1072,7 +1078,7 @@ export class AssetInventoryService {
     if (!INVENTORY_RESOLUTION[action]) throw new BadRequestException('Cách xử lý không hợp lệ');
     const ids = cleanIds(body.itemIds);
     const eligible: Record<string, string[]> = { DIEU_CHUYEN: ['SAI_VI_TRI', 'THUA'], BAO_MAT: ['THIEU'], BAO_HONG: ['SAI_TINH_TRANG', 'KHOP', 'SAI_VI_TRI', 'THUA'], GHI_NHAN: ['SAI_VI_TRI', 'SAI_TINH_TRANG', 'THIEU', 'THUA', 'KHONG_RO'] };
-    const w: SQL[] = [eq(assetInventoryItems.inventoryId, id), inArray(assetInventoryItems.result, eligible[action]), eq(assetInventoryItems.resolution, '')];
+    const w: SQL[] = [eq(assetInventoryItems.inventoryId, id), activeItem(), inArray(assetInventoryItems.result, eligible[action]), eq(assetInventoryItems.resolution, '')];
     if (ids.length) w.push(inArray(assetInventoryItems.id, ids));
     if (action === 'BAO_HONG') w.push(eq(assetInventoryItems.actualCondition, 'HONG'));
     const rows = await this.db.db
@@ -1150,7 +1156,7 @@ export class AssetInventoryService {
         .select({ item: assetInventoryItems, condition: assets.condition })
         .from(assetInventoryItems)
         .innerJoin(assets, eq(assets.id, assetInventoryItems.assetId))
-        .where(eq(assetInventoryItems.inventoryId, id));
+        .where(and(eq(assetInventoryItems.inventoryId, id), activeItem()));
       const found = rows.filter((r) => r.item.checkState === 'CO');
       const missing = rows.filter((r) => r.item.result === 'THIEU');
       if (found.length) {
@@ -1400,7 +1406,7 @@ export class AssetInventoryService {
     const assetDeptCond = deptSel.length
       ? sql`and (${deptPos.length ? sql`a.department_id in (${sql.join(deptPos.map((x) => sql`${x}`), sql`, `)})` : sql`false`} ${deptStore ? sql`or a.department_id is null` : sql``})`
       : sql``;
-    const items = await rowsOf<Record<string, unknown>>(sql`
+    const allItems = await rowsOf<Record<string, unknown>>(sql`
       select i.expected, i.check_state, i.result, i.book_cost, i.book_condition, i.actual_condition, i.book_status, i.resolution,
         i.sync_state, i.sync_note, i.scanned_code, i.checked_by_name,
         coalesce(case when i.sync_state = 'DA_XOA' and i.scanned_code <> '' then i.scanned_code else a.code end, i.scanned_code, '') as asset_code,
@@ -1414,7 +1420,9 @@ export class AssetInventoryService {
       left join asset_models m on m.id = a.model_id
       left join asset_categories c on c.id = a.category_id
       left join departments ad on ad.id = i.actual_department_id
-      where i.inventory_id = ${id} ${itemDeptCond}`);
+      where i.inventory_id = ${id} and i.sync_state <> ${SYNC_OUT_OF_SCOPE} ${itemDeptCond}`);
+    // Hồ sơ đã xoá chỉ còn ở phụ lục, không cộng vào bảng tổng hợp.
+    const items = allItems.filter((r) => r.sync_state !== 'DA_XOA');
     const scope = d.scope ?? {};
     const list = (ids?: number[]) => sql.join((ids ?? []).map((x) => sql`${Math.trunc(Number(x))}`), sql`, `);
     const decreases = await rowsOf<Record<string, unknown>>(sql`
@@ -1469,7 +1477,7 @@ export class AssetInventoryService {
       placeDateText: `${place ? `${place}, ngày` : 'Ngày'} ${dd} tháng ${mm} năm ${yy}`,
       draft: d.status !== 'HOAN_TAT',
       valueByBook,
-      appendix: items
+      appendix: allItems
         .filter((r) => r.expected !== true || r.sync_state === 'DA_XOA' || r.sync_state === 'BO_SUNG')
         .map((r) => ({
           code: String(r.asset_code ?? ''), name: String(r.name ?? '(Chưa có hồ sơ)'), serial: String(r.serial_number ?? ''),

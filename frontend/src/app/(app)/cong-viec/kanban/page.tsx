@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/page-header';
+import { QueryError } from '@/components/ui/query-error';
 import { TaskFormDialog } from '@/components/tasks/task-form-dialog';
 import { Avatar, DueBadge, PriorityBadge, ProgressBar, TaskStatusBadge, TaskSubnav } from '@/components/tasks/task-ui';
 import { TransitionDialog, instantAction, useTransition } from '@/components/tasks/transition-dialog';
@@ -82,6 +83,8 @@ export default function KanbanPage() {
 
       {board.isLoading ? (
         <div className="grid gap-3 md:grid-cols-5">{KANBAN_COLUMNS.map((c) => <Skeleton key={c.key} className="h-80" />)}</div>
+      ) : board.isError && !board.data ? (
+        <QueryError error={board.error} onRetry={() => void board.refetch()} retrying={board.isFetching} what="bảng công việc" />
       ) : (
         <div className="thin-scroll flex gap-3 overflow-x-auto pb-3">
           {columns.map((col) => (

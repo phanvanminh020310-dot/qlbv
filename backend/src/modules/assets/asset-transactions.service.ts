@@ -27,6 +27,7 @@ import {
   users,
 } from '../../db/schema';
 import { ASSET_CONDITION, ASSET_STATUS, TX_STATUS, TX_TYPES } from './asset-constants';
+import { syncRunningInventories } from './asset-inventory-sync';
 import { assertAssetCanReceiveLifecycleTransaction } from './asset-lifecycle-policy';
 import { addMonthsISO, AssetsService, todayISO, type AssetRow } from './assets.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -37,6 +38,9 @@ interface ItemInput {
   condition?: string;
   note?: string;
 }
+
+/** Trường quyết định tài sản đang ở đâu, do ai giữ, giá trị bao nhiêu — không được âm thầm ghi đè khi hoàn tác. */
+const KEY_STATE_FIELDS = new Set(['status', 'departmentId', 'locationId', 'custodianId', 'custodianName', 'originalCost']);
 
 const HEADER_FIELDS = [
   'txDate', 'toDepartmentId', 'toLocationId', 'toCustodianId', 'toCustodianName', 'delivererName', 'receiverName',
@@ -90,6 +94,18 @@ export class AssetTransactionsService {
     } catch {
       return false;
     }
+  }
+
+  /** Số chứng từ đang chờ chính người dùng này duyệt (đúng sổ, không tính chứng từ do họ lập). */
+  async countMyApprovals(user: AccessContext): Promise<number> {
+    if (!this.canApprove(user)) return 0;
+    const rows = await this.db.db
+      .select({ bookId: assetTransactions.bookId, total: sql<number>`count(*)::int` })
+      .from(assetTransactions)
+      .where(and(eq(assetTransactions.status, 'CHO_DUYET'), this.scope(user), user.isSuperAdmin ? undefined : sql`${assetTransactions.createdBy} is distinct from ${user.id}`))
+      .groupBy(assetTransactions.bookId);
+    const allowed = await Promise.all(rows.map((row) => this.canApproveBook(user, row.bookId)));
+    return rows.reduce((sum, row, index) => sum + (allowed[index] ? row.total : 0), 0);
   }
 
   /* ------------------------------------------------------------ Danh sách / chi tiết */
@@ -252,7 +268,8 @@ export class AssetTransactionsService {
       can: {
         edit: ['NHAP', 'TU_CHOI'].includes(t.tx.status) && (isOwner || canApprove),
         submit: ['NHAP', 'TU_CHOI'].includes(t.tx.status) && (isOwner || canApprove),
-        approve: ['CHO_DUYET', 'NHAP'].includes(t.tx.status) && canApprove,
+        // Khớp quy tắc máy chủ: người lập không tự duyệt chứng từ của mình.
+        approve: ['CHO_DUYET', 'NHAP'].includes(t.tx.status) && canApprove && (!isOwner || user.isSuperAdmin),
         reject: t.tx.status === 'CHO_DUYET' && canApprove,
         cancel: ['NHAP', 'CHO_DUYET', 'TU_CHOI'].includes(t.tx.status) && (isOwner || canApprove),
         cancelApproved: t.tx.status === 'DA_DUYET' && t.tx.type !== 'GHI_TANG' && canApprove,
@@ -394,8 +411,9 @@ export class AssetTransactionsService {
       await tx.insert(assetTransactionItems).values(items.map((i) => ({ transactionId: row.id, assetId: i.assetId, amount: i.amount ?? 0, condition: i.condition ?? '', note: i.note ?? '' })));
       return row.id;
     });
-    if (body.approveNow && (await this.canApproveBook(user, bookId))) return this.approve(id, user);
-    if (body.submit) return this.submit(id, user);
+    if (body.approveNow && user.isSuperAdmin) return this.approve(id, user);
+    // Người lập không được tự duyệt: chuyển sang gửi duyệt thay vì báo lỗi sau khi chứng từ đã tạo xong.
+    if (body.submit || body.approveNow) return this.submit(id, user);
     return this.detail(id, user);
   }
 
@@ -429,6 +447,9 @@ export class AssetTransactionsService {
       }
     }
     await this.db.db.transaction(async (tx) => {
+      // Khoá và xem lại trạng thái: chứng từ có thể vừa được gửi duyệt/duyệt ở máy khác.
+      const [current] = await tx.select({ status: assetTransactions.status }).from(assetTransactions).where(eq(assetTransactions.id, id)).for('update');
+      if (!current || !['NHAP', 'TU_CHOI'].includes(current.status)) throw new ConflictException('Chứng từ vừa thay đổi trạng thái — tải lại trang');
       await tx
         .update(assetTransactions)
         .set({
@@ -530,19 +551,37 @@ export class AssetTransactionsService {
         // Không tự đảo số khấu hao đã chốt sau mốc chứng từ.
         const [dep] = await tx.execute<{ period: string }>(sql`
           select r.period from ${assetDepreciationRuns} r
-          where r.status = 'DA_CHOT' and r.period > ${t.txDate}
+          where r.status = 'DA_CHOT'
+            -- Kỳ là '2026-12' hoặc '2026': so cùng độ dài để kỳ CHỨA ngày chứng từ cũng bị chặn.
+            and r.period >= left(${t.txDate}::text, length(r.period))
+            and r.created_at >= coalesce(${t.approvedAt?.toISOString() ?? null}::timestamptz, r.created_at)
             and exists(select 1 from ${assetDepreciationLines} l where l.run_id = r.id and l.asset_id = ${item.assetId})
           order by r.period limit 1`).then((r) => r.rows);
         if (dep) throw new ConflictException(`Tài sản "${a.code}" đã chốt khấu hao kỳ ${dep.period} sau ngày chứng từ (${t.txDate}) — hãy huỷ kỳ khấu hao đó trước`);
         // Khôi phục đúng ảnh chụp trước khi duyệt.
         const patch = (item.before ?? {}) as Record<string, unknown>;
+        const applied = (item.after ?? {}) as Record<string, unknown>;
         const restore: Record<string, unknown> = {};
-        for (const [k, v] of Object.entries(patch)) restore[k] = v === null ? null : v;
+        for (const [k, v] of Object.entries(patch)) {
+          const same = JSON.stringify((a as Record<string, unknown>)[k] ?? null) === JSON.stringify(applied[k] ?? null);
+          if (k === 'attributes') {
+            // Chỉ hoàn tác cờ nội bộ do chứng từ ghi (_…); trường riêng người dùng nhập sau đó được giữ.
+            const attrs: Record<string, unknown> = { ...((a.attributes ?? {}) as Record<string, unknown>) };
+            for (const key of Object.keys(attrs)) if (key.startsWith('_')) delete attrs[key];
+            for (const [key, value] of Object.entries((v ?? {}) as Record<string, unknown>)) if (key.startsWith('_')) attrs[key] = value;
+            restore[k] = attrs;
+          } else if (same || !(k in applied)) {
+            restore[k] = v ?? null;
+          } else if (KEY_STATE_FIELDS.has(k)) {
+            throw new ConflictException(`Tài sản "${a.code}" đã được thay đổi sau khi duyệt chứng từ này — không tự hoàn tác để tránh ghi đè. Hãy lập chứng từ điều chỉnh mới.`);
+          }
+        }
         if (!Object.keys(restore).length) continue;
         const next = { ...a, ...restore } as AssetRow;
-        await tx.update(assets).set({ ...restore, searchText: this.assetsService.buildSearch(next), updatedBy: user.id, updatedAt: new Date() } as never).where(eq(assets.id, a.id));
+        await tx.update(assets).set({ ...restore, searchText: this.assetsService.buildSearch(next), updatedBy: user.id, updatedAt: new Date(), rowVersion: sql`${assets.rowVersion} + 1` } as never).where(eq(assets.id, a.id));
         await this.assetsService.addEvent(tx, a.id, 'TRANSACTION_CANCEL', `Huỷ chứng từ đã duyệt ${t.code} — hoàn tác ${TX_TYPES[t.type]?.label ?? t.type}`, { reason: why, restored: restore }, user, t.id);
       }
+      await syncRunningInventories(tx, { assetIds: items.map((i) => i.assetId), by: user.fullName });
       await tx.update(assetTransactions).set({
         status: 'DA_HUY', updatedAt: new Date(),
         note: `${t.note}${t.note ? ' · ' : ''}Huỷ chứng từ đã duyệt bởi ${user.fullName}: ${why}`.slice(0, 2000),
@@ -585,12 +624,14 @@ export class AssetTransactionsService {
         const next = { ...a, ...patch } as AssetRow;
         await tx
           .update(assets)
-          .set({ ...(patch as object), searchText: this.assetsService.buildSearch(next), updatedBy: user.id, updatedAt: new Date() })
+          // Tăng phiên bản để người đang mở form sửa tài sản này không ghi đè kết quả duyệt.
+          .set({ ...(patch as object), searchText: this.assetsService.buildSearch(next), updatedBy: user.id, updatedAt: new Date(), rowVersion: sql`${assets.rowVersion} + 1` })
           .where(eq(assets.id, a.id));
         await tx.update(assetTransactionItems).set({ before, after: patch }).where(eq(assetTransactionItems.id, item.id));
         const title = `${TX_TYPES[t.type].label} — ${t.code}${toDept?.name && ['CAP_PHAT', 'DIEU_CHUYEN', 'GHI_TANG'].includes(t.type) ? ` → ${toDept.name}` : ''}`;
         await this.assetsService.addEvent(tx, a.id, t.type, title, { before, after: patch, amount: item.amount, note: item.note, reason: t.reason }, user, t.id);
       }
+      await syncRunningInventories(tx, { assetIds: items.map((i) => i.assetId), by: user.fullName });
       await tx.update(assetTransactions).set({ status: 'DA_DUYET', approvedBy: user.id, approvedAt: new Date(), submittedAt: t.submittedAt ?? new Date(), updatedAt: new Date() }).where(eq(assetTransactions.id, id));
       return t;
     });

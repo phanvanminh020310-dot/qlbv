@@ -7,6 +7,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { ExcelFilterTh } from '@/components/shared/excel-column-filter';
 import { PageHeader } from '@/components/shared/page-header';
+import { QueryError } from '@/components/ui/query-error';
 import { TaskFormDialog } from '@/components/tasks/task-form-dialog';
 import { Avatar, DueBadge, PriorityBadge, ProgressBar, TaskStatusBadge, TaskSubnav } from '@/components/tasks/task-ui';
 import { Button } from '@/components/ui/button';
@@ -189,6 +190,8 @@ function ListInner() {
       <Card className="overflow-hidden">
         {list.isLoading ? (
           <div className="space-y-2 p-4">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div>
+        ) : list.isError && !list.data ? (
+          <QueryError error={list.error} onRetry={() => void list.refetch()} retrying={list.isFetching} what="danh sách công việc" className="m-4" />
         ) : !list.data?.items.length ? (
           <EmptyState title="Không có công việc phù hợp" description="Thử đổi bộ lọc hoặc giao việc mới." action={<Button size="sm" onClick={() => setCreating(true)}><Plus /> Giao việc</Button>} />
         ) : (
@@ -252,9 +255,9 @@ function ListInner() {
         )}
         {totalPages > 1 ? (
           <div className="flex items-center justify-end gap-2 border-t px-3 py-2 text-sm">
-            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => set({ page: String(page - 1) })}><ChevronLeft /></Button>
+            <Button aria-label="Trang trước" title="Trang trước" variant="outline" size="sm" disabled={page <= 1} onClick={() => set({ page: String(page - 1) })}><ChevronLeft /></Button>
             Trang {page}/{totalPages}
-            <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => set({ page: String(page + 1) })}><ChevronRight /></Button>
+            <Button aria-label="Trang sau" title="Trang sau" variant="outline" size="sm" disabled={page >= totalPages} onClick={() => set({ page: String(page + 1) })}><ChevronRight /></Button>
           </div>
         ) : null}
       </Card>

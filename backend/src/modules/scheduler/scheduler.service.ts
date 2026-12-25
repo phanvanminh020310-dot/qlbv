@@ -35,6 +35,7 @@ import { QueueService } from '../../infra/queue/queue.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
 import { builtinHandlers, registerBuiltinHandlers } from './handlers';
+import { SystemAlertsService } from './system-alerts.service';
 
 export interface UpsertJobDto {
   code: string;
@@ -104,6 +105,7 @@ export class SchedulerService implements OnModuleInit, OnApplicationBootstrap {
     private readonly realtime: RealtimeService,
     private readonly settings: SettingsService,
     private readonly maintenance: MaintenanceService,
+    private readonly alerts: SystemAlertsService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -193,6 +195,18 @@ export class SchedulerService implements OnModuleInit, OnApplicationBootstrap {
           .where(eq(jobRuns.id, run.id));
       }
       await this.markJobRun(ctx, 'FAILED', durationMs, message);
+      // Bấm chạy tay thì người bấm đã thấy lỗi; chỉ báo khi không có ai đứng trước màn hình.
+      if (ctx.trigger !== 'manual') {
+        const backup = code === 'db.backup';
+        await this.alerts.raise({
+          key: `job:${ctx.jobCode ?? code}`,
+          title: backup ? 'Sao lưu tự động thất bại' : `Tác vụ nền thất bại: ${HANDLER_LABELS[code] ?? code}`,
+          body: message,
+          level: backup ? 'ERROR' : 'WARNING',
+          link: backup ? '/quan-tri/sao-luu' : '/quan-tri/tac-vu',
+          permission: backup ? 'backup.view' : 'job.view',
+        });
+      }
       throw err;
     }
   }

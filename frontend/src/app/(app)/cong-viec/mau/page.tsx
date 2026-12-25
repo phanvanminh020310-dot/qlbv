@@ -87,7 +87,7 @@ export default function TaskTemplatesPage() {
                 <Button size="sm" onClick={() => setUseTpl(t)}><Copy /> Giao theo mẫu</Button>
                 {meta.data?.permissions.canAssign ? (
                   <>
-                    <Button size="sm" variant="ghost" onClick={() => edit(t)}><Pencil /></Button>
+                    <Button aria-label="Sửa" title="Sửa" size="sm" variant="ghost" onClick={() => edit(t)}><Pencil /></Button>
                     <Button size="sm" variant="ghost" className="text-red-600" aria-label={`Xoá mẫu ${t.name}`} onClick={async () => { if (await confirmAction({ title: 'Xoá mẫu công việc', message: `Xoá mẫu “${t.name}”? Các công việc đã tạo từ mẫu này không bị ảnh hưởng.` })) remove.mutate(t.id); }}><Trash2 /></Button>
                   </>
                 ) : null}

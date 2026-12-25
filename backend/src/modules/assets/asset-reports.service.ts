@@ -28,6 +28,7 @@ import { pickTemplate } from '../printing/template-pick';
 import { assetReportDocument } from './asset-report-print';
 import { SettingsService } from '../settings/settings.service';
 import { ACTIVE_STATUSES, ASSET_CONDITION, ASSET_GROUP, ASSET_KIND, ASSET_STATUS, INVENTORY_STATUS, TX_TYPES } from './asset-constants';
+import { activeItem } from './asset-inventory-sync';
 import { addMonthsISO, AssetsService, todayISO } from './assets.service';
 
 export type ColType = 'text' | 'money' | 'int' | 'date' | 'pct' | 'status';
@@ -666,7 +667,7 @@ export class AssetReportsService {
           count(i.id) filter (where i.result = 'SAI_TINH_TRANG')::int as condition,
           coalesce(sum(i.book_cost) filter (where i.result = 'THIEU'), 0)::float8 as missing_cost
         from ${assetInventories}
-        left join ${assetInventoryItems} i on i.inventory_id = ${assetInventories.id}
+        left join ${assetInventoryItems} i on i.inventory_id = ${assetInventories.id} and ${activeItem('i')}
         where ${assetInventories.status} <> 'DA_HUY' and extract(year from coalesce(${assetInventories.snapshotAt}, ${assetInventories.createdAt})) = ${year} and ${vis}
           and (${n(p.bookId)} = 0 or coalesce(jsonb_array_length(${assetInventories.scope}->'bookIds'), 0) = 0 or ${assetInventories.scope}->'bookIds' @> to_jsonb(${n(p.bookId)}::int))
         group by ${assetInventories.id} order by ${assetInventories.id}`),

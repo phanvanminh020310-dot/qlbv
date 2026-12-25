@@ -16,6 +16,6 @@ import { DutyAbsenceController } from './duty-absence.controller';
   imports: [NotificationsModule, StaffLearningModule],
   controllers: [DutyController, DutyRequestController, DutyCatalogController, DutyAbsenceController],
   providers: [DutyCoreService, DutyService, DutyRequestService, DutyCatalogService, DutyAbsenceService, DutySchedulePrintService],
-  exports: [DutyService],
+  exports: [DutyService, DutyRequestService],
 })
 export class DutyModule {}

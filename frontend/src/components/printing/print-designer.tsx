@@ -1761,11 +1761,11 @@ export function PrintDesigner({
           <button type="button" onClick={() => setHelpOpen(true)} className="flex items-center gap-1 hover:text-[var(--foreground)]">
             <Keyboard className="size-3.5" /> Phím tắt
           </button>
-          <button type="button" onClick={() => setZoom((z) => Math.max(0.25, +(z / 1.2).toFixed(3)))}>
+          <button aria-label="Thu nhỏ" title="Thu nhỏ" type="button" onClick={() => setZoom((z) => Math.max(0.25, +(z / 1.2).toFixed(3)))}>
             <ZoomOut className="size-3.5" />
           </button>
           <input type="range" min={25} max={400} value={Math.round(zoom * 100)} onChange={(e) => setZoom(Number(e.target.value) / 100)} className="w-28" aria-label="Thu phóng" />
-          <button type="button" onClick={() => setZoom((z) => Math.min(4, +(z * 1.2).toFixed(3)))}>
+          <button aria-label="Phóng to" title="Phóng to" type="button" onClick={() => setZoom((z) => Math.min(4, +(z * 1.2).toFixed(3)))}>
             <ZoomIn className="size-3.5" />
           </button>
           <button type="button" className="w-10 tabular-nums hover:text-[var(--foreground)]" onClick={fitPage} title="Vừa trang">

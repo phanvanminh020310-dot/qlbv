@@ -39,11 +39,12 @@ import {
   assetTransactions,
   departments,
   users,
-  type InventoryScope,
 } from '../../db/schema';
 import { normalizeVN } from '../hsba/hsba.service';
 import { AssetAuditService, assertRowVersion } from './asset-audit.service';
 import { ACTIVE_STATUSES, ASSET_CONDITION, ASSET_GROUP, ASSET_KIND, ASSET_STATUS, TX_TYPES } from './asset-constants';
+import { activeItem, syncRunningInventories } from './asset-inventory-sync';
+import { PolicyBook, toWearAsset } from './depreciation-policy';
 import { bookValueOf, METHOD_LABEL, projectSchedule } from './depreciation';
 import { AssetBooksService } from './asset-books.service';
 
@@ -685,7 +686,14 @@ export class AssetsService implements OnModuleInit {
         .orderBy(desc(assetDepreciationRuns.period)),
     ]);
     const startDate = raw.depreciationStartDate ?? raw.inUseDate ?? raw.acquisitionDate;
-    const schedule = ACTIVE_STATUSES.includes(raw.status)
+    const yearly = raw.depreciationMethod === 'STRAIGHT_LINE_YEARLY';
+    const policyBook = yearly && startDate && ACTIVE_STATUSES.includes(raw.status) ? await PolicyBook.load(this.db.db) : null;
+    const wearAsset = policyBook && startDate ? toWearAsset(raw, startDate) : null;
+    const thisYear = Number(todayISO().slice(0, 4));
+    const terms = policyBook && wearAsset ? policyBook.terms(wearAsset, thisYear) : null;
+    const wear = policyBook && wearAsset && raw.kind !== 'CCDC' ? policyBook.wear(wearAsset, thisYear + 80) : [];
+    const upToNow = wear.filter((w) => w.year <= thisYear).at(-1);
+    const schedule = yearly ? wear.map((w) => ({ period: String(w.year), amount: w.amount, accumulated: w.accumulated, bookValue: w.bookValue })) : ACTIVE_STATUSES.includes(raw.status)
       ? projectSchedule(
           { ...raw, startDate, accumulated: raw.accumulatedDepreciation },
           raw.lastDepreciationPeriod
@@ -712,6 +720,13 @@ export class AssetsService implements OnModuleInit {
       transactions: txs.map((t) => ({ ...t, typeLabel: TX_TYPES[t.type]?.label ?? t.type })),
       depreciation: lines,
       schedule,
+      /** Hao mòn tính tới hết năm nay theo quy định đang hiệu lực (kể cả khi chưa chốt kỳ) */
+      wearPolicy: terms && wearAsset ? {
+        policyName: terms.policy?.name ?? '', ruleName: terms.ruleName, lifeYears: terms.lifeYears, rate: Number(terms.rate.toFixed(3)), year: thisYear,
+        belowThreshold: raw.kind === 'CCDC' || policyBook!.belowThreshold(wearAsset, thisYear), thresholdCost: Number(terms.policy?.thresholdCost ?? 0),
+        accumulated: upToNow?.accumulated ?? raw.accumulatedDepreciation, bookValue: Math.max(0, raw.originalCost - (upToNow?.accumulated ?? raw.accumulatedDepreciation)),
+        closed: wearAsset.doneYear === String(thisYear),
+      } : null,
       locked,
     };
   }
@@ -827,127 +842,6 @@ export class AssetsService implements OnModuleInit {
    * Thêm tài sản. `copies` > 1 → tạo nhiều tài sản giống nhau (mỗi cái một mã, vd 20 máy tính cùng lô).
    * Lô nhiều tài sản dùng chung nguyên giá từng chiếc.
    */
-  /* ------------------------------------------------------------ Đồng bộ đợt kiểm kê đang chạy
-   * Có kiểm soát: chỉ đợt DANG_KIEM_KE. Thêm mới thuộc phạm vi → tự vào đợt (chưa kiểm,
-   * đánh dấu bổ sung). Sửa hồ sơ → dòng kiểm kê cập nhật theo, ảnh chụp chốt sổ giữ trong
-   * snapshot để đối chiếu. Xoá → cảnh báo xác nhận, dòng đánh dấu hồ sơ đã xoá trong đợt.
-   * Đợt chờ duyệt/hoàn tất/huỷ không đồng bộ nữa. */
-  private async inventoryScopeMatches(tx: Tx, scope: InventoryScope, a: Record<string, unknown>): Promise<boolean> {
-    if (a.deletedAt || !(ACTIVE_STATUSES as readonly string[]).includes(String(a.status))) return false;
-    if (scope.bookIds?.length && !scope.bookIds.includes(Number(a.bookId))) return false;
-    const depts = scope.departmentIds ?? [];
-    if (depts.length) {
-      if (a.departmentId == null ? scope.includeStore === false : !depts.includes(Number(a.departmentId))) return false;
-    } else if (scope.includeStore === false && a.departmentId == null) return false;
-    if (scope.locationIds?.length) {
-      if (!a.locationId) return false;
-      const [r] = await tx.execute<{ ok: boolean }>(sql`
-        select exists(select 1 from ${assetLocations} l join ${assetLocations} p on l.path like p.path || '%'
-          where l.id = ${Number(a.locationId)} and p.id in (${sql.join(scope.locationIds.map((x) => sql`${x}`), sql`, `)})) as ok`).then((x) => x.rows);
-      if (!r?.ok) return false;
-    }
-    if (scope.categoryIds?.length || scope.groups?.length) {
-      if (!a.categoryId) return false;
-      const [cat] = await tx.select({ path: assetCategories.path, groupCode: assetCategories.group }).from(assetCategories).where(eq(assetCategories.id, Number(a.categoryId)));
-      if (!cat) return false;
-      if (scope.groups?.length && !scope.groups.includes(cat.groupCode)) return false;
-      if (scope.categoryIds?.length) {
-        const parents = await tx.select({ path: assetCategories.path }).from(assetCategories).where(inArray(assetCategories.id, scope.categoryIds));
-        if (!parents.some((p) => cat.path.startsWith(p.path))) return false;
-      }
-    }
-    return true;
-  }
-
-  private async runningInventories(tx: Tx) {
-    return tx.select().from(assetInventories).where(eq(assetInventories.status, 'DANG_KIEM_KE'));
-  }
-
-  private inventoryBookFields(a: Record<string, unknown>) {
-    return {
-      bookDepartmentId: (a.departmentId as number) ?? null,
-      bookLocationId: (a.locationId as number) ?? null,
-      bookCustodianName: String(a.custodianName ?? ''),
-      bookStatus: String(a.status ?? ''),
-      bookCondition: String(a.condition ?? ''),
-      bookCost: Number(a.originalCost ?? 0),
-      bookValue: Math.max(0, Number(a.originalCost ?? 0) - Number(a.accumulatedDepreciation ?? 0)),
-    };
-  }
-
-  /** Tài sản vừa tạo thuộc phạm vi đợt đang chạy → tự vào đợt, chưa kiểm, đánh dấu bổ sung trong đợt */
-  private async syncInventoryCreated(tx: Tx, ids: number[], user: AccessContext) {
-    if (!ids.length) return;
-    const invs = await this.runningInventories(tx);
-    if (!invs.length) return;
-    const rows = await tx.select().from(assets).where(inArray(assets.id, ids));
-    for (const inv of invs) {
-      for (const a of rows) {
-        if (!(await this.inventoryScopeMatches(tx, inv.scope ?? {}, a as unknown as Record<string, unknown>))) continue;
-        const [exists] = await tx.select({ id: assetInventoryItems.id }).from(assetInventoryItems)
-          .where(and(eq(assetInventoryItems.inventoryId, inv.id), eq(assetInventoryItems.assetId, a.id)));
-        if (exists) continue;
-        await tx.insert(assetInventoryItems).values({
-          inventoryId: inv.id, assetId: a.id, expected: true, ...this.inventoryBookFields(a as unknown as Record<string, unknown>),
-          syncState: 'BO_SUNG', syncAt: new Date(), syncByName: user.fullName,
-          syncNote: 'Bổ sung trong đợt: tài sản thêm mới sau khi chốt sổ',
-          snapshot: { code: a.code, name: a.name, addedDuringInventory: true },
-        });
-      }
-    }
-  }
-
-  /** Sửa hồ sơ: dòng kiểm kê cập nhật theo; giá trị lúc chốt sổ giữ trong snapshot + lịch sử sửa */
-  private async syncInventoryUpdated(tx: Tx, id: number, cur: Record<string, unknown>, next: Record<string, unknown>, changes: Record<string, { from: unknown; to: unknown }>, user: AccessContext) {
-    const invs = await this.runningInventories(tx);
-    if (!invs.length) return;
-    for (const inv of invs) {
-      const [item] = await tx.select().from(assetInventoryItems)
-        .where(and(eq(assetInventoryItems.inventoryId, inv.id), eq(assetInventoryItems.assetId, id)));
-      const matches = await this.inventoryScopeMatches(tx, inv.scope ?? {}, next);
-      if (!item) {
-        if (!matches) continue;
-        await tx.insert(assetInventoryItems).values({
-          inventoryId: inv.id, assetId: id, expected: true, ...this.inventoryBookFields(next),
-          syncState: 'BO_SUNG', syncAt: new Date(), syncByName: user.fullName,
-          syncNote: 'Bổ sung trong đợt: sửa hồ sơ đưa tài sản vào phạm vi kiểm kê',
-          snapshot: { code: cur.code, name: cur.name, addedDuringInventory: true },
-        });
-        continue;
-      }
-      const snap = (item.snapshot ?? {}) as Record<string, unknown>;
-      const history = Array.isArray(snap.changes) ? [...(snap.changes as unknown[])] : [];
-      history.push({ at: new Date().toISOString(), by: user.fullName, fields: Object.fromEntries(Object.entries(changes).map(([k, v]) => [k, { from: v.from ?? null, to: v.to ?? null }])) });
-      const snapshot = {
-        ...snap,
-        // Ảnh chụp chốt sổ chỉ ghi lần đầu, không ghi đè ở các lần sửa sau
-        ...(snap.book ? {} : {
-          book: {
-            code: cur.code, name: cur.name, departmentId: item.bookDepartmentId, locationId: item.bookLocationId,
-            custodianName: item.bookCustodianName, status: item.bookStatus, condition: item.bookCondition,
-            cost: Number(item.bookCost), value: Number(item.bookValue),
-          },
-        }),
-        changes: history.slice(-20),
-      };
-      const book = this.inventoryBookFields(next);
-      const merged = { ...item, ...book };
-      const result = !merged.expected ? (merged.assetId ? 'THUA' : 'KHONG_RO')
-        : merged.checkState === 'CHUA_KIEM' ? ''
-        : merged.checkState === 'KHONG_THAY' ? 'THIEU'
-        : (merged.actualDepartmentId ?? null) !== (merged.bookDepartmentId ?? null) ? 'SAI_VI_TRI'
-        : merged.actualLocationId && merged.bookLocationId && merged.actualLocationId !== merged.bookLocationId ? 'SAI_VI_TRI'
-        : merged.actualCondition && merged.bookCondition && merged.actualCondition !== merged.bookCondition ? 'SAI_TINH_TRANG'
-        : 'KHOP';
-      await tx.update(assetInventoryItems).set({
-        ...book, result, snapshot, syncAt: new Date(), syncByName: user.fullName,
-        syncNote: matches
-          ? 'Hồ sơ đã sửa trong đợt — thông tin cập nhật theo hồ sơ hiện tại, giá trị chốt sổ giữ để đối chiếu'
-          : 'Hồ sơ đã sửa trong đợt và hiện nằm ngoài phạm vi đợt — dòng vẫn giữ để đối chiếu',
-      }).where(eq(assetInventoryItems.id, item.id));
-    }
-  }
-
   async create(body: Record<string, unknown>, user: AccessContext) {
     const ids = await this.db.db.transaction(tx => this.createRecords(tx, body, user));
     this.pingChanged(ids.length > 1 ? 'asset.created-batch' : 'asset.created', { count: ids.length });
@@ -1029,7 +923,7 @@ export class AssetsService implements OnModuleInit {
         code, originalCost: row.originalCost ?? 0, status: row.status, departmentId: row.departmentId ?? null,
       }, user);
     }
-    await this.syncInventoryCreated(tx, created, user);
+    await syncRunningInventories(tx, { assetIds: created, by: user.fullName });
     return created;
   }
 
@@ -1115,12 +1009,19 @@ export class AssetsService implements OnModuleInit {
     await this.addEvent(tx, id, 'UPDATED', `Cập nhật hồ sơ: ${names.slice(0, 5).join(', ')}${names.length > 5 ? '…' : ''}`, { changes }, user);
     // Nhật ký kiểm toán: giữ bằng chứng ai đổi gì (không thay thế dòng thời gian nghiệp vụ ở trên).
     await this.audit.write({ entity: 'ASSET', entityId: id, action: 'UPDATE', before: cur, after: next }, user, tx);
-    await this.syncInventoryUpdated(tx, id, cur as unknown as Record<string, unknown>, next as unknown as Record<string, unknown>, changes, user);
+    await syncRunningInventories(tx, { assetIds: [id], by: user.fullName, touched: { assetId: id, before: cur as unknown as Record<string, unknown>, changes } });
     return true;
   }
 
   async remove(id: number, user: AccessContext, confirmInventory = false) {
     const cur = await this.getRaw(id, user);
+    // Xoá hồ sơ cần thuộc nhóm quản lý hoặc duyệt của sổ, như khi sửa.
+    try {
+      await this.books.assertRole(user, cur.bookId, 'QUAN_LY');
+    } catch (error) {
+      const approver = await this.books.assertRole(user, cur.bookId, 'DUYET').then(() => true, () => false);
+      if (!approver) throw error;
+    }
     if (await this.hasHistory(id)) {
       // Nêu rõ đang vướng chứng từ/kỳ khấu hao nào để người dùng biết đường xử lý.
       const blockers = await this.db.db.execute<{ kind: string; code: string; when: string | null }>(sql`
@@ -1155,29 +1056,23 @@ export class AssetsService implements OnModuleInit {
       .select({ itemId: assetInventoryItems.id, code: assetInventories.code, name: assetInventories.name })
       .from(assetInventoryItems)
       .innerJoin(assetInventories, eq(assetInventories.id, assetInventoryItems.inventoryId))
-      .where(and(eq(assetInventoryItems.assetId, id), eq(assetInventories.status, 'DANG_KIEM_KE')));
+      .where(and(eq(assetInventoryItems.assetId, id), eq(assetInventories.status, 'DANG_KIEM_KE'), activeItem()));
     if (runningItems.length && !confirmInventory) {
       throw new ConflictException(
         `Tài sản ${cur.code} đang nằm trong đợt kiểm kê đang chạy ${runningItems.map((r) => r.code).join(', ')}. ` +
-        'Xoá hồ sơ sẽ đánh dấu "hồ sơ đã xoá trong đợt" trên dòng kiểm kê và ghi chú trên bản in, không mất dòng kiểm kê. Xác nhận vẫn xoá?',
+        'Xoá hồ sơ thì tài sản cũng ra khỏi danh sách cần kiểm của đợt (vẫn lưu dấu vết ở mục "Hồ sơ đã xoá"). Xác nhận vẫn xoá?',
       );
     }
     await this.db.db.transaction(async (tx) => {
+      // Khoá rồi xem lại: chứng từ có thể vừa được duyệt giữa lúc kiểm tra và lúc xoá.
+      const [locked] = await tx.select({ deletedAt: assets.deletedAt }).from(assets).where(eq(assets.id, id)).for('update');
+      if (!locked || locked.deletedAt || (await this.hasHistory(id, tx))) throw new ConflictException(`Tài sản ${cur.code} vừa thay đổi — tải lại trang rồi thử lại`);
       // Đổi mã khi xoá mềm để giải phóng mã cho tài sản khác
       await tx.update(assets).set({ deletedAt: new Date(), code: `${cur.code}~DEL${id}`, updatedBy: user.id }).where(eq(assets.id, id));
       await tx.update(assets).set({ parentId: null }).where(eq(assets.parentId, id));
-      for (const r of runningItems) {
-        const [item] = await tx.select().from(assetInventoryItems).where(eq(assetInventoryItems.id, r.itemId));
-        if (!item) continue;
-        const snap = (item.snapshot ?? {}) as Record<string, unknown>;
-        await tx.update(assetInventoryItems).set({
-          syncState: 'DA_XOA', syncAt: new Date(), syncByName: user.fullName,
-          syncNote: 'Hồ sơ tài sản đã bị xoá trong đợt kiểm kê',
-          scannedCode: item.scannedCode || cur.code,
-          snapshot: { ...snap, ...(snap.book ? {} : { book: { code: cur.code, name: cur.name, departmentId: item.bookDepartmentId, locationId: item.bookLocationId, custodianName: item.bookCustodianName, status: item.bookStatus, condition: item.bookCondition, cost: Number(item.bookCost), value: Number(item.bookValue) } }), deletedDuringInventory: true },
-        }).where(eq(assetInventoryItems.id, r.itemId));
-      }
+      await syncRunningInventories(tx, { assetIds: [id], by: user.fullName });
       await this.addEvent(tx, id, 'DELETED', 'Xoá tài sản', { code: cur.code }, user);
+      await this.audit.write({ entity: 'ASSET', entityId: id, action: 'DELETE', before: cur }, user, tx);
     });
     this.pingChanged('asset.deleted', { id });
     return { id };
@@ -1284,7 +1179,7 @@ export class AssetsService implements OnModuleInit {
             THUA: sql<number>`count(*) filter (where ${assetInventoryItems.result} in ('THUA','KHONG_RO'))::int`,
           })
           .from(assetInventoryItems)
-          .where(inArray(assetInventoryItems.inventoryId, inventoryIds))
+          .where(and(inArray(assetInventoryItems.inventoryId, inventoryIds), activeItem()))
           .groupBy(assetInventoryItems.inventoryId)
       : [];
     const invById = new Map(invStats.map((r) => [r.inventoryId, r]));

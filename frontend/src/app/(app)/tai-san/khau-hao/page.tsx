@@ -6,26 +6,27 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { toast } from 'sonner';
+import { DepreciationPolicies } from '@/components/assets/depreciation-policies';
 import { AssetSubnav, Pill } from '@/components/assets/asset-ui';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { Card, EmptyState, Skeleton } from '@/components/ui/card';
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
+import { Input, Select } from '@/components/ui/input';
 import { apiFetch, downloadFile } from '@/lib/api';
-import { money, moneyShort } from '@/lib/assets';
+import { money, moneyShort, useAssetBooks } from '@/lib/assets';
 import { useAuth } from '@/lib/auth';
 import { cn, formatDateTime } from '@/lib/utils';
 
 interface Suggest { lastYearly: string | null; lastMonthly: string | null; yearlyAssets: number; monthlyAssets: number; suggestedYear: string; suggestedMonth: string }
-interface Line { assetId: number; code: string; name: string; method: string; costBasis: number; amount: number; accumulatedBefore: number; accumulatedAfter: number; bookValueAfter: number; departmentName?: string | null; categoryName?: string | null; warning?: string }
+interface Line { assetId: number; code: string; name: string; method: string; costBasis: number; amount: number; accumulatedBefore: number; accumulatedAfter: number; bookValueAfter: number; catchUp: number; ruleName: string; rate: number; departmentName?: string | null; categoryName?: string | null; warning?: string }
 interface Preview {
-  period: string; periodType: 'YEARLY' | 'MONTHLY'; lines: Line[]; total: number; warnings: string[];
-  skipped: { done: number; notStarted: number; fullyDepreciated: number; noStartDate: number };
+  period: string; periodType: 'YEARLY' | 'MONTHLY'; lines: Line[]; total: number; catchUpTotal: number; warnings: string[];
+  skipped: { done: number; notStarted: number; fullyDepreciated: number; noStartDate: number; noCost: number; belowThreshold: number };
   byDepartment: { departmentId: number; name: string; count: number; amount: number }[];
-  existingRun: { id: number } | null; methodLabels: Record<string, string>;
+  existingRuns: { id: number; assetCount: number }[]; methodLabels: Record<string, string>;
 }
-interface Run { id: number; period: string; periodType: string; status: string; assetCount: number; totalAmount: number; note: string; createdByName: string; createdAt: string }
+interface Run { id: number; period: string; periodType: string; status: string; assetCount: number; totalAmount: number; catchUpTotal: number; bookName: string | null; note: string; createdByName: string; createdAt: string }
 interface RunDetail extends Run { lines: Line[]; byDepartment: Preview['byDepartment'] }
 
 export default function DepreciationPage() {
@@ -34,6 +35,8 @@ export default function DepreciationPage() {
   const [mode, setMode] = useState<'YEARLY' | 'MONTHLY'>('YEARLY');
   const [period, setPeriod] = useState('');
   const [previewKey, setPreviewKey] = useState('');
+  const [bookId, setBookId] = useState('');
+  const books = useAssetBooks();
   const [note, setNote] = useState('');
   const [confirmRun, setConfirmRun] = useState(false);
   const [cancelRun, setCancelRun] = useState<Run | null>(null);
@@ -43,12 +46,16 @@ export default function DepreciationPage() {
   const sug = useQuery({ queryKey: ['depr-suggest'], queryFn: () => apiFetch<Suggest>('/asset-depreciation/suggest') });
   const runs = useQuery({ queryKey: ['depr-runs'], queryFn: () => apiFetch<Run[]>('/asset-depreciation/runs') });
   useEffect(() => {
-    if (sug.data && !period) setPeriod(mode === 'YEARLY' ? sug.data.suggestedYear : sug.data.suggestedMonth);
+    if (!sug.data || period) return;
+    const next = mode === 'YEARLY' ? sug.data.suggestedYear : sug.data.suggestedMonth;
+    setPeriod(next);
+    // Hiện ngay số dự kiến, chỉ xem, chưa ghi vào sổ.
+    if (mode === 'YEARLY' && sug.data.yearlyAssets > 0) setPreviewKey(next);
   }, [sug.data, mode, period]);
 
   const preview = useQuery({
-    queryKey: ['depr-preview', previewKey],
-    queryFn: () => apiFetch<Preview>(`/asset-depreciation/preview?period=${previewKey}`),
+    queryKey: ['depr-preview', previewKey, bookId],
+    queryFn: () => apiFetch<Preview>(`/asset-depreciation/preview?period=${previewKey}${bookId ? `&bookId=${bookId}` : ''}`),
     enabled: Boolean(previewKey),
     retry: false,
   });
@@ -62,7 +69,7 @@ export default function DepreciationPage() {
     qc.invalidateQueries({ queryKey: ['asset-dashboard'] });
   };
   const run = useMutation({
-    mutationFn: () => apiFetch<Run>('/asset-depreciation/runs', { method: 'POST', body: { period: previewKey, note } }),
+    mutationFn: () => apiFetch<Run>('/asset-depreciation/runs', { method: 'POST', body: { period: previewKey, note, bookId: Number(bookId) || null } }),
     onSuccess: (r) => {
       toast.success(`Đã chốt kỳ ${r.period ?? previewKey}`);
       setConfirmRun(false);
@@ -89,22 +96,18 @@ export default function DepreciationPage() {
   const validPeriod = mode === 'YEARLY' ? /^\d{4}$/.test(period) : /^\d{4}-\d{2}$/.test(period);
   const p = preview.data;
   const lines = (p?.lines ?? []).filter((l) => !onlyWarn || l.warning);
-  const activeRuns = (runs.data ?? []).filter((r) => r.status === 'DA_CHOT');
-  const latestByType = new Map<string, number>();
-  for (const r of activeRuns) if (!latestByType.has(r.periodType)) latestByType.set(r.periodType, r.id);
-
   return (
     <div className="space-y-4">
       <PageHeader
         breadcrumb={<Link href="/tai-san">Quản lý tài sản</Link>}
         title="Khấu hao / hao mòn"
-        description="Hao mòn năm theo TT23/2023/TT-BTC (đơn vị HCSN) hoặc khấu hao tháng (đường thẳng, số dư giảm dần). Xem trước → chốt kỳ → sổ theo dõi Excel."
+        description="Số bên dưới là dự kiến theo quy định đang hiệu lực; chỉ ghi vào sổ khi bấm Chốt kỳ (thường vào tháng 12, trước khi khoá sổ)."
       />
       <AssetSubnav />
 
       <div className="grid gap-3 md:grid-cols-2">
         {([
-          { m: 'YEARLY', t: 'Hao mòn năm (TT23)', last: sug.data?.lastYearly, n: sug.data?.yearlyAssets, icon: CalendarRange, hint: 'Tính 1 lần/năm vào 31/12 — mức năm = nguyên giá × tỉ lệ, làm tròn theo quy định' },
+          { m: 'YEARLY', t: 'Hao mòn năm', last: sug.data?.lastYearly, n: sug.data?.yearlyAssets, icon: CalendarRange, hint: 'Tính 1 lần/năm vào tháng 12: nguyên giá × tỉ lệ của nhóm tài sản' },
           { m: 'MONTHLY', t: 'Khấu hao tháng', last: sug.data?.lastMonthly, n: sug.data?.monthlyAssets, icon: Calculator, hint: 'Đường thẳng theo tháng / số dư giảm dần — cho tài sản dùng vào hoạt động dịch vụ' },
         ] as const).map((x) => (
           <button
@@ -137,6 +140,13 @@ export default function DepreciationPage() {
               <Input className="w-44" type="month" value={period} onChange={(e) => setPeriod(e.target.value)} />
             )}
           </label>
+          <label className="space-y-1">
+            <span className="block text-xs font-medium text-[var(--muted-foreground)]">Sổ quản lý</span>
+            <Select className="w-52" value={bookId} onChange={(e) => setBookId(e.target.value)}>
+              <option value="">Tất cả các sổ</option>
+              {(books.data ?? []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </Select>
+          </label>
           <Button className="bg-[var(--primary)] hover:bg-[var(--primary-hover)]" disabled={!validPeriod} loading={preview.isFetching} onClick={() => (setPreviewKey(period), previewKey === period && preview.refetch())}>
             <Eye className="size-4" /> Xem trước
           </Button>
@@ -151,9 +161,9 @@ export default function DepreciationPage() {
 
       {p ? (
         <div className="space-y-4">
-          {p.existingRun ? (
+          {p.existingRuns.length ? (
             <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-              <Lock className="size-4" /> Kỳ {p.period} đã được chốt. Muốn tính lại hãy huỷ kỳ trong lịch sử bên dưới (chỉ huỷ được kỳ mới nhất).
+              <Lock className="size-4" /> Kỳ {p.period} đã chốt {p.existingRuns.reduce((n, r) => n + r.assetCount, 0)} tài sản. {p.lines.length ? 'Các tài sản dưới đây chưa được tính, có thể chốt bổ sung.' : 'Không còn tài sản nào cần tính. Muốn tính lại hãy huỷ kỳ trong lịch sử bên dưới.'}
             </div>
           ) : null}
           {p.warnings.map((w) => (
@@ -165,7 +175,7 @@ export default function DepreciationPage() {
             <Card className="px-4 py-3">
               <div className="text-[11px] font-medium uppercase text-[var(--muted-foreground)]">Tổng {p.periodType === 'YEARLY' ? 'hao mòn' : 'khấu hao'} kỳ {p.period}</div>
               <div className="text-2xl font-bold tabular-nums text-[var(--accent-foreground)]">{moneyShort(p.total)}</div>
-              <div className="text-[11px] text-[var(--muted-foreground)]">{money(p.total)} đ</div>
+              <div className="text-[11px] text-[var(--muted-foreground)]">{money(p.total)} đ{p.catchUpTotal > 0 ? ` · bù các năm trước ${moneyShort(p.catchUpTotal)}` : ''}</div>
             </Card>
             <Card className="px-4 py-3">
               <div className="text-[11px] font-medium uppercase text-[var(--muted-foreground)]">Tài sản được tính</div>
@@ -177,6 +187,8 @@ export default function DepreciationPage() {
               <div className="grid grid-cols-2 gap-1">
                 <span>Đã tính kỳ này: <b>{p.skipped.done}</b></span>
                 <span>Chưa đến ngày bắt đầu: <b>{p.skipped.notStarted}</b></span>
+                <span>Dưới mức nguyên giá tối thiểu: <b>{p.skipped.belowThreshold}</b></span>
+                <span className={cn(p.skipped.noCost && 'text-red-600')}>Chưa có nguyên giá: <b>{p.skipped.noCost}</b></span>
                 <span>Đã hết giá trị: <b>{p.skipped.fullyDepreciated}</b></span>
                 <span className={cn(p.skipped.noStartDate && 'text-red-600')}>Thiếu ngày bắt đầu: <b>{p.skipped.noStartDate}</b></span>
               </div>
@@ -196,7 +208,7 @@ export default function DepreciationPage() {
                   <thead className="sticky top-0 bg-[var(--muted)] text-left text-xs">
                     <tr>
                       <th className="p-2">Tài sản</th>
-                      <th className="p-2">Phương pháp</th>
+                      <th className="p-2">Nhóm theo quy định</th>
                       <th className="p-2 text-right">Nguyên giá</th>
                       <th className="p-2 text-right">Luỹ kế trước</th>
                       <th className="p-2 text-right">Kỳ này</th>
@@ -213,7 +225,7 @@ export default function DepreciationPage() {
                           <div className="text-xs">{l.name}</div>
                           {l.warning ? <div className="text-[11px] text-amber-700">⚠ {l.warning}</div> : null}
                         </td>
-                        <td className="p-2 text-[11px]">{p.methodLabels[l.method] ?? l.method}</td>
+                        <td className="p-2 text-[11px]">{l.ruleName ? <>{l.ruleName}<div className="text-[var(--muted-foreground)]">{l.rate}%/năm</div></> : (p.methodLabels[l.method] ?? l.method)}</td>
                         <td className="p-2 text-right tabular-nums">{money(l.costBasis)}</td>
                         <td className="p-2 text-right tabular-nums text-[var(--muted-foreground)]">{money(l.accumulatedBefore)}</td>
                         <td className="p-2 text-right font-semibold tabular-nums text-[var(--accent-foreground)]">{money(l.amount)}</td>
@@ -248,11 +260,11 @@ export default function DepreciationPage() {
               ) : (
                 <div className="text-xs text-[var(--muted-foreground)]">—</div>
               )}
-              {can('asset.depreciation.run') && !p.existingRun && p.lines.length ? (
+              {can('asset.depreciation.run') && p.lines.length ? (
                 <div className="mt-4 space-y-2 border-t pt-4">
                   <Input placeholder="Ghi chú kỳ (tuỳ chọn)" value={note} onChange={(e) => setNote(e.target.value)} />
                   <Button className="w-full bg-[var(--primary)] hover:bg-[var(--primary-hover)]" onClick={() => setConfirmRun(true)}>
-                    <CheckCircle2 className="size-4" /> Chốt kỳ {p.period}
+                    <CheckCircle2 className="size-4" /> {p.existingRuns.length ? 'Chốt bổ sung' : 'Chốt'} kỳ {p.period}
                   </Button>
                 </div>
               ) : null}
@@ -260,6 +272,8 @@ export default function DepreciationPage() {
           </div>
         </div>
       ) : null}
+
+      {mode === 'YEARLY' ? <DepreciationPolicies canEdit={can('asset.depreciation.run')} /> : null}
 
       {/* Lịch sử */}
       <Card className="overflow-hidden">
@@ -284,9 +298,9 @@ export default function DepreciationPage() {
               {runs.data.map((r) => (
                 <tr key={r.id} className={cn('border-t', r.status === 'DA_HUY' && 'opacity-50')}>
                   <td className="p-2 font-mono font-semibold">{r.period}</td>
-                  <td className="p-2 text-xs">{r.periodType === 'YEARLY' ? 'Hao mòn năm' : 'Khấu hao tháng'}</td>
+                  <td className="p-2 text-xs">{r.periodType === 'YEARLY' ? 'Hao mòn năm' : 'Khấu hao tháng'}{r.bookName ? <div className="text-[var(--muted-foreground)]">{r.bookName}</div> : null}</td>
                   <td className="p-2 text-right tabular-nums">{r.assetCount}</td>
-                  <td className="p-2 text-right tabular-nums">{money(r.totalAmount)}</td>
+                  <td className="p-2 text-right tabular-nums">{money(r.totalAmount)}{r.catchUpTotal > 0 ? <div className="text-xs text-[var(--muted-foreground)]">bù năm trước {money(r.catchUpTotal)}</div> : null}</td>
                   <td className="p-2 text-xs">
                     {r.createdByName}
                     <div className="text-[var(--muted-foreground)]">{formatDateTime(r.createdAt)}</div>
@@ -300,7 +314,7 @@ export default function DepreciationPage() {
                     <Button size="sm" variant="ghost" onClick={() => downloadFile(`/asset-depreciation/runs/${r.id}/export`, `so-khau-hao-${r.period}.xlsx`)} title="Xuất sổ Excel">
                       <Download className="size-4" />
                     </Button>
-                    {can('asset.depreciation.run') && r.status === 'DA_CHOT' && latestByType.get(r.periodType) === r.id ? (
+                    {can('asset.depreciation.run') && r.status === 'DA_CHOT' ? (
                       <Button size="sm" variant="ghost" className="text-red-600" onClick={() => setCancelRun(r)} title="Huỷ kỳ">
                         <Undo2 className="size-4" />
                       </Button>
@@ -318,7 +332,7 @@ export default function DepreciationPage() {
       <ConfirmDialog
         open={confirmRun}
         title={`Chốt kỳ ${previewKey}?`}
-        message={`Ghi ${p?.lines.length ?? 0} dòng, tổng ${money(p?.total ?? 0)} đ vào luỹ kế của từng tài sản. Có thể huỷ nếu đây là kỳ mới nhất.`}
+        message={`Ghi ${p?.lines.length ?? 0} dòng, tổng ${money(p?.total ?? 0)} đ vào luỹ kế của từng tài sản${p?.catchUpTotal ? `, cộng ${money(p.catchUpTotal)} đ hao mòn các năm trước chưa chốt` : ''}. Nên đối chiếu với kế toán trước. Có thể huỷ khi các tài sản này chưa có kỳ sau.`}
         confirmText="Chốt kỳ"
         loading={run.isPending}
         onConfirm={() => run.mutate()}

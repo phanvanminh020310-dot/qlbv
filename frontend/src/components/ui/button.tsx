@@ -3,7 +3,7 @@ import * as React from 'react';
 import { cn } from '@/lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-[5px] whitespace-nowrap rounded text-[12.5px] font-medium leading-none transition-colors duration-[120ms] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0',
+  'inline-flex items-center justify-center gap-[5px] whitespace-nowrap rounded text-[12.5px] font-medium leading-none transition-colors duration-[120ms] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-foreground)] disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0',
   {
     variants: {
       variant: {
@@ -12,7 +12,7 @@ const buttonVariants = cva(
         ghost: 'text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]',
         subtle: 'border bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
         danger: 'border border-[#a82b2b] bg-[var(--danger)] text-white hover:bg-[#a82b2b]',
-        success: 'border border-[#1a8a32] bg-[var(--success)] text-white hover:bg-[#1a8a32]',
+        success: 'border border-[#166b2e] bg-[var(--success)] text-white hover:bg-[#166b2e]',
         link: 'text-[var(--accent-foreground)] underline-offset-4 hover:underline',
       },
       size: {

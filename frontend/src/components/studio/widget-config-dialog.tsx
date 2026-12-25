@@ -359,7 +359,7 @@ function DataSpecEditor({
                   value={m.label ?? ''}
                   onChange={(e) => setMetric(i, { label: e.target.value })}
                 />
-                <button
+                <button aria-label="Xoá" title="Xoá"
                   type="button"
                   className="rounded p-1.5 text-rose-500 hover:bg-rose-50"
                   onClick={() => patchSpec({ metrics: (spec.metrics ?? []).filter((_, idx) => idx !== i) })}
@@ -411,7 +411,7 @@ function DataSpecEditor({
                   ))}
                 </Select>
               ) : <span className="w-[36%]" />}
-              <button
+              <button aria-label="Xoá" title="Xoá"
                 type="button"
                 className="rounded p-1.5 text-rose-500 hover:bg-rose-50"
                 onClick={() => patchSpec({ dimensions: (spec.dimensions ?? []).filter((_, idx) => idx !== i) })}
@@ -601,7 +601,7 @@ function FilterRow({
           ))}
         </Select>
         <div className="flex-1" />
-        <button type="button" className="rounded p-1.5 text-rose-500 hover:bg-rose-50" onClick={onRemove}>
+        <button aria-label="Xoá" title="Xoá" type="button" className="rounded p-1.5 text-rose-500 hover:bg-rose-50" onClick={onRemove}>
           <Trash2 className="size-4" />
         </button>
       </div>

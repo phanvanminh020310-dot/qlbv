@@ -45,9 +45,9 @@ export function StatCard({
   const tones: Record<string, string> = {
     default: 'bg-[var(--muted)] text-[var(--foreground)]',
     primary: 'bg-[var(--primary-lt)] text-[var(--accent-foreground)]',
-    success: 'bg-[rgb(47_179_68/0.06)] text-[#2fb344] dark:bg-[rgb(47_179_68/0.16)]',
-    warning: 'bg-[rgb(245_159_0/0.06)] text-[#b45309] dark:bg-[rgb(245_159_0/0.16)]',
-    danger: 'bg-[rgb(214_57_57/0.06)] text-[#d63939] dark:bg-[rgb(214_57_57/0.16)]',
+    success: 'bg-[rgb(47_179_68/0.06)] text-[#1a7f37] dark:bg-[rgb(47_179_68/0.16)] dark:text-[#6fd384]',
+    warning: 'bg-[rgb(245_159_0/0.06)] text-[#9a4a06] dark:bg-[rgb(245_159_0/0.16)] dark:text-[#f8ba47]',
+    danger: 'bg-[rgb(214_57_57/0.06)] text-[#c02f2f] dark:bg-[rgb(214_57_57/0.16)] dark:text-[#ef8f8f]',
   };
   return (
     <div className="rounded-[var(--radius-card)] border bg-[var(--card)] p-4 shadow-sm">

@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { AssetSubnav, BookTabs, TxStatus } from '@/components/assets/asset-ui';
 import { PageHeader } from '@/components/shared/page-header';
+import { QueryError } from '@/components/ui/query-error';
 import { Button } from '@/components/ui/button';
 import { Card, Skeleton } from '@/components/ui/card';
 import { Input, Select } from '@/components/ui/input';
@@ -52,12 +53,13 @@ function TxListContent() {
   useEffect(() => setPage(1), [status, type, kw, from, to, mine, bookId]);
 
   const qs = new URLSearchParams({ page: String(page), pageSize: '30', ...(status && { status }), ...(type && { type }), ...(kw && { q: kw }), ...(from && { dateFrom: from }), ...(to && { dateTo: to }), ...(mine && { mine: 'true' }), ...(bookId ? { bookId: String(bookId) } : {}) }).toString();
-  const { data, isLoading, isFetching } = useQuery({
+  const list = useQuery({
     queryKey: ['asset-tx', qs],
     queryFn: () => apiFetch<Res>(`/asset-transactions?${qs}`),
     placeholderData: keepPreviousData,
     refetchInterval: 30_000,
   });
+  const { data, isLoading, isFetching } = list;
   const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / 30));
 
   return (
@@ -75,6 +77,7 @@ function TxListContent() {
         }
       />
       <AssetSubnav />
+      {list.isError ? <QueryError error={list.error} onRetry={() => void list.refetch()} retrying={list.isFetching} what="danh sách chứng từ" /> : null}
 
       <Card className="space-y-3 p-3">
         <BookTabs value={bookId} onChange={setBookId} />
@@ -169,7 +172,7 @@ function TxListContent() {
                       </td>
                     </tr>
                   ))}
-              {!isLoading && !data?.items.length ? (
+              {!isLoading && !list.isError && !data?.items.length ? (
                 <tr>
                   <td colSpan={9} className="p-10 text-center text-sm text-[var(--muted-foreground)]">
                     Không có chứng từ phù hợp.
@@ -182,13 +185,13 @@ function TxListContent() {
         <div className="flex items-center justify-between border-t px-3 py-2 text-xs">
           <span className="text-[var(--muted-foreground)]">{isFetching ? 'Đang tải…' : `${data?.total ?? 0} chứng từ`}</span>
           <div className="flex items-center gap-1">
-            <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+            <Button aria-label="Trang trước" title="Trang trước" size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
               <ChevronLeft className="size-4" />
             </Button>
             <span className="px-2 tabular-nums">
               {page} / {totalPages}
             </span>
-            <Button size="sm" variant="outline" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
+            <Button aria-label="Trang sau" title="Trang sau" size="sm" variant="outline" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
               <ChevronRight className="size-4" />
             </Button>
           </div>

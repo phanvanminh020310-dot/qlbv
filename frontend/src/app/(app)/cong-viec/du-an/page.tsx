@@ -5,6 +5,7 @@ import { AlarmClock, FolderKanban, Plus, Search, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
+import { QueryError } from '@/components/ui/query-error';
 import { ProjectFormDialog } from '@/components/tasks/project-form-dialog';
 import { Avatar, PriorityBadge, ProgressBar, TaskSubnav } from '@/components/tasks/task-ui';
 import { Button } from '@/components/ui/button';
@@ -53,6 +54,8 @@ export default function ProjectsPage() {
 
       {list.isLoading ? (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-44" />)}</div>
+      ) : list.isError && !list.data ? (
+        <QueryError error={list.error} onRetry={() => void list.refetch()} retrying={list.isFetching} what="danh sách dự án" />
       ) : !list.data?.length ? (
         <EmptyState title="Chưa có dự án" description="Tạo dự án để gom các công việc liên quan và theo dõi tiến độ chung." action={meta.data?.permissions.canAssign ? <Button size="sm" onClick={() => setCreating(true)}><Plus /> Tạo dự án</Button> : undefined} />
       ) : (

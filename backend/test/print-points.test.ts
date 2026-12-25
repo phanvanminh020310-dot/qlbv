@@ -177,7 +177,8 @@ test('giao diện: không còn trang “In ấn” tập trung; nút In dùng Pr
   const inventoryDetail = readFileSync(join(frontendSrc, 'app', '(app)', 'tai-san', 'kiem-ke', '[id]', 'page.tsx'), 'utf8');
   const printButton = readFileSync(join(frontendSrc, 'components', 'printing', 'print-button.tsx'), 'utf8');
   assert.match(inventoryDetail, /docType=\"BANG_TONG_HOP_KIEM_KE\"/);
-  assert.match(inventoryDetail, /summary-print\$\{templateId \? `\?templateId=\$\{templateId\}`/);
+  assert.match(inventoryDetail, /summary-print\$\{qs \? `\?\$\{qs\}`/);
+  assert.match(inventoryDetail, /templateId/, 'đường dẫn in vẫn nhận mẫu do đơn vị chọn');
   assert.match(printButton, /target\.renderPath\(target\.t\.id\)/, 'mẫu thuộc lựa chọn thứ ba phải gọi đúng đường dẫn in riêng');
   assert.match(printButton, /Luôn giữ lựa chọn hệ thống/, 'PDF hệ thống cũ luôn còn trong danh sách');
 });

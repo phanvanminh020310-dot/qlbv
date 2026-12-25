@@ -435,7 +435,7 @@ export function AdvancedFilter({ resource, value, onChange, className, defaultOp
                       <div className="hidden sm:block" />
                     )}
 
-                    <Button
+                    <Button aria-label="Xoá" title="Xoá"
                       variant="ghost"
                       size="sm"
                       className="justify-self-end text-[var(--danger)]"

@@ -86,6 +86,19 @@ export class DutyRequestService {
 
   /* ================================================================ Danh sách */
 
+  /** Số yêu cầu chờ người dùng duyệt — cùng điều kiện với hộp `approval` của danh sách. */
+  async countApprovals(user: AccessContext): Promise<number> {
+    const parts: SQL[] = [];
+    if (this.core.hasPerm(user, 'duty.exception.resolve')) parts.push(eq(dutyRequests.type, 'NGOAI_LE'));
+    if (this.core.hasPerm(user, 'duty.swap.approve') || this.core.isAll(user)) parts.push(inArray(dutyRequests.type, SWAP_TYPES));
+    if (!parts.length) return 0;
+    const [row] = await this.db.db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(dutyRequests)
+      .where(and(eq(dutyRequests.status, 'CHO_DUYET'), or(...parts)));
+    return row?.total ?? 0;
+  }
+
   async list(user: AccessContext, q: RequestQueryDto) {
     const me = user.id;
     const canExc = this.core.hasPerm(user, 'duty.exception.resolve');

@@ -3,6 +3,7 @@
  * Cho phép quản trị thay đổi thông tin bệnh viện, quy tắc nghiệp vụ, mẫu in mặc định…
  * mà không cần sửa mã nguồn hay triển khai lại.
  */
+import type { BackupRetentionPolicy } from '../backups/backup-writer';
 import { BadRequestException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { asc, eq, inArray, sql } from 'drizzle-orm';
 import { DbService } from '../../db/db.service';
@@ -102,6 +103,17 @@ export class SettingsService implements OnModuleInit {
     return this.boundedNumber('backup.keepCount', 3, 3, 365);
   }
 
+  /** Chính sách giữ nhiều tầng: N bộ mới nhất + mỗi ngày/tuần/tháng một bản (0 = tắt tầng đó). */
+  async backupRetention(): Promise<BackupRetentionPolicy> {
+    const [keepLast, daily, weekly, monthly] = await Promise.all([
+      this.backupKeepCount(),
+      this.boundedNumber('backup.keepDaily', 7, 0, 90),
+      this.boundedNumber('backup.keepWeekly', 4, 0, 52),
+      this.boundedNumber('backup.keepMonthly', 6, 0, 120),
+    ]);
+    return { keepLast, daily, weekly, monthly, minFreeBytes: 3 * 1024 ** 3 };
+  }
+
   /** Số ngày giữ tệp xuất tạm (Excel/PDF/Studio), không bao giờ áp dụng lên uploads. */
   async exportRetentionDays(): Promise<number> {
     return this.boundedNumber('backup.exportRetentionDays', 30, 1, 3650);
@@ -193,6 +205,9 @@ export class SettingsService implements OnModuleInit {
     }
     const policies: Record<string, { fallback: number; min: number; max: number }> = {
       'backup.keepCount': { fallback: 3, min: 3, max: 365 },
+      'backup.keepDaily': { fallback: 7, min: 0, max: 90 },
+      'backup.keepWeekly': { fallback: 4, min: 0, max: 52 },
+      'backup.keepMonthly': { fallback: 6, min: 0, max: 120 },
       'backup.exportRetentionDays': { fallback: 30, min: 1, max: 3650 },
       'backup.temporaryRetentionHours': { fallback: 24, min: 1, max: 24 * 30 },
       'backup.jobRunRetentionDays': { fallback: 90, min: 30, max: 3650 },
@@ -432,6 +447,30 @@ export function defaultSettings(): SettingItem[] {
       group: 'backup',
       label: 'Số bộ sao lưu đầy đủ cần giữ',
       description: 'Giữ số bộ mới nhất gồm CSDL, tệp HSBA/phông tải lên và ảnh khuôn mặt. Tối thiểu 3 để luôn còn điểm khôi phục an toàn.',
+      valueType: 'number',
+    },
+    {
+      key: 'backup.keepDaily',
+      value: 7,
+      group: 'backup',
+      label: 'Giữ thêm mỗi ngày một bản (số ngày)',
+      description: 'Giữ bản cuối cùng của từng ngày gần đây, ngoài số bộ mới nhất ở trên. Bản tải lên và bản an toàn trước phục hồi không chiếm suất này. Đặt 0 để tắt.',
+      valueType: 'number',
+    },
+    {
+      key: 'backup.keepWeekly',
+      value: 4,
+      group: 'backup',
+      label: 'Giữ thêm mỗi tuần một bản (số tuần)',
+      description: 'Giúp quay lại khi sai sót được phát hiện muộn sau vài tuần. Đặt 0 để tắt.',
+      valueType: 'number',
+    },
+    {
+      key: 'backup.keepMonthly',
+      value: 6,
+      group: 'backup',
+      label: 'Giữ thêm mỗi tháng một bản (số tháng)',
+      description: 'Điểm khôi phục dài hạn. Khi đĩa còn dưới 3 GB, hệ thống tự bỏ dần bản dài hạn cũ nhất nhưng luôn giữ đủ số bộ mới nhất. Đặt 0 để tắt.',
       valueType: 'number',
     },
     {

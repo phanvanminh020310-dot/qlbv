@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { AssetSubnav, Pill } from '@/components/assets/asset-ui';
 import { InventoryFormDialog } from '@/components/assets/inventory-form';
 import { PageHeader } from '@/components/shared/page-header';
+import { QueryError } from '@/components/ui/query-error';
 import { Button } from '@/components/ui/button';
 import { Card, Skeleton } from '@/components/ui/card';
 import { apiFetch } from '@/lib/api';
@@ -158,6 +159,8 @@ export default function InventoryListPage() {
             <Skeleton key={i} className="h-40" />
           ))}
         </div>
+      ) : query.isError && !data ? (
+        <QueryError error={query.error} onRetry={() => void query.refetch()} retrying={query.isFetching} what="danh sách đợt kiểm kê" />
       ) : data?.items.length ? (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {data.items.map((row) => {

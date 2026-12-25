@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
+import { QueryError } from '@/components/ui/query-error';
 import { Card, EmptyState } from '@/components/ui/card';
 import { Label } from '@/components/ui/input';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -32,10 +33,11 @@ function daysAgo(n: number): string {
 export default function LichSuQuanSoPage() {
   const [from, setFrom] = useState(daysAgo(29));
   const [to, setTo] = useState(todayISO());
-  const { data, isLoading } = useQuery({
+  const history = useQuery({
     queryKey: ['daily-strength-history', from, to],
     queryFn: () => apiFetch<HistoryRow[]>(`/daily-strength/history?from=${from}&to=${to}`),
   });
+  const { data, isLoading } = history;
   const max = useMemo(() => Math.max(1, ...(data ?? []).map((r) => r.total)), [data]);
 
   if (isLoading) return <PageLoading label="Đang tải lịch sử quân số…" />;
@@ -58,6 +60,7 @@ export default function LichSuQuanSoPage() {
           </>
         }
       />
+      {history.isError ? <QueryError error={history.error} onRetry={() => void history.refetch()} retrying={history.isFetching} what="lịch sử quân số" /> : null}
       {!data?.length ? (
         <EmptyState title="Chưa có dữ liệu quân số trong khoảng này" description="Hệ thống bắt đầu nhập mới từ ngày chạy chính thức, không nhập bù sổ cũ." />
       ) : (
