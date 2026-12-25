@@ -170,14 +170,14 @@ test('giao diện: không còn trang “In ấn” tập trung; nút In dùng Pr
     for (const m of src.matchAll(/<PrintButton[\s\S]*?docType=["']([A-Z0-9_]+)["']/g)) used.add(m[1]!);
   }
   for (const d of used) assert.ok(known.has(d), `docType ${d} chưa khai báo trong print-points.ts`);
-  for (const d of ['CV_PHIEU_GIAO_VIEC', 'CV_BAO_CAO_TINH_HINH', 'CV_HIEU_SUAT_NHAN_VIEN', 'PHIEU_SUA_HSBA', 'BIEN_BAN_TAI_SAN', 'BIEN_BAN_KIEM_KE', 'BAO_CAO_TAI_SAN', 'BAO_CAO_KHOA', 'BANG_CHAM_CONG', 'LICH_KHAM']) {
+  for (const d of ['CV_PHIEU_GIAO_VIEC', 'CV_BAO_CAO_TINH_HINH', 'CV_HIEU_SUAT_NHAN_VIEN', 'PHIEU_SUA_HSBA', 'BIEN_BAN_TAI_SAN', 'BANG_TONG_HOP_KIEM_KE', 'BAO_CAO_TAI_SAN', 'BAO_CAO_KHOA', 'BANG_CHAM_CONG', 'LICH_KHAM']) {
     assert.ok(used.has(d), `màn hình in ${d} chưa dùng PrintButton`);
   }
 
   const inventoryDetail = readFileSync(join(frontendSrc, 'app', '(app)', 'tai-san', 'kiem-ke', '[id]', 'page.tsx'), 'utf8');
   const printButton = readFileSync(join(frontendSrc, 'components', 'printing', 'print-button.tsx'), 'utf8');
-  assert.match(inventoryDetail, /templateDocType:\s*'BANG_TONG_HOP_KIEM_KE'/);
-  assert.match(inventoryDetail, /summary-print\?templateId=\$\{templateId\}/);
+  assert.match(inventoryDetail, /docType=\"BANG_TONG_HOP_KIEM_KE\"/);
+  assert.match(inventoryDetail, /summary-print\$\{templateId \? `\?templateId=\$\{templateId\}`/);
   assert.match(printButton, /target\.renderPath\(target\.t\.id\)/, 'mẫu thuộc lựa chọn thứ ba phải gọi đúng đường dẫn in riêng');
   assert.match(printButton, /Luôn giữ lựa chọn hệ thống/, 'PDF hệ thống cũ luôn còn trong danh sách');
 });

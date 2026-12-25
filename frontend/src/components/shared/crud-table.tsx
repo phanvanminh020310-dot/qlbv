@@ -11,6 +11,7 @@ import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
 import { Input, Label, Switch, Textarea } from '@/components/ui/input';
 import { TableWrap, Td, Th, Tr } from '@/components/ui/table';
 import { apiFetch } from '@/lib/api';
+import { filterValuesLoader } from '@/lib/filter-values';
 import { hasUnsavedCrudChanges, snapshotCrudForm } from '@/lib/crud-form-state';
 import { AdvancedFilter } from '@/components/shared/advanced-filter';
 import { ExcelColumnFilter } from '@/components/shared/excel-column-filter';
@@ -151,6 +152,7 @@ export function CrudTable({
       if (!f.op) continue;
       const enc = (v: string) => v.replace(/[,|]/g, ' ');
       if (f.op === 'in' || f.op === 'color') { if (f.values?.length) converted.push(`${key}:in:${f.values.map(enc).join('|')}`); }
+      else if (f.op === 'notIn') { if (f.values?.length) converted.push(`${key}:nin:${f.values.map(enc).join('|')}`); }
       else if (f.op === 'empty') converted.push(`${key}:isnull:`);
       else if (f.op === 'notEmpty') converted.push(`${key}:notnull:`);
       else if (f.op === 'between') {
@@ -430,7 +432,7 @@ export function CrudTable({
                   return (
                     <Th key={c.key} className={c.className}
                       aria-sort={activeSort ? (activeSort === 'asc' ? 'ascending' : 'descending') : undefined}>
-                      <ExcelColumnFilter label={c.label} type={type} options={options}
+                      <ExcelColumnFilter label={c.label} type={type} options={options} loadOptions={filterValuesLoader(endpoint, params, c.key)}
                         sortable={sortEnabled && c.sortable !== false}
                         value={{ ...(colFilters[c.key] ?? {}), ...(activeSort ? { sort: activeSort } : {}) }}
                         onChange={(next) => {

@@ -22,6 +22,7 @@ import {
 import { useRealtimeInvalidate } from '@/lib/realtime';
 import { cn } from '@/lib/utils';
 import { STATUS_LABEL, taskKeys, tasksApi, type TaskListQuery, type TaskStatus } from '@/lib/tasks';
+import { filterValuesLoader } from '@/lib/filter-values';
 import { SearchableSelect } from '@/components/ui/search-select';
 
 const VIEWS = [
@@ -91,6 +92,7 @@ function ListInner() {
     // Sắp xếp theo cột (nếu có) ghi đè select sắp xếp ở thanh lọc
     ...(colSort ? { sortBy: colSort.sortBy, sortDir: colSort.sortDir } : {}),
   };
+  const listParams = new URLSearchParams(Object.entries(query).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]));
   const list = useQuery({ queryKey: taskKeys.list(query), queryFn: () => tasksApi.list(query), placeholderData: keepPreviousData });
   useRealtimeInvalidate({ tasks: [[...taskKeys.all]] });
   const page = Number(filters.page ?? 1);
@@ -195,17 +197,17 @@ function ListInner() {
               <thead className="bg-[var(--muted)] text-left text-xs text-[var(--muted-foreground)]">
                 <tr>
                   <ExcelFilterTh label="Công việc" type="text" thClassName="px-3 py-2"
-                    value={colFilters.title} onChange={(next) => onColFilter('title', next)} />
+                    value={colFilters.title} onChange={(next) => onColFilter('title', next)} loadOptions={filterValuesLoader('/tasks', listParams, 'title')} />
                   <ExcelFilterTh label="Người thực hiện" type="select" thClassName="px-3 py-2"
                     options={[{ value: '', label: '(Chưa giao)' }, ...[...new Set((people.data ?? []).map((u) => u.fullName))]]}
-                    value={colFilters.assigneeName} onChange={(next) => onColFilter('assigneeName', next)} />
+                    value={colFilters.assigneeName} onChange={(next) => onColFilter('assigneeName', next)} loadOptions={filterValuesLoader('/tasks', listParams, 'assigneeName')} />
                   <ExcelFilterTh label="Trạng thái" type="select" thClassName="px-3 py-2"
                     options={(Object.entries(STATUS_LABEL) as Array<[TaskStatus, string]>).map(([value, label]) => ({ value, label }))}
-                    value={colFilters.status} onChange={(next) => onColFilter('status', next)} />
+                    value={colFilters.status} onChange={(next) => onColFilter('status', next)} loadOptions={filterValuesLoader('/tasks', listParams, 'status')} />
                   <ExcelFilterTh label="Hạn" type="date" thClassName="px-3 py-2"
-                    value={colFilters.dueAt} onChange={(next) => onColFilter('dueAt', next)} />
+                    value={colFilters.dueAt} onChange={(next) => onColFilter('dueAt', next)} loadOptions={filterValuesLoader('/tasks', listParams, 'dueAt')} />
                   <ExcelFilterTh label="Tiến độ" type="number" thClassName="w-36 px-3 py-2"
-                    value={colFilters.progress} onChange={(next) => onColFilter('progress', next)} />
+                    value={colFilters.progress} onChange={(next) => onColFilter('progress', next)} loadOptions={filterValuesLoader('/tasks', listParams, 'progress')} />
                   <th className="px-3 py-2">Giao bởi</th>
                 </tr>
               </thead>

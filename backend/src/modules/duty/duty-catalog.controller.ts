@@ -17,6 +17,12 @@ export class DutyCatalogController {
     return this.service.listRooms(q);
   }
 
+  @Get('rooms/filter-values')
+  @RequirePermissions('duty.view')
+  RoomsFilterValues(@Query() q: any) {
+    return this.service.filterValues('rooms', q);
+  }
+
   @Get('rooms/options')
   @RequirePermissions('duty.view')
   roomOptions() {
@@ -49,6 +55,12 @@ export class DutyCatalogController {
   @RequirePermissions('duty.view')
   listShifts(@Query() q: CatalogQueryDto) {
     return this.service.listShifts(q);
+  }
+
+  @Get('shifts/filter-values')
+  @RequirePermissions('duty.view')
+  ShiftsFilterValues(@Query() q: any) {
+    return this.service.filterValues('shifts', q);
   }
 
   @Get('shifts/options')
@@ -85,6 +97,12 @@ export class DutyCatalogController {
     return this.service.listRoles(q);
   }
 
+  @Get('roles/filter-values')
+  @RequirePermissions('duty.view')
+  RolesFilterValues(@Query() q: any) {
+    return this.service.filterValues('roles', q);
+  }
+
   @Get('roles/options')
   @RequirePermissions('duty.view')
   roleOptions() {
@@ -117,6 +135,12 @@ export class DutyCatalogController {
   @RequirePermissions('duty.view')
   listClosedDays(@Query() q: CatalogQueryDto) {
     return this.service.listClosedDays(q);
+  }
+
+  @Get('closed-days/filter-values')
+  @RequirePermissions('duty.view')
+  ClosedDaysFilterValues(@Query() q: any) {
+    return this.service.filterValues('closed-days', q);
   }
 
   @Post('closed-days')

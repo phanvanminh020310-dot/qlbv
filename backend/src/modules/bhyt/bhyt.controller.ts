@@ -15,6 +15,9 @@ export class BhytController {
   @Get('sessions') @RequirePermissions(VIEW_ANY, 'any')
   listSessions(@CurrentUser() user: AccessContext, @Query() q: any) { return this.service.listSessions(user, q); }
 
+  @Get('sessions/filter-values') @RequirePermissions(VIEW_ANY, 'any')
+  sessionFilterValues(@CurrentUser() user: AccessContext, @Query() q: any) { return this.service.sessionFilterValues(user, q); }
+
   @Post('sessions') @RequirePermissions('bhyt.manage')
   @Audit({ module: 'BHYT', action: 'CREATE', entity: 'bhyt_session', description: 'Tạo phiên làm việc BHYT' })
   createSession(@CurrentUser() user: AccessContext, @Body() dto: any) {
@@ -54,6 +57,9 @@ export class BhytController {
 
   @Get('cases') @RequirePermissions(VIEW_ANY, 'any')
   listCases(@CurrentUser() user: AccessContext, @Query() q: any) { return this.service.listCases(user, q); }
+
+  @Get('cases/filter-values') @RequirePermissions(VIEW_ANY, 'any')
+  caseFilterValues(@CurrentUser() user: AccessContext, @Query() q: any) { return this.service.caseFilterValues(user, q); }
 
   @Get('stats') @RequirePermissions(VIEW_ANY, 'any')
   stats(@CurrentUser() user: AccessContext, @Query() q: any) { return this.service.stats(user, q); }

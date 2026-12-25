@@ -9,7 +9,9 @@
 
 ---
 
-## 0. TRẠNG THÁI MỚI NHẤT (cập nhật 24/12/2026 — đọc mục này trước)
+## 0. TRẠNG THÁI MỚI NHẤT (cập nhật 25/12/2026 — đọc mục này trước)
+
+- **Popup lọc cột đủ Search + giá trị thật của cột (25/12/2026):** nguyên nhân ảnh chủ dự án (Mã KCB chỉ có sắp xếp/xoá lọc/bộ lọc chữ) là popup chỉ hiện danh sách khi trang truyền `options`, đa số cột không truyền. Nay component luôn hiện ô Search + danh sách giá trị; `loadOptions` tải giá trị phân biệt phía máy chủ qua `GET <list>/filter-values?column&valueQ&offset&limit` kèm query lọc hiện tại (máy chủ bỏ lọc chính cột, giữ scope quyền + lọc khác, tìm không dấu, phân trang 100, count từng giá trị, ô trống cuối). Đã nối BHYT ca/phiên, tài sản mọi cột, HSBA, công việc, ICD10, CrudTable (người dùng/chức danh/chức vụ/loại nhân viên/tiện ích/tác vụ/danh mục lịch trực/khoa phòng). Bộ lọc chữ/số/ngày + màu thành menu con kiểu Excel; bỏ tích từ trạng thái chọn tất cả gửi `notIn`, chọn tập con gửi `in`, trần values 2000. Chỉ deploy dexx chờ duyệt, chưa đụng VPS qlbv.
 
 - **Chuẩn lọc cột kiểu Excel dùng chung + BHYT phiên (24/12/2026 chiều):** component `ExcelColumnFilter/ExcelFilterTh` + `lib/excel-filter.ts` + `docs/table-filter-standard.md` (sắp xếp A→Z/nhỏ→lớn/cũ→mới, xoá lọc, lọc màu, bộ lọc số/chữ/ngày đủ toán tử, tìm + tích giá trị, OK/Huỷ, dấu đang lọc); backend helper `common/excel-column-filter.ts` áp `colFilters` danh sách trắng. Đã áp: danh sách tài sản (thay popup cũ), ca + phiên BHYT, HSBA, công việc, người dùng, Mã ICD10, và `CrudTable` dùng chung (mọi bảng CRUD/danh mục, gửi cả `colFilters` lẫn `filters=` chuyển đổi). Bảng tổng hợp/in ấn, chấm công dạng lưới ngày, quân số tổng hợp không áp lọc cột vì phá ý nghĩa tổng/lưới. BHYT: xoá phiên chỉ khi mọi ca Đang xử lý (chặn kèm số ca từng trạng thái khác, không xoá một phần, hộp xác nhận nêu số ca), danh sách phiên phân trang 5/trang + nút thu nhỏ/hiện nhớ trạng thái để danh sách ca rộng. Chỉ deploy dexx chờ duyệt, chưa đụng VPS qlbv.
 

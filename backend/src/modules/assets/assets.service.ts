@@ -10,7 +10,13 @@ import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql, type SQL
 import { alias } from 'drizzle-orm/pg-core';
 import { scopedDepartmentIds, type AccessContext } from '../../common/types/access-context';
 import { buildPage } from '../../common/dto/query.dto';
-import { columnFilterCondition } from '../../common/excel-column-filter';
+import {
+  assertFilterColumn,
+  columnFilterCondition,
+  distinctFilterValues,
+  prepareFilterValuesListQuery,
+  type FilterValuesQuery,
+} from '../../common/excel-column-filter';
 import { DbService, type Executor, type Tx } from '../../db/db.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import {
@@ -36,7 +42,7 @@ import {
 } from '../../db/schema';
 import { normalizeVN } from '../hsba/hsba.service';
 import { AssetAuditService, assertRowVersion } from './asset-audit.service';
-import { ACTIVE_STATUSES, ASSET_CONDITION, ASSET_STATUS, TX_TYPES } from './asset-constants';
+import { ACTIVE_STATUSES, ASSET_CONDITION, ASSET_GROUP, ASSET_KIND, ASSET_STATUS, TX_TYPES } from './asset-constants';
 import { bookValueOf, METHOD_LABEL, projectSchedule } from './depreciation';
 import { AssetBooksService } from './asset-books.service';
 
@@ -453,14 +459,9 @@ export class AssetsService implements OnModuleInit {
   }
 
 
-  /** Lọc theo cột kiểu Excel (máy chủ): contains / in / range / empty / notEmpty, key danh sách trắng. */
-  columnFilterConditions(raw?: string): SQL[] {
-    if (!raw) return [];
-    let parsed: Record<string, { op?: string; value?: unknown; values?: unknown[]; min?: unknown; max?: unknown }>;
-    try { parsed = JSON.parse(raw); } catch { return []; }
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return [];
-    const text = (expr: unknown) => sql`coalesce((${expr})::text,'')`;
-    const exprs: Record<string, unknown> = {
+  /** Danh sách trắng cột lọc Excel của tài sản (dùng chung list + filter-values; thêm cột động attr:<key>). */
+  private columnExprs(): Record<string, unknown> {
+    return {
       code: assets.code, barcode: assets.barcode, name: assets.name, specifications: assets.specifications,
       hostname: assets.hostname, model: assets.model, serialNumber: assets.serialNumber, unit: assets.unit,
       quantity: assets.quantity, kind: assets.kind, status: assets.status, condition: assets.condition,
@@ -483,7 +484,63 @@ export class AssetsService implements OnModuleInit {
       warehouseId: assets.warehouseId, warehouseBinId: assets.warehouseBinId, parentId: assets.parentId,
       lastInventoryAt: assets.lastInventoryAt, createdAt: assets.createdAt, updatedAt: assets.updatedAt,
       tags: sql`array_to_string(${assets.tags}, ', ')`,
+      // Cột tên từ bảng nối: truy vấn con để distinct chỉ cần bảng gốc assets.
+      bookName: sql`(select short_name from asset_books b2 where b2.id = ${assets.bookId})`,
+      categoryName: sql`(select name from asset_categories c2 where c2.id = ${assets.categoryId})`,
+      categoryCode: sql`(select code from asset_categories c2 where c2.id = ${assets.categoryId})`,
+      group: sql`(select group_code from asset_categories c2 where c2.id = ${assets.categoryId})`,
+      departmentName: sql`(select name from departments d2 where d2.id = ${assets.departmentId})`,
+      locationName: sql`(select name from asset_locations l2 where l2.id = ${assets.locationId})`,
+      fundingSourceName: sql`(select name from asset_funding_sources f2 where f2.id = ${assets.fundingSourceId})`,
+      supplierName: sql`(select name from asset_suppliers s2 where s2.id = ${assets.supplierId})`,
+      manufacturerName: sql`(select name from asset_suppliers s2 where s2.id = ${assets.manufacturerId})`,
+      modelCode: sql`(select code from asset_models m2 where m2.id = ${assets.modelId})`,
     };
+  }
+
+  /** Biểu thức của một cột lọc (gồm cột động attr:<key> theo sổ); cột lạ -> 400. */
+  private columnExpr(column: string): unknown {
+    if (column.startsWith('attr:')) {
+      const attrKey = column.slice(5);
+      if (/^[A-Za-z0-9_.-]{1,80}$/.test(attrKey)) {
+        return sql`coalesce(${assets.attributes} ->> ${attrKey}, '')`;
+      }
+    }
+    return assertFilterColumn(column, this.columnExprs());
+  }
+
+  /** Giá trị phân biệt cho popup lọc cột tài sản (scope sổ/khoa như danh sách). */
+  async filterValues(query: FilterValuesQuery, user: AccessContext) {
+    const { column, valueQ, offset, limit, listQuery } = prepareFilterValuesListQuery(query, {
+      status: ['status'], kind: ['kind'], condition: ['condition'], qualityGrade: ['qualityGrade'],
+      departmentName: ['departmentId'], categoryName: ['categoryId'], categoryCode: ['categoryId'],
+      group: ['categoryId', 'group'], locationName: ['locationId'],
+      fundingSourceName: ['fundingSourceId'], custodianName: ['custodianId'], modelCode: ['modelId'],
+      supplierName: ['supplierId'], manufacturerName: ['supplierId'],
+      originalCost: ['costMin', 'costMax'], acquisitionDate: ['acquiredFrom', 'acquiredTo'],
+    });
+    const expr = this.columnExpr(column);
+    const labels = column === 'status'
+      ? Object.fromEntries(Object.entries(ASSET_STATUS).map(([k, v]) => [k, v.label]))
+      : column === 'condition' ? ASSET_CONDITION
+      : column === 'kind' ? ASSET_KIND
+      : column === 'group' ? ASSET_GROUP
+      : column === 'depreciationMethod' ? METHOD_LABEL
+      : column === 'requiresCalibration' ? { true: 'Có', false: 'Không' }
+      : undefined;
+    // bookId giữ nguyên: sổ đang xem là ngữ cảnh, không phải lựa chọn lọc của cột bookName.
+    const where = this.buildWhere({ ...listQuery, includeDeleted: false } as AssetListQuery, user);
+    return distinctFilterValues(this.db.db, assets, expr, where, { valueQ, offset, limit, labels });
+  }
+
+  /** Lọc theo cột kiểu Excel (máy chủ): contains / in / range / empty / notEmpty, key danh sách trắng. */
+  columnFilterConditions(raw?: string): SQL[] {
+    if (!raw) return [];
+    let parsed: Record<string, { op?: string; value?: unknown; values?: unknown[]; min?: unknown; max?: unknown }>;
+    try { parsed = JSON.parse(raw); } catch { return []; }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return [];
+    const text = (expr: unknown) => sql`coalesce((${expr})::text,'')`;
+    const exprs = this.columnExprs();
     // Cột tên từ bảng nối: lọc qua truy vấn con để tổng hợp (aggregate) vẫn chạy.
     const joinedText: Record<string, [string, string, unknown]> = {
       bookName: ['asset_books', 'short_name', assets.bookId],
@@ -507,7 +564,7 @@ export class AssetsService implements OnModuleInit {
         const expr = sql`coalesce(${assets.attributes} ->> ${attrKey}, '')`;
         if (op === 'empty') out.push(sql`${expr} = ''`);
         else if (op === 'notEmpty') out.push(sql`${expr} <> ''`);
-        else if (op === 'in' && Array.isArray(f.values) && f.values.length) out.push(sql`${expr} in (${sql.join(f.values.slice(0, 100).map((v) => sql`${String(v)}`), sql`, `)})`);
+        else if (op === 'in' && Array.isArray(f.values) && f.values.length) out.push(sql`${expr} in (${sql.join(f.values.slice(0, 2000).map((v) => sql`${String(v)}`), sql`, `)})`);
         else if (op === 'range') {
           if (f.min !== undefined && f.min !== '') out.push(sql`nullif(regexp_replace(${expr}, '[^0-9.-]', '', 'g'), '')::numeric >= ${Number(f.min)}`);
           if (f.max !== undefined && f.max !== '') out.push(sql`nullif(regexp_replace(${expr}, '[^0-9.-]', '', 'g'), '')::numeric <= ${Number(f.max)}`);
@@ -520,7 +577,7 @@ export class AssetsService implements OnModuleInit {
         if (op === 'empty') out.push(sql`${idCol} is null`);
         else if (op === 'notEmpty') out.push(sql`${idCol} is not null`);
         else if (op === 'in' && Array.isArray(f.values) && f.values.length)
-          out.push(sql`${idCol} in (select id from ${sql.raw(table)} where ${sql.raw(col)} in (${sql.join(f.values.slice(0, 100).map((v) => sql`${String(v)}`), sql`, `)}))`);
+          out.push(sql`${idCol} in (select id from ${sql.raw(table)} where ${sql.raw(col)} in (${sql.join(f.values.slice(0, 2000).map((v) => sql`${String(v)}`), sql`, `)}))`);
         else if (f.value !== undefined && String(f.value) !== '')
           out.push(sql`${idCol} in (select id from ${sql.raw(table)} where ${sql.raw(col)} ilike ${`%${String(f.value)}%`})`);
         continue;

@@ -1,7 +1,14 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, desc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import { buildPage } from '../../common/dto/query.dto';
-import { columnFilterConditions, columnSortOrder } from '../../common/excel-column-filter';
+import {
+  assertFilterColumn,
+  columnFilterConditions,
+  columnSortOrder,
+  distinctFilterValues,
+  prepareFilterValuesListQuery,
+  type FilterValuesQuery,
+} from '../../common/excel-column-filter';
 import { DbService } from '../../db/db.service';
 import { auditLogs, icd10Codes } from '../../db/schema';
 import { normalizeText, parseIcd10 } from './icd10.util';
@@ -9,7 +16,15 @@ import { normalizeText, parseIcd10 } from './icd10.util';
 @Injectable()
 export class Icd10Service {
   constructor(private readonly db: DbService) {}
-  async list(q: any) {
+  /** Danh sách trắng cột lọc Excel (dùng chung list/export/filter-values). */
+  private icdExprs() {
+    return { code: icd10Codes.code, name: icd10Codes.name, chapterCode: icd10Codes.chapterCode,
+      chapterName: icd10Codes.chapterName, blockCode: icd10Codes.blockCode, level: icd10Codes.level,
+      isLeaf: icd10Codes.isLeaf, active: icd10Codes.active };
+  }
+
+  /** Điều kiện danh sách ICD10 — list/export/filter-values dùng chung. */
+  private listWhere(q: any): SQL[] {
     const where: SQL[] = [];
     const term = String(q.q ?? '').trim();
     if (term) {
@@ -19,10 +34,24 @@ export class Icd10Service {
     }
     if (q.chapter) where.push(eq(icd10Codes.chapterCode, String(q.chapter)));
     if (q.active !== undefined && q.active !== '') where.push(eq(icd10Codes.active, q.active === true || q.active === 'true'));
-    const icdExprs = { code: icd10Codes.code, name: icd10Codes.name, chapterCode: icd10Codes.chapterCode,
-      chapterName: icd10Codes.chapterName, blockCode: icd10Codes.blockCode, level: icd10Codes.level,
-      isLeaf: icd10Codes.isLeaf, active: icd10Codes.active };
-    where.push(...columnFilterConditions(q.colFilters, icdExprs));
+    where.push(...columnFilterConditions(q.colFilters, this.icdExprs()));
+    return where;
+  }
+
+  /** Giá trị phân biệt cho popup lọc cột ICD10. */
+  async filterValues(query: FilterValuesQuery) {
+    const { column, valueQ, offset, limit, listQuery } = prepareFilterValuesListQuery(query, {
+      chapterCode: ['chapter'], chapterName: ['chapter'], active: ['active'],
+    });
+    const expr = assertFilterColumn(column, this.icdExprs());
+    const labels = column === 'active' ? { true: 'Đang dùng', false: 'Ngừng dùng' }
+      : column === 'isLeaf' ? { true: 'Mã chi tiết', false: 'Mã nhóm' } : undefined;
+    return distinctFilterValues(this.db.db, icd10Codes, expr, this.listWhere(listQuery), { valueQ, offset, limit, labels });
+  }
+
+  async list(q: any) {
+    const icdExprs = this.icdExprs();
+    const where = this.listWhere(q);
     const cond = where.length ? and(...where) : undefined;
     const [{ total } = { total: 0 }] = await this.db.db.select({ total: sql<number>`count(*)::int` }).from(icd10Codes).where(cond);
     const page = Math.max(1, Number(q.page ?? 1));
@@ -109,16 +138,7 @@ export class Icd10Service {
     return { message: `Đã ngừng dùng mã ${row.code} (giữ dữ liệu để liên kết cũ không mất)` };
   }
   async exportRows(q: any = {}) {
-    const where: SQL[] = [];
-    const term = String(q.q ?? '').trim();
-    if (term) { const n = normalizeText(term).replace(/[%_\\]/g, '\\$&');
-      where.push(or(ilike(icd10Codes.codeNormalized, `${term.toUpperCase()}%`), ilike(icd10Codes.nameNormalized, `%${n}%`)) as SQL); }
-    if (q.chapter) where.push(eq(icd10Codes.chapterCode, String(q.chapter)));
-    if (q.active !== undefined && q.active !== '') where.push(eq(icd10Codes.active, q.active === true || q.active === 'true'));
-    const icdExprs = { code: icd10Codes.code, name: icd10Codes.name, chapterCode: icd10Codes.chapterCode,
-      chapterName: icd10Codes.chapterName, blockCode: icd10Codes.blockCode, level: icd10Codes.level,
-      isLeaf: icd10Codes.isLeaf, active: icd10Codes.active };
-    where.push(...columnFilterConditions(q.colFilters, icdExprs));
+    const where = this.listWhere(q);
     return this.db.db.select({ code: icd10Codes.code, name: icd10Codes.name,
       chapter: icd10Codes.chapterCode, chapterName: icd10Codes.chapterName, active: icd10Codes.active })
       .from(icd10Codes).where(where.length ? and(...where) : undefined).orderBy(asc(icd10Codes.codeNormalized));

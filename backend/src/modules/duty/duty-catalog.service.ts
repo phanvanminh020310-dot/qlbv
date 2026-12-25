@@ -1,7 +1,17 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
 import { DbService } from '../../db/db.service';
-import { buildPage } from '../../common/dto/query.dto';
+import { buildPage, parseFilters } from '../../common/dto/query.dto';
+import {
+  assertFilterColumn,
+  columnFilterConditions,
+  columnSortOrder,
+  distinctFilterValues,
+  prepareFilterValuesListQuery,
+  stripConvertedFilters,
+  type FilterValuesQuery,
+} from '../../common/excel-column-filter';
+import { pushFilters } from '../../common/filters/apply-filter';
 import {
   departments,
   dutyClosedDays,
@@ -40,14 +50,117 @@ export class DutyCatalogService {
     return q?.trim() ? `%${q.trim()}%` : null;
   }
 
+  /** Cấu hình 4 danh mục lịch khám: bảng gốc, cột lọc Excel, cột tìm nhanh, nhãn mã. */
+  private catalog(kind: 'rooms' | 'shifts' | 'roles' | 'closed-days') {
+    const slotCount = (col: string) => sql<number>`(select count(*)::int from duty_slots s where s.${sql.raw(col)} = ${sql.raw(kind === 'rooms' ? '"duty_rooms"."id"' : kind === 'shifts' ? '"duty_shift_types"."id"' : '"duty_roles"."id"')})`;
+    switch (kind) {
+      case 'rooms':
+        return {
+          table: dutyRooms as unknown,
+          search: [dutyRooms.code, dutyRooms.name, dutyRooms.location],
+          hasActive: true,
+          exprs: {
+            code: dutyRooms.code, name: dutyRooms.name, departmentId: dutyRooms.departmentId,
+            departmentName: sql`(select name from departments d2 where d2.id = ${dutyRooms.departmentId})`,
+            location: dutyRooms.location, sortOrder: dutyRooms.sortOrder, active: dutyRooms.active,
+            note: dutyRooms.note, slotCount: slotCount('room_id'),
+            createdAt: dutyRooms.createdAt, updatedAt: dutyRooms.updatedAt,
+          } as Record<string, unknown>,
+          labels: { active: { true: 'Đang sử dụng', false: 'Ngừng sử dụng' } } as Record<string, Record<string, string>>,
+        };
+      case 'shifts':
+        return {
+          table: dutyShiftTypes as unknown,
+          search: [dutyShiftTypes.code, dutyShiftTypes.name],
+          hasActive: true,
+          exprs: {
+            code: dutyShiftTypes.code, name: dutyShiftTypes.name,
+            startTime: dutyShiftTypes.startTime, endTime: dutyShiftTypes.endTime,
+            crossesMidnight: dutyShiftTypes.crossesMidnight, isNight: dutyShiftTypes.isNight,
+            scheduleMode: dutyShiftTypes.scheduleMode, color: dutyShiftTypes.color,
+            sortOrder: dutyShiftTypes.sortOrder, active: dutyShiftTypes.active,
+            note: dutyShiftTypes.note, slotCount: slotCount('shift_id'),
+            createdAt: dutyShiftTypes.createdAt, updatedAt: dutyShiftTypes.updatedAt,
+          } as Record<string, unknown>,
+          labels: {
+            active: { true: 'Đang sử dụng', false: 'Ngừng sử dụng' },
+            isNight: { true: 'Ca đêm', false: 'Không phải ca đêm' },
+            crossesMidnight: { true: 'Qua đêm', false: 'Trong ngày' },
+            scheduleMode: { THEO_BUOI: 'Theo buổi (Sáng/Chiều)', CA_NGAY: 'Hành chính cả ngày', DOC_LAP: 'Ca độc lập' },
+          } as Record<string, Record<string, string>>,
+        };
+      case 'roles':
+        return {
+          table: dutyRoles as unknown,
+          search: [dutyRoles.code, dutyRoles.name, dutyRoles.requiredTitle],
+          hasActive: true,
+          exprs: {
+            code: dutyRoles.code, name: dutyRoles.name, requiredTitle: dutyRoles.requiredTitle,
+            sortOrder: dutyRoles.sortOrder, active: dutyRoles.active, note: dutyRoles.note,
+            slotCount: slotCount('role_id'),
+            createdAt: dutyRoles.createdAt, updatedAt: dutyRoles.updatedAt,
+          } as Record<string, unknown>,
+          labels: { active: { true: 'Đang sử dụng', false: 'Ngừng sử dụng' } } as Record<string, Record<string, string>>,
+        };
+      default:
+        return {
+          table: dutyClosedDays as unknown,
+          search: [dutyClosedDays.name, dutyClosedDays.note],
+          hasActive: false,
+          exprs: {
+            date: dutyClosedDays.date, name: dutyClosedDays.name, note: dutyClosedDays.note,
+            createdAt: dutyClosedDays.createdAt,
+          } as Record<string, unknown>,
+          labels: {} as Record<string, Record<string, string>>,
+        };
+    }
+  }
+
+  /** Điều kiện danh sách một danh mục — list/filter-values dùng chung. */
+  private catalogWhere(kind: 'rooms' | 'shifts' | 'roles' | 'closed-days', q: CatalogQueryDto): SQL[] {
+    const cfg = this.catalog(kind);
+    const where: SQL[] = [];
+    const like = this.like(q.q);
+    if (like) where.push(or(...cfg.search.map((c) => ilike(c as never, like))) as SQL);
+    if (cfg.hasActive && q.activeOnly) {
+      where.push(eq((cfg.table as typeof dutyRooms).active, true));
+    }
+    const targets = Object.fromEntries(
+      Object.entries(cfg.exprs).map(([k, expr]) => [k, { expr, type: 'text' as const }]),
+    );
+    pushFilters(where, parseFilters(stripConvertedFilters(q.filters, q.colFilters)), targets);
+    where.push(...columnFilterConditions(q.colFilters, cfg.exprs));
+    return where;
+  }
+
+  /** Giá trị phân biệt cho popup lọc cột của một danh mục lịch khám. */
+  async filterValues(kind: 'rooms' | 'shifts' | 'roles' | 'closed-days', query: FilterValuesQuery) {
+    const cfg = this.catalog(kind);
+    const { column, valueQ, offset, limit, listQuery } = prepareFilterValuesListQuery(query, {
+      active: ['activeOnly'],
+    });
+    const expr = assertFilterColumn(column, cfg.exprs);
+    const dto = {
+      ...listQuery,
+      activeOnly: listQuery.activeOnly === undefined ? undefined
+        : listQuery.activeOnly === true || listQuery.activeOnly === 'true' || listQuery.activeOnly === '1',
+    } as unknown as CatalogQueryDto;
+    return distinctFilterValues(this.db.db, cfg.table, expr, this.catalogWhere(kind, dto), {
+      valueQ, offset, limit, labels: cfg.labels[column],
+    });
+  }
+
+  /** Sắp xếp theo cột Excel nếu có, không thì thứ tự mặc định của danh mục. */
+  private catalogOrder(kind: 'rooms' | 'shifts' | 'roles' | 'closed-days', q: CatalogQueryDto, fallback: SQL[]) {
+    const colOrder = columnSortOrder(q.sortBy, q.sortDir, this.catalog(kind).exprs);
+    return colOrder ? [colOrder] : fallback;
+  }
+
   /* ============================================================ Phòng khám */
 
   async listRooms(q: CatalogQueryDto) {
     const { page, pageSize, offset } = pageOf(q);
-    const like = this.like(q.q);
-    const where: SQL[] = [];
-    if (like) where.push(or(ilike(dutyRooms.code, like), ilike(dutyRooms.name, like), ilike(dutyRooms.location, like)) as SQL);
-    if (q.activeOnly) where.push(eq(dutyRooms.active, true));
+    const where = this.catalogWhere('rooms', q);
     const cond = where.length ? and(...where) : undefined;
     const [{ total }] = await this.db.db.select({ total: sql<number>`count(*)::int` }).from(dutyRooms).where(cond);
     const items = await this.db.db
@@ -66,7 +179,7 @@ export class DutyCatalogService {
       .from(dutyRooms)
       .leftJoin(departments, eq(departments.id, dutyRooms.departmentId))
       .where(cond)
-      .orderBy(asc(dutyRooms.sortOrder), asc(dutyRooms.code))
+      .orderBy(...this.catalogOrder('rooms', q, [asc(dutyRooms.sortOrder), asc(dutyRooms.code)]))
       .limit(pageSize)
       .offset(offset);
     return buildPage(items, total, page, pageSize);
@@ -141,10 +254,7 @@ export class DutyCatalogService {
 
   async listShifts(q: CatalogQueryDto) {
     const { page, pageSize, offset } = pageOf(q);
-    const like = this.like(q.q);
-    const where: SQL[] = [];
-    if (like) where.push(or(ilike(dutyShiftTypes.code, like), ilike(dutyShiftTypes.name, like)) as SQL);
-    if (q.activeOnly) where.push(eq(dutyShiftTypes.active, true));
+    const where = this.catalogWhere('shifts', q);
     const cond = where.length ? and(...where) : undefined;
     const [{ total }] = await this.db.db.select({ total: sql<number>`count(*)::int` }).from(dutyShiftTypes).where(cond);
     const items = await this.db.db
@@ -165,7 +275,7 @@ export class DutyCatalogService {
       })
       .from(dutyShiftTypes)
       .where(cond)
-      .orderBy(asc(dutyShiftTypes.sortOrder), asc(dutyShiftTypes.startTime))
+      .orderBy(...this.catalogOrder('shifts', q, [asc(dutyShiftTypes.sortOrder), asc(dutyShiftTypes.startTime)]))
       .limit(pageSize)
       .offset(offset);
     return buildPage(items, total, page, pageSize);
@@ -250,10 +360,7 @@ export class DutyCatalogService {
 
   async listRoles(q: CatalogQueryDto) {
     const { page, pageSize, offset } = pageOf(q);
-    const like = this.like(q.q);
-    const where: SQL[] = [];
-    if (like) where.push(or(ilike(dutyRoles.code, like), ilike(dutyRoles.name, like), ilike(dutyRoles.requiredTitle, like)) as SQL);
-    if (q.activeOnly) where.push(eq(dutyRoles.active, true));
+    const where = this.catalogWhere('roles', q);
     const cond = where.length ? and(...where) : undefined;
     const [{ total }] = await this.db.db.select({ total: sql<number>`count(*)::int` }).from(dutyRoles).where(cond);
     const items = await this.db.db
@@ -269,7 +376,7 @@ export class DutyCatalogService {
       })
       .from(dutyRoles)
       .where(cond)
-      .orderBy(asc(dutyRoles.sortOrder), asc(dutyRoles.code))
+      .orderBy(...this.catalogOrder('roles', q, [asc(dutyRoles.sortOrder), asc(dutyRoles.code)]))
       .limit(pageSize)
       .offset(offset);
     return buildPage(items, total, page, pageSize);
@@ -334,14 +441,14 @@ export class DutyCatalogService {
 
   async listClosedDays(q: CatalogQueryDto) {
     const { page, pageSize, offset } = pageOf(q);
-    const like = this.like(q.q);
-    const cond = like ? or(ilike(dutyClosedDays.name, like), ilike(dutyClosedDays.note, like)) : undefined;
+    const where = this.catalogWhere('closed-days', q);
+    const cond = where.length ? and(...where) : undefined;
     const [{ total }] = await this.db.db.select({ total: sql<number>`count(*)::int` }).from(dutyClosedDays).where(cond);
     const items = await this.db.db
       .select()
       .from(dutyClosedDays)
       .where(cond)
-      .orderBy(asc(dutyClosedDays.date))
+      .orderBy(...this.catalogOrder('closed-days', q, [asc(dutyClosedDays.date)]))
       .limit(pageSize)
       .offset(offset);
     return buildPage(items, total, page, pageSize);

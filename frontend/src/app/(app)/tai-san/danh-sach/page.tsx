@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Card, Skeleton } from '@/components/ui/card';
 import { Input, Select } from '@/components/ui/input';
 import { apiFetch, downloadFile } from '@/lib/api';
+import { filterValuesLoader } from '@/lib/filter-values';
 import { ASSET_CONDITION, ASSET_STATUS, type AssetRow, bookFieldValue, money, moneyShort, pct, readSavedBook, treeLabel, useAssetBooks, useAssetCatalog, useAssetMeta, useAssetOptions } from '@/lib/assets';
 import { useAuth } from '@/lib/auth';
 import { cn, formatDate } from '@/lib/utils';
@@ -117,8 +118,8 @@ const STATUS_CHIPS = [
   ...Object.entries(ASSET_STATUS).map(([key, s]) => ({ key, label: s.label })),
 ];
 
-function ExcelTh({ def, f, colFilters, options, onSort, onFilter }: {
-  def: ColDef; f: Filters; colFilters: Record<string, ColFilter>; options?: string[];
+function ExcelTh({ def, f, colFilters, options, qs, onSort, onFilter }: {
+  def: ColDef; f: Filters; colFilters: Record<string, ColFilter>; options?: string[]; qs: string;
   onSort: (c: string, dir?: 'asc' | 'desc' | '') => void;
   onFilter: (key: string, v: ColFilter | null) => void;
 }) {
@@ -134,7 +135,7 @@ function ExcelTh({ def, f, colFilters, options, onSort, onFilter }: {
     <ExcelFilterTh label={def.label} type={def.type} align={def.align ?? 'left'}
       thClassName="whitespace-nowrap p-2 font-medium"
       value={value.sort || value.op ? value : undefined}
-      options={options}
+      options={options} loadOptions={filterValuesLoader('/assets', qs, filterKey)}
       onChange={(next) => {
         if (next?.sort) onSort(sortKey, next.sort);
         else if (f.sortBy === sortKey) onSort(sortKey, '');
@@ -617,9 +618,9 @@ function ListContent() {
             <thead className="bg-[var(--muted)] text-left text-xs text-[var(--muted-foreground)]">
               <tr>
                 <th className="w-8 p-2"><input type="checkbox" className="accent-[var(--primary)]" checked={allOnPage} onChange={togglePage} aria-label="Chọn cả trang" /></th>
-                <ExcelTh def={{ key: 'code', label: 'Mã', type: 'text', group: '' }} f={f} colFilters={colFilters} onSort={onSort} onFilter={onColFilter} />
-                <ExcelTh def={{ key: 'name', label: 'Tên tài sản', type: 'text', group: '' }} f={f} colFilters={colFilters} onSort={onSort} onFilter={onColFilter} />
-                {visibleCols.map((c) => <ExcelTh key={c.key} def={c} f={f} colFilters={colFilters} options={colOptions(c)} onSort={onSort} onFilter={onColFilter} />)}
+                <ExcelTh def={{ key: 'code', label: 'Mã', type: 'text', group: '' }} f={f} colFilters={colFilters} qs={qs} onSort={onSort} onFilter={onColFilter} />
+                <ExcelTh def={{ key: 'name', label: 'Tên tài sản', type: 'text', group: '' }} f={f} colFilters={colFilters} qs={qs} onSort={onSort} onFilter={onColFilter} />
+                {visibleCols.map((c) => <ExcelTh key={c.key} def={c} f={f} colFilters={colFilters} options={colOptions(c)} qs={qs} onSort={onSort} onFilter={onColFilter} />)}
               </tr>
             </thead>
             <tbody>

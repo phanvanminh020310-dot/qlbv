@@ -17,6 +17,13 @@ export class EmployeeTypesController {
     return this.service.list(query);
   }
 
+  @Get('filter-values')
+  @RequirePermissions('employee_type.view')
+  @ApiOperation({ summary: 'Giá trị phân biệt cho popup lọc cột Excel' })
+  filterValues(@Query() query: any) {
+    return this.service.filterValues(query);
+  }
+
   @AuthenticatedOnly()
   @Get('options')
   @ApiOperation({ summary: 'Danh sách loại nhân viên đang dùng cho ô chọn' })

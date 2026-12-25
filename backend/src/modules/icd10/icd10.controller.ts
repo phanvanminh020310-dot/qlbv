@@ -12,6 +12,8 @@ export class Icd10Controller {
   constructor(private readonly service: Icd10Service) {}
   @Get() @RequirePermissions('bhyt.icd10.view')
   list(@Query() q: any) { return this.service.list(q); }
+  @Get('filter-values') @RequirePermissions('bhyt.icd10.view')
+  filterValues(@Query() q: any) { return this.service.filterValues(q); }
   @Get('chapters') @RequirePermissions('bhyt.icd10.view')
   chapters() { return this.service.chapters(); }
   @AuthenticatedOnly() @Get('search')

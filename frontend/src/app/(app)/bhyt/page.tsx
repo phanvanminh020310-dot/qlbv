@@ -19,6 +19,7 @@ import { PageLoading } from '@/components/ui/page-loading';
 import { SearchSelect } from '@/components/ui/search-select';
 import { TableScrollFrame } from '@/components/ui/table-scroll-frame';
 import { apiFetch } from '@/lib/api';
+import { filterValuesLoader } from '@/lib/filter-values';
 import { useAuth } from '@/lib/auth';
 import { formatDateTime, formatNumber } from '@/lib/utils';
 
@@ -632,7 +633,7 @@ function CaseList({ sessionId, showSessionColumn, onOpenCase, initialQ = '' }: {
                 ['sourceSheet', 'Sheet nguồn', 'text', undefined],
                 ['createdAt', 'Ngày nhập', 'date', undefined],
               ] as unknown as [string,string,string,unknown][]).map(([key, label, type, options]) => (
-                <ExcelFilterTh key={key} label={label} type={type as never} options={options as never}
+                <ExcelFilterTh key={key} label={label} type={type as never} options={options as never} loadOptions={filterValuesLoader('/bhyt/cases', params, key)}
                   thClassName="px-4 py-2.5" value={colFilters[key]}
                   onChange={(next) => { setColFilters((cur) => setColumnFilterState(cur, key, next)); setPage(1); }} />
               ))}
@@ -796,7 +797,7 @@ function BhytContent() {
                       ['importedAt', 'Ngày giờ nhập', 'date'],
                       ['visibleTotal', 'Tiến độ ca', 'number'],
                     ] as const).map(([key, label, type]) => (
-                      <ExcelFilterTh key={key} label={label} type={type} thClassName="px-4 py-2.5"
+                      <ExcelFilterTh key={key} label={label} type={type} thClassName="px-4 py-2.5" loadOptions={filterValuesLoader('/bhyt/sessions', sessionParams, key)}
                         value={sessionColFilters[key]}
                         onChange={(next) => { setSessionColFilters((cur) => setColumnFilterState(cur, key, next)); setSessionPage(1); }} />
                     ))}

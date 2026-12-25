@@ -40,6 +40,15 @@ export interface DepartmentNode {
 const CACHE_KEY = 'dept:all';
 
 import { pushFilters, type FilterTarget } from '../../common/filters/apply-filter';
+import {
+  assertFilterColumn,
+  columnFilterConditions,
+  columnSortOrder,
+  distinctFilterValues,
+  prepareFilterValuesListQuery,
+  stripConvertedFilters,
+  type FilterValuesQuery,
+} from '../../common/excel-column-filter';
 /** Trường lọc nâng cao của danh sách khoa/phòng. */
 const DEPARTMENT_FILTERS: Record<string, FilterTarget> = {
   code: { expr: departments.code, type: 'text' },
@@ -59,8 +68,22 @@ export class DepartmentsService {
     await this.cache.delByPrefix('dept:');
   }
 
-  /** Danh sách phẳng có phân trang + lọc nâng cao */
-  async list(query: DepartmentQueryDto): Promise<Paginated<Record<string, unknown>>> {
+  /** Danh sách trắng cột lọc Excel (dùng chung list + filter-values). */
+  private columnExprs(): Record<string, unknown> {
+    return {
+      code: departments.code, name: departments.name, shortName: departments.shortName,
+      hospital: departments.hospital, reportCode: departments.reportCode,
+      parentId: departments.parentId,
+      parentName: sql`(select name from departments p2 where p2.id = ${departments.parentId})`,
+      level: departments.level, kind: departments.kind, phone: departments.phone,
+      email: departments.email, headName: departments.headName, note: departments.note,
+      reportEnabled: departments.reportEnabled, sortOrder: departments.sortOrder,
+      active: departments.active, createdAt: departments.createdAt, updatedAt: departments.updatedAt,
+    };
+  }
+
+  /** Điều kiện danh sách khoa/phòng — list/filter-values dùng chung. */
+  private listWhere(query: DepartmentQueryDto): SQL[] {
     const where: SQL[] = [];
     if (!query.includeDeleted) where.push(isNull(departments.deletedAt));
     if (query.q?.trim()) {
@@ -81,7 +104,38 @@ export class DepartmentsService {
     if (query.departmentIds?.length) {
       where.push(inArray(departments.id, query.departmentIds.map(Number)));
     }
-    pushFilters(where, parseFilters(query.filters), DEPARTMENT_FILTERS);
+    pushFilters(where, parseFilters(stripConvertedFilters(query.filters, query.colFilters)), DEPARTMENT_FILTERS);
+    where.push(...columnFilterConditions(query.colFilters, this.columnExprs()));
+    return where;
+  }
+
+  /** Giá trị phân biệt cho popup lọc cột khoa/phòng. */
+  async filterValues(query: FilterValuesQuery) {
+    const { column, valueQ, offset, limit, listQuery } = prepareFilterValuesListQuery(query, {
+      active: ['activeOnly'], level: ['level'], parentId: ['parentId'], parentName: ['parentId'],
+      reportEnabled: ['reportEnabled'],
+    });
+    const expr = assertFilterColumn(column, this.columnExprs());
+    const asBool = (v: unknown) => (v === undefined ? undefined : v === true || v === 'true' || v === '1');
+    const asNum = (v: unknown) => (v === undefined || v === '' ? undefined : Number(v));
+    const dto = {
+      ...listQuery,
+      parentId: asNum(listQuery.parentId), level: asNum(listQuery.level),
+      reportEnabled: asBool(listQuery.reportEnabled), activeOnly: asBool(listQuery.activeOnly),
+      includeDeleted: asBool(listQuery.includeDeleted),
+      departmentIds: Array.isArray(listQuery.departmentIds) ? listQuery.departmentIds
+        : listQuery.departmentIds ? String(listQuery.departmentIds).split(',') : undefined,
+    } as unknown as DepartmentQueryDto;
+    const labels: Record<string, string> | undefined = column === 'active' ? { true: 'Đang hoạt động', false: 'Ngừng hoạt động' }
+      : column === 'reportEnabled' ? { true: 'Có báo cáo quân số', false: 'Không báo cáo' }
+      : column === 'kind' ? { VIEN: 'Ban giám đốc / Viện', KHOI: 'Khối', KHOA: 'Khoa', PHONG: 'Phòng chức năng', TRUNG_TAM: 'Trung tâm', BAN: 'Ban', TO: 'Tổ / Nhóm' }
+      : undefined;
+    return distinctFilterValues(this.db.db, departments, expr, this.listWhere(dto), { valueQ, offset, limit, labels });
+  }
+
+  /** Danh sách phẳng có phân trang + lọc nâng cao */
+  async list(query: DepartmentQueryDto): Promise<Paginated<Record<string, unknown>>> {
+    const where = this.listWhere(query);
     const condition = where.length ? and(...where) : undefined;
 
     const [countRow] = await this.db.db
@@ -114,7 +168,9 @@ export class DepartmentsService {
       })
       .from(departments)
       .where(condition)
-      .orderBy(asc(departments.level), asc(departments.sortOrder), asc(departments.name))
+      .orderBy(...(columnSortOrder(query.sortBy, query.sortDir, this.columnExprs())
+        ? [columnSortOrder(query.sortBy, query.sortDir, this.columnExprs())!, asc(departments.id)]
+        : [asc(departments.level), asc(departments.sortOrder), asc(departments.name)]))
       .limit(query.limit)
       .offset(query.offset);
 

@@ -57,6 +57,13 @@ export class SchedulerController {
     return this.service.list(query);
   }
 
+  @Get('filter-values')
+  @RequirePermissions('job.view')
+  @ApiOperation({ summary: 'Giá trị phân biệt cho popup lọc cột Excel' })
+  filterValues(@Query() query: any) {
+    return this.service.filterValues(query);
+  }
+
   @Get('handlers')
   @RequirePermissions('job.view')
   @ApiOperation({ summary: 'Danh mục hàm xử lý có sẵn' })

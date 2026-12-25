@@ -13,6 +13,7 @@ import { Input, Select } from '@/components/ui/input';
 import { SearchSelect } from '@/components/ui/search-select';
 import { TableScrollFrame } from '@/components/ui/table-scroll-frame';
 import { apiFetch, downloadFile } from '@/lib/api';
+import { filterValuesLoader } from '@/lib/filter-values';
 import { useAuth } from '@/lib/auth';
 import { extractColumnSort, serializeColFilters, setColumnFilterState, type ColumnFilterState, type ColumnFilters } from '@/lib/excel-filter';
 import { formatNumber } from '@/lib/utils';
@@ -129,21 +130,21 @@ function MaIcd10Content() {
       : <TableScrollFrame><table className="w-full min-w-[760px] text-sm">
           <thead><tr className="border-b border-[var(--border)] text-left text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">
             <ExcelFilterTh label="Mã ICD10" type="text" thClassName="px-4 py-2.5 w-32"
-              value={colFilters.code} onChange={onColFilter('code')} />
+              value={colFilters.code} onChange={onColFilter('code')} loadOptions={filterValuesLoader('/icd10-codes', params, 'code')} />
             <ExcelFilterTh label="Tên bệnh" type="text" thClassName="px-4 py-2.5"
-              value={colFilters.name} onChange={onColFilter('name')} />
+              value={colFilters.name} onChange={onColFilter('name')} loadOptions={filterValuesLoader('/icd10-codes', params, 'name')} />
             <ExcelFilterTh label="Chương" type="select" thClassName="px-4 py-2.5 w-28"
               options={(chapters.data ?? []).map((c) => ({ value: c.chapterCode,
                 label: `Chương ${c.chapterCode} — ${c.chapterName}`, count: Number(c.total) }))}
-              value={colFilters.chapterCode} onChange={onColFilter('chapterCode')} />
+              value={colFilters.chapterCode} onChange={onColFilter('chapterCode')} loadOptions={filterValuesLoader('/icd10-codes', params, 'chapterCode')} />
             <ExcelFilterTh label="Nhóm" type="text" thClassName="px-4 py-2.5 w-28"
-              value={colFilters.blockCode} onChange={onColFilter('blockCode')} />
+              value={colFilters.blockCode} onChange={onColFilter('blockCode')} loadOptions={filterValuesLoader('/icd10-codes', params, 'blockCode')} />
             <ExcelFilterTh label="Cấp" type="select" thClassName="px-4 py-2.5 w-36"
               options={[{ value: 'true', label: 'Mã chi tiết' }, { value: 'false', label: 'Mã nhóm' }]}
-              value={colFilters.isLeaf} onChange={onColFilter('isLeaf')} />
+              value={colFilters.isLeaf} onChange={onColFilter('isLeaf')} loadOptions={filterValuesLoader('/icd10-codes', params, 'isLeaf')} />
             <ExcelFilterTh label="Trạng thái" type="select" thClassName="px-4 py-2.5 w-36"
               options={[{ value: 'true', label: 'Đang dùng' }, { value: 'false', label: 'Ngừng dùng' }]}
-              value={colFilters.active} onChange={onColFilter('active')} />
+              value={colFilters.active} onChange={onColFilter('active')} loadOptions={filterValuesLoader('/icd10-codes', params, 'active')} />
             <th className="px-4 py-2.5 w-40 text-right">Thao tác</th></tr></thead>
           <tbody>{list.data.items.map((r) => <tr key={r.id} onClick={() => setDetail(r)}
             className="cursor-pointer border-b border-[var(--border)] hover:bg-[var(--muted)]/50">

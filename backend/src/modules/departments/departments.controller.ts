@@ -33,6 +33,13 @@ export class DepartmentsController {
     return this.service.list(query);
   }
 
+  @Get('filter-values')
+  @RequirePermissions('department.view')
+  @ApiOperation({ summary: 'Giá trị phân biệt cho popup lọc cột Excel' })
+  filterValues(@Query() query: any) {
+    return this.service.filterValues(query);
+  }
+
   @Get('tree')
   @RequirePermissions('department.view')
   @ApiOperation({ summary: 'Cây phân cấp đơn vị' })

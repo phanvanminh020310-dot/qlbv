@@ -213,6 +213,13 @@ export class TasksController {
   }
 
   @AuthenticatedOnly()
+  @Get('filter-values')
+  @ApiOperation({ summary: 'Giá trị phân biệt cho popup lọc cột Excel (phạm vi thấy như danh sách)' })
+  filterValues(@CurrentUser() user: AccessContext, @Query() q: any) {
+    return this.service.filterValues(user, q);
+  }
+
+  @AuthenticatedOnly()
   @Post()
   @Audit({ module: 'TASK', action: 'CREATE', entity: 'tasks', description: 'Tạo/giao công việc' })
   create(@CurrentUser() user: AccessContext, @Body() dto: CreateTaskDto, @ClientInfo() client: ClientMeta) {

@@ -19,6 +19,15 @@ import { DbService } from '../../db/db.service';
 import { jobRuns, scheduledJobs } from '../../db/schema';
 import type { JobStatus } from '../../db/schema/types';
 import { buildPage, type AdvancedQueryDto, type Paginated, parseFilters } from '../../common/dto/query.dto';
+import {
+  assertFilterColumn,
+  columnFilterConditions,
+  columnSortOrder,
+  distinctFilterValues,
+  prepareFilterValuesListQuery,
+  stripConvertedFilters,
+  type FilterValuesQuery,
+} from '../../common/excel-column-filter';
 import { CacheService } from '../../infra/cache/cache.service';
 import { MaintenanceService } from '../../infra/maintenance/maintenance.service';
 import type { JobContext, JobHandler, JobResult } from '../../infra/queue/queue.service';
@@ -235,7 +244,23 @@ export class SchedulerService implements OnModuleInit, OnApplicationBootstrap {
     return { synced, skipped };
   }
 
-  async list(query: AdvancedQueryDto): Promise<Paginated<Record<string, unknown>>> {
+  /** Danh sách trắng cột lọc Excel (dùng chung list + filter-values; handlerLabel là bí danh của handler). */
+  private columnExprs(): Record<string, unknown> {
+    return {
+      code: scheduledJobs.code, name: scheduledJobs.name, description: scheduledJobs.description,
+      handler: scheduledJobs.handler, handlerLabel: scheduledJobs.handler,
+      cron: scheduledJobs.cron, timezone: scheduledJobs.timezone,
+      active: scheduledJobs.active, allowOverlap: scheduledJobs.allowOverlap,
+      timeoutSec: scheduledJobs.timeoutSec, maxRetries: scheduledJobs.maxRetries,
+      lastRunAt: scheduledJobs.lastRunAt, lastStatus: scheduledJobs.lastStatus,
+      lastError: scheduledJobs.lastError, lastDurationMs: scheduledJobs.lastDurationMs,
+      nextRunAt: scheduledJobs.nextRunAt, runCount: scheduledJobs.runCount, failCount: scheduledJobs.failCount,
+      createdAt: scheduledJobs.createdAt, updatedAt: scheduledJobs.updatedAt,
+    };
+  }
+
+  /** Điều kiện danh sách tác vụ — list/filter-values dùng chung. */
+  private listWhere(query: AdvancedQueryDto): SQL[] {
     const where: SQL[] = [];
     if (query.activeOnly) where.push(eq(scheduledJobs.active, true));
     if (query.q?.trim()) {
@@ -248,10 +273,37 @@ export class SchedulerService implements OnModuleInit, OnApplicationBootstrap {
         ) as SQL,
       );
     }
-    for (const f of parseFilters(query.filters)) {
+    for (const f of parseFilters(stripConvertedFilters(query.filters, query.colFilters))) {
       if (f.field === 'active') where.push(eq(scheduledJobs.active, f.value === 'true'));
       if (f.field === 'lastStatus') where.push(eq(scheduledJobs.lastStatus, f.value as JobStatus));
     }
+    where.push(...columnFilterConditions(query.colFilters, this.columnExprs()));
+    return where;
+  }
+
+  /** Giá trị phân biệt cho popup lọc cột tác vụ định kỳ. */
+  async filterValues(query: FilterValuesQuery) {
+    const { column, valueQ, offset, limit, listQuery } = prepareFilterValuesListQuery(query, {
+      active: ['activeOnly'],
+    });
+    const expr = assertFilterColumn(column, this.columnExprs());
+    const dto = {
+      ...listQuery,
+      activeOnly: listQuery.activeOnly === undefined ? undefined
+        : listQuery.activeOnly === true || listQuery.activeOnly === 'true' || listQuery.activeOnly === '1',
+    } as unknown as AdvancedQueryDto;
+    const labels = column === 'active' ? { true: 'Đang bật', false: 'Tắt' }
+      : column === 'allowOverlap' ? { true: 'Cho chạy chồng lấn', false: 'Không chồng lấn' }
+      : column === 'handler' || column === 'handlerLabel' ? HANDLER_LABELS
+      : column === 'lastStatus' ? {
+          SUCCESS: 'Thành công', FAILED: 'Thất bại', RUNNING: 'Đang chạy', PENDING: 'Chưa chạy',
+        }
+      : undefined;
+    return distinctFilterValues(this.db.db, scheduledJobs, expr, this.listWhere(dto), { valueQ, offset, limit, labels });
+  }
+
+  async list(query: AdvancedQueryDto): Promise<Paginated<Record<string, unknown>>> {
+    const where = this.listWhere(query);
     const condition = where.length ? and(...where) : undefined;
 
     const [countRow] = await this.db.db
@@ -263,7 +315,9 @@ export class SchedulerService implements OnModuleInit, OnApplicationBootstrap {
       .select()
       .from(scheduledJobs)
       .where(condition)
-      .orderBy(asc(scheduledJobs.id))
+      .orderBy(...(columnSortOrder(query.sortBy, query.sortDir, this.columnExprs())
+        ? [columnSortOrder(query.sortBy, query.sortDir, this.columnExprs())!, asc(scheduledJobs.id)]
+        : jobOrderBy(query)))
       .limit(query.limit)
       .offset(query.offset);
 

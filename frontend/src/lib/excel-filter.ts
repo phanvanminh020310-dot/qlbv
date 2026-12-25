@@ -22,12 +22,14 @@ export type ExcelSortDir = 'asc' | 'desc';
  * - `contains` chứa · `notContains` không chứa · `startsWith` bắt đầu bằng · `endsWith` kết thúc bằng
  * - `empty` trống · `notEmpty` không trống
  * - `in` thuộc danh sách giá trị đã tích (`values`; phần tử `''` = ô trống)
+ * - `notIn` loại trừ các giá trị trong `values` (bỏ tích vài giá trị từ trạng
+ *   thái "chọn tất cả" khi chưa tải hết danh sách; `''` trong `values` = loại ô trống)
  * - `color` lọc theo màu (`values` là các mã màu đã chọn)
  */
 export type ExcelFilterOp =
   | 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'between'
   | 'contains' | 'notContains' | 'startsWith' | 'endsWith'
-  | 'empty' | 'notEmpty' | 'in' | 'color';
+  | 'empty' | 'notEmpty' | 'in' | 'notIn' | 'color';
 
 /**
  * Trạng thái sắp xếp + lọc của MỘT cột. Mọi trường đều tuỳ chọn;
@@ -35,7 +37,7 @@ export type ExcelFilterOp =
  * - `value`/`value2`: giá trị điều kiện (`value2` chỉ dùng cho `between`).
  *   Số lưu dạng chuỗi như người dùng nhập (chấp nhận `1.234.567,89`),
  *   ngày lưu ISO `yyyy-mm-dd`.
- * - `values`: danh sách đã tích cho `in`/`color`.
+ * - `values`: danh sách đã tích cho `in`/`color`, danh sách bị loại trừ cho `notIn`.
  */
 export interface ColumnFilterState {
   sort?: ExcelSortDir;
@@ -50,14 +52,14 @@ export type ColumnFilters = Record<string, ColumnFilterState>;
 /** Toán tử không cần giá trị đi kèm. */
 const VALUELESS_OPS: ReadonlySet<ExcelFilterOp> = new Set(['empty', 'notEmpty']);
 /** Toán tử dùng `values` thay vì `value`. */
-const LIST_OPS: ReadonlySet<ExcelFilterOp> = new Set(['in', 'color']);
+const LIST_OPS: ReadonlySet<ExcelFilterOp> = new Set(['in', 'notIn', 'color']);
 /** Toán tử so sánh thứ tự — chỉ hợp với số/ngày (chữ dùng eq/contains…). */
 const ORDER_OPS: ReadonlySet<ExcelFilterOp> = new Set(['gt', 'gte', 'lt', 'lte', 'between']);
 
 const ALL_OPS: readonly ExcelFilterOp[] = [
   'eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'between',
   'contains', 'notContains', 'startsWith', 'endsWith',
-  'empty', 'notEmpty', 'in', 'color',
+  'empty', 'notEmpty', 'in', 'notIn', 'color',
 ];
 
 /** Nhãn tiếng Việt của toán tử, đổi theo kiểu cột (vd "Bằng" / "Bằng ngày"). */
@@ -79,14 +81,16 @@ export function excelFilterOpLabel(op: ExcelFilterOp, type: ExcelColumnType = 't
     case 'empty': return 'Trống';
     case 'notEmpty': return 'Không trống';
     case 'in': return 'Thuộc các giá trị đã chọn';
+    case 'notIn': return 'Loại trừ các giá trị đã bỏ chọn';
     case 'color': return 'Theo màu';
     default: return numeric ? 'Bằng' : 'Bằng';
   }
 }
 
 /**
- * Toán tử hiện trong mục "Bộ lọc số/chữ/ngày" của popup (không gồm `in`/`color`
- * vì hai mục đó có khu vực riêng: danh sách tích chọn và dải màu).
+ * Toán tử hiện trong mục "Bộ lọc số/chữ/ngày" của popup (không gồm
+ * `in`/`notIn`/`color` vì các mục đó có khu vực riêng: danh sách tích chọn
+ * và dải màu).
  */
 export function excelConditionOps(type: ExcelColumnType): ExcelFilterOp[] {
   if (type === 'number' || type === 'money' || type === 'date') {
@@ -245,9 +249,10 @@ export function describeColumnFilter(
   const parts: string[] = [];
   if (c.sort) parts.push(excelSortLabel(c.sort, type).replace(/^Sắp xếp /, 'sắp xếp '));
   if (c.op) {
-    if (c.op === 'in') {
+    if (c.op === 'in' || c.op === 'notIn') {
       const labels = (c.values ?? []).map((v) => (v === '' ? '(Trống)' : v));
-      parts.push(`chọn ${labels.length} giá trị: ${labels.slice(0, 3).join(', ')}${labels.length > 3 ? '…' : ''}`);
+      const verb = c.op === 'in' ? 'chọn' : 'loại trừ';
+      parts.push(`${verb} ${labels.length} giá trị: ${labels.slice(0, 3).join(', ')}${labels.length > 3 ? '…' : ''}`);
     } else if (c.op === 'color') {
       parts.push(`lọc theo ${(c.values ?? []).length} màu`);
     } else if (VALUELESS_OPS.has(c.op)) {
@@ -287,7 +292,8 @@ function isBlankCell(cell: unknown): boolean {
  * (dữ liệu đã tải hết). Bảng phân trang phía máy chủ thì gửi `colFilters` lên API
  * thay vì lọc tại đây. Chữ so không phân biệt hoa/thường và dấu tiếng Việt;
  * ô trống không khớp mọi điều kiện so sánh (kể cả `neq`/`notContains`),
- * chỉ khớp `empty` hoặc `in` có chứa `''` — giống Excel.
+ * chỉ khớp `empty`, `in` có chứa `''`, hoặc `notIn` không chứa `''`
+ * (loại trừ vài giá trị thì ô trống vẫn còn) — giống Excel.
  */
 export function matchesColumnFilter(
   cell: unknown,
@@ -300,6 +306,7 @@ export function matchesColumnFilter(
   if (c.op === 'empty') return blank;
   if (c.op === 'notEmpty') return !blank;
   if (c.op === 'in') return (c.values ?? []).includes(blank ? '' : cellText(cell));
+  if (c.op === 'notIn') return !(c.values ?? []).includes(blank ? '' : cellText(cell));
   if (c.op === 'color') return !blank && (c.values ?? []).includes(cellText(cell));
   if (blank) return false;
 

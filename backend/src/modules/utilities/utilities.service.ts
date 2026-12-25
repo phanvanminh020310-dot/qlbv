@@ -9,6 +9,15 @@ import { utilities } from '../../db/schema';
 import type { Utility } from '../../db/schema/ops';
 import { buildPage, type AdvancedQueryDto, type Paginated, parseFilters } from '../../common/dto/query.dto';
 import { pushFilters, type FilterTarget } from '../../common/filters/apply-filter';
+import {
+  assertFilterColumn,
+  columnFilterConditions,
+  columnSortOrder,
+  distinctFilterValues,
+  prepareFilterValuesListQuery,
+  stripConvertedFilters,
+  type FilterValuesQuery,
+} from '../../common/excel-column-filter';
 import { CacheService } from '../../infra/cache/cache.service';
 import type { AccessContext } from '../../common/types/access-context';
 
@@ -65,14 +74,55 @@ export class UtilitiesService {
     await this.cache.delByPrefix('utility:');
   }
 
-  async list(query: AdvancedQueryDto): Promise<Paginated<Utility>> {
+  /** Danh sách trắng cột lọc Excel (dùng chung list + filter-values). */
+  private columnExprs(): Record<string, unknown> {
+    return {
+      code: utilities.code, name: utilities.name, description: utilities.description,
+      icon: utilities.icon, kind: utilities.kind, route: utilities.route,
+      permissionCode: utilities.permissionCode, placement: utilities.placement,
+      badge: utilities.badge, color: utilities.color, openInNewTab: utilities.openInNewTab,
+      sortOrder: utilities.sortOrder, active: utilities.active,
+      createdAt: utilities.createdAt, updatedAt: utilities.updatedAt,
+    };
+  }
+
+  /** Điều kiện danh sách tiện ích — list/filter-values dùng chung. */
+  private listWhere(query: AdvancedQueryDto): SQL[] {
     const where: SQL[] = [];
     if (query.activeOnly) where.push(eq(utilities.active, true));
     if (query.q?.trim()) {
       const like = `%${query.q.trim()}%`;
       where.push(or(ilike(utilities.name, like), ilike(utilities.code, like), ilike(utilities.description, like)) as SQL);
     }
-    pushFilters(where, parseFilters(query.filters), UTILITY_FILTERS);
+    pushFilters(where, parseFilters(stripConvertedFilters(query.filters, query.colFilters)), UTILITY_FILTERS);
+    where.push(...columnFilterConditions(query.colFilters, this.columnExprs()));
+    return where;
+  }
+
+  /** Giá trị phân biệt cho popup lọc cột tiện ích. */
+  async filterValues(query: FilterValuesQuery) {
+    const { column, valueQ, offset, limit, listQuery } = prepareFilterValuesListQuery(query, {
+      active: ['activeOnly'],
+    });
+    const expr = assertFilterColumn(column, this.columnExprs());
+    const dto = {
+      ...listQuery,
+      activeOnly: listQuery.activeOnly === undefined ? undefined
+        : listQuery.activeOnly === true || listQuery.activeOnly === 'true' || listQuery.activeOnly === '1',
+    } as unknown as AdvancedQueryDto;
+    const labels: Record<string, string> | undefined = column === 'active' ? { true: 'Đang bật', false: 'Đã tắt' }
+      : column === 'openInNewTab' ? { true: 'Mở tab mới', false: 'Cùng tab' }
+      : column === 'kind' ? {
+          BUILTIN: 'Chức năng có sẵn trong hệ thống', FORM: 'Biểu mẫu nhập liệu',
+          REPORT: 'Báo cáo', LINK: 'Liên kết ngoài', IFRAME: 'Nhúng trang ngoài',
+        }
+      : column === 'placement' ? { sidebar: 'Menu dọc', dashboard: 'Trang chủ', both: 'Cả hai' }
+      : undefined;
+    return distinctFilterValues(this.db.db, utilities, expr, this.listWhere(dto), { valueQ, offset, limit, labels });
+  }
+
+  async list(query: AdvancedQueryDto): Promise<Paginated<Utility>> {
+    const where = this.listWhere(query);
     const condition = where.length ? and(...where) : undefined;
 
     const [countRow] = await this.db.db
@@ -84,7 +134,7 @@ export class UtilitiesService {
       .select()
       .from(utilities)
       .where(condition)
-      .orderBy(...utilityOrderBy(query))
+      .orderBy(...(columnSortOrder(query.sortBy, query.sortDir, this.columnExprs()) ? [columnSortOrder(query.sortBy, query.sortDir, this.columnExprs())!, asc(utilities.id)] : utilityOrderBy(query)))
       .limit(query.limit)
       .offset(query.offset);
 

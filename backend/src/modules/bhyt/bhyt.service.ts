@@ -9,7 +9,15 @@ import { and, asc, desc, eq, ilike, isNull, or, sql, type SQL } from 'drizzle-or
 import * as ExcelJS from 'exceljs';
 import * as JSZip from 'jszip';
 import { buildPage } from '../../common/dto/query.dto';
-import { columnFilterConditions, columnSortOrder } from '../../common/excel-column-filter';
+import {
+  assertFilterColumn,
+  columnFilterConditions,
+  columnSortOrder,
+  distinctFilterValues,
+  distinctFilterValuesFromRows,
+  prepareFilterValuesListQuery,
+  type FilterValuesQuery,
+} from '../../common/excel-column-filter';
 import type { AccessContext } from '../../common/types/access-context';
 import { DbService } from '../../db/db.service';
 import {
@@ -67,7 +75,13 @@ export class BhytService {
   }
 
   /* --------------------------------------------------------------- Phiên */
-  async listSessions(user: AccessContext, q: any = {}): Promise<any> {
+  /** Cột phiên cho lọc Excel + giá trị phân biệt (khớp trường giao diện hiển thị). */
+  private static readonly SESSION_COLUMNS = [
+    'name', 'note', 'fileName', 'sheetName', 'createdByName', 'importedAt',
+    'totalCases', 'visibleTotal', 'createdAt', 'updatedAt',
+  ];
+
+  private async sessionRows(user: AccessContext) {
     const scoped = isDoctorScoped(user);
     const counts = await this.db.db
       .select({
@@ -109,10 +123,14 @@ export class BhytService {
         const visibleTotal = Object.values(statusCounts).reduce((a, b) => a + b, 0);
         return { ...r, statusCounts, visibleTotal };
       });
-    // Lọc cột kiểu Excel + sắp xếp + phân trang khi giao diện yêu cầu (page/pageSize).
-    const filtered = all.filter((r) => {
+    return all;
+  }
+
+  /** Lọc cột kiểu Excel trên dòng phiên (trong bộ nhớ); excludeKey bỏ lọc của chính cột. */
+  private filterSessionRows(all: Awaited<ReturnType<BhytService['sessionRows']>>, q: any, excludeKey?: string) {
+    return all.filter((r) => {
       const parsed = (() => { try { return JSON.parse(q.colFilters ?? '{}'); } catch { return {}; } })();
-      return Object.entries<any>(parsed).every(([key, f]) => {
+      return Object.entries<any>(parsed).filter(([key]) => key !== excludeKey).every(([key, f]) => {
         const raw = (r as any)[key];
         const text = raw === null || raw === undefined ? '' : String(raw);
         const v = f?.value === undefined || f?.value === null ? '' : String(f.value);
@@ -137,6 +155,10 @@ export class BhytService {
         }
       });
     });
+  }
+
+  async listSessions(user: AccessContext, q: any = {}): Promise<any> {
+    const filtered = this.filterSessionRows(await this.sessionRows(user), q);
     if (q.sortBy) {
       const dir = q.sortDir === 'desc' ? -1 : 1;
       filtered.sort((a, b) => dir * String((a as any)[q.sortBy] ?? '').localeCompare(String((b as any)[q.sortBy] ?? ''), 'vi', { numeric: true }));
@@ -147,6 +169,14 @@ export class BhytService {
       return buildPage(filtered.slice((page - 1) * pageSize, page * pageSize), filtered.length, page, pageSize);
     }
     return filtered;
+  }
+
+  /** Giá trị phân biệt cho popup lọc cột của bảng phiên (scope bác sĩ như danh sách). */
+  async sessionFilterValues(user: AccessContext, query: FilterValuesQuery) {
+    const { column, valueQ, offset, limit, listQuery } = prepareFilterValuesListQuery(query);
+    assertFilterColumn(column, Object.fromEntries(BhytService.SESSION_COLUMNS.map((k) => [k, true])));
+    const rows = this.filterSessionRows(await this.sessionRows(user), listQuery, column);
+    return distinctFilterValuesFromRows(rows as unknown as Record<string, unknown>[], column, { valueQ, offset, limit });
   }
 
   async createSession(user: AccessContext, dto: any) {
@@ -620,7 +650,20 @@ export class BhytService {
   }
 
   /* ---------------------------------------------------------- Danh sách ca */
-  async listCases(user: AccessContext, q: any) {
+  /** Danh sách trắng cột lọc Excel của ca BHYT (dùng chung list + filter-values). */
+  private caseExprs(): Record<string, unknown> {
+    return {
+      maLk: bhytCases.maLk, maThuoc: bhytCases.maThuoc, tenHoatChat: bhytCases.tenHoatChat,
+      tenThuoc: bhytCases.tenThuoc, maLoi: bhytCases.maLoi, moTa: bhytCases.moTa,
+      sourceSheet: bhytCases.sourceSheet, status: bhytCases.status,
+      assigneeName: sql`(select full_name from users u2 where u2.id = ${bhytCases.assigneeId})`,
+      sessionName: sql`(select name from bhyt_sessions s2 where s2.id = ${bhytCases.sessionId})`,
+      createdAt: bhytCases.createdAt, updatedAt: bhytCases.updatedAt,
+    };
+  }
+
+  /** Điều kiện danh sách ca (scope bác sĩ + mọi bộ lọc) — list và filter-values dùng chung. */
+  private caseWhere(user: AccessContext, q: any): SQL[] {
     const where: SQL[] = [];
     const scope = this.scopeCond(user);
     if (scope) where.push(scope);
@@ -644,15 +687,25 @@ export class BhytService {
         ) as SQL,
       );
     }
-    const caseExprs: Record<string, unknown> = {
-      maLk: bhytCases.maLk, maThuoc: bhytCases.maThuoc, tenHoatChat: bhytCases.tenHoatChat,
-      tenThuoc: bhytCases.tenThuoc, maLoi: bhytCases.maLoi, moTa: bhytCases.moTa,
-      sourceSheet: bhytCases.sourceSheet, status: bhytCases.status,
-      assigneeName: sql`(select full_name from users u2 where u2.id = ${bhytCases.assigneeId})`,
-      sessionName: sql`(select name from bhyt_sessions s2 where s2.id = ${bhytCases.sessionId})`,
-      createdAt: bhytCases.createdAt, updatedAt: bhytCases.updatedAt,
-    };
-    where.push(...columnFilterConditions(q.colFilters, caseExprs));
+    where.push(...columnFilterConditions(q.colFilters, this.caseExprs()));
+    return where;
+  }
+
+  /** Giá trị phân biệt cho popup lọc cột của bảng ca (scope bác sĩ như danh sách). */
+  async caseFilterValues(user: AccessContext, query: FilterValuesQuery) {
+    const { column, valueQ, offset, limit, listQuery } = prepareFilterValuesListQuery(query, {
+      status: ['status'], maLoi: ['maLoi'], assigneeName: ['assigneeId'],
+    });
+    const expr = assertFilterColumn(column, this.caseExprs());
+    return distinctFilterValues(this.db.db, bhytCases, expr, this.caseWhere(user, listQuery), {
+      valueQ, offset, limit,
+      labels: column === 'status' ? BHYT_STATUS_LABELS : undefined,
+    });
+  }
+
+  async listCases(user: AccessContext, q: any) {
+    const caseExprs = this.caseExprs();
+    const where = this.caseWhere(user, q);
     const cond = where.length ? and(...where) : undefined;
     const [{ total } = { total: 0 }] = await this.db.db
       .select({ total: sql<number>`count(*)::int` })

@@ -55,7 +55,14 @@ const workStartDateExpr = sql<string | null>`(select nullif(min(a.effective_from
 const DEFAULT_RESET_PASSWORD = '1'; // Mật khẩu mặc định khi tạo/đặt lại tài khoản mà không nhập mật khẩu
 
 import { pushFilters, type FilterTarget } from '../../common/filters/apply-filter';
-import { columnFilterConditions } from '../../common/excel-column-filter';
+import {
+  assertFilterColumn,
+  columnFilterConditions,
+  distinctFilterValues,
+  prepareFilterValuesListQuery,
+  stripConvertedFilters,
+  type FilterValuesQuery,
+} from '../../common/excel-column-filter';
 /** Trường lọc nâng cao của danh sách người dùng. */
 const USER_FILTERS: Record<string, FilterTarget> = {
   manv: { expr: users.manv, type: 'text' },
@@ -101,7 +108,23 @@ export class UsersService {
     private readonly settings: SettingsService,
   ) {}
 
-  async list(query: UserQueryDto): Promise<Paginated<Record<string, unknown>>> {
+  /** Danh sách trắng cột lọc Excel của người dùng (dùng chung list + filter-values). */
+  private userExprs(): Record<string, unknown> {
+    return {
+      id: users.id,
+      manv: users.manv, username: users.username, fullName: users.fullName, title: users.title,
+      // Cột Vai trò hiển thị danh sách tên vai trò gộp — giá trị phân biệt là chuỗi gộp đó.
+      roles: sql`coalesce((select string_agg(r.name, '; ' order by r.priority)
+        from user_roles ur join roles r on r.id = ur.role_id where ur.user_id = "users"."id"), '')`,
+      jobTitle: users.title, managementPosition: users.managementPosition,
+      employeeTypeName: employeeTypeNameExpr, email: users.email, phone: users.phone,
+      departmentName: sql`(select name from departments d2 where d2.id = "users"."department_id")`,
+      active: users.active, lastLoginAt: users.lastLoginAt, createdAt: users.createdAt,
+    };
+  }
+
+  /** Điều kiện danh sách người dùng — list/filter-values dùng chung. */
+  private listWhere(query: UserQueryDto): SQL[] {
     const where: SQL[] = [];
     if (!query.includeDeleted) where.push(isNull(users.deletedAt));
     if (query.activeOnly) where.push(eq(users.active, true));
@@ -156,14 +179,8 @@ export class UsersService {
         ) as SQL,
       );
     }
-    pushFilters(where, parseFilters(query.filters), USER_FILTERS);
-    where.push(...columnFilterConditions((query as any).colFilters, {
-      manv: users.manv, username: users.username, fullName: users.fullName, title: users.title,
-      jobTitle: users.title, managementPosition: users.managementPosition,
-      employeeTypeName: employeeTypeNameExpr, email: users.email, phone: users.phone,
-      departmentName: sql`(select name from departments d2 where d2.id = "users"."department_id")`,
-      active: users.active, lastLoginAt: users.lastLoginAt, createdAt: users.createdAt,
-    }));
+    pushFilters(where, parseFilters(stripConvertedFilters(query.filters, (query as any).colFilters)), USER_FILTERS);
+    where.push(...columnFilterConditions((query as any).colFilters, this.userExprs()));
 
     if (query.roleCode) {
       const sub = this.db.db
@@ -174,7 +191,41 @@ export class UsersService {
       where.push(inArray(users.id, sub));
     }
 
-    const condition = where.length ? and(...where) : undefined;
+    return where;
+  }
+
+  /** Giá trị phân biệt cho popup lọc cột người dùng. */
+  async filterValues(query: FilterValuesQuery) {
+    const { column, valueQ, offset, limit, listQuery } = prepareFilterValuesListQuery(query, {
+      active: ['active', 'activeOnly'],
+      departmentName: ['departmentId', 'departmentIds'],
+      title: ['jobTitleId', 'jobTitle', 'title'],
+      jobTitle: ['jobTitleId', 'jobTitle', 'title'],
+      managementPosition: ['managementPositionId', 'managementPositionIds'],
+    });
+    const expr = assertFilterColumn(column, this.userExprs());
+    // Query thô từ URL: ép kiểu như DTO của danh sách (số/boolean/danh sách dạng chuỗi).
+    const asBool = (v: unknown) => (v === undefined ? undefined : v === true || v === 'true' || v === '1');
+    const asNum = (v: unknown) => (v === undefined || v === '' ? undefined : Number(v));
+    const asNumList = (v: unknown) => (v === undefined || v === '' ? undefined
+      : (Array.isArray(v) ? v : String(v).split(',')).map(Number).filter((n) => Number.isInteger(n) && n > 0));
+    const dto = {
+      ...listQuery,
+      departmentId: asNum(listQuery.departmentId),
+      departmentIds: Array.isArray(listQuery.departmentIds) ? listQuery.departmentIds
+        : listQuery.departmentIds ? String(listQuery.departmentIds).split(',') : undefined,
+      jobTitleId: asNum(listQuery.jobTitleId),
+      managementPositionId: asNum(listQuery.managementPositionId),
+      managementPositionIds: asNumList(listQuery.managementPositionIds),
+      active: asBool(listQuery.active), activeOnly: asBool(listQuery.activeOnly),
+      includeDeleted: asBool(listQuery.includeDeleted),
+    } as unknown as UserQueryDto;
+    const labels = column === 'active' ? { true: 'Đang làm việc', false: 'Đã nghỉ' } : undefined;
+    return distinctFilterValues(this.db.db, users, expr, this.listWhere(dto), { valueQ, offset, limit, labels });
+  }
+
+  async list(query: UserQueryDto): Promise<Paginated<Record<string, unknown>>> {
+    const condition = and(...this.listWhere(query));
 
     const [countRow] = await this.db.db
       .select({ total: sql<number>`count(*)::int` })

@@ -17,6 +17,13 @@ export class ManagementPositionsController {
     return this.service.list(query);
   }
 
+  @Get('filter-values')
+  @RequirePermissions('management_position.view')
+  @ApiOperation({ summary: 'Giá trị phân biệt cho popup lọc cột Excel' })
+  filterValues(@Query() query: any) {
+    return this.service.filterValues(query);
+  }
+
   @AuthenticatedOnly()
   @Get('options')
   @ApiOperation({ summary: 'Danh sách chức vụ đang dùng cho ô chọn nhiều' })

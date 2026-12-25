@@ -26,6 +26,7 @@ import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { TableWrap, Td, Th, Tr } from '@/components/ui/table';
 import { apiFetch, openFileUrl } from '@/lib/api';
+import { filterValuesLoader } from '@/lib/filter-values';
 import {
   extractColumnSort,
   serializeColFilters,
@@ -611,22 +612,22 @@ function RequestsContent() {
                   </Th>
                 ) : null}
                 <ExcelFilterTh label="Số phiếu" type="text" thClassName={EXCEL_TH_CLASS}
-                  value={colFilters.code} onChange={(next) => onColFilter('code', next)} />
+                  value={colFilters.code} onChange={(next) => onColFilter('code', next)} loadOptions={filterValuesLoader('/hsba/requests', query, 'code')} />
                 <ExcelFilterTh label="Người bệnh" type="text" thClassName={EXCEL_TH_CLASS}
-                  value={colFilters.patientName} onChange={(next) => onColFilter('patientName', next)} />
+                  value={colFilters.patientName} onChange={(next) => onColFilter('patientName', next)} loadOptions={filterValuesLoader('/hsba/requests', query, 'patientName')} />
                 {/* Backend không sắp xếp theo khoa → chỉ lọc, không sắp xếp */}
                 <ExcelFilterTh label="Khoa / người đề nghị" type="select" sortable={false} thClassName={EXCEL_TH_CLASS}
                   options={[{ value: '', label: '(Trống)' }, ...[...new Set((departmentOptions ?? []).map((d) => d.name))]]}
-                  value={colFilters.departmentName} onChange={(next) => onColFilter('departmentName', next)} />
+                  value={colFilters.departmentName} onChange={(next) => onColFilter('departmentName', next)} loadOptions={filterValuesLoader('/hsba/requests', query, 'departmentName')} />
                 <ExcelFilterTh label="Trạng thái" type="select" thClassName={EXCEL_TH_CLASS}
                   options={statusTabs.filter((t) => t.value).map((t) => ({ value: t.value, label: t.label, count: statsMap[t.value] }))}
-                  value={colFilters.status} onChange={(next) => onColFilter('status', next)} />
+                  value={colFilters.status} onChange={(next) => onColFilter('status', next)} loadOptions={filterValuesLoader('/hsba/requests', query, 'status')} />
                 <Th>Đang chờ</Th>
                 {/* Số tiền chưa có key colFilters (lọc ở bộ lọc nâng cao) → chỉ sắp xếp */}
                 <ExcelFilterTh label="Số tiền" type="money" align="right" filterable={false} thClassName={EXCEL_TH_CLASS}
                   value={colFilters.amount} onChange={(next) => onColFilter('amount', next)} />
                 <ExcelFilterTh label="Tuổi phiếu" type="date" align="right" thClassName={EXCEL_TH_CLASS}
-                  value={colFilters.updatedAt} onChange={(next) => onColFilter('updatedAt', next)} />
+                  value={colFilters.updatedAt} onChange={(next) => onColFilter('updatedAt', next)} loadOptions={filterValuesLoader('/hsba/requests', query, 'updatedAt')} />
                 <Th className="sticky right-0 z-[1] bg-[var(--card)] text-right shadow-[-8px_0_12px_-12px_rgba(0,0,0,.35)]">Thao tác</Th>
               </tr>
             </thead>

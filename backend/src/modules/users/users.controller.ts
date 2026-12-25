@@ -48,6 +48,13 @@ export class UsersController {
     return this.service.list(query);
   }
 
+  @Get('filter-values')
+  @RequirePermissions('user.view')
+  @ApiOperation({ summary: 'Giá trị phân biệt cho popup lọc cột Excel' })
+  filterValues(@Query() query: any) {
+    return this.service.filterValues(query);
+  }
+
   @Get('options')
   @RequirePermissions('user.view')
   @ApiOperation({ summary: 'Tìm tài khoản gọn cho ô chọn theo tên/tài khoản/MANV/khoa/chức danh (toàn bộ tài khoản, mặc định tối đa 500)' })

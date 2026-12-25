@@ -91,6 +91,13 @@ export class HsbaRequestController {
     return this.service.list(query, user);
   }
 
+  @Get('filter-values')
+  @RequirePermissions('hsba.request.view')
+  @ApiOperation({ summary: 'Giá trị phân biệt cho popup lọc cột Excel (scope như danh sách)' })
+  filterValues(@Query() query: any, @CurrentUser() user: AccessContext) {
+    return this.service.filterValues(user, query);
+  }
+
   @Get('my-turn')
   @RequirePermissions('hsba.request.view')
   @ApiOperation({ summary: 'Phiếu đang chờ chính tôi xử lý' })

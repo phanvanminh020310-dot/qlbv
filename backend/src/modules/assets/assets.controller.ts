@@ -131,6 +131,13 @@ export class AssetsController {
     return this.service.list({ ...query, all: bool(query.all), includeDeleted: false }, user);
   }
 
+  @Get('filter-values')
+  @RequirePermissions('asset.view')
+  @ApiOperation({ summary: 'Giá trị phân biệt cho popup lọc cột Excel (scope sổ/khoa như danh sách)' })
+  filterValues(@Query() query: any, @CurrentUser() user: AccessContext) {
+    return this.service.filterValues(query, user);
+  }
+
   @Get('dashboard')
   @RequirePermissions(['asset.dashboard', 'asset.view'], 'any')
   @ApiOperation({ summary: 'Tổng quan tài sản: giá trị, cơ cấu, cảnh báo kiểm định/bảo dưỡng' })

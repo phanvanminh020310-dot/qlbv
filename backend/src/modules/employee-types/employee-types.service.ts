@@ -1,7 +1,17 @@
 /** Danh mục loại nhân viên (Quân nhân, Nhân viên hợp đồng…); người dùng liên kết qua users.employee_type_id. */
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, desc, eq, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
-import { buildPage, type Paginated } from '../../common/dto/query.dto';
+import { buildPage, parseFilters, type Paginated } from '../../common/dto/query.dto';
+import {
+  assertFilterColumn,
+  columnFilterConditions,
+  columnSortOrder,
+  distinctFilterValues,
+  prepareFilterValuesListQuery,
+  stripConvertedFilters,
+  type FilterValuesQuery,
+} from '../../common/excel-column-filter';
+import { pushFilters } from '../../common/filters/apply-filter';
 import { DbService } from '../../db/db.service';
 import { employeeTypes, users } from '../../db/schema';
 import type { CreateEmployeeTypeDto, EmployeeTypeQueryDto, UpdateEmployeeTypeDto } from './employee-types.dto';
@@ -22,13 +32,49 @@ export class EmployeeTypesService {
     return sql<number>`(select count(*)::int from ${users} u where u.employee_type_id = "employee_types"."id" and u.deleted_at is null)`;
   }
 
-  async list(query: EmployeeTypeQueryDto): Promise<Paginated<Record<string, unknown>>> {
+  /** Danh sách trắng cột lọc Excel (dùng chung list + filter-values). */
+  private columnExprs(): Record<string, unknown> {
+    return {
+      code: employeeTypes.code, name: employeeTypes.name, sortOrder: employeeTypes.sortOrder,
+      active: employeeTypes.active, note: employeeTypes.note, userCount: this.userCountExpr(),
+      createdAt: employeeTypes.createdAt, updatedAt: employeeTypes.updatedAt,
+    };
+  }
+
+  /** Điều kiện danh sách — list/filter-values dùng chung. */
+  private listWhere(query: EmployeeTypeQueryDto): SQL[] {
     const where: SQL[] = [];
     if (query.q?.trim()) {
       const like = `%${query.q.trim()}%`;
       where.push(or(ilike(employeeTypes.name, like), ilike(employeeTypes.code, like), ilike(employeeTypes.note, like)) as SQL);
     }
     if (query.activeOnly) where.push(eq(employeeTypes.active, true));
+    // Lọc sâu filters= (trừ bản chuyển đổi trùng cột colFilters) + lọc cột Excel.
+    const targets = Object.fromEntries(
+      Object.entries(this.columnExprs()).map(([k, expr]) => [k, { expr, type: k === 'active' ? 'bool' as const : 'text' as const }]),
+    );
+    pushFilters(where, parseFilters(stripConvertedFilters(query.filters, query.colFilters)), targets);
+    where.push(...columnFilterConditions(query.colFilters, this.columnExprs()));
+    return where;
+  }
+
+  /** Giá trị phân biệt cho popup lọc cột Excel. */
+  async filterValues(query: FilterValuesQuery) {
+    const { column, valueQ, offset, limit, listQuery } = prepareFilterValuesListQuery(query, {
+      active: ['activeOnly'],
+    });
+    const expr = assertFilterColumn(column, this.columnExprs());
+    const dto = {
+      ...listQuery,
+      activeOnly: listQuery.activeOnly === undefined ? undefined
+        : listQuery.activeOnly === true || listQuery.activeOnly === 'true' || listQuery.activeOnly === '1',
+    } as unknown as EmployeeTypeQueryDto;
+    const labels = column === 'active' ? { true: 'Đang dùng', false: 'Ngừng' } : undefined;
+    return distinctFilterValues(this.db.db, employeeTypes, expr, this.listWhere(dto), { valueQ, offset, limit, labels });
+  }
+
+  async list(query: EmployeeTypeQueryDto): Promise<Paginated<Record<string, unknown>>> {
+    const where = this.listWhere(query);
     const condition = where.length ? and(...where) : undefined;
     const [{ total } = { total: 0 }] = await this.db.db.select({ total: sql<number>`count(*)::int` }).from(employeeTypes).where(condition);
     const sortCol = SORTABLE[(query.sortBy ?? '') as keyof typeof SORTABLE];

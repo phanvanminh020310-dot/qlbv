@@ -17,7 +17,14 @@ import { alias } from 'drizzle-orm/pg-core';
 import { randomUUID } from 'crypto';
 import type { AccessContext, ClientMeta } from '../../common/types/access-context';
 import { DbService } from '../../db/db.service';
-import { columnFilterConditions, columnSortOrder } from '../../common/excel-column-filter';
+import {
+  assertFilterColumn,
+  columnFilterConditions,
+  columnSortOrder,
+  distinctFilterValues,
+  prepareFilterValuesListQuery,
+  type FilterValuesQuery,
+} from '../../common/excel-column-filter';
 import {
   auditLogs,
   departments,
@@ -231,7 +238,21 @@ export class TasksService {
 
   /* ====================================================================== Danh sách */
 
-  async list(user: AccessContext, q: TaskListQuery) {
+  /** Danh sách trắng cột lọc Excel của công việc (dùng chung list + filter-values). */
+  private taskExprs(): Record<string, unknown> {
+    return {
+      code: tasks.code, title: tasks.title, status: tasks.status, priority: tasks.priority,
+      progress: tasks.progress, dueAt: tasks.dueAt, startDate: tasks.startDate,
+      assigneeName: sql`(select full_name from users u2 where u2.id = ${tasks.assigneeId})`,
+      assignerName: sql`(select full_name from users u3 where u3.id = ${tasks.assignerId})`,
+      departmentName: sql`(select name from departments d2 where d2.id = ${tasks.departmentId})`,
+      projectName: sql`(select name from task_projects p2 where p2.id = ${tasks.projectId})`,
+      createdAt: tasks.createdAt, updatedAt: tasks.updatedAt,
+    };
+  }
+
+  /** Điều kiện danh sách công việc (phạm vi thấy + mọi bộ lọc) — list/filter-values dùng chung. */
+  private listWhere(user: AccessContext, q: TaskListQuery): SQL[] {
     const uid = user.id;
     const where: SQL[] = [isNull(tasks.deletedAt)];
     const visibility = this.visibilityCondition(user);
@@ -295,16 +316,27 @@ export class TasksService {
     if (q.dueFrom && /^\d{4}-\d{2}-\d{2}$/.test(q.dueFrom)) where.push(sql`(${tasks.dueAt} at time zone ${TZ})::date >= ${q.dueFrom}::date`);
     if (q.dueTo && /^\d{4}-\d{2}-\d{2}$/.test(q.dueTo)) where.push(sql`(${tasks.dueAt} at time zone ${TZ})::date <= ${q.dueTo}::date`);
 
-    const taskExprs: Record<string, unknown> = {
-      code: tasks.code, title: tasks.title, status: tasks.status, priority: tasks.priority,
-      progress: tasks.progress, dueAt: tasks.dueAt, startDate: tasks.startDate,
-      assigneeName: sql`(select full_name from users u2 where u2.id = ${tasks.assigneeId})`,
-      departmentName: sql`(select name from departments d2 where d2.id = ${tasks.departmentId})`,
-      projectName: sql`(select name from task_projects p2 where p2.id = ${tasks.projectId})`,
-      createdAt: tasks.createdAt, updatedAt: tasks.updatedAt,
-    };
-    where.push(...columnFilterConditions((q as any).colFilters, taskExprs));
-    const condition = and(...where);
+    where.push(...columnFilterConditions((q as any).colFilters, this.taskExprs()));
+    return where;
+  }
+
+  /** Giá trị phân biệt cho popup lọc cột công việc (phạm vi thấy như danh sách). */
+  async filterValues(user: AccessContext, query: FilterValuesQuery) {
+    const { column, valueQ, offset, limit, listQuery } = prepareFilterValuesListQuery(query, {
+      status: ['status'], priority: ['priority'], assigneeName: ['assigneeId'],
+      assignerName: ['assignerId'], departmentName: ['departmentId'], projectName: ['projectId'],
+      dueAt: ['due', 'dueFrom', 'dueTo'],
+    });
+    const expr = assertFilterColumn(column, this.taskExprs());
+    const labels = column === 'status' ? TASK_STATUS_LABEL
+      : column === 'priority' ? TASK_PRIORITY_LABEL : undefined;
+    return distinctFilterValues(this.db.db, tasks, expr,
+      this.listWhere(user, listQuery as TaskListQuery), { valueQ, offset, limit, labels });
+  }
+
+  async list(user: AccessContext, q: TaskListQuery) {
+    const taskExprs = this.taskExprs();
+    const condition = and(...this.listWhere(user, q));
     const page = Math.max(1, intOrNull(q.page) ?? 1);
     const pageSize = Math.min(500, Math.max(1, intOrNull(q.pageSize) ?? 50));
     const priorityRank = sql`case ${tasks.priority} when 'URGENT' then 0 when 'HIGH' then 1 when 'NORMAL' then 2 else 3 end`;

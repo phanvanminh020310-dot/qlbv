@@ -33,6 +33,13 @@ export class UtilitiesController {
     return this.service.list(query);
   }
 
+  @Get('filter-values')
+  @RequirePermissions('utility.view')
+  @ApiOperation({ summary: 'Giá trị phân biệt cho popup lọc cột Excel' })
+  filterValues(@Query() query: any) {
+    return this.service.filterValues(query);
+  }
+
   @AuthenticatedOnly()
   @Get('menu')
   @ApiOperation({ summary: 'Menu tiện ích của người dùng hiện tại (đã lọc theo quyền)' })

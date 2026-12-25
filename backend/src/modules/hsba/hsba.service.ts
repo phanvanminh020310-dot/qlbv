@@ -34,7 +34,13 @@ import {
 import { REQUEST_STATUS_LABELS } from '../../db/schema/types';
 import { signPermissionOf } from './sign-permissions';
 import { buildPage, type AdvancedQueryDto, type Paginated, parseFilters } from '../../common/dto/query.dto';
-import { columnFilterConditions } from '../../common/excel-column-filter';
+import {
+  assertFilterColumn,
+  columnFilterConditions,
+  distinctFilterValues,
+  prepareFilterValuesListQuery,
+  type FilterValuesQuery,
+} from '../../common/excel-column-filter';
 import { pushFilters, type FilterTarget } from '../../common/filters/apply-filter';
 import { scopedDepartmentIds, type AccessContext, type ClientMeta } from '../../common/types/access-context';
 import { PrintingService } from '../printing/printing.service';
@@ -90,6 +96,19 @@ const HSBA_FILTERS: Record<string, FilterTarget> = {
   doiTuong: { expr: hsbaRequests.doiTuong, type: 'text' },
   createdBy: { expr: hsbaRequests.createdBy, type: 'number' },
   requesterId: { expr: hsbaRequests.requesterId, type: 'number' },
+};
+
+/** Danh sách trắng cột lọc Excel của phiếu HSBA (dùng chung list/stats/filter-values). */
+const HSBA_COLUMN_EXPRS: Record<string, unknown> = {
+  code: hsbaRequests.code, status: hsbaRequests.status, patientName: hsbaRequests.patientName,
+  patientCode: hsbaRequests.patientCode, patientGender: hsbaRequests.patientGender,
+  patientBirthYear: hsbaRequests.patientBirthYear,
+  maKcb: hsbaRequests.maKcb, maTheBhyt: hsbaRequests.maTheBhyt,
+  doiTuong: hsbaRequests.doiTuong, ngayVaoVien: hsbaRequests.ngayVaoVien, ngayRaVien: hsbaRequests.ngayRaVien,
+  requesterName: hsbaRequests.requesterName, departmentName: hsbaRequests.departmentName,
+  priority: hsbaRequests.priority, returnCount: hsbaRequests.returnCount, amount: AMOUNT_NUMERIC,
+  pendingStepKey: hsbaRequests.pendingStepKey,
+  createdAt: hsbaRequests.createdAt, updatedAt: hsbaRequests.updatedAt,
 };
 
 function makeCode(prefix: string, id: number): string {
@@ -544,24 +563,47 @@ export class HsbaService {
     return where;
   }
 
-  async list(query: RequestQueryDto, user: AccessContext): Promise<Paginated<Record<string, unknown>>> {
+  /**
+   * Điều kiện danh sách phiếu (scope + myTurn + lọc cột + tìm kiếm) — list/stats/filter-values
+   * dùng chung. Trả null khi myTurn nhưng không bước nào thuộc về người dùng (danh sách rỗng).
+   */
+  private async listWhere(query: RequestQueryDto, user: AccessContext): Promise<SQL[] | null> {
     const extra: SQL[] = [];
     if (query.myTurn) {
       const condition = await this.myTurnCondition(user);
-      // Không có bước nào thuộc về người dùng → danh sách rỗng
-      if (!condition) return buildPage<Record<string, unknown>>([], 0, query.page, query.pageSize);
+      if (!condition) return null;
       extra.push(condition);
     }
+    extra.push(...columnFilterConditions((query as any).colFilters, HSBA_COLUMN_EXPRS));
+    return this.buildSearchCondition(query, user, extra);
+  }
 
-    extra.push(...columnFilterConditions((query as any).colFilters, {
-      code: hsbaRequests.code, status: hsbaRequests.status, patientName: hsbaRequests.patientName,
-      patientCode: hsbaRequests.patientCode, maKcb: hsbaRequests.maKcb, maTheBhyt: hsbaRequests.maTheBhyt,
-      doiTuong: hsbaRequests.doiTuong, ngayVaoVien: hsbaRequests.ngayVaoVien, ngayRaVien: hsbaRequests.ngayRaVien,
-      requesterName: hsbaRequests.requesterName, departmentName: hsbaRequests.departmentName,
-      priority: hsbaRequests.priority, returnCount: hsbaRequests.returnCount,
-      createdAt: hsbaRequests.createdAt, updatedAt: hsbaRequests.updatedAt,
-    }));
-    const where = this.buildSearchCondition(query, user, extra);
+  /** Giá trị phân biệt cho popup lọc cột HSBA (scope như danh sách). */
+  async filterValues(user: AccessContext, query: FilterValuesQuery) {
+    const { column, valueQ, offset, limit, listQuery } = prepareFilterValuesListQuery(query, {
+      status: ['status'], departmentName: ['departmentId'],
+    });
+    const expr = assertFilterColumn(column, HSBA_COLUMN_EXPRS);
+    // Query thô từ URL: ép kiểu như DTO của danh sách (số/boolean dạng chuỗi).
+    const asBool = (v: unknown) => (v === undefined ? undefined : v === true || v === 'true' || v === '1');
+    const dto = {
+      ...listQuery,
+      departmentId: listQuery.departmentId ? Number(listQuery.departmentId) : undefined,
+      myTurn: asBool(listQuery.myTurn), mine: asBool(listQuery.mine),
+      includeDeleted: asBool(listQuery.includeDeleted),
+    } as unknown as RequestQueryDto;
+    const where = await this.listWhere(dto, user);
+    if (!where) return { items: [], total: 0 };
+    const labels = column === 'status' ? REQUEST_STATUS_LABELS
+      : column === 'priority' ? { URGENT: 'Khẩn cấp', HIGH: 'Ưu tiên', NORMAL: 'Bình thường', LOW: 'Thấp' }
+      : undefined;
+    return distinctFilterValues(this.db.db, hsbaRequests, expr, where, { valueQ, offset, limit, labels });
+  }
+
+  async list(query: RequestQueryDto, user: AccessContext): Promise<Paginated<Record<string, unknown>>> {
+    const where = await this.listWhere(query, user);
+    // Không có bước nào thuộc về người dùng → danh sách rỗng
+    if (!where) return buildPage<Record<string, unknown>>([], 0, query.page, query.pageSize);
     const condition = where.length ? and(...where) : undefined;
 
     const [countRow] = await this.db.db
@@ -1394,23 +1436,9 @@ export class HsbaService {
   /* ------------------------------------------------------------ Thống kê */
 
   async stats(user: AccessContext, query: RequestQueryDto) {
-    const extra: SQL[] = [];
-    if (query.myTurn) {
-      const condition = await this.myTurnCondition(user);
-      // Không có bước nào thuộc về người dùng → danh sách rỗng
-      if (!condition) return buildPage<Record<string, unknown>>([], 0, query.page, query.pageSize);
-      extra.push(condition);
-    }
-
-    extra.push(...columnFilterConditions((query as any).colFilters, {
-      code: hsbaRequests.code, status: hsbaRequests.status, patientName: hsbaRequests.patientName,
-      patientCode: hsbaRequests.patientCode, maKcb: hsbaRequests.maKcb, maTheBhyt: hsbaRequests.maTheBhyt,
-      doiTuong: hsbaRequests.doiTuong, ngayVaoVien: hsbaRequests.ngayVaoVien, ngayRaVien: hsbaRequests.ngayRaVien,
-      requesterName: hsbaRequests.requesterName, departmentName: hsbaRequests.departmentName,
-      priority: hsbaRequests.priority, returnCount: hsbaRequests.returnCount,
-      createdAt: hsbaRequests.createdAt, updatedAt: hsbaRequests.updatedAt,
-    }));
-    const where = this.buildSearchCondition(query, user, extra);
+    const where = await this.listWhere(query, user);
+    // Không có bước nào thuộc về người dùng → danh sách rỗng
+    if (!where) return buildPage<Record<string, unknown>>([], 0, query.page, query.pageSize);
     const condition = where.length ? and(...where) : undefined;
 
     const rows = await this.db.db

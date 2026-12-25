@@ -17,6 +17,13 @@ export class JobTitlesController {
     return this.service.list(query);
   }
 
+  @Get('filter-values')
+  @RequirePermissions('job_title.view')
+  @ApiOperation({ summary: 'Giá trị phân biệt cho popup lọc cột Excel' })
+  filterValues(@Query() query: any) {
+    return this.service.filterValues(query);
+  }
+
   @AuthenticatedOnly()
   @Get('options')
   @ApiOperation({ summary: 'Danh sách gọn cho ô chọn chức danh' })
