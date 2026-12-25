@@ -398,3 +398,20 @@ test('migration 0064: cột mặc định Làm theo ngày lễ đổi mã/tên/c
   const again = await service.layout();
   assert.equal(again.columns.find((item) => item.key === 'LAM_THEM_NGAY_LE')?.formula, '[SYS_LAM_THEM_NGAY_LE]');
 });
+
+test('thêm HN2 cạnh T không bị chặn nghỉ bù; NB vượt vẫn bị chặn (tình huống 13/12/2026)', async (t) => {
+  const { pg, service } = await fixture();
+  t.after(() => pg.close());
+  await withRestCodes(service);
+  await service.createCode({ code: 'HN2', name: 'Học ngắn hạn nửa ngày', group: 'OTHER', countValue: '0.5', calculationRole: 'NONE', deductsWorkday: true, restSource: 'ANY_DUTY', sortOrder: 82, active: true });
+  // Chủ nhật 05/01/2098 Trực, Thứ Hai 06/01 NB2 trừ ca Trực đó.
+  await service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-01-05', codes: ['T'] }, { userId: 1, workDate: '2098-01-06', codes: ['NB2'] }] });
+  // Thêm HN2 cạnh T: HN2 không liên quan nghỉ bù, phải lưu được.
+  await service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-01-05', codes: ['T', 'HN2'] }] });
+  const board = await service.month(actor, { departmentId: 10, month: '2098-01' });
+  assert.deepEqual(board.entries['1:2098-01-05']?.codes, ['T', 'HN2']);
+  // Cách tính giữ nguyên: T ghép ký hiệu khác vẫn không phải Trực đơn độc nên NB2 hiện cảnh báo chưa gắn như trước khi sửa.
+  assert.equal(board.rowValues['1']?.SYS_NGHI_BU_CHUA_GAN, 0.5);
+  // Nghỉ bù vượt số ca Trực vẫn bị chặn như cũ.
+  await assert.rejects(service.save(actor, { departmentId: 10, entries: [{ userId: 1, workDate: '2098-01-07', codes: ['NB'] }] }), /nghỉ bù/);
+});
