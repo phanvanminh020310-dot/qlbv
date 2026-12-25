@@ -65,4 +65,27 @@ test('kiểm kê hàng loạt: xem trước, không ghi đè dòng đã kiểm, 
   assert.equal(r2.updated, 2);
   const after = (await pg.query<{ id: number; check_state: string }>(`select id, check_state from asset_inventory_items order by id`)).rows;
   assert.deepEqual(after.map((x) => x.check_state), ['KHONG_THAY', 'CO', 'KHONG_THAY', 'CHUA_KIEM']);
+
+  // Lọc cột Excel phía máy chủ + giá trị popup + chọn hàng loạt theo đúng bộ lọc cột
+  const byBook = await svc.items(1, { colFilters: JSON.stringify({ book: { op: 'contains', value: 'B5' } }) }, admin);
+  assert.deepEqual(byBook.items.map((i) => i.id), [2]);
+  const unchecked = await svc.items(1, { colFilters: JSON.stringify({ result: { op: 'in', values: ['CHUA_KIEM'] } }), sortBy: 'asset', sortDir: 'desc' }, admin);
+  assert.deepEqual(unchecked.items.map((i) => i.id), [4]);
+  const resultValues = await svc.itemFilterValues(1, { column: 'result' }, admin);
+  assert.ok(resultValues.items.some((i) => i.value === 'CHUA_KIEM' && i.label === 'Chưa kiểm' && i.count === 1));
+  const bookValues = await svc.itemFilterValues(1, { column: 'book', valueQ: 'gây mê' }, admin);
+  assert.equal(bookValues.total, 1);
+  assert.match(bookValues.items[0]!.value, /B5/);
+  const bulkFiltered = await svc.bulkPreview(1, {
+    selectAllFiltered: true,
+    filter: { colFilters: JSON.stringify({ book: { op: 'contains', value: 'A1' } }) },
+  }, admin);
+  assert.equal(bulkFiltered.total, 3, 'chọn hàng loạt theo lọc phải gồm đúng 3 dòng khoa A1');
+
+  // In tổng hợp theo khoa (kể cả kho) — chỉ đọc, tên tệp ghi rõ theo khoa
+  const byDeptPdf = await svc.renderSummary(1, admin, { departmentIds: [902] });
+  assert.equal(byDeptPdf.fileName, 'tong-hop-kiem-ke-KK-BULK-theo-khoa.pdf');
+  assert.ok(byDeptPdf.buffer.subarray(0, 5).toString() === '%PDF-');
+  const storePdf = await svc.renderSummary(1, admin, { departmentIds: [-1] });
+  assert.ok(storePdf.buffer.subarray(0, 5).toString() === '%PDF-');
 });

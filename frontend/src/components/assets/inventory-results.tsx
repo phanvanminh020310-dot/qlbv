@@ -3,7 +3,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Eraser, Pencil, Search, Trash2, X } from 'lucide-react';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { AssetStatus, DueBadge, Field, Pill } from '@/components/assets/asset-ui';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,12 @@ import { CHECK_BUTTON, INVENTORY_RESOLUTION, INVENTORY_RESULT, type InventoryIte
 import { cn, formatDate } from '@/lib/utils';
 import type { InventoryDetail } from '@/app/(app)/tai-san/kiem-ke/[id]/page';
 import { SearchableSelect } from '@/components/ui/search-select';
+import { ExcelFilterTh } from '@/components/shared/excel-column-filter';
+import {
+  countActiveColumnFilters, extractColumnSort, serializeColFilters, setColumnFilterState,
+  type ColumnFilters, type ExcelColumnType,
+} from '@/lib/excel-filter';
+import { filterValuesLoader } from '@/lib/filter-values';
 
 const stateMap: Record<string, { label: string; color: string }> = {
   CO: { label: 'Có', color: '#2fb344' },
@@ -27,13 +33,29 @@ const stateMap: Record<string, { label: string; color: string }> = {
 export function InventoryResults({ id, detail: d }: { id: number; detail: InventoryDetail }) {
   const qc = useQueryClient();
   const [f, setF] = useState({ q: '', result: '', checkState: '', departmentId: '', expected: '' });
+  const [colFilters, setColFilters] = useState<ColumnFilters>({});
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+  useEffect(() => {
+    try {
+      const ps = Number(localStorage.getItem('qlbs.inventory.items.pageSize'));
+      if ([20, 50, 100, 200, 500].includes(ps)) setPageSize(ps);
+    } catch { /* bỏ qua */ }
+  }, []);
   const [editing, setEditing] = useState<InventoryItemRow | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [allFiltered, setAllFiltered] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const opts = useAssetOptions();
-  const qs = new URLSearchParams({ page: String(page), pageSize: '100', ...(f.q ? { q: f.q } : {}), ...(f.result ? { result: f.result } : {}), ...(f.checkState ? { checkState: f.checkState } : {}), ...(f.departmentId ? { departmentId: f.departmentId } : {}), ...(f.expected ? { expected: f.expected } : {}) });
+  const colQs = serializeColFilters(colFilters, { includeSort: false });
+  const colSort = extractColumnSort(colFilters);
+  const qs = new URLSearchParams({
+    page: String(page), pageSize: String(pageSize),
+    ...(f.q ? { q: f.q } : {}), ...(f.result ? { result: f.result } : {}), ...(f.checkState ? { checkState: f.checkState } : {}),
+    ...(f.departmentId ? { departmentId: f.departmentId } : {}), ...(f.expected ? { expected: f.expected } : {}),
+    ...(colQs ? { colFilters: colQs } : {}),
+    ...(colSort ? { sortBy: colSort.sortBy, sortDir: colSort.sortDir } : {}),
+  });
   const q = useQuery({
     queryKey: ['asset-inventory-items', id, qs.toString()],
     queryFn: () => apiFetch<{ items: InventoryItemRow[]; total: number; page: number; pageSize: number }>(`/asset-inventories/${id}/items?${qs}`),
@@ -42,7 +64,8 @@ export function InventoryResults({ id, detail: d }: { id: number; detail: Invent
   });
   const items = q.data?.items ?? [];
   const total = q.data?.total ?? 0;
-  const pages = Math.max(1, Math.ceil(total / 100));
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const activeCols = countActiveColumnFilters(colFilters);
 
   const patch = useMutation({
     mutationFn: ({ itemId, body }: { itemId: number; body: Record<string, unknown> }) => apiFetch(`/asset-inventories/${id}/items/${itemId}`, { method: 'PUT', body }),
@@ -83,8 +106,14 @@ export function InventoryResults({ id, detail: d }: { id: number; detail: Invent
   const pendingIds = items.filter((i) => i.expected && i.checkState === 'CHUA_KIEM').map((i) => i.id);
   const canBulk = (d.status === 'DANG_KIEM_KE' && (d.can.scan || d.can.edit)) || (d.status === 'CHO_DUYET' && d.can.resolve);
   const selectionBody = allFiltered
-    ? { selectAllFiltered: true, filter: { q: f.q, result: f.result, checkState: f.checkState, departmentId: f.departmentId } }
+    ? { selectAllFiltered: true, filter: { q: f.q, result: f.result, checkState: f.checkState, departmentId: f.departmentId, expected: f.expected, ...(colQs ? { colFilters: colQs } : {}) } }
     : { itemIds: [...selected] };
+  const onCol = (key: string) => (next: ColumnFilters[string] | undefined) => {
+    setColFilters((s) => setColumnFilterState(s, key, next));
+    setPage(1);
+    setAllFiltered(false);
+  };
+  const changeTop = (patch: Partial<typeof f>) => { setF((x) => ({ ...x, ...patch })); setPage(1); setAllFiltered(false); };
   const selectCls = 'h-8 rounded-lg border bg-transparent px-2 text-xs focus-visible:outline-none';
 
   return (
@@ -96,43 +125,43 @@ export function InventoryResults({ id, detail: d }: { id: number; detail: Invent
           <input
             placeholder="Mã, tên, serial…"
             value={f.q}
-            onChange={(e) => { setF((x) => ({ ...x, q: e.target.value })); setPage(1); }}
+            onChange={(e) => changeTop({ q: e.target.value })}
             className="h-8 w-48 rounded-lg border bg-transparent pl-8 pr-7 text-sm focus-visible:border-[var(--primary)] focus-visible:outline-none"
           />
           {f.q && (
-            <button className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)]" onClick={() => setF((x) => ({ ...x, q: '' }))} aria-label="Xoá">
+            <button className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)]" onClick={() => changeTop({ q: '' })} aria-label="Xoá">
               <X className="size-3.5" />
             </button>
           )}
         </div>
-        <select className={selectCls} value={f.result} onChange={(e) => { setF((x) => ({ ...x, result: e.target.value })); setPage(1); }}>
+        <select className={selectCls} value={f.result} onChange={(e) => changeTop({ result: e.target.value })}>
           <option value="">Kết quả: tất cả</option>
           <option value="PENDING">Chưa có kết quả</option>
           {Object.entries(INVENTORY_RESULT).map(([k, v]) => (
             <option key={k} value={k}>{v.label}</option>
           ))}
         </select>
-        <select className={selectCls} value={f.checkState} onChange={(e) => { setF((x) => ({ ...x, checkState: e.target.value })); setPage(1); }}>
+        <select className={selectCls} value={f.checkState} onChange={(e) => changeTop({ checkState: e.target.value })}>
           <option value="">Trạng thái kiểm: tất cả</option>
           {Object.entries(stateMap).map(([k, v]) => (
             <option key={k} value={k}>{v.label}</option>
           ))}
         </select>
-        <SearchableSelect className={selectCls} value={f.departmentId} onChange={(e) => { setF((x) => ({ ...x, departmentId: e.target.value })); setPage(1); }}>
+        <SearchableSelect className={selectCls} value={f.departmentId} onChange={(e) => changeTop({ departmentId: e.target.value })}>
           <option value="">Khoa (sổ sách): tất cả</option>
           <option value="-1">Kho / chưa cấp phát</option>
           {(opts.data?.departments ?? []).map((dp) => (
             <option key={dp.id} value={dp.id}>{dp.name}</option>
           ))}
         </SearchableSelect>
-        <select className={selectCls} value={f.expected} onChange={(e) => { setF((x) => ({ ...x, expected: e.target.value })); setPage(1); }}>
+        <select className={selectCls} value={f.expected} onChange={(e) => changeTop({ expected: e.target.value })}>
           <option value="">Sổ + quét thêm</option>
           <option value="true">Chỉ theo sổ sách</option>
           <option value="false">Chỉ quét phát hiện thêm</option>
         </select>
-        {(f.q || f.result || f.checkState || f.departmentId || f.expected) && (
-          <Button variant="ghost" size="sm" onClick={() => { setF({ q: '', result: '', checkState: '', departmentId: '', expected: '' }); setPage(1); }}>
-            <Eraser className="size-3.5" /> Xoá lọc
+        {(f.q || f.result || f.checkState || f.departmentId || f.expected || activeCols > 0) && (
+          <Button variant="ghost" size="sm" onClick={() => { setF({ q: '', result: '', checkState: '', departmentId: '', expected: '' }); setColFilters({}); setPage(1); setAllFiltered(false); }}>
+            <Eraser className="size-3.5" /> Xoá lọc{activeCols ? ` (${activeCols} cột)` : ''}
           </Button>
         )}
         {canBulk && (selected.size > 0 || allFiltered) && (
@@ -160,13 +189,26 @@ export function InventoryResults({ id, detail: d }: { id: number; detail: Invent
                   <th className="w-8 px-2 py-2">
                     <input type="checkbox" className="accent-[var(--primary)]" checked={allSelected} onChange={(e) => { setAllFiltered(false); setSelected(e.target.checked ? new Set(items.filter((i) => i.expected).map((i) => i.id)) : new Set()); }} aria-label="Chọn tất cả" />
                   </th>
-                  <th className="px-3 py-2 font-medium">Tài sản</th>
-                  <th className="px-3 py-2 font-medium">Theo sổ sách</th>
-                  <th className="px-3 py-2 text-right font-medium">Giá trị còn lại</th>
-                  <th className="px-3 py-2 font-medium">Thực tế</th>
-                  <th className="px-3 py-2 font-medium">Kết quả</th>
-                  <th className="px-3 py-2 font-medium">Ngườ i kiểm</th>
-                  <th className="px-3 py-2 font-medium">Xử lý</th>
+                  {([
+                    ['asset', 'Tài sản', 'text', 'left'],
+                    ['book', 'Theo sổ sách', 'select', 'left'],
+                    ['bookValue', 'Giá trị còn lại', 'money', 'right'],
+                    ['actual', 'Thực tế', 'select', 'left'],
+                    ['result', 'Kết quả', 'select', 'left'],
+                    ['checkedBy', 'Người kiểm', 'select', 'left'],
+                    ['resolution', 'Xử lý', 'select', 'left'],
+                  ] as [string, string, ExcelColumnType, 'left' | 'right'][]).map(([key, label, type, align]) => (
+                    <ExcelFilterTh
+                      key={key}
+                      label={label}
+                      type={type}
+                      align={align}
+                      thClassName="px-3 py-2"
+                      value={colFilters[key]}
+                      onChange={onCol(key)}
+                      loadOptions={filterValuesLoader(`/asset-inventories/${id}/items`, qs, key)}
+                    />
+                  ))}
                   <th className="w-16 px-2 py-2" />
                 </tr>
               </thead>
@@ -276,17 +318,35 @@ export function InventoryResults({ id, detail: d }: { id: number; detail: Invent
               </tbody>
             </table>
           </div>
-          {pages > 1 && (
-            <div className="flex items-center justify-end gap-2 border-t px-4 py-2 text-sm">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+          <div className="flex flex-wrap items-center gap-2 border-t px-4 py-2 text-xs">
+            <label className="flex items-center gap-1.5 text-[var(--muted-foreground)]">
+              Số dòng/trang
+              <select
+                className="h-7 rounded-lg border bg-transparent px-1.5 text-xs"
+                value={pageSize}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setPageSize(v);
+                  setPage(1);
+                  try { localStorage.setItem('qlbs.inventory.items.pageSize', String(v)); } catch { /* bỏ qua */ }
+                }}
+              >
+                {[20, 50, 100, 200, 500].map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </label>
+            <span className="text-[var(--muted-foreground)]">
+              {total ? `${((Math.min(page, pages) - 1) * pageSize + 1).toLocaleString('vi-VN')}–${Math.min(total, Math.min(page, pages) * pageSize).toLocaleString('vi-VN')} / ${total.toLocaleString('vi-VN')} dòng` : '0 dòng'}
+            </span>
+            <span className="ml-auto flex items-center gap-1.5">
+              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} aria-label="Trang trước">
                 <ChevronLeft className="size-4" />
               </Button>
-              <span className="text-xs">Trang {page}/{pages}</span>
-              <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>
+              <span>Trang {Math.min(page, pages)}/{pages}</span>
+              <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage((p) => Math.min(pages, p + 1))} aria-label="Trang sau">
                 <ChevronRight className="size-4" />
               </Button>
-            </div>
-          )}
+            </span>
+          </div>
         </Card>
       )}
 

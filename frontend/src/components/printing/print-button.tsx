@@ -93,6 +93,8 @@ export interface PrintButtonProps {
   className?: string;
   /** Tuỳ chọn riêng của màn hình hiện trong bảng cấu hình (vd “Chỉ in tài sản chênh lệch”) */
   options?: Array<{ key: string; label: string; checked: boolean; onChange: (checked: boolean) => void }>;
+  /** Nội dung tuỳ chọn riêng của màn hình trong bảng cấu hình (vd chọn khoa để in) */
+  extraContent?: ReactNode;
   /** Phím tắt in ngay, vd 'F9' */
   hotkey?: string;
   icon?: ReactNode;
@@ -149,6 +151,7 @@ export function PrintButton({
   variant = 'outline',
   className,
   options,
+  extraContent,
   hotkey,
   icon,
 }: PrintButtonProps) {
@@ -579,6 +582,7 @@ export function PrintButton({
                       </button>
                     </div>
                   </div>
+                  {extraContent}
                   {(options ?? []).map((o) => (
                     <label key={o.key} className="flex cursor-pointer items-center gap-2 text-xs">
                       <input type="checkbox" className="accent-[var(--primary)]" checked={o.checked} onChange={(e) => o.onChange(e.target.checked)} />

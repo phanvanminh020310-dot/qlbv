@@ -51,6 +51,12 @@ export class AssetInventoryController {
     return this.service.items(id, { ...q, all: false }, user);
   }
 
+  @Get(':id/items/filter-values')
+  @RequirePermissions(['asset.inventory.view', 'asset.inventory.scan', 'asset.inventory.manage'], 'any')
+  itemFilterValues(@Param('id', ParseIntPipe) id: number, @Query() q: Record<string, string>, @CurrentUser() user: AccessContext) {
+    return this.service.itemFilterValues(id, q, user);
+  }
+
   @Get(':id/offline-pack')
   @RequirePermissions(['asset.inventory.scan', 'asset.inventory.manage'], 'any')
   @ApiOperation({ summary: 'Tải dữ liệu để kiểm kê offline trên điện thoại' })
@@ -77,8 +83,11 @@ export class AssetInventoryController {
 
   @Get(':id/summary-print')
   @RequirePermissions(['asset.inventory.view', 'asset.inventory.manage'], 'any')
-  async summaryPrint(@Param('id', ParseIntPipe) id: number, @Query() q: { copies?: string; templateId?: string }, @CurrentUser() user: AccessContext, @Res({ passthrough: true }) res: Response) {
-    const r = await this.service.renderSummary(id, user, { templateId: parseTemplateId(q.templateId) });
+  async summaryPrint(@Param('id', ParseIntPipe) id: number, @Query() q: { copies?: string; templateId?: string; departments?: string }, @CurrentUser() user: AccessContext, @Res({ passthrough: true }) res: Response) {
+    const departmentIds = q.departments
+      ? [...new Set(q.departments.split(',').map((x) => Math.trunc(Number(x))).filter((n) => n !== 0))]
+      : undefined;
+    const r = await this.service.renderSummary(id, user, { templateId: parseTemplateId(q.templateId), departmentIds });
     file(res, 'application/pdf', r.fileName, true);
     return new StreamableFile(await applyCopies(r.buffer, q.copies));
   }
