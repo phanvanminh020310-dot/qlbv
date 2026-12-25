@@ -132,21 +132,29 @@ export function cleanPgRestoreMessage(error: unknown): string {
   return 'Phục hồi không thành công do lỗi cơ sở dữ liệu. Dữ liệu hiện tại giữ nguyên nhờ giao dịch quay lui. Hãy kiểm tra hai máy có cùng phiên bản không rồi thử lại; chi tiết nằm trong nhật ký máy chủ.';
 }
 
-let toolsCache: { pgDump: string | null; pgRestore: string | null } | null = null;
+const toolsCache = new Map<string, string>();
+
+/** Hỏi phiên bản một công cụ; `null` = không có hoặc không chạy được. Tham số `run` để kiểm thử. */
+export function toolVersion(command: string, run: typeof spawnSync = spawnSync): string | null {
+  const known = toolsCache.get(command);
+  if (known) return known;
+  // Ổ đĩa bận thì lần gọi đầu có thể quá giờ: thử lại lâu hơn, và KHÔNG nhớ kết quả hỏng.
+  // Nhớ "thiếu" một lần là mọi bản sao lưu về sau rơi về định dạng cũ tới khi khởi động lại.
+  for (const timeout of [5000, 20000]) {
+    const result = run(command, ['--version'], { encoding: 'utf8', timeout });
+    if (result.status === 0) {
+      const version = String(result.stdout).trim().split('\n')[0] ?? '';
+      if (version) toolsCache.set(command, version);
+      return version || null;
+    }
+    if ((result.error as NodeJS.ErrnoException | undefined)?.code !== 'ETIMEDOUT') return null;
+  }
+  return null;
+}
 
 /** Phiên bản pg_dump/pg_restore trên máy chủ (null nếu thiếu binary). */
 export function pgToolsStatus(): { pgDump: string | null; pgRestore: string | null } {
-  if (toolsCache) return toolsCache;
-  const version = (command: string): string | null => {
-    try {
-      const result = spawnSync(command, ['--version'], { encoding: 'utf8', timeout: 5000 });
-      return result.status === 0 ? result.stdout.trim().split('\n')[0] ?? null : null;
-    } catch {
-      return null;
-    }
-  };
-  toolsCache = { pgDump: version('pg_dump'), pgRestore: version('pg_restore') };
-  return toolsCache;
+  return { pgDump: toolVersion('pg_dump'), pgRestore: toolVersion('pg_restore') };
 }
 
 /**
