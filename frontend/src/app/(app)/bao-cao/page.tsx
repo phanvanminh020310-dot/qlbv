@@ -432,7 +432,7 @@ export default function ReportViewPage() {
       ) : (
         <>
           <div className="no-print grid gap-3 sm:grid-cols-3">
-            <StatCard label="Kỳ báo cáo" value={data.period.label} hint={`${data.period.from} → ${data.period.to}`} tone="primary" icon={<BarChart3 className="size-4" />} />
+            <StatCard label="Kỳ báo cáo" value={data.period.label} tone="primary" icon={<BarChart3 className="size-4" />} />
             <StatCard label="Số ô số liệu" value={formatNumber(data.entryCount)} hint={`${data.completeness.daysWithData}/${data.completeness.days} ngày có số liệu`} />
             <StatCard
               label="Tỷ lệ hoàn thành"

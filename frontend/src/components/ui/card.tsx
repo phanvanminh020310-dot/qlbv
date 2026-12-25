@@ -1,3 +1,4 @@
+import { Inbox } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
@@ -26,7 +27,7 @@ export function CardHeader({
   className?: string;
 }) {
   return (
-    <div className={cn('flex min-h-11 flex-wrap items-center justify-between gap-4 border-b border-[var(--border-light)] px-4 py-3', className)}>
+    <div className={cn('flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[var(--border-light)] px-4 py-3', className)}>
       <div className="min-w-0">
         <div className="text-[13px] font-semibold">{title}</div>
         {description ? <div className="mt-px text-[11.5px] text-[var(--text-muted)]">{description}</div> : null}
@@ -72,15 +73,16 @@ export function Badge({
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn('animate-pulse rounded bg-[var(--muted)]', className)} />;
+  return <div className={cn('qlbs-skel', className)} />;
 }
 
-export function EmptyState({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
+export function EmptyState({ title, description, action, icon }: { title: string; description?: string; action?: ReactNode; icon?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-1.5 px-6 py-12 text-center">
+    <div className="flex flex-col items-center justify-center gap-1.5 px-6 py-10 text-center">
+      <div className="mb-1 flex size-10 items-center justify-center rounded-full bg-[var(--muted)] text-[var(--text-muted)] [&_svg]:size-5" aria-hidden>{icon ?? <Inbox />}</div>
       <div className="text-sm font-medium">{title}</div>
       {description ? <div className="max-w-80 text-[12.5px] leading-normal text-[var(--muted-foreground)]">{description}</div> : null}
-      {action}
+      {action ? <div className="mt-2">{action}</div> : null}
     </div>
   );
 }

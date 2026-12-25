@@ -5,6 +5,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
 import type { AccessContext } from '../../common/types/access-context';
+import { escapeLike } from '../../common/user-options';
 import { DbService } from '../../db/db.service';
 import { departments, taskProjectMembers, taskProjects, tasks, users, type TaskProject, type TaskStatus } from '../../db/schema';
 import { TASK_PERMS, deptScope, hasPerm, inScope, viewScope } from './task-access';
@@ -52,7 +53,7 @@ export class TaskProjectsService {
     if (q.archived !== '1') where.push(eq(taskProjects.archived, false));
     if (q.status) where.push(eq(taskProjects.status, q.status as TaskProject['status']));
     if (q.q?.trim()) {
-      const like = `%${q.q.trim()}%`;
+      const like = `%${escapeLike(q.q.trim())}%`;
       where.push(or(ilike(taskProjects.name, like), ilike(taskProjects.code, like), ilike(taskProjects.description, like)) as SQL);
     }
     if (!user.isSuperAdmin) {
@@ -81,9 +82,6 @@ export class TaskProjectsService {
         ownerName: users.fullName,
         createdAt: taskProjects.createdAt,
         memberCount: sql<number>`(select count(*)::int from task_project_members m where m.project_id = ${taskProjects.id})`,
-        taskTotal: sql<number>`(select count(*)::int from tasks t where t.project_id = ${taskProjects.id} and t.deleted_at is null and t.status not in ('CANCELLED','DRAFT'))`,
-        taskDone: sql<number>`(select count(*)::int from tasks t where t.project_id = ${taskProjects.id} and t.deleted_at is null and t.status = 'DONE')`,
-        taskOverdue: sql<number>`(select count(*)::int from tasks t where t.project_id = ${taskProjects.id} and t.deleted_at is null and t.status not in ('DONE','CANCELLED','DRAFT') and t.due_at < now())`,
       })
       .from(taskProjects)
       .leftJoin(departments, eq(departments.id, taskProjects.departmentId))
@@ -91,11 +89,32 @@ export class TaskProjectsService {
       .where(and(...where))
       .orderBy(desc(taskProjects.createdAt))
       .limit(500);
-    return rows.map((r) => ({
-      ...r,
-      statusLabel: PROJECT_STATUS_LABEL[r.status] ?? r.status,
-      progress: r.taskTotal ? Math.round((1000 * r.taskDone) / r.taskTotal) / 10 : 0,
-    }));
+    const counts = await this.taskCounts(rows.map((r) => r.id));
+    return rows.map((r) => {
+      const c = counts.get(r.id) ?? { taskTotal: 0, taskDone: 0, taskOverdue: 0 };
+      return {
+        ...r,
+        ...c,
+        statusLabel: PROJECT_STATUS_LABEL[r.status] ?? r.status,
+        progress: c.taskTotal ? Math.round((1000 * c.taskDone) / c.taskTotal) / 10 : 0,
+      };
+    });
+  }
+
+  /** Tổng/xong/quá hạn của nhiều dự án trong MỘT lượt đọc bảng công việc (trước đây 3 truy vấn con cho mỗi dự án). */
+  private async taskCounts(ids: number[]) {
+    if (!ids.length) return new Map<number, { taskTotal: number; taskDone: number; taskOverdue: number }>();
+    const rows = await this.db.db
+      .select({
+        projectId: tasks.projectId,
+        taskTotal: sql<number>`(count(*) filter (where ${tasks.status} not in ('CANCELLED','DRAFT')))::int`,
+        taskDone: sql<number>`(count(*) filter (where ${tasks.status} = 'DONE'))::int`,
+        taskOverdue: sql<number>`(count(*) filter (where ${tasks.status} not in ('DONE','CANCELLED','DRAFT') and ${tasks.dueAt} < now()))::int`,
+      })
+      .from(tasks)
+      .where(and(inArray(tasks.projectId, ids), isNull(tasks.deletedAt)))
+      .groupBy(tasks.projectId);
+    return new Map(rows.map(({ projectId, ...c }) => [projectId as number, c]));
   }
 
   private async validateMembers(user: AccessContext, members: ProjectMemberDto[]) {
@@ -246,8 +265,7 @@ export class TaskProjectsService {
       .leftJoin(departments, eq(departments.id, users.departmentId))
       .where(eq(taskProjectMembers.projectId, id))
       .orderBy(asc(users.fullName));
-    const taskRows = await this.tasksService.list(user, { projectId: String(id), pageSize: '500', sort: 'due' });
-    const items = taskRows.items;
+    const items = await this.tasksService.listItems(user, { projectId: String(id), pageSize: '500', sort: 'due' });
     const stat = (list: typeof items) => ({
       total: list.filter((t) => t.status !== 'CANCELLED' && t.status !== 'DRAFT').length,
       done: list.filter((t) => t.status === 'DONE').length,

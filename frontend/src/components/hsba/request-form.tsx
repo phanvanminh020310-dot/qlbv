@@ -1,5 +1,6 @@
 'use client';
 
+import { SearchableSelect } from '@/components/ui/search-select';
 import { Select, Input, Label, Textarea } from '@/components/ui/input';
 
 export interface DeptOption {
@@ -58,7 +59,7 @@ export type RequestFormErrors = Partial<
 
 function FieldError({ message }: { message?: string }) {
   if (!message) return null;
-  return <p className="text-[11px] font-medium text-[var(--destructive,#a82b2b)]">{message}</p>;
+  return <p className="text-xs font-medium text-red-700">{message}</p>;
 }
 
 export function HsbaRequestForm({
@@ -86,13 +87,13 @@ export function HsbaRequestForm({
   return (
     <div className="space-y-5">
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
+        <h2 className="text-sm font-semibold text-[var(--foreground)]">
           1. Người đề nghị
         </h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="requesterId">Tài khoản ký đề nghị *</Label>
-            <Select
+            <Label htmlFor="requesterId">Tài khoản ký đề nghị <span className="text-red-700" aria-hidden>*</span></Label>
+            <SearchableSelect
               id="requesterId"
               value={String(value.requesterId ?? '')}
               onChange={(e) => {
@@ -113,7 +114,7 @@ export function HsbaRequestForm({
                   {u.fullName} ({u.username})
                 </option>
               ))}
-            </Select>
+            </SearchableSelect>
             <FieldError message={errors?.requesterId} />
           </div>
           <div className="space-y-1.5">
@@ -173,20 +174,20 @@ export function HsbaRequestForm({
         </div>
       </section>
 
-      <section className="space-y-3 border-t pt-4">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
+      <section className="space-y-3 border-t border-[var(--border-light)] pt-4">
+        <h2 className="text-sm font-semibold text-[var(--foreground)]">
           2. Người bệnh
         </h2>
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="patientName">Họ và tên người bệnh *</Label>
+            <Label htmlFor="patientName">Họ và tên người bệnh <span className="text-red-700" aria-hidden>*</span></Label>
             <Input
               id="patientName"
               value={value.patientName ?? ''}
               onChange={(e) => set('patientName', e.target.value)}
               required
               aria-invalid={!!errors?.patientName}
-              className={errors?.patientName ? 'border-[var(--destructive,#a82b2b)]' : undefined}
+              className={errors?.patientName ? 'border-[var(--danger)]' : undefined}
             />
             <FieldError message={errors?.patientName} />
           </div>
@@ -201,7 +202,7 @@ export function HsbaRequestForm({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="patientBirthYear">Năm sinh</Label>
-            <Input id="patientBirthYear" value={value.patientBirthYear ?? ''} onChange={(e) => set('patientBirthYear', e.target.value)} placeholder="1985" />
+            <Input id="patientBirthYear" inputMode="numeric" value={value.patientBirthYear ?? ''} onChange={(e) => set('patientBirthYear', e.target.value)} placeholder="1985" />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="maKcb">Mã KCB / mã hồ sơ</Label>
@@ -231,40 +232,40 @@ export function HsbaRequestForm({
         </div>
       </section>
 
-      <section className="space-y-3 border-t pt-4">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
+      <section className="space-y-3 border-t border-[var(--border-light)] pt-4">
+        <h2 className="text-sm font-semibold text-[var(--foreground)]">
           3. Nội dung đề nghị sửa
         </h2>
         <div className="space-y-1.5">
-          <Label htmlFor="reason">Lý do sai sót *</Label>
+          <Label htmlFor="reason">Lý do sai sót <span className="text-red-700" aria-hidden>*</span></Label>
           <Textarea
             id="reason"
             rows={3}
             value={value.reason ?? ''}
             aria-invalid={!!errors?.reason}
-            className={errors?.reason ? 'border-[var(--destructive,#a82b2b)]' : undefined}
+            className={errors?.reason ? 'border-[var(--danger)]' : undefined}
             onChange={(e) => set('reason', e.target.value)}
             placeholder="Ví dụ: Nhập sai ngày ra viện do hồ sơ giấy chưa khớp với phần mềm HIS…"
           />
           <FieldError message={errors?.reason} />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="content">Nội dung cần sửa trong HSBA điện tử *</Label>
+          <Label htmlFor="content">Nội dung cần sửa trong HSBA điện tử <span className="text-red-700" aria-hidden>*</span></Label>
           <Textarea
             id="content"
             rows={4}
             value={value.content ?? ''}
             aria-invalid={!!errors?.content}
-            className={errors?.content ? 'border-[var(--destructive,#a82b2b)]' : undefined}
+            className={errors?.content ? 'border-[var(--danger)]' : undefined}
             onChange={(e) => set('content', e.target.value)}
             placeholder="Ví dụ: Sửa ngày ra viện từ 12/09/2026 thành 15/09/2026; điều chỉnh lại chẩn đoán…"
           />
           <FieldError message={errors?.content} />
         </div>
-              </section>
+      </section>
 
       {selectedRequester ? (
-        <p className="rounded-lg border bg-[var(--muted)]/50 p-3 text-[11px] text-[var(--muted-foreground)]">
+        <p className="rounded-lg border bg-[var(--muted)]/50 p-3 text-xs text-[var(--muted-foreground)]">
           Người đề nghị <b className="text-[var(--foreground)]">{selectedRequester.fullName}</b> chịu trách nhiệm về nội dung ký số ở bước 1.
           Các bước tiếp theo do người có thẩm quyền theo quy trình đang áp dụng xác nhận.
         </p>

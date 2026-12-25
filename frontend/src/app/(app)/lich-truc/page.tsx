@@ -282,7 +282,6 @@ export default function LichTrucPage() {
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <Button
                   onClick={() => setQuickCreateOpen(true)}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium"
                 >
                   <Sparkles className="h-4 w-4 mr-1" /> Tạo kỳ khám kế tiếp
                 </Button>

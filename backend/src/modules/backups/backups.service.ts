@@ -65,11 +65,15 @@ import {
   computeBackupStatus,
   createCompactBundle,
   decryptFileTo,
+  dropTableSql,
   encryptStream,
   pgRestoreListCount,
   pgToolsStatus,
+  planNewerSchema,
+  readDumpToc,
   runPgRestore,
   PgToolError,
+  type DumpToc,
 } from './backup-v2';
 import { spawn } from 'child_process';
 import { preflightSchemaCompatibility, validateBackupForRestore } from './backup-validator';
@@ -83,6 +87,8 @@ import type { AccessContext } from '../../common/types/access-context';
 const FILE_RE = /^qlbs-(?!.*\.manifest\.json$)[A-Za-z0-9._-]+(?:\.json(?:\.gz)?|\.qlbsbak\.tar\.zst)$/;
 /** Bảng không bao giờ ghi đè khi phục hồi: lịch sử migration phải khớp với mã nguồn hiện tại */
 const NEVER_RESTORE = new Set(['_qlbs_migrations']);
+/** Danh mục được migration nạp sẵn dòng, không tham chiếu bảng nào ngoài chính nhóm này. */
+const KEEP_WHEN_MISSING = ['asset_depreciation_policies', 'asset_depreciation_rules'];
 /** Cụm từ người dùng phải gõ để xác nhận phục hồi */
 export const RESTORE_CONFIRM_TEXT = 'PHUC HOI';
 /** Khoá cache cần xoá sau khi phục hồi (giữ nguyên phiên đăng nhập và hàng đợi) */
@@ -801,7 +807,6 @@ export class BackupsService implements OnApplicationBootstrap, OnApplicationShut
         } catch (err) {
           // Giao dịch đã quay lui → dữ liệu hiện tại còn nguyên, bản an toàn dở dang không cần giữ
           fs.rmSync(safetyPath, { force: true });
-          fs.rmSync(safetyStoragePath, { force: true });
           const code = pgErrorCode(err);
           const retryable = code === '40P01' || code === '55P03' || code === '40001';
           // Deadlock: thử lại tối đa 3 lần. Hết giờ chờ khoá (có truy vấn chạy lâu): chỉ thử thêm
@@ -812,6 +817,8 @@ export class BackupsService implements OnApplicationBootstrap, OnApplicationShut
             await new Promise((r) => setTimeout(r, 1500 * attempt));
             continue;
           }
+          // Chỉ bỏ bản an toàn của kho tệp khi thôi hẳn: lần thử lại vẫn cần nó để quay lui.
+          fs.rmSync(safetyStoragePath, { force: true });
           if (retryable) {
             throw new ServiceUnavailableException(
               'Hệ thống đang bận: có thao tác chạy lâu (ví dụ báo cáo lớn) đang giữ dữ liệu. Dữ liệu CHƯA thay đổi — vui lòng thử lại sau ít phút.',
@@ -975,8 +982,10 @@ export class BackupsService implements OnApplicationBootstrap, OnApplicationShut
       const dumpPath = path.join(this.dir, manifest.pgdump.fileName);
       // Giữ inode pg_dump nguồn như archive storage, tránh xoay vòng xoá giữa chừng.
       heldDump = this.holdStorageArchive(dumpPath);
+      let toc: DumpToc;
       try {
-        await pgRestoreListCount(config.database.url, heldDump);
+        toc = await readDumpToc(config.database.url, heldDump);
+        if (!toc.tables.size) throw new Error('mục lục pg_dump không có bảng nào');
       } catch (error) {
         fs.rmSync(heldDump, { force: true });
         heldDump = null;
@@ -1023,9 +1032,17 @@ export class BackupsService implements OnApplicationBootstrap, OnApplicationShut
         );
       }
 
+      // Máy đích mới hơn bản sao lưu: gỡ khoá ngoại bản sao lưu chưa biết, nếu không thì
+      // pg_restore không xoá được bảng cũ. Lỗi là gắn lại đúng như trước.
+      const execDb = this.db.db as unknown as SqlExecutor;
+      const plan = await planNewerSchema(execDb, toc);
       try {
+        await this.runStatements(plan.dropForeignKeys);
         await runPgRestore(config.database.url, heldDump!);
       } catch (error) {
+        await this.runStatements(plan.restoreForeignKeys, plan.dropForeignKeys).catch((fkError: Error) =>
+          this.logger.error(`Chưa gắn lại được khoá ngoại sau phục hồi lỗi: ${fkError.message}. Cần chạy: ${plan.restoreForeignKeys.join('; ')}`),
+        );
         this.logger.error(
           `pg_restore thất bại, giao dịch đã quay lui: ${error instanceof PgToolError ? error.stderr.slice(0, 1000) : String(error)}`,
         );
@@ -1037,6 +1054,9 @@ export class BackupsService implements OnApplicationBootstrap, OnApplicationShut
 
       // Bản sao lưu cũ hơn máy đích: schema vừa bị đưa về cũ, chạy migration còn
       // thiếu ngay để khớp mã nguồn đang chạy (không đợi khởi động lại API).
+      // Bảng của phiên bản mới không có trong bản sao lưu: bỏ để migration tạo lại từ đầu cho khớp
+      // thời điểm sao lưu (dữ liệu của chúng vẫn nằm trong bản an toàn vừa chụp).
+      await this.runStatements(plan.extraTables.map(dropTableSql));
       const missingMigrations = appliedBefore.filter((name) => !manifest.schema.migrations.includes(name));
       let migrationNote = '';
       if (missingMigrations.length) {
@@ -1107,6 +1127,17 @@ export class BackupsService implements OnApplicationBootstrap, OnApplicationShut
       this.restoring = false;
       await this.maintenance.end();
     }
+  }
+
+  /** Chạy một nhóm lệnh cấu trúc trong một giao dịch: được hết hoặc không đổi gì. */
+  private async runStatements(...groups: string[][]): Promise<void> {
+    // Nhóm sau (nếu có) chạy trước: gỡ phần còn sót rồi mới gắn lại, nên gọi lại không lỗi trùng tên.
+    const statements = groups.reverse().flat();
+    if (!statements.length) return;
+    await this.db.db.transaction(async (tx) => {
+      await tx.execute(sql.raw(`set local lock_timeout = '15s'`));
+      for (const statement of statements) await tx.execute(sql.raw(statement));
+    });
   }
 
   /** Chạy scripts/migrate.ts như lúc khởi động API; trả false nếu thất bại (chi tiết ở nhật ký). */
@@ -1186,6 +1217,16 @@ export class BackupsService implements OnApplicationBootstrap, OnApplicationShut
       await tx.execute(sql.raw(`lock table ${allTables.map((t) => `"${t}"`).join(', ')} in access exclusive mode`));
       await tx.execute(sql.raw('set local lock_timeout = 0'));
 
+      // Bảng danh mục có sẵn dòng do migration nạp: bản sao lưu cũ chưa có bảng thì giữ dòng
+      // hiện tại, không coi là mất dữ liệu (nếu không, mọi bản sao lưu cũ đều bị từ chối).
+      const kept: Record<string, Record<string, unknown>[]> = {};
+      for (const table of KEEP_WHEN_MISSING) {
+        if (!columns.has(table) || Object.prototype.hasOwnProperty.call(data.tables, table)) continue;
+        kept[table] = rowsOf<{ r: Record<string, unknown> }>(
+          await tx.execute(sql.raw(`select row_to_json(t) as r from "${table}" t`)),
+        ).map((x) => x.r);
+      }
+
       // Fail-closed trước khi chụp bản an toàn/làm trống dữ liệu: backup chứa
       // bảng/cột lạ, counts lệch hoặc thiếu bảng đang có dữ liệu đều bị chặn.
       // Bảng mới vắng mặt trong backup cũ chỉ được phép khi bảng đích đang trống.
@@ -1195,7 +1236,7 @@ export class BackupsService implements OnApplicationBootstrap, OnApplicationShut
         const res = rowsOf<{ n: number }>(
           await tx.execute(sql.raw(`select count(*)::int as n from "${table}"`)),
         );
-        currentRowCounts[table] = res[0]?.n ?? 0;
+        currentRowCounts[table] = kept[table] ? 0 : (res[0]?.n ?? 0);
       }
       const validation = validateBackupForRestore(data, columns, {
         neverRestore: NEVER_RESTORE,
@@ -1251,7 +1292,7 @@ export class BackupsService implements OnApplicationBootstrap, OnApplicationShut
       let rows = 0;
 
       for (const table of order) {
-        const src = data.tables[table];
+        const src = kept[table] ?? data.tables[table];
         if (!Array.isArray(src) || src.length === 0) {
           counts[table] = 0;
           continue;
@@ -1260,7 +1301,7 @@ export class BackupsService implements OnApplicationBootstrap, OnApplicationShut
         const insertable = cols.filter((c) => c.is_generated !== 'ALWAYS');
         // Chỉ chèn các cột có trong bản sao lưu → cột mới thêm sau này nhận giá trị mặc định.
         // Validator đã quét toàn bộ dòng, tránh mất cột thưa chỉ xuất hiện sau mẫu đầu.
-        const present = new Set(validation.presentColumns[table] ?? []);
+        const present = new Set(kept[table] ? cols.map((c) => c.column_name) : (validation.presentColumns[table] ?? []));
         const use = insertable.filter((c) => present.has(c.column_name)).map((c) => c.column_name);
         if (use.length === 0) {
           counts[table] = 0;

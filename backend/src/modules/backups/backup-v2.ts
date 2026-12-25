@@ -193,6 +193,61 @@ export async function pgRestoreListCount(databaseUrl: string, dumpPath: string):
   return stdout.split('\n').filter((line) => line && !line.startsWith(';')).length;
 }
 
+export interface DumpToc { tables: Set<string>; foreignKeys: Set<string> }
+
+/** Bảng và khoá ngoại (dạng `bảng.tên`) có trong bản sao lưu, đọc từ `pg_restore --list`. */
+export function parseDumpToc(list: string): DumpToc {
+  const toc: DumpToc = { tables: new Set(), foreignKeys: new Set() };
+  for (const line of list.split(/\r?\n/)) {
+    const fk = line.match(/^\d+; \d+ \d+ FK CONSTRAINT public (\S+) (\S+)/);
+    if (fk) toc.foreignKeys.add(`${fk[1]}.${fk[2]}`);
+    const table = line.match(/^\d+; \d+ \d+ TABLE public (\S+)/);
+    if (table) toc.tables.add(table[1]);
+  }
+  return toc;
+}
+
+export async function readDumpToc(databaseUrl: string, dumpPath: string): Promise<DumpToc> {
+  const { stdout } = await runPg('pg_restore', ['--list', dumpPath], parseDatabaseUrl(databaseUrl));
+  return parseDumpToc(stdout);
+}
+
+const ident = (name: string) => `"${name.replace(/"/g, '""')}"`;
+
+export interface NewerSchemaPlan {
+  /** Bảng do bản phần mềm mới hơn tạo, bản sao lưu chưa có. */
+  extraTables: string[];
+  dropForeignKeys: string[];
+  /** Gắn lại đúng định nghĩa cũ nếu phục hồi thất bại. */
+  restoreForeignKeys: string[];
+}
+
+/**
+ * `pg_restore --clean` chỉ gỡ đối tượng có trong bản sao lưu. Khoá ngoại do phiên bản mới
+ * thêm vẫn trỏ tới bảng cũ nên PostgreSQL từ chối xoá bảng đó, tức mọi bản sao lưu trước
+ * nâng cấp đều không phục hồi được. Lập danh sách khoá ngoại phải gỡ trước (và cách gắn lại).
+ */
+export async function planNewerSchema(exec: SqlExecutor, toc: DumpToc): Promise<NewerSchemaPlan> {
+  const rows = async <T>(q: string) => ((await exec.execute(sql.raw(q))) as { rows?: T[] }).rows ?? [];
+  const tables = await rows<{ name: string }>(
+    `select c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'public' and c.relkind in ('r','p') order by 1`,
+  );
+  const fks = await rows<{ child: string; name: string; def: string }>(
+    `select cl.relname as child, k.conname as name, pg_get_constraintdef(k.oid) as def
+     from pg_constraint k join pg_class cl on cl.oid = k.conrelid join pg_namespace n on n.oid = cl.relnamespace
+     where k.contype = 'f' and n.nspname = 'public' order by 1, 2`,
+  );
+  const extra = fks.filter((k) => !toc.foreignKeys.has(`${k.child}.${k.name}`));
+  return {
+    extraTables: tables.map((t) => t.name).filter((t) => !toc.tables.has(t)),
+    dropForeignKeys: extra.map((k) => `alter table public.${ident(k.child)} drop constraint if exists ${ident(k.name)}`),
+    restoreForeignKeys: extra.map((k) => `alter table public.${ident(k.child)} add constraint ${ident(k.name)} ${k.def}`),
+  };
+}
+
+export const dropTableSql = (table: string) => `drop table if exists public.${ident(table)} cascade`;
+
 /**
  * Phục hồi streaming bằng pg_restore trong MỘT giao dịch: --clean gỡ đối
  * tượng cũ, lỗi bất kỳ đều quay lui toàn bộ, dữ liệu hiện tại giữ nguyên.

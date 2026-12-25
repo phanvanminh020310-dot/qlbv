@@ -1,8 +1,8 @@
 'use client';
 
 import { SearchSelect, SearchableSelect } from '@/components/ui/search-select';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Badge, Card, EmptyState, Skeleton } from '@/components/ui/card';
@@ -13,6 +13,8 @@ import { TableWrap, Td, Th, Tr } from '@/components/ui/table';
 import { apiFetch } from '@/lib/api';
 import { filterValuesLoader } from '@/lib/filter-values';
 import { hasUnsavedCrudChanges, snapshotCrudForm } from '@/lib/crud-form-state';
+import { Pagination } from '@/components/shared/pagination';
+import { QueryError } from '@/components/ui/query-error';
 import { AdvancedFilter } from '@/components/shared/advanced-filter';
 import { ExcelColumnFilter } from '@/components/shared/excel-column-filter';
 import { serializeColFilters, setColumnFilterState, type ColumnFilters } from '@/lib/excel-filter';
@@ -190,9 +192,11 @@ export function CrudTable({
   }, [keyword, liveSearch, search]);
 
   const queryKey = [endpoint, params];
-  const { data, isLoading, isFetching, isError, refetch } = useQuery({
+  const { data, isLoading, isFetching, isError, error, isPlaceholderData, refetch } = useQuery({
     queryKey,
     queryFn: () => apiFetch<Paginated<Record<string, unknown>>>(`${endpoint}?${params}`),
+    // Lật trang/đổi lọc: giữ bảng cũ trên màn hình tới khi có dữ liệu mới, không nháy khung chờ
+    placeholderData: keepPreviousData,
   });
 
   const tableColumns: CrudColumn[] =
@@ -313,13 +317,13 @@ export function CrudTable({
   const rows = data?.items ?? [];
   const totalPages = data?.totalPages ?? 1;
 
-  const toggleSort = (key: string): void => {
+  const hasFilter = !!search || !!deepFilters || Object.values(colFilters).some((f) => f.op);
+  const clearFilters = (): void => {
+    setKeyword('');
+    setSearch('');
+    setDeepFilters('');
+    setColFilters({});
     setPage(1);
-    setSort((cur) => {
-      if (!cur || cur.by !== key) return { by: key, dir: 'asc' };
-      if (cur.dir === 'asc') return { by: key, dir: 'desc' };
-      return null;
-    });
   };
 
   const renderActions = (row: Record<string, unknown>): ReactNode => (
@@ -368,7 +372,7 @@ export function CrudTable({
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               placeholder={searchPlaceholder}
-              className="h-8 w-full rounded-md bg-[var(--background)] pl-8 text-[13px]"
+              className="h-8 pl-8"
             />
           </form>
           <Button variant="outline" size="sm" className="shrink-0" onClick={() => void refetch()} title="Tải lại" aria-label="Tải lại danh sách" disabled={isFetching} aria-busy={isFetching}>
@@ -406,12 +410,14 @@ export function CrudTable({
           ))}
         </div>
       ) : isError ? (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
-          <span>Không tải được danh sách {title.toLocaleLowerCase('vi-VN')}. Không thể xác nhận danh sách đang trống hoặc hiển thị dữ liệu cũ như mới.</span>
-          <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>{isFetching ? 'Đang tải…' : 'Thử lại'}</Button>
-        </div>
+        <QueryError error={error} onRetry={() => void refetch()} retrying={isFetching} what={`danh sách ${title.toLocaleLowerCase('vi-VN')}`} className="m-4" />
       ) : rows.length === 0 ? (
-        <EmptyState title="Chưa có dữ liệu" description="Bấm “Thêm mới” để tạo bản ghi đầu tiên." />
+        hasFilter ? (
+          <EmptyState title="Không có kết quả phù hợp" description="Thử từ khoá khác hoặc bỏ bớt điều kiện lọc."
+            action={<Button size="sm" variant="outline" onClick={clearFilters}>Xoá điều kiện lọc</Button>} />
+        ) : (
+          <EmptyState title="Chưa có dữ liệu" description={canCreate ? `Bấm “${createLabel}” để tạo bản ghi đầu tiên.` : undefined} />
+        )
       ) : (
         <>
           {mobileCard ? (
@@ -419,7 +425,7 @@ export function CrudTable({
               {rows.map((row) => mobileCard(row, renderActions(row)))}
             </div>
           ) : null}
-          <TableWrap className={mobileCard ? 'hidden sm:block' : undefined}>
+          <TableWrap stickyHeader className={cn(mobileCard && 'hidden sm:block', isPlaceholderData && 'opacity-60 transition-opacity')}>
             <thead>
               <tr>
                 {tableColumns.map((c) => {
@@ -470,30 +476,7 @@ export function CrudTable({
       )}
 
       {!isError && data && data.total > 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-light)] px-4 py-3 text-xs text-[var(--text-muted)]">
-          <div>
-            Tổng <span className="font-semibold text-[var(--foreground)]">{data.total}</span> bản ghi · Trang{' '}
-            {data.page}/{Math.max(1, totalPages)}
-          </div>
-          <div className="flex items-center gap-1">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-            >
-              <ChevronLeft /> Trước
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Sau <ChevronRight />
-            </Button>
-          </div>
-        </div>
+        <Pagination page={page} totalPages={totalPages} total={data.total} pageSize={data.pageSize} onPage={setPage} busy={isFetching} />
       ) : null}
 
       <Dialog
@@ -515,7 +498,7 @@ export function CrudTable({
         )}
       >
         {confirmDiscard ? (
-          <div role="alert" className="rounded-md border border-[rgb(245_159_0/0.2)] bg-[rgb(245_159_0/0.06)] p-3 text-[12.5px] leading-[1.45] text-[#b45309]">
+          <div role="alert" className="rounded-md border border-[rgb(245_159_0/0.2)] bg-[rgb(245_159_0/0.06)] p-3 text-[12.5px] leading-[1.45] text-[#9a4a06] dark:text-[#f8ba47]">
             Thay đổi chưa lưu sẽ bị bỏ nếu bạn chọn “Bỏ thay đổi”.
           </div>
         ) : <form id="crud-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">

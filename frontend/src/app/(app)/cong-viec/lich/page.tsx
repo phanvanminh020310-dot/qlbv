@@ -198,7 +198,7 @@ export default function TaskCalendarPage() {
                 type="button"
                 aria-pressed={mode === k}
                 onClick={() => setMode(k)}
-                className={cn('flex items-center gap-1 rounded-md px-2.5 py-1', mode === k ? 'bg-sky-700 text-white' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]')}
+                className={cn('flex items-center gap-1 rounded-md px-2.5 py-1', mode === k ? 'bg-[var(--primary)] text-white' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]')}
               >
                 <Icon className="size-3.5" /> {label}
               </button>

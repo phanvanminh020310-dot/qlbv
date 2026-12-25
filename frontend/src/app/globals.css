@@ -601,6 +601,19 @@ canvas {
 .print-sheet {
   background: #fff;
   color: #000;
+  /* Tờ giấy luôn trắng: dùng bộ màu sáng cho mọi thứ bên trong, kể cả khi giao diện đang ở nền tối
+     (không có đoạn này thì chữ xám nhạt nằm trên giấy trắng, đọc và in đều mờ). */
+  color-scheme: light;
+  --foreground: #1e2633;
+  --card: #ffffff;
+  --card-foreground: #1e2633;
+  --muted: #f9fafb;
+  --muted-foreground: #4b5563;
+  --text-muted: #667085;
+  --border: #e6e7eb;
+  --border-light: #eff0f3;
+  --accent: rgb(26 187 156 / 0.08);
+  --accent-foreground: #0e7762;
 }
 
 @media print {
@@ -945,3 +958,15 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
 .dark .bg-yellow-100:not([class*='dark:bg-']), .dark [class*=' bg-yellow-100/']:not([class*='dark:bg-']), .dark [class^='bg-yellow-100/']:not([class*='dark:bg-']) { background-color: color-mix(in srgb, var(--color-yellow-500) 22%, var(--card)); }
 .dark .hover\:bg-yellow-100:hover:not([class*='dark:hover:bg-']) { background-color: color-mix(in srgb, var(--color-yellow-500) 27%, var(--card)); }
 .dark .border-yellow-100:not([class*='dark:border-']), .dark .border-yellow-200:not([class*='dark:border-']), .dark .border-yellow-300:not([class*='dark:border-']) { border-color: color-mix(in srgb, var(--color-yellow-500) 38%, var(--card)); }
+
+/* Bộ lọc cột mở ra nằm trong ô tiêu đề dính: nâng ô đó lên trên các tiêu đề/cột dính bên cạnh để không bị che. */
+th:has([role='dialog']) { z-index: 60 !important; }
+
+/* Ô tích và nút chọn theo màu thương hiệu, cùng cỡ ở mọi trang */
+input[type='checkbox'], input[type='radio'] { accent-color: var(--primary); }
+
+/* Hàng cuộn ngang (tab, nhãn lọc): Firefox cũng dùng thanh cuộn mảnh */
+@supports not selector(::-webkit-scrollbar) {
+  .thin-scroll { scrollbar-width: thin; }
+}
+.dark .thin-scroll::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.16); }

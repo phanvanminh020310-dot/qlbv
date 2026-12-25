@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Sidebar } from './sidebar';
 import { Topbar } from './topbar';
 import { RouteProgress } from './route-progress';
+import { LoadErrorBar } from './load-error-bar';
 
 /** Bố cục chính: menu dọc cố định trên máy tính, dạng ngăn kéo trên điện thoại. */
 const RAIL_KEY = 'qlbs.sidebar.rail';
@@ -136,7 +137,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           onOpenMenu={(trigger) => { menuTrigger.current = trigger; setMobileOpen(true); }}
         />
         <main id="app-main" tabIndex={-1} className="app-shell-main min-w-0 flex-1 p-3 lg:px-6 lg:pb-10 lg:pt-5">{children}</main>
-        <footer className="app-shell-footer shrink-0 border-t border-[var(--border-light)] px-6 py-4 text-center text-xs text-[var(--text-muted)]">
+        <LoadErrorBar />
+        <footer className="app-shell-footer shrink-0 border-t border-[var(--border-light)] px-6 py-2 text-center text-xs lg:py-4 text-[var(--text-muted)]">
           Bệnh viện quân y 4
         </footer>
       </div>

@@ -9,6 +9,7 @@ import {
   prepareFilterValuesListQuery,
   type FilterValuesQuery,
 } from '../../common/excel-column-filter';
+import { escapeLike } from '../../common/user-options';
 import { DbService } from '../../db/db.service';
 import { auditLogs, icd10Codes } from '../../db/schema';
 import { normalizeText, parseIcd10 } from './icd10.util';
@@ -29,7 +30,7 @@ export class Icd10Service {
     const term = String(q.q ?? '').trim();
     if (term) {
       const n = normalizeText(term).replace(/[%_\\]/g, '\\$&');
-      where.push(or(ilike(icd10Codes.codeNormalized, `${term.toUpperCase()}%`),
+      where.push(or(ilike(icd10Codes.codeNormalized, `${escapeLike(term.toUpperCase())}%`),
         ilike(icd10Codes.nameNormalized, `%${n}%`)) as SQL);
     }
     if (q.chapter) where.push(eq(icd10Codes.chapterCode, String(q.chapter)));
@@ -96,9 +97,9 @@ export class Icd10Service {
     return this.db.db.select({ id: icd10Codes.id, code: icd10Codes.code, codeNormalized: icd10Codes.codeNormalized, name: icd10Codes.name })
       .from(icd10Codes)
       .where(and(eq(icd10Codes.active, true),
-        or(ilike(icd10Codes.codeNormalized, `${term.toUpperCase()}%`), ilike(icd10Codes.nameNormalized, `%${n}%`)) as SQL))
+        or(ilike(icd10Codes.codeNormalized, `${escapeLike(term.toUpperCase())}%`), ilike(icd10Codes.nameNormalized, `%${n}%`)) as SQL))
       .orderBy(sql`case when ${icd10Codes.codeNormalized} = ${term.toUpperCase()} then 0
-        when ${icd10Codes.codeNormalized} ilike ${term.toUpperCase() + '%'} then 1 else 2 end`,
+        when ${icd10Codes.codeNormalized} ilike ${escapeLike(term.toUpperCase()) + '%'} then 1 else 2 end`,
         asc(icd10Codes.codeNormalized))
       .limit(Math.min(50, Math.max(1, limit)));
   }
@@ -195,31 +196,45 @@ export class Icd10Service {
   async importPreview(rowsIn: any[]) {
     const seen = new Set<string>(); const items: any[] = [];
     let create = 0, update = 0, dupInFile = 0, invalid = 0;
-    for (const [i, r] of (rowsIn ?? []).slice(0, 30000).entries()) {
-      const parsed = parseIcd10(String(r.code ?? ''), String(r.name ?? ''));
+    const parsedRows = (rowsIn ?? []).slice(0, 30000).map((r) => ({ r, parsed: parseIcd10(String(r.code ?? ''), String(r.name ?? '')) }));
+    // Tra tên hiện có theo lô: tệp 30.000 mã trước đây là 30.000 truy vấn nối tiếp.
+    const codes = [...new Set(parsedRows.flatMap(({ parsed }) => (parsed ? [parsed.codeNormalized] : [])))];
+    const currentNames = new Map<string, string>();
+    for (let i = 0; i < codes.length; i += 5000) {
+      const found = await this.db.db.select({ code: icd10Codes.codeNormalized, name: icd10Codes.name }).from(icd10Codes)
+        .where(inArray(icd10Codes.codeNormalized, codes.slice(i, i + 5000)));
+      for (const f of found) currentNames.set(f.code, f.name);
+    }
+    for (const [i, { r, parsed }] of parsedRows.entries()) {
       if (!parsed) { invalid++; items.push({ row: i + 1, code: r.code, name: r.name, status: 'invalid' }); continue; }
       if (seen.has(parsed.codeNormalized)) { dupInFile++; items.push({ row: i + 1, ...parsed, status: 'dup-file' }); continue; }
       seen.add(parsed.codeNormalized);
-      const [cur] = await this.db.db.select({ id: icd10Codes.id, name: icd10Codes.name }).from(icd10Codes)
-        .where(eq(icd10Codes.codeNormalized, parsed.codeNormalized)).limit(1);
-      if (cur) { update++; items.push({ row: i + 1, ...parsed, status: cur.name === parsed.name ? 'unchanged' : 'update' }); }
+      const curName = currentNames.get(parsed.codeNormalized);
+      if (curName !== undefined) { update++; items.push({ row: i + 1, ...parsed, status: curName === parsed.name ? 'unchanged' : 'update' }); }
       else { create++; items.push({ row: i + 1, ...parsed, status: 'create' }); }
     }
     return { total: items.length, create, update, dupInFile, invalid, items: items.slice(0, 200) };
   }
   async importApply(rowsIn: any[]) {
     const seen = new Set<string>(); let created = 0, updated = 0, skipped = 0;
+    const parsedRows: NonNullable<ReturnType<typeof parseIcd10>>[] = [];
+    for (const r of (rowsIn ?? []).slice(0, 30000)) {
+      const parsed = parseIcd10(String(r.code ?? ''), String(r.name ?? ''));
+      if (!parsed || seen.has(parsed.codeNormalized)) { skipped++; continue; }
+      seen.add(parsed.codeNormalized);
+      parsedRows.push(parsed);
+    }
     await this.db.db.transaction(async (tx) => {
-      for (const r of (rowsIn ?? []).slice(0, 30000)) {
-        const parsed = parseIcd10(String(r.code ?? ''), String(r.name ?? ''));
-        if (!parsed || seen.has(parsed.codeNormalized)) { skipped++; continue; }
-        seen.add(parsed.codeNormalized);
+      // Mã trong lô đã lọc trùng nên ghi gộp an toàn; vẫn một giao dịch như trước.
+      for (let i = 0; i < parsedRows.length; i += 500) {
         const res = await tx.insert(icd10Codes)
-          .values({ ...parsed, active: true, source: 'Nhập file', version: '' })
+          .values(parsedRows.slice(i, i + 500).map((parsed) => ({ ...parsed, active: true, source: 'Nhập file', version: '' })))
           .onConflictDoUpdate({ target: icd10Codes.codeNormalized,
-            set: { code: parsed.code, name: parsed.name, nameNormalized: parsed.nameNormalized, updatedAt: new Date() } })
-          .returning({ id: icd10Codes.id, createdAt: icd10Codes.createdAt, updatedAt: icd10Codes.updatedAt });
-        if (res[0] && Math.abs(res[0].createdAt.getTime() - res[0].updatedAt.getTime()) < 1000) created++; else updated++;
+            set: { code: sql`excluded.code`, name: sql`excluded.name`, nameNormalized: sql`excluded.name_normalized`, updatedAt: new Date() } })
+          .returning({ createdAt: icd10Codes.createdAt, updatedAt: icd10Codes.updatedAt });
+        for (const row of res) {
+          if (Math.abs(row.createdAt.getTime() - row.updatedAt.getTime()) < 1000) created++; else updated++;
+        }
       }
     });
     return { created, updated, skipped };

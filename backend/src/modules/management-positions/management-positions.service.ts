@@ -28,7 +28,7 @@ export class ManagementPositionsService {
   constructor(private readonly db: DbService) {}
 
   private userCountExpr() {
-    return sql<number>`(select count(*)::int from ${userManagementPositions} ump join ${users} u on u.id = ump.user_id where ump.management_position_id = ${managementPositions.id} and u.deleted_at is null)`;
+    return sql<number>`(select count(*)::int from ${userManagementPositions} ump join ${users} u on u.id = ump.user_id where ump.management_position_id = "management_positions"."id" and u.deleted_at is null)`;
   }
 
   /** Danh sách trắng cột lọc Excel (dùng chung list + filter-values). */
@@ -146,7 +146,7 @@ export class ManagementPositionsService {
     await this.db.db
       .update(users)
       .set({
-        managementPosition: sql<string>`coalesce((select string_agg(mp.name, '; ' order by mp.sort_order, mp.name) from user_management_positions ump join management_positions mp on mp.id = ump.management_position_id where ump.user_id = ${users.id}), '')`,
+        managementPosition: sql<string>`coalesce((select string_agg(mp.name, '; ' order by mp.sort_order, mp.name) from user_management_positions ump join management_positions mp on mp.id = ump.management_position_id where ump.user_id = "users"."id"), '')`,
         updatedAt: new Date(),
       })
       .where(inArray(users.id, linkedUsers));

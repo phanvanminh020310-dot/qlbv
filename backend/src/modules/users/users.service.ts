@@ -629,7 +629,7 @@ export class UsersService {
     if (dto.roleCodes && !actor.isSuperAdmin && !actor.permissions.includes('user.assign-role')) throw new ForbiddenException('Thiếu quyền gán vai trò');
     if (dto.roleCodes) await this.setRoles(id, { roleCodes: dto.roleCodes, replace: true }, actor);
     else await this.assignDutyStaffRoleIfDoctor(id, dto.title ?? current.title);
-    if (dto.departmentScopeIds) await this.setDepartmentScopes(id, { departmentIds: dto.departmentScopeIds });
+    if (dto.departmentScopeIds) await this.setDepartmentScopes(id, { departmentIds: dto.departmentScopeIds }, actor);
 
     await this.auth.invalidateUserCache(id);
     if (dto.password) await this.auth.revokeAllSessions(id);
@@ -792,6 +792,15 @@ export class UsersService {
       throw new ForbiddenException('Chỉ Quản trị tối cao mới được gán vai trò Quản trị tối cao');
     }
 
+    // Không tự gán thêm vai trò cho chính mình: phải do người quản trị khác thực hiện.
+    if (actor && actor.id === id && !actor.isSuperAdmin) {
+      const current = await this.db.db.select({ roleId: userRoles.roleId }).from(userRoles).where(eq(userRoles.userId, id));
+      const owned = new Set(current.map((r) => r.roleId));
+      if (ids.some((roleId) => !owned.has(roleId))) {
+        throw new ForbiddenException('Không thể tự gán thêm vai trò cho chính mình — hãy nhờ người quản trị khác');
+      }
+    }
+
     // Bảo vệ: không cho gỡ vai trò quản trị tối cao khỏi người dùng cuối cùng
     const [superRole] = await this.db.db
       .select({ id: roles.id })
@@ -864,8 +873,17 @@ export class UsersService {
     };
   }
 
-  async setDepartmentScopes(id: number, dto: SetDepartmentScopesDto) {
+  async setDepartmentScopes(id: number, dto: SetDepartmentScopesDto, actor?: AccessContext) {
     await this.findOne(id);
+    await this.assertCanTouchTarget(id, actor);
+    // Tự thêm khoa cho mình là tự mở rộng dữ liệu được xem; người đã có phạm vi toàn viện thì không thêm gì.
+    if (actor && actor.id === id && !actor.isSuperAdmin && actor.dataScope !== 'ALL') {
+      const current = await this.db.db.select({ d: userDepartmentScopes.departmentId }).from(userDepartmentScopes).where(eq(userDepartmentScopes.userId, id));
+      const owned = new Set(current.map((r) => r.d));
+      if (dto.departmentIds.some((d) => !owned.has(d))) {
+        throw new ForbiddenException('Không thể tự mở rộng phạm vi khoa của chính mình — hãy nhờ người quản trị khác');
+      }
+    }
     await this.db.transaction(async (tx) => {
       await tx.delete(userDepartmentScopes).where(eq(userDepartmentScopes.userId, id));
       if (dto.departmentIds.length > 0) {

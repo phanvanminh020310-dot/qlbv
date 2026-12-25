@@ -37,6 +37,8 @@ import { pushFilters, type FilterTarget } from '../../common/filters/apply-filte
 import { evaluateFormula, formulaRefs } from '../../common/utils/formula.util';
 import { resolvePeriod, eachDay, today } from '../../common/utils/date.util';
 import { scopedDepartmentIds, type AccessContext } from '../../common/types/access-context';
+import { escapeLike } from '../../common/user-options';
+import { demTong } from '../audit/dem-tong';
 import { CacheService } from '../../infra/cache/cache.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { AuditService } from '../audit/audit.service';
@@ -141,6 +143,22 @@ const ENTRY_AUDIT_FILTERS: Record<string, FilterTarget> = {
   userId: { expr: reportEntryAudits.userId, type: 'number' },
 };
 
+/** Số dòng mỗi lô ghi (PostgreSQL giới hạn 65.535 tham số một câu lệnh). */
+const WRITE_BATCH = 500;
+
+/** Số liệu một ô chỉ tiêu × cột đã gom theo kỳ. */
+interface CellSummary {
+  rowId: number;
+  colKey: string;
+  days: number;
+  nonZero: number;
+  sum: number;
+  min: number;
+  max: number;
+  first: number;
+  last: number;
+}
+
 @Injectable()
 export class ReportsService {
   constructor(
@@ -155,7 +173,7 @@ export class ReportsService {
   async listTemplates(query: EntryGridQueryDto, user?: AccessContext): Promise<Paginated<Record<string, unknown>>> {
     const where: SQL[] = [];
     if (query.q?.trim()) {
-      const like = `%${query.q.trim()}%`;
+      const like = `%${escapeLike(query.q.trim())}%`;
       where.push(sql`(${reportTemplates.name} ILIKE ${like} OR ${reportTemplates.code} ILIKE ${like})`);
     }
     if (query.templateId) where.push(eq(reportTemplates.id, query.templateId));
@@ -863,6 +881,9 @@ export class ReportsService {
     let updated = 0;
     let skipped = 0;
     const audits: (typeof reportEntryAudits.$inferInsert)[] = [];
+    const inserts: (typeof reportEntries.$inferInsert)[] = [];
+    // Cùng một ô gửi hai lần thì lần sau thắng, đúng như khi ghi lần lượt từng ô.
+    const updates = new Map<number, { value: number; note: string }>();
 
     await this.db.transaction(async (tx) => {
       for (const v of dto.values) {
@@ -875,10 +896,7 @@ export class ReportsService {
           if (before.value === v.value && !v.note) {
             continue;
           }
-          await tx
-            .update(reportEntries)
-            .set({ value: v.value, note: v.note ?? '', updatedBy: user.id, updatedAt: new Date() })
-            .where(eq(reportEntries.id, before.id));
+          updates.set(before.id, { value: v.value, note: v.note ?? '' });
           updated += 1;
           audits.push({
             templateId: dto.templateId,
@@ -893,7 +911,7 @@ export class ReportsService {
             fullName: user.fullName,
           });
         } else {
-          await tx.insert(reportEntries).values({
+          inserts.push({
             templateId: dto.templateId,
             rowId: v.rowId,
             colKey: v.colKey,
@@ -917,7 +935,24 @@ export class ReportsService {
           });
         }
       }
-      if (audits.length) await tx.insert(reportEntryAudits).values(audits);
+      // Một lưới có thể vài trăm ô: ghi theo lô trong cùng giao dịch thay vì mỗi ô một lượt đi–về CSDL.
+      for (let i = 0; i < inserts.length; i += WRITE_BATCH) {
+        await tx.insert(reportEntries).values(inserts.slice(i, i + WRITE_BATCH));
+      }
+      const changed = [...updates.entries()].sort((a, b) => a[0] - b[0]);
+      for (let i = 0; i < changed.length; i += WRITE_BATCH) {
+        const tuples = changed
+          .slice(i, i + WRITE_BATCH)
+          .map(([id, c]) => sql`(${id}::int, ${c.value}::float8, ${c.note}::text)`);
+        await tx.execute(sql`
+          update report_entries as e
+          set value = v.value, note = v.note, updated_by = ${user.id}, updated_at = ${new Date().toISOString()}::timestamptz
+          from (values ${sql.join(tuples, sql`, `)}) as v(id, value, note)
+          where e.id = v.id`);
+      }
+      for (let i = 0; i < audits.length; i += WRITE_BATCH) {
+        await tx.insert(reportEntryAudits).values(audits.slice(i, i + WRITE_BATCH));
+      }
     });
 
     await this.cache.delByPrefix(`report:${dto.templateId}`);
@@ -976,11 +1011,6 @@ export class ReportsService {
     pushFilters(where, parseFilters(query.filters), ENTRY_AUDIT_FILTERS);
     const condition = where.length ? and(...where) : undefined;
 
-    const [countRow] = await this.db.db
-      .select({ total: sql<number>`count(*)::int` })
-      .from(reportEntryAudits)
-      .where(condition);
-
     const rows = await this.db.db
       .select({
         id: reportEntryAudits.id,
@@ -1003,7 +1033,15 @@ export class ReportsService {
       .limit(query.limit)
       .offset(query.offset);
 
-    return buildPage(rows, countRow?.total ?? 0, query.page, query.limit);
+    const total = await demTong(rows.length, query, async () => {
+      const [countRow] = await this.db.db
+        .select({ total: sql<number>`count(*)::int` })
+        .from(reportEntryAudits)
+        .where(condition);
+      return countRow?.total ?? 0;
+    });
+
+    return buildPage(rows, total, query.page, query.limit);
   }
 
   /* ======================================================= BỘ MÁY BÁO CÁO */
@@ -1014,70 +1052,80 @@ export class ReportsService {
     const full = await this.getTemplateFull(templateId, false, user);
     const period = resolvePeriod(query.period ?? full.template.defaultPeriod, query.date, query.dateFrom, query.dateTo);
 
-    const entries = await this.db.db
-      .select({
-        rowId: reportEntries.rowId,
-        colKey: reportEntries.colKey,
-        entryDate: reportEntries.entryDate,
-        value: reportEntries.value,
-      })
-      .from(reportEntries)
-      .where(
-        and(
-          eq(reportEntries.templateId, templateId),
-          sql`${reportEntries.entryDate} between ${period.from} and ${period.to}`,
-        ),
-      );
+    // Gom ngay trong CSDL: báo cáo năm chỉ trả về một dòng cho mỗi ô chỉ tiêu × cột thay vì
+    // hàng trăm nghìn số liệu từng ngày. sum() cộng theo thứ tự ngày để ra đúng số thập phân như cũ.
+    const inPeriod = and(
+      eq(reportEntries.templateId, templateId),
+      sql`${reportEntries.entryDate} between ${period.from} and ${period.to}`,
+    );
+    const [summaries, [dayRow]] = await Promise.all([
+      this.db.db
+        .select({
+          rowId: reportEntries.rowId,
+          colKey: reportEntries.colKey,
+          days: sql<number>`count(*)::int`,
+          nonZero: sql<number>`(count(*) filter (where ${reportEntries.value} <> 0))::int`,
+          sum: sql<number>`sum(${reportEntries.value} order by ${reportEntries.entryDate})::float8`,
+          min: sql<number>`min(${reportEntries.value})::float8`,
+          max: sql<number>`max(${reportEntries.value})::float8`,
+          first: sql<number>`((array_agg(${reportEntries.value} order by ${reportEntries.entryDate}))[1])::float8`,
+          last: sql<number>`((array_agg(${reportEntries.value} order by ${reportEntries.entryDate} desc))[1])::float8`,
+        })
+        .from(reportEntries)
+        .where(inPeriod)
+        .groupBy(reportEntries.rowId, reportEntries.colKey),
+      this.db.db
+        .select({ days: sql<number>`count(distinct ${reportEntries.entryDate})::int` })
+        .from(reportEntries)
+        .where(inPeriod),
+    ]);
+    const entryCount = summaries.reduce((n, s) => n + s.days, 0);
 
-    // Gom số liệu theo dòng → cột (kèm ngày để xử lý FIRST/LAST)
-    const byRow = new Map<number, Map<string, { value: number; date: string }[]>>();
-    for (const e of entries) {
-      const cols = byRow.get(e.rowId) ?? new Map();
-      const list = cols.get(e.colKey) ?? [];
-      list.push({ value: e.value, date: e.entryDate });
-      cols.set(e.colKey, list);
-      byRow.set(e.rowId, cols);
+    const byRow = new Map<number, Map<string, CellSummary>>();
+    for (const s of summaries) {
+      const cols = byRow.get(s.rowId) ?? new Map<string, CellSummary>();
+      cols.set(s.colKey, s);
+      byRow.set(s.rowId, cols);
     }
 
     const rowResults = new Map<number, ReportRowResult>();
 
-    const aggregate = (samples: { value: number; date: string }[], agg: AggMode): number => {
-      if (samples.length === 0) return 0;
-      const sorted = [...samples].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    const aggregate = (cell: CellSummary | undefined, agg: AggMode): number => {
+      if (!cell) return 0;
       switch (agg) {
         case 'FIRST':
-          return sorted[0]?.value ?? 0;
+          return cell.first;
         case 'LAST':
-          return sorted[sorted.length - 1]?.value ?? 0;
+          return cell.last;
         case 'AVG':
-          return sorted.reduce((s, x) => s + x.value, 0) / sorted.length;
+          return cell.sum / cell.days;
         case 'MIN':
-          return Math.min(...sorted.map((x) => x.value));
+          return cell.min;
         case 'MAX':
-          return Math.max(...sorted.map((x) => x.value));
+          return cell.max;
         case 'SUM':
         default:
-          return sorted.reduce((s, x) => s + x.value, 0);
+          return cell.sum;
       }
     };
 
     const computeRow = (row: typeof reportRows.$inferSelect): ReportRowResult => {
       const cached = rowResults.get(row.id);
       if (cached) return cached;
-      const colSamples = byRow.get(row.id) ?? new Map<string, { value: number; date: string }[]>();
+      const colSamples = byRow.get(row.id);
       const values: Record<string, number> = {};
       const cells: ReportCell[] = [];
 
       for (const col of full.columns) {
         if (col.kind === 'INPUT') {
-          const samples = colSamples.get(col.colKey) ?? [];
-          const value = aggregate(samples, row.agg as AggMode);
+          const cell = colSamples?.get(col.colKey);
+          const value = aggregate(cell, row.agg as AggMode);
           values[col.colKey] = value;
           cells.push({
             colKey: col.colKey,
             value,
             formatted: formatCell(value, col.format),
-            samples: samples.filter((s) => s.value !== 0).length,
+            samples: cell?.nonZero ?? 0,
           });
         } else {
           const expression = row.formula?.trim() || col.formula;
@@ -1146,7 +1194,7 @@ export class ReportsService {
     }
 
     const daysInPeriod = period.days || 1;
-    const daysWithData = new Set(entries.map((e) => e.entryDate)).size;
+    const daysWithData = dayRow?.days ?? 0;
     const [deptName] = await this.db.db
       .select({ name: departments.name })
       .from(departments)
@@ -1185,7 +1233,7 @@ export class ReportsService {
         daysWithData,
         ratio: period.mode === 'all' ? 1 : Math.min(1, daysWithData / daysInPeriod),
       },
-      entryCount: entries.length,
+      entryCount,
     };
   }
 

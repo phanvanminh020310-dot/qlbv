@@ -166,6 +166,7 @@ export class UsersController {
 
   @Post(':id/unlock')
   @RequirePermissions('user.update')
+  @Audit({ module: 'ADMIN', action: 'UPDATE', entity: 'user', description: 'Mở khoá tài khoản' })
   @ApiOperation({ summary: 'Mở khoá tài khoản bị tạm khoá' })
   unlock(@Param('id', ParseIntPipe) id: number) {
     return this.service.unlock(id);
@@ -185,9 +186,10 @@ export class UsersController {
 
   @Put(':id/department-scopes')
   @RequirePermissions('user.assign-role')
+  @Audit({ module: 'ADMIN', action: 'UPDATE', entity: 'user', description: 'Gán phạm vi khoa' })
   @ApiOperation({ summary: 'Gán phạm vi khoa được phép truy cập' })
-  setScopes(@Param('id', ParseIntPipe) id: number, @Body() dto: SetDepartmentScopesDto) {
-    return this.service.setDepartmentScopes(id, dto);
+  setScopes(@Param('id', ParseIntPipe) id: number, @Body() dto: SetDepartmentScopesDto, @CurrentUser() actor: AccessContext) {
+    return this.service.setDepartmentScopes(id, dto, actor);
   }
 
   @Get('import/template')

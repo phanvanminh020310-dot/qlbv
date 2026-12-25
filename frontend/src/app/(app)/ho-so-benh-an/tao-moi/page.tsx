@@ -13,9 +13,11 @@ import {
   type UserOption,
   type WorkflowOption,
 } from '@/components/hsba/request-form';
+import { StatusBadge } from '@/components/shared/status-badge';
 import { PageHeader } from '@/components/shared/page-header';
-import { Badge, Card, Skeleton } from '@/components/ui/card';
+import { Badge, Card, CardHeader, Skeleton } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { QueryError } from '@/components/ui/query-error';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/input';
 import { toList } from '@/lib/utils';
@@ -36,7 +38,7 @@ interface DuplicateRow {
 
 /** Khoá nháp cục bộ — vô tình đổi trang cũng không mất biểu mẫu đang điền */
 const DRAFT_KEY = 'hsba-draft';
-/** Nháp chỉ được lưu nếu ngườI dùng đã gõ nội dung chính */
+/** Nháp chỉ được lưu nếu người dùng đã gõ nội dung chính */
 function hasDraftContent(form: RequestFormValue): boolean {
   return !!(form.patientName || form.maKcb || form.maTheBhyt || form.reason || form.content);
 }
@@ -53,7 +55,7 @@ export default function CreateHsbaPage() {
   const [signNow, setSignNow] = useState(true);
   /** Khóa kiểm tra trùng sau debounce — chống tạo 2 phiếu cho cùng một hồ sơ */
   const [dupKey, setDupKey] = useState({ maKcb: '', maTheBhyt: '' });
-  /** Hỏi lại ngườI dùng khi server báo trùng phiếu (409) */
+  /** Hỏi lại người dùng khi server báo trùng phiếu (409) */
   const [forceAsk, setForceAsk] = useState(false);
   /** Lỗi bắt buộc hiển ngay tại trường tương ứng (không chỉ toast) */
   const [fieldErrors, setFieldErrors] = useState<{} & Partial<Record<'requesterId' | 'patientName' | 'reason' | 'content', string>>>({});
@@ -133,7 +135,7 @@ export default function CreateHsbaPage() {
     queryFn: () => apiFetch<DeptOption[]>('/departments/options'),
   });
 
-  const { data: users, isLoading: loadingUsers } = useQuery({
+  const { data: users, isLoading: loadingUsers, isError: usersFailed, error: usersError, isFetching: usersFetching, refetch: refetchUsers } = useQuery({
     queryKey: ['users-options'],
     queryFn: () => apiFetch<Paginated<UserOption>>('/users?pageSize=200&activeOnly=true'),
   });
@@ -157,7 +159,7 @@ export default function CreateHsbaPage() {
       router.push(`/ho-so-benh-an/${result.id}`);
     },
     onError: (err) => {
-      // 409 = máy chủ thấy phiếu đang mở cho cùng hồ sơ — hỏi ý ngườI dùng
+      // 409 = máy chủ thấy phiếu đang mở cho cùng hồ sơ — hỏi ý người dùng
       const e = err as Error & { statusCode?: number };
       if (e.statusCode === 409) setForceAsk(true);
       else toast.error(e.message);
@@ -167,7 +169,7 @@ export default function CreateHsbaPage() {
   const submit = (sign: boolean, force = false): void => {
     const errs: typeof fieldErrors = {};
     if (!form.requesterId) errs.requesterId = 'Vui lòng chọn tài khoản đứng tên ký đề nghị';
-    if (!(form.patientName ?? '').trim()) errs.patientName = 'Vui lòng nhập họ tên ngườI bệnh';
+    if (!(form.patientName ?? '').trim()) errs.patientName = 'Vui lòng nhập họ tên người bệnh';
     if (!(form.reason ?? '').trim()) errs.reason = 'Vui lòng nhập lý do sai sót';
     if (!(form.content ?? '').trim()) errs.content = 'Vui lòng nhập nội dung cần sửa';
     setFieldErrors(errs);
@@ -195,20 +197,20 @@ export default function CreateHsbaPage() {
         title="Tạo phiếu đề nghị sửa HSBA"
         description="Ghi rõ lý do sai sót và nội dung cần sửa để Ban KHTH và Tài chính xác nhận"
         actions={
-          <>
+          <div className="hidden gap-1.5 sm:flex">
             <Button variant="outline" loading={create.isPending} onClick={() => submit(false)}>
               <Save /> Lưu nháp
             </Button>
             <Button loading={create.isPending} onClick={() => submit(true)}>
               <Send /> Tạo và gửi ký
             </Button>
-          </>
+          </div>
         }
       />
 
       {draftRestored ? (
         <div
-          className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--warning,#b45309)]/40 bg-[var(--warning,#b45309)]/10 px-4 py-2.5 text-sm"
+          className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 px-4 py-2.5 text-sm"
           role="status"
         >
           <Badge tone="warning">Nháp</Badge>
@@ -230,8 +232,13 @@ export default function CreateHsbaPage() {
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2 p-4">
+          {usersFailed && !users ? (
+            <QueryError error={usersError} onRetry={() => void refetchUsers()} retrying={usersFetching} what="danh sách người đề nghị" className="mb-4" />
+          ) : null}
           {loadingUsers ? (
-            <Skeleton className="h-64" />
+            <div className="space-y-3" role="status" aria-label="Đang tải biểu mẫu">
+              {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-9" />)}
+            </div>
           ) : (
             <HsbaRequestForm
               value={form}
@@ -246,8 +253,8 @@ export default function CreateHsbaPage() {
             />
           )}
           {(duplicates?.length ?? 0) > 0 ? (
-            <div className="mt-4 rounded-xl border border-[var(--warning,#b45309)]/50 bg-[var(--warning,#b45309)]/10 p-3" role="alert">
-              <div className="text-sm font-semibold text-[var(--warning,#b45309)]">
+            <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3" role="alert">
+              <div className="text-sm font-semibold text-amber-900">
                 Phát hiện {duplicates!.length} phiếu đang mở trùng mã KCB / mã thẻ BHYT
               </div>
               <ul className="mt-2 space-y-1.5">
@@ -258,11 +265,11 @@ export default function CreateHsbaPage() {
                     </Link>
                     <span>{d.patientName}</span>
                     <span className="text-[var(--muted-foreground)]">· {d.departmentName || '—'}</span>
-                    <Badge tone="muted">{d.status}</Badge>
+                    <StatusBadge status={d.status} />
                   </li>
                 ))}
               </ul>
-              <p className="mt-2 text-[11px] text-[var(--muted-foreground)]">
+              <p className="mt-2 text-xs text-[var(--muted-foreground)]">
                 Kiểm tra các phiếu trên trước khi tạo — nếu đúng thực sự cần phiếu mới, hệ thống sẽ hỏi xác nhận một lần nữa khi lưu.
               </p>
             </div>
@@ -272,11 +279,15 @@ export default function CreateHsbaPage() {
             <Switch checked={signNow} onCheckedChange={setSignNow} />
             Ký xác nhận ngay sau khi tạo (nếu bạn chính là người đề nghị)
           </label>
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:hidden">
+            <Button variant="outline" size="lg" loading={create.isPending} onClick={() => submit(false)}><Save /> Lưu nháp</Button>
+            <Button size="lg" loading={create.isPending} onClick={() => submit(true)}><Send /> Tạo và gửi ký</Button>
+          </div>
         </Card>
 
         <div className="space-y-4">
           <Card>
-            <div className="border-b px-4 py-3 text-sm font-semibold">Quy trình ký áp dụng</div>
+            <CardHeader title="Quy trình ký áp dụng" />
             <div className="p-4">
               {!activeWorkflow ? (
                 <p className="text-sm text-[var(--muted-foreground)]">Chưa có quy trình ký nào được cấu hình.</p>
@@ -291,7 +302,7 @@ export default function CreateHsbaPage() {
                         </span>
                         <div className="min-w-0">
                           <div className="text-sm font-medium">{step.name}</div>
-                          <div className="text-[11px] text-[var(--muted-foreground)]">
+                          <div className="text-xs text-[var(--muted-foreground)]">
                             {step.title} ·{' '}
                             {step.kind === 'requester'
                               ? 'người đề nghị'
@@ -311,13 +322,11 @@ export default function CreateHsbaPage() {
           </Card>
 
           <Card>
-            <div className="flex items-center gap-2 border-b px-4 py-3 text-sm font-semibold">
-              <ClipboardList className="size-4" /> Lưu ý khi lập phiếu
-            </div>
-            <ul className="space-y-2 p-4 text-[12px] text-[var(--muted-foreground)]">
-              <li>• Nội dung đề nghị sửa cần ghi rõ “từ … thành …” để KHTH đối chiếu nhanh.</li>
-              <li>• Số tiền liên quan giúp Tài chính xác định giao dịch BHYT cần hủy.</li>
-              <li>• Sau khi ký bước 1, nếu bị trả lại bạn có thể sửa nội dung và gửi lại.</li>
+            <CardHeader title={<span className="inline-flex items-center gap-2"><ClipboardList className="size-4 text-[var(--text-muted)]" /> Lưu ý khi lập phiếu</span>} />
+            <ul className="list-disc space-y-2 p-4 pl-8 text-[12.5px] text-[var(--muted-foreground)]">
+              <li>Nội dung đề nghị sửa cần ghi rõ “từ … thành …” để KHTH đối chiếu nhanh.</li>
+              <li>Số tiền liên quan giúp Tài chính xác định giao dịch BHYT cần hủy.</li>
+              <li>Sau khi ký bước 1, nếu bị trả lại bạn có thể sửa nội dung và gửi lại.</li>
             </ul>
           </Card>
         </div>

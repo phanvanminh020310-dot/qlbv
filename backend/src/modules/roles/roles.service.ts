@@ -92,10 +92,10 @@ export class RolesService {
         active: roles.active,
         createdAt: roles.createdAt,
         permissionCount: sql<number>`(
-          select count(*)::int from role_permissions rp where rp.role_id = ${roles.id}
+          select count(*)::int from role_permissions rp where rp.role_id = "roles"."id"
         )`,
         userCount: sql<number>`(
-          select count(*)::int from user_roles ur where ur.role_id = ${roles.id}
+          select count(*)::int from user_roles ur where ur.role_id = "roles"."id"
         )`,
       })
       .from(roles)
@@ -310,6 +310,7 @@ export class RolesService {
     if (granted) {
       if (role.code === SUPER_ADMIN_ROLE && !actor?.isSuperAdmin) throw new ForbiddenException('Chỉ Quản trị tối cao mới được gán vai trò Quản trị tối cao');
       assertCanGrant(actor, role.permissions.map((p) => p.code), role.dataScope);
+      if (actor && !actor.isSuperAdmin && userIds.includes(actor.id)) throw new ForbiddenException('Không thể tự gán thêm vai trò cho chính mình — hãy nhờ người quản trị khác');
     }
     if (userIds.length === 0) return { message: 'Không có người dùng nào được chọn' };
     const existing = await this.db.db
@@ -637,7 +638,7 @@ export class RolesService {
   /** Ma trận vai trò × quyền phục vụ giao diện phân quyền */
   async matrix() {
     const allRoles = await this.db.db
-      .select({ id: roles.id, code: roles.code, name: roles.name, description: roles.description, color: roles.color, dataScope: roles.dataScope, isSystem: roles.isSystem, priority: roles.priority, userCount: sql<number>`(select count(*)::int from user_roles ur join users u on u.id = ur.user_id where ur.role_id = ${roles.id} and u.deleted_at is null)` })
+      .select({ id: roles.id, code: roles.code, name: roles.name, description: roles.description, color: roles.color, dataScope: roles.dataScope, isSystem: roles.isSystem, priority: roles.priority, userCount: sql<number>`(select count(*)::int from user_roles ur join users u on u.id = ur.user_id where ur.role_id = "roles"."id" and u.deleted_at is null)` })
       .from(roles)
       .where(eq(roles.active, true))
       .orderBy(asc(roles.priority));

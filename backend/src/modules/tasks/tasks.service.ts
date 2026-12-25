@@ -46,10 +46,13 @@ import {
   type TaskStatus,
 } from '../../db/schema';
 import { TASK_PRIORITIES, TASK_STATUSES } from '../../db/schema/tasks';
+import { escapeLike } from '../../common/user-options';
+import { demTong } from '../audit/dem-tong';
 import { NotificationCenterService } from '../notifications/notification-center.service';
 import type { NotifyEventKind } from '../notify-channels/notify-channels.module';
 import { RealtimeService } from '../realtime/realtime.service';
 import { TASK_PERMS, deptScope, hasPerm, inScope, viewScope } from './task-access';
+import { vnDayStart } from './task-day';
 import { prepareTaskFiles, removeStoredFile, resolveTaskFile, writeTaskFile, type PreparedTaskFile } from './task-files';
 import {
   FINAL_STATUSES,
@@ -291,7 +294,7 @@ export class TasksService {
     else if (q.includeSubtasks === '0') where.push(isNull(tasks.parentId));
     if (q.label?.trim()) where.push(sql`${q.label.trim()} = any(${tasks.labels})`);
     if (q.q?.trim()) {
-      const like = `%${q.q.trim()}%`;
+      const like = `%${escapeLike(q.q.trim())}%`;
       where.push(or(ilike(tasks.title, like), ilike(tasks.code, like), ilike(tasks.description, like)) as SQL);
     }
     const open = sql`${tasks.status} not in ('DONE', 'CANCELLED', 'DRAFT')`;
@@ -300,7 +303,8 @@ export class TasksService {
         where.push(and(open, sql`${tasks.dueAt} < now()`) as SQL);
         break;
       case 'today':
-        where.push(sql`(${tasks.dueAt} at time zone ${TZ})::date = (now() at time zone ${TZ})::date`);
+        where.push(sql`${tasks.dueAt} >= date_trunc('day', now() at time zone ${TZ}) at time zone ${TZ}
+          and ${tasks.dueAt} < (date_trunc('day', now() at time zone ${TZ}) + interval '1 day') at time zone ${TZ}`);
         break;
       case 'week':
         where.push(and(open, sql`${tasks.dueAt} >= now() and ${tasks.dueAt} < now() + interval '7 days'`) as SQL);
@@ -311,10 +315,10 @@ export class TasksService {
       default:
         break;
     }
-    if (q.from && /^\d{4}-\d{2}-\d{2}$/.test(q.from)) where.push(sql`(coalesce(${tasks.assignedAt}, ${tasks.createdAt}) at time zone ${TZ})::date >= ${q.from}::date`);
-    if (q.to && /^\d{4}-\d{2}-\d{2}$/.test(q.to)) where.push(sql`(coalesce(${tasks.assignedAt}, ${tasks.createdAt}) at time zone ${TZ})::date <= ${q.to}::date`);
-    if (q.dueFrom && /^\d{4}-\d{2}-\d{2}$/.test(q.dueFrom)) where.push(sql`(${tasks.dueAt} at time zone ${TZ})::date >= ${q.dueFrom}::date`);
-    if (q.dueTo && /^\d{4}-\d{2}-\d{2}$/.test(q.dueTo)) where.push(sql`(${tasks.dueAt} at time zone ${TZ})::date <= ${q.dueTo}::date`);
+    if (q.from && /^\d{4}-\d{2}-\d{2}$/.test(q.from)) where.push(sql`coalesce(${tasks.assignedAt}, ${tasks.createdAt}) >= ${vnDayStart(q.from)}`);
+    if (q.to && /^\d{4}-\d{2}-\d{2}$/.test(q.to)) where.push(sql`coalesce(${tasks.assignedAt}, ${tasks.createdAt}) < ${vnDayStart(q.to, 1)}`);
+    if (q.dueFrom && /^\d{4}-\d{2}-\d{2}$/.test(q.dueFrom)) where.push(sql`${tasks.dueAt} >= ${vnDayStart(q.dueFrom)}`);
+    if (q.dueTo && /^\d{4}-\d{2}-\d{2}$/.test(q.dueTo)) where.push(sql`${tasks.dueAt} < ${vnDayStart(q.dueTo, 1)}`);
 
     where.push(...columnFilterConditions((q as any).colFilters, this.taskExprs()));
     return where;
@@ -335,6 +339,20 @@ export class TasksService {
   }
 
   async list(user: AccessContext, q: TaskListQuery) {
+    const { items, page, pageSize, condition } = await this.listPage(user, q);
+    const total = await demTong(items.length, { limit: pageSize, offset: (page - 1) * pageSize }, async () => {
+      const [countRow] = await this.db.db.select({ total: sql<number>`count(*)::int` }).from(tasks).where(condition);
+      return countRow?.total ?? 0;
+    });
+    return { items, total, page, pageSize };
+  }
+
+  /** Chỉ các dòng của trang, không đếm tổng — cho nơi không hiển thị tổng (trang tổng quan, chi tiết dự án). */
+  async listItems(user: AccessContext, q: TaskListQuery) {
+    return (await this.listPage(user, q)).items;
+  }
+
+  private async listPage(user: AccessContext, q: TaskListQuery) {
     const taskExprs = this.taskExprs();
     const condition = and(...this.listWhere(user, q));
     const page = Math.max(1, intOrNull(q.page) ?? 1);
@@ -350,26 +368,37 @@ export class TasksService {
             ? [desc(tasks.createdAt)]
             : [desc(tasks.updatedAt)];
 
-    const [countRow] = await this.db.db.select({ total: sql<number>`count(*)::int` }).from(tasks).where(condition);
-    const rows = await this.db.db
-      .select(this.listColumns())
-      .from(tasks)
-      .leftJoin(assigneeU, eq(assigneeU.id, tasks.assigneeId))
-      .leftJoin(assignerU, eq(assignerU.id, tasks.assignerId))
-      .leftJoin(reviewerU, eq(reviewerU.id, tasks.reviewerId))
-      .leftJoin(departments, eq(departments.id, tasks.departmentId))
-      .leftJoin(taskProjects, eq(taskProjects.id, tasks.projectId))
-      .where(condition)
-      .orderBy(...order)
-      .limit(pageSize)
-      .offset((page - 1) * pageSize);
+    // Hai bước: chọn trang bằng riêng id rồi mới lấy cột hiển thị. Gộp một bước thì các phép đếm
+    // checklist/việc con/bình luận/tệp chạy cho MỌI việc khớp bộ lọc trước khi cắt trang.
+    const pageIds = (
+      await this.db.db
+        .select({ id: tasks.id })
+        .from(tasks)
+        .leftJoin(assigneeU, eq(assigneeU.id, tasks.assigneeId))
+        .leftJoin(assignerU, eq(assignerU.id, tasks.assignerId))
+        .leftJoin(reviewerU, eq(reviewerU.id, tasks.reviewerId))
+        .leftJoin(departments, eq(departments.id, tasks.departmentId))
+        .leftJoin(taskProjects, eq(taskProjects.id, tasks.projectId))
+        .where(condition)
+        .orderBy(...order, desc(tasks.id)) // id chốt thứ tự: việc trùng mốc giờ không nhảy trang
+        .limit(pageSize)
+        .offset((page - 1) * pageSize)
+    ).map((r) => r.id);
+    const found = pageIds.length
+      ? await this.db.db
+          .select(this.listColumns())
+          .from(tasks)
+          .leftJoin(assigneeU, eq(assigneeU.id, tasks.assigneeId))
+          .leftJoin(assignerU, eq(assignerU.id, tasks.assignerId))
+          .leftJoin(reviewerU, eq(reviewerU.id, tasks.reviewerId))
+          .leftJoin(departments, eq(departments.id, tasks.departmentId))
+          .leftJoin(taskProjects, eq(taskProjects.id, tasks.projectId))
+          .where(inArray(tasks.id, pageIds))
+      : [];
+    const byId = new Map(found.map((r) => [r.id, r]));
+    const rows = pageIds.flatMap((id) => byId.get(id) ?? []);
     const now = Date.now();
-    return {
-      items: rows.map((r) => this.decorateRow(r, now)),
-      total: countRow?.total ?? 0,
-      page,
-      pageSize,
-    };
+    return { items: rows.map((r) => this.decorateRow(r, now)), page, pageSize, condition };
   }
 
   private listColumns() {
@@ -1091,7 +1120,7 @@ export class TasksService {
   /* ====================================================================== Trao đổi (chat) */
 
   async listComments(user: AccessContext, id: number) {
-    await this.requireView(user, id);
+    const ctx = await this.requireView(user, id);
     const rows = await this.db.db
       .select()
       .from(taskComments)
@@ -1101,7 +1130,6 @@ export class TasksService {
       .select({ id: taskAttachments.id, commentId: taskAttachments.commentId, fileName: taskAttachments.fileName, mimeType: taskAttachments.mimeType, sizeBytes: taskAttachments.sizeBytes })
       .from(taskAttachments)
       .where(and(eq(taskAttachments.taskId, id), eq(taskAttachments.kind, 'COMMENT'), isNull(taskAttachments.deletedAt)));
-    const ctx = await this.loadContext(user, id);
     const manager = isTaskManager(ctx.roles);
     return rows.map((c) => ({
       ...c,
@@ -1428,7 +1456,7 @@ export class TasksService {
     const departmentId = intOrNull(q.departmentId);
     if (departmentId) where.push(eq(users.departmentId, departmentId));
     if (q.q?.trim()) {
-      const like = `%${q.q.trim()}%`;
+      const like = `%${escapeLike(q.q.trim())}%`;
       where.push(or(ilike(users.fullName, like), ilike(users.username, like), ilike(users.title, like)) as SQL);
     }
     const rows = await this.db.db
@@ -1444,20 +1472,22 @@ export class TasksService {
     return rows;
   }
 
-  async meta(user: AccessContext) {
+  /** Khoa dùng cho danh mục (giao việc ∪ xem ∪ khoa của mình); null = toàn viện. */
+  private metaDepartments(user: AccessContext): number[] | null {
     const assignScope = deptScope(user, TASK_PERMS.assign);
     const vScope = viewScope(user);
-    const union = assignScope === null || vScope === null ? null : [...new Set([...assignScope, ...vScope, ...(user.departmentId ? [user.departmentId] : [])])];
+    return assignScope === null || vScope === null ? null : [...new Set([...assignScope, ...vScope, ...(user.departmentId ? [user.departmentId] : [])])];
+  }
+
+  async meta(user: AccessContext) {
+    const vScope = viewScope(user);
+    const union = this.metaDepartments(user);
     const deptWhere: SQL[] = [eq(departments.active, true)];
     if (union !== null) deptWhere.push(union.length ? inArray(departments.id, union) : sql`false`);
     const [depts, projects, templates, labelRows] = await Promise.all([
       this.db.db.select({ id: departments.id, name: departments.name, code: departments.code }).from(departments).where(and(...deptWhere)).orderBy(asc(departments.sortOrder), asc(departments.name)),
       this.listVisibleProjects(user),
-      this.db.db
-        .select()
-        .from(taskTemplates)
-        .where(and(eq(taskTemplates.active, true), union === null ? undefined : or(isNull(taskTemplates.departmentId), union.length ? inArray(taskTemplates.departmentId, union) : sql`false`, eq(taskTemplates.createdBy, user.id))))
-        .orderBy(asc(taskTemplates.name)),
+      this.listTemplates(user),
       this.db.db.execute(sql`select distinct unnest(labels) as label from tasks where deleted_at is null limit 200`),
     ]);
     const labelList = ((labelRows as unknown as { rows?: Array<{ label: string }> }).rows ?? (labelRows as unknown as Array<{ label: string }>)) ?? [];
@@ -1516,17 +1546,19 @@ export class TasksService {
         count(*) filter (where coalesce(reviewer_id, assigner_id) = ${uid} and status = 'SUBMITTED')::int as "toReview",
         count(*) filter (where (assigner_id = ${uid} or created_by = ${uid}) and status not in ('DONE','CANCELLED','DRAFT'))::int as "assignedOpen",
         count(*) filter (where (assigner_id = ${uid} or created_by = ${uid}) and status not in ('DONE','CANCELLED','DRAFT') and due_at < now())::int as "assignedOverdue"
-      from tasks where deleted_at is null`);
+      from tasks where deleted_at is null
+        -- Mọi con số ở trên đều đòi một trong bốn cột này là tôi: không cần đọc việc của người khác.
+        and (assignee_id = ${uid} or reviewer_id = ${uid} or assigner_id = ${uid} or created_by = ${uid})`);
     const rows = (res as unknown as { rows?: Record<string, number>[] }).rows ?? (res as unknown as Record<string, number>[]);
     const counts = rows[0] ?? {};
     const [overdue, upcoming, review, assigned, stats] = await Promise.all([
-      this.list(user, { view: 'mine', due: 'overdue', sort: 'due', pageSize: '10' }),
-      this.list(user, { view: 'mine', status: 'ASSIGNED,ACCEPTED,IN_PROGRESS,RETURNED,ON_HOLD', sort: 'due', pageSize: '10' }),
-      this.list(user, { view: 'review', status: 'SUBMITTED', sort: 'due', pageSize: '10' }),
-      this.list(user, { view: 'assigned', status: 'ASSIGNED,ACCEPTED,IN_PROGRESS,RETURNED,ON_HOLD,SUBMITTED,DECLINED', sort: 'due', pageSize: '10' }),
+      this.listItems(user, { view: 'mine', due: 'overdue', sort: 'due', pageSize: '10' }),
+      this.listItems(user, { view: 'mine', status: 'ASSIGNED,ACCEPTED,IN_PROGRESS,RETURNED,ON_HOLD', sort: 'due', pageSize: '10' }),
+      this.listItems(user, { view: 'review', status: 'SUBMITTED', sort: 'due', pageSize: '10' }),
+      this.listItems(user, { view: 'assigned', status: 'ASSIGNED,ACCEPTED,IN_PROGRESS,RETURNED,ON_HOLD,SUBMITTED,DECLINED', sort: 'due', pageSize: '10' }),
       this.myStats(uid),
     ]);
-    return { counts, overdue: overdue.items, upcoming: upcoming.items, review: review.items, assigned: assigned.items, stats };
+    return { counts, overdue, upcoming, review, assigned, stats };
   }
 
   /** Thống kê cá nhân cho trang tổng quan: phân bố trạng thái/ưu tiên, xu hướng 30 ngày, tỷ lệ đúng hạn tháng này. */
@@ -1571,8 +1603,13 @@ export class TasksService {
   /* ====================================================================== Mẫu công việc */
 
   async listTemplates(user: AccessContext) {
-    const meta = await this.meta(user);
-    return meta.templates;
+    // Đọc thẳng bảng mẫu — không dựng cả danh mục (quét nhãn của mọi công việc) chỉ để lấy mẫu.
+    const union = this.metaDepartments(user);
+    return this.db.db
+      .select()
+      .from(taskTemplates)
+      .where(and(eq(taskTemplates.active, true), union === null ? undefined : or(isNull(taskTemplates.departmentId), union.length ? inArray(taskTemplates.departmentId, union) : sql`false`, eq(taskTemplates.createdBy, user.id))))
+      .orderBy(asc(taskTemplates.name));
   }
 
   async saveTemplate(user: AccessContext, id: number | null, dto: TaskTemplateDto) {

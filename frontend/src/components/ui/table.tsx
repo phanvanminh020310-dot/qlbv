@@ -1,9 +1,13 @@
 import type { ReactNode, ThHTMLAttributes, TdHTMLAttributes } from 'react';
 import { cn } from '@/lib/utils';
 
-export function TableWrap({ children, className }: { children: ReactNode; className?: string }) {
+/**
+ * `stickyHeader`: bảng tự cuộn trong khung cao vừa màn hình để hàng tiêu đề luôn thấy khi kéo xuống.
+ * Chỉ áp dụng từ máy tính bảng trở lên; điện thoại cuộn cả trang cho dễ vuốt.
+ */
+export function TableWrap({ children, className, stickyHeader }: { children: ReactNode; className?: string; stickyHeader?: boolean }) {
   return (
-    <div className={cn('thin-scroll w-full overflow-x-auto', className)}>
+    <div className={cn('thin-scroll w-full overflow-x-auto', stickyHeader && 'md:max-h-[max(24rem,calc(100dvh-13rem))] md:overflow-y-auto print:max-h-none print:overflow-visible', className)}>
       <table className="w-full border-collapse text-[13px]">{children}</table>
     </div>
   );
@@ -13,7 +17,7 @@ export function Th({ className, children, ...props }: ThHTMLAttributes<HTMLTable
   return (
     <th
       className={cn(
-        'sticky top-0 z-10 whitespace-nowrap border-b bg-[var(--muted)] px-4 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.3px] text-[var(--text-muted)]',
+        'sticky top-0 z-10 whitespace-nowrap border-b bg-[var(--muted)] px-4 py-2 text-left text-xs font-semibold text-[var(--text-muted)]',
         className,
       )}
       {...props}

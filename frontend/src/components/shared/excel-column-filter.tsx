@@ -637,7 +637,7 @@ export function ExcelColumnFilter({
       {open ? (
         <div
           ref={panelRef} role="dialog" aria-label={`Sắp xếp và lọc ${label}`}
-          className="thin-scroll fixed z-50 max-h-[calc(100dvh-16px)] overflow-y-auto whitespace-normal rounded-xl border border-[var(--border)] bg-[var(--card)] p-2 text-left font-normal shadow-2xl"
+          className="thin-scroll fixed z-50 max-h-[calc(100dvh-16px)] overflow-y-auto whitespace-normal rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 text-left font-normal normal-case tracking-normal shadow-2xl"
           style={panelStyle}
         >
           <form onSubmit={applyDraft}>

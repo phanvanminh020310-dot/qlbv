@@ -14,6 +14,7 @@ import { and, asc, eq, ilike, inArray, isNull, ne, or, sql, type SQL } from 'dri
 import { DbService } from '../../db/db.service';
 import { departments } from '../../db/schema';
 import { buildPage, type Paginated, parseFilters } from '../../common/dto/query.dto';
+import { escapeLike } from '../../common/user-options';
 import { CacheService } from '../../infra/cache/cache.service';
 import type {
   CreateDepartmentDto,
@@ -74,7 +75,7 @@ export class DepartmentsService {
       code: departments.code, name: departments.name, shortName: departments.shortName,
       hospital: departments.hospital, reportCode: departments.reportCode,
       parentId: departments.parentId,
-      parentName: sql`(select name from departments p2 where p2.id = ${departments.parentId})`,
+      parentName: sql`(select name from departments p2 where p2.id = "departments"."parent_id")`,
       level: departments.level, kind: departments.kind, phone: departments.phone,
       email: departments.email, headName: departments.headName, note: departments.note,
       reportEnabled: departments.reportEnabled, sortOrder: departments.sortOrder,
@@ -87,7 +88,7 @@ export class DepartmentsService {
     const where: SQL[] = [];
     if (!query.includeDeleted) where.push(isNull(departments.deletedAt));
     if (query.q?.trim()) {
-      const like = `%${query.q.trim()}%`;
+      const like = `%${escapeLike(query.q.trim())}%`;
       where.push(
         or(
           ilike(departments.name, like),

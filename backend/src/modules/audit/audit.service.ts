@@ -2,6 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { and, desc, eq, gte, ilike, inArray, lte, or, sql, type SQL } from 'drizzle-orm';
 import { DbService } from '../../db/db.service';
 import { auditLogs, departments, users } from '../../db/schema';
+import { escapeLike } from '../../common/user-options';
+import { demTong } from './dem-tong';
 import { buildPage, type AdvancedQueryDto, type Paginated, parseFilters } from '../../common/dto/query.dto';
 
 export interface AuditEntry {
@@ -66,16 +68,9 @@ export class AuditService {
   async search(query: AdvancedQueryDto): Promise<Paginated<Record<string, unknown>>> {
     const where: SQL[] = [];
     if (query.q?.trim()) {
-      const like = `%${query.q.trim()}%`;
-      where.push(
-        or(
-          ilike(auditLogs.description, like),
-          ilike(auditLogs.username, like),
-          ilike(auditLogs.fullName, like),
-          ilike(auditLogs.entity, like),
-          ilike(auditLogs.entityId, like),
-        ) as SQL,
-      );
+      const like = `%${escapeLike(query.q.trim())}%`;
+      // Gộp một biểu thức để dùng được chỉ mục audit_logs_search_trgm_idx (migration 0077) — giữ đúng từng chữ.
+      where.push(sql`("audit_logs"."description" || ' ' || "audit_logs"."username" || ' ' || "audit_logs"."full_name" || ' ' || "audit_logs"."entity" || ' ' || "audit_logs"."entity_id") ilike ${like}`);
     }
     pushFilters(where, parseFilters(query.filters), AUDIT_FILTERS);
     if (query.dateFrom) {
@@ -87,11 +82,6 @@ export class AuditService {
     }
 
     const condition = where.length > 0 ? and(...where) : undefined;
-
-    const [countRow] = await this.db.db
-      .select({ total: sql<number>`count(*)::int` })
-      .from(auditLogs)
-      .where(condition);
 
     const rows = await this.db.db
       .select({
@@ -118,20 +108,29 @@ export class AuditService {
       .limit(query.limit)
       .offset(query.offset);
 
-    return buildPage(rows, countRow?.total ?? 0, query.page, query.pageSize);
+    // Đếm sau khi đọc trang: tìm kiếm ra ít dòng thì không phải quét cả bảng nhật ký lần thứ hai.
+    const total = await demTong(rows.length, query, async () => {
+      const [countRow] = await this.db.db
+        .select({ total: sql<number>`count(*)::int` })
+        .from(auditLogs)
+        .where(condition);
+      return countRow?.total ?? 0;
+    });
+
+    return buildPage(rows, total, query.page, query.pageSize);
   }
 
   /** Thống kê nhanh theo phân hệ — phục vụ trang tổng quan */
   async stats(days = 7) {
     const since = new Date(Date.now() - days * 86_400_000);
-    const byModule = await this.db.db
+    const byModuleQ = this.db.db
       .select({ module: auditLogs.module, total: sql<number>`count(*)::int` })
       .from(auditLogs)
       .where(gte(auditLogs.createdAt, since))
       .groupBy(auditLogs.module)
       .orderBy(desc(sql`count(*)`));
 
-    const byAction = await this.db.db
+    const byActionQ = this.db.db
       .select({ action: auditLogs.action, total: sql<number>`count(*)::int` })
       .from(auditLogs)
       .where(gte(auditLogs.createdAt, since))
@@ -139,9 +138,12 @@ export class AuditService {
       .orderBy(desc(sql`count(*)`))
       .limit(10);
 
-    const [totalRow] = await this.db.db
+    const totalQ = this.db.db
       .select({ total: sql<number>`count(*)::int` })
       .from(auditLogs);
+
+    // Ba phép đếm độc lập trên bảng rất lớn: chạy song song để chỉ chờ phép chậm nhất.
+    const [byModule, byAction, [totalRow]] = await Promise.all([byModuleQ, byActionQ, totalQ]);
 
     return {
       days,

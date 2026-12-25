@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { AlarmClock, BarChart3, CheckCircle2, ClipboardCheck, Hourglass, Inbox, ListTodo, Plus, Send, Timer, Undo2 } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
-import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import dynamic from 'next/dynamic';
 import { PageHeader, StatCard } from '@/components/shared/page-header';
 import { QueryError } from '@/components/ui/query-error';
 import { TaskFormDialog } from '@/components/tasks/task-form-dialog';
@@ -12,9 +12,13 @@ import { DueBadge, PriorityBadge, TaskStatusBadge, TaskSubnav } from '@/componen
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader, EmptyState, Skeleton } from '@/components/ui/card';
 import { useRealtimeInvalidate } from '@/lib/realtime';
-import { STATUS_COLOR, taskKeys, tasksApi, type TaskRow } from '@/lib/tasks';
+import { taskKeys, tasksApi, type TaskRow } from '@/lib/tasks';
 
-const PRIORITY_COLOR: Record<string, string> = { LOW: '#7e8896', NORMAL: '#4299e1', HIGH: '#f59f00', URGENT: '#d63939' };
+// Thư viện biểu đồ nặng: chỉ tải khi có số liệu để vẽ, các con số và danh sách hiện trước.
+const chartLoading = () => <Skeleton className="h-full" />;
+const ActivityChart = dynamic(() => import('@/components/tasks/overview-charts').then((m) => m.ActivityChart), { ssr: false, loading: chartLoading });
+const StatusChart = dynamic(() => import('@/components/tasks/overview-charts').then((m) => m.StatusChart), { ssr: false, loading: chartLoading });
+const PriorityChart = dynamic(() => import('@/components/tasks/overview-charts').then((m) => m.PriorityChart), { ssr: false, loading: chartLoading });
 
 function TaskMiniList({ items, empty, showAssignee }: { items: TaskRow[]; empty: string; showAssignee?: boolean }) {
   if (!items.length) return <EmptyState title={empty} />;
@@ -104,18 +108,7 @@ export default function TaskOverviewPage() {
           <CardHeader title="Việc của tôi — 30 ngày qua" description="Số việc được giao và hoàn thành theo ngày" />
           <CardBody className="h-64">
             {summary.isLoading ? <Skeleton className="h-full" /> : !hasActivity ? <EmptyState title="Chưa có hoạt động trong 30 ngày" /> : (
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={st?.series ?? []} margin={{ top: 4, right: 8, bottom: 4, left: -20 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fontSize: 10 }} interval={4} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Bar dataKey="done" name="Hoàn thành" fill="#2fb344" />
-                  <Bar dataKey="late" name="Trong đó trễ hạn" fill="#f76707" />
-                  <Line type="monotone" dataKey="assigned" name="Được giao" stroke="#169f85" strokeWidth={2} dot={false} />
-                </ComposedChart>
-              </ResponsiveContainer>
+              <ActivityChart series={st?.series ?? []} />
             )}
           </CardBody>
         </Card>
@@ -123,22 +116,14 @@ export default function TaskOverviewPage() {
           <CardHeader title="Việc của tôi theo trạng thái" />
           <CardBody className="h-64">
             {summary.isLoading ? <Skeleton className="h-full" /> : statusData.length ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={statusData} dataKey="count" nameKey="label" innerRadius={45} outerRadius={80} paddingAngle={2}>
-                    {statusData.map((s) => <Cell key={s.status} fill={STATUS_COLOR[s.status]} />)}
-                  </Pie>
-                  <Tooltip />
-                  <Legend wrapperStyle={{ fontSize: 11 }} />
-                </PieChart>
-              </ResponsiveContainer>
+              <StatusChart data={statusData} />
             ) : <EmptyState title="Chưa có việc nào" />}
           </CardBody>
         </Card>
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-3">
-        <ListCard title="Quá hạn của tôi" description="Ưu tiên xử lý ngay" href="/cong-viec/danh-sach?view=mine&due=overdue" items={summary.data?.overdue} loading={summary.isLoading} empty="Không có việc quá hạn 🎉" />
+        <ListCard title="Quá hạn của tôi" description="Ưu tiên xử lý ngay" href="/cong-viec/danh-sach?view=mine&due=overdue" items={summary.data?.overdue} loading={summary.isLoading} empty="Không có việc quá hạn" />
         <ListCard title="Việc của tôi sắp đến hạn" href="/cong-viec/danh-sach?view=mine" items={summary.data?.upcoming} loading={summary.isLoading} empty="Chưa có việc đang mở" />
         <ListCard title="Chờ tôi duyệt" href="/cong-viec/danh-sach?view=review&status=SUBMITTED" items={summary.data?.review} loading={summary.isLoading} empty="Không có kết quả chờ duyệt" />
       </div>
@@ -151,15 +136,7 @@ export default function TaskOverviewPage() {
           <CardHeader title="Việc đang mở theo ưu tiên" />
           <CardBody className="h-60">
             {(st?.byPriority ?? []).length ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={st?.byPriority ?? []} margin={{ top: 4, right: 8, bottom: 4, left: -20 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Bar dataKey="count" name="Số việc">{(st?.byPriority ?? []).map((p) => <Cell key={p.priority} fill={PRIORITY_COLOR[p.priority]} />)}</Bar>
-                </BarChart>
-              </ResponsiveContainer>
+              <PriorityChart data={st?.byPriority ?? []} />
             ) : <EmptyState title="Không có việc đang mở" />}
           </CardBody>
         </Card>

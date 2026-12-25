@@ -25,6 +25,7 @@ import * as ExcelJS from 'exceljs';
 import type { AccessContext } from '../../common/types/access-context';
 import { DbService } from '../../db/db.service';
 import type { TaskPriority, TaskStatus } from '../../db/schema';
+import { vnDayStart } from './task-day';
 import { TASK_PERMS, deptScope, inScope } from './task-access';
 import { TASK_PRIORITY_LABEL, TASK_STATUS_LABEL, performanceScore } from './task-workflow';
 import type { TaskReportQueryDto } from './tasks.dto';
@@ -137,7 +138,8 @@ export class TaskReportsService {
     if (departmentId) base.push(sql`t.department_id = ${departmentId}`);
     if (projectId) base.push(sql`t.project_id = ${projectId}`);
     if (assigneeId) base.push(sql`t.assignee_id = ${assigneeId}`);
-    const cohort = sql`(coalesce(t.assigned_at, t.created_at) at time zone ${TZ})::date between ${from}::date and ${to}::date`;
+    // So thẳng trên mốc thời gian (không đổi từng dòng sang ngày) để dùng được chỉ mục khi bảng lớn.
+    const cohort = sql`coalesce(t.assigned_at, t.created_at) >= ${vnDayStart(from)} and coalesce(t.assigned_at, t.created_at) < ${vnDayStart(to, 1)}`;
     return {
       scopeWhere: sql.join(base, sql` and `),
       where: sql.join([...base, cohort], sql` and `),
@@ -228,7 +230,7 @@ export class TaskReportsService {
         count(*)::int as done, count(*) filter (where t.due_at is not null and t.completed_at <= t.due_at)::int as "onTime",
         count(*) filter (where t.due_at is not null and t.completed_at > t.due_at)::int as "late"
         from tasks t where ${f.scopeWhere} and t.status = 'DONE'
-          and (t.completed_at at time zone ${TZ})::date between ${f.from}::date and ${f.to}::date group by 1`),
+          and t.completed_at >= ${vnDayStart(f.from)} and t.completed_at < ${vnDayStart(f.to, 1)} group by 1`),
     ]);
     const kpiRow = rowsOf<Record<string, unknown>>(kpiRes)[0] ?? {};
     const kpi = this.toPerf(kpiRow, null, 'Tổng');
@@ -476,11 +478,14 @@ export class TaskReportsService {
       });
       row.height = 30;
     };
+    // Một đối tượng viền dùng chung: 20.000 dòng × 18 cột mà mỗi ô một bản riêng tốn hàng trăm MB.
+    const edge = { style: 'thin' as const, color: { argb: 'FFCBD5E1' } };
+    const cellBorder: Partial<ExcelJS.Borders> = { top: edge, bottom: edge, left: edge, right: edge };
     const borderAll = (ws: ExcelJS.Worksheet, fromRow: number) => {
       ws.eachRow((row, n) => {
         if (n < fromRow) return;
         row.eachCell((c) => {
-          c.border = { top: { style: 'thin', color: { argb: 'FFCBD5E1' } }, bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } }, left: { style: 'thin', color: { argb: 'FFCBD5E1' } }, right: { style: 'thin', color: { argb: 'FFCBD5E1' } } };
+          c.border = cellBorder;
         });
       });
     };

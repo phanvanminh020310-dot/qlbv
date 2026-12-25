@@ -99,11 +99,11 @@ export function Dialog({
   };
 
   return (
-    <div className='app-viewport-fixed app-safe-overlay fixed inset-x-0 top-0 z-[100] flex items-start justify-center overflow-y-auto bg-[rgb(15_23_42/0.45)] p-3 backdrop-blur-[3px] sm:items-center sm:p-6'>
+    <div className='app-viewport-fixed app-safe-overlay fixed inset-x-0 top-0 z-[100] flex items-center justify-center overflow-hidden bg-[rgb(15_23_42/0.45)] p-3 sm:p-6'>
       <div
         ref={dialogRef}
         className={cn(
-          'my-4 w-full rounded-lg border bg-[var(--card)] shadow-[0_24px_48px_rgb(15_23_42/0.18)]',
+          'flex max-h-full w-full flex-col overflow-hidden rounded-lg border bg-[var(--card)] shadow-[0_24px_48px_rgb(15_23_42/0.18)] outline-none',
           sizes[size],
         )}
         role="dialog"
@@ -112,8 +112,8 @@ export function Dialog({
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-[var(--border-light)] px-4 py-3 sm:px-[18px] sm:py-3.5">
-          <div className="space-y-0.5">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--border-light)] px-4 py-3 sm:px-[18px] sm:py-3.5">
+          <div className="min-w-0 space-y-0.5 [overflow-wrap:anywhere]">
             <h2 id={titleId} className="text-[15px] font-semibold tracking-[-0.1px]">{title}</h2>
             {description ? (
               <div id={descriptionId} className="text-xs text-[var(--muted-foreground)]">{description}</div>
@@ -123,14 +123,14 @@ export function Dialog({
             type="button"
             onClick={onClose}
             disabled={closeDisabled}
-            className="flex size-7 shrink-0 items-center justify-center rounded text-[var(--text-muted)] hover:bg-[var(--muted)] hover:text-[var(--foreground)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex size-8 shrink-0 items-center justify-center rounded text-[var(--text-muted)] hover:bg-[var(--muted)] hover:text-[var(--foreground)] disabled:cursor-not-allowed disabled:opacity-50"
             aria-label="Đóng"
           >
             <X className="size-4" />
           </button>
         </div>
-        <div className="max-h-[calc(var(--qlbs-viewport-height,100dvh)-12rem)] overflow-y-auto px-4 py-4 sm:px-[18px]">{children}</div>
-        {footer ? <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--border-light)] px-4 py-3 sm:px-[18px]">{footer}</div> : null}
+        <div className="thin-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-[18px]">{children}</div>
+        {footer ? <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-[var(--border-light)] bg-[var(--muted)] px-4 py-3 sm:px-[18px] max-sm:[&>button]:h-10 max-sm:[&>button]:flex-1">{footer}</div> : null}
       </div>
     </div>
   );

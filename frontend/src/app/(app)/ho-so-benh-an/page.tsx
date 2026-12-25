@@ -1,29 +1,32 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CheckCheck,
-  ChevronLeft,
-  ChevronRight,
+  Clock,
   ClipboardList,
   FileDown,
   Filter,
   FilterX,
-  PenLine,
+  Plus,
   RefreshCw,
-  Search,
   ShieldCheck,
   X,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { toast } from 'sonner';
 import { Suspense, useEffect, useMemo, useState } from 'react';
+import { FilterBar, FilterField, FilterToggle, SearchBox, ViewChips } from '@/components/shared/filter-bar';
+import { Pagination } from '@/components/shared/pagination';
 import { ExcelFilterTh } from '@/components/shared/excel-column-filter';
 import { PageHeader, StatCard } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
-import { Badge, Card, EmptyState, Skeleton } from '@/components/ui/card';
+import { Badge, Card, EmptyState } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
+import { PageLoading } from '@/components/ui/page-loading';
+import { QueryError } from '@/components/ui/query-error';
 import { TableWrap, Td, Th, Tr } from '@/components/ui/table';
 import { apiFetch, openFileUrl } from '@/lib/api';
 import { filterValuesLoader } from '@/lib/filter-values';
@@ -106,7 +109,21 @@ function buildStatusTabs(steps: WorkflowStepOption[]): { value: string; label: s
 
 /** Class `<th>` khớp `Th` hiện tại cho các cột lọc/sắp xếp kiểu Excel */
 const EXCEL_TH_CLASS =
-  'sticky top-0 z-10 border-b bg-[var(--muted)] px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.3px] text-[var(--text-muted)]';
+  'sticky top-0 z-10 border-b bg-[var(--muted)] px-4 py-2 text-xs font-semibold text-[var(--text-muted)]';
+
+/** Thời gian phiếu đang dừng ở bước hiện tại */
+function waitingText(hours = 0): string {
+  return hours < 48 ? `${hours} giờ` : `${Math.floor(hours / 24)} ngày`;
+}
+
+function PriorityTag({ priority, className }: { priority: string | null; className?: string }) {
+  if (!priority || priority === 'NORMAL') return null;
+  return (
+    <Badge className={className} tone={priority === 'URGENT' ? 'danger' : priority === 'HIGH' ? 'warning' : 'muted'}>
+      {priority === 'URGENT' ? 'Khẩn' : priority === 'HIGH' ? 'Ưu tiên' : 'Thấp'}
+    </Badge>
+  );
+}
 
 function RequestsContent() {
   const params = useSearchParams();
@@ -242,9 +259,10 @@ function RequestsContent() {
     return p.toString();
   }, [page, search, status, myTurn, mine, dateFrom, dateTo, departmentId, priority, amountFrom, amountTo, doiTuong, returnedOnly, sortBy, colFilters]);
 
-  const { data, isLoading, isFetching, refetch } = useQuery({
+  const { data, isLoading, isError, error, isFetching, isPlaceholderData, refetch } = useQuery({
     queryKey: ['hsba-requests', query],
     queryFn: () => apiFetch<Paginated<HsbaRow>>(`/hsba/requests?${query}`),
+    placeholderData: keepPreviousData,
   });
 
   const { data: stats } = useQuery({
@@ -333,6 +351,7 @@ function RequestsContent() {
       setBulkNote('');
       // Nếu ký lỗi một số phiếu → giữ lại tick để ngườI dùng rà từng cái
       const failed = (resp?.results ?? []).filter((r) => !r.ok);
+      if (resp?.success) toast.success(`Đã ký ${resp.success} phiếu`);
       if (failed.length) setSelected(new Set(failed.map((r) => r.id)));
       void queryClient.invalidateQueries({ queryKey: ['hsba-requests'] });
       void queryClient.invalidateQueries({ queryKey: ['hsba-stats'] });
@@ -354,137 +373,77 @@ function RequestsContent() {
           can('hsba.request.create') ? (
             <Link
               href="/ho-so-benh-an/tao-moi"
-              className="inline-flex h-9.5 items-center gap-2 rounded-lg bg-[var(--primary)] px-4 text-sm font-medium text-[var(--primary-foreground)] hover:opacity-90"
+              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded border border-[var(--primary-hover)] bg-[var(--primary)] px-4 text-[13px] font-medium text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)] sm:w-auto"
             >
-              <PenLine className="size-4" /> Tạo phiếu mới
+              <Plus className="size-4" /> Tạo phiếu mới
             </Link>
           ) : null
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard label="Tổng số phiếu" value={formatNumber(stats?.totals?.total ?? data?.total ?? 0)} icon={<ClipboardList className="size-4" />} tone="primary" />
         {/* Các bước xử lý lấy động theo quy trình thật — thêm/bớt bước trong trang
             Quy trình ký là thẻ thống kê tự cập nhật */}
         {(workflows ?? []).find((w) => w.isDefault)?.steps?.slice(1, 3).map((step) => (
           <StatCard
             key={step.key}
-            label={`Chờ ${step.name.toLowerCase()}`}
+            label={`Chờ ${step.name}`}
             value={formatNumber(statsMap[`CHO_${step.key}`] ?? 0)}
             tone="warning"
+            icon={<Clock />}
           />
         ))}
         <StatCard label="Đã hoàn tất" value={formatNumber(statsMap.HOAN_TAT ?? 0)} icon={<ShieldCheck className="size-4" />} tone="success" />
       </div>
 
       <Card>
-        <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
-          {statusTabs.map((tab) => (
-            <button
-              key={tab.value}
-              type="button"
-              onClick={() => {
-                setStatus(tab.value);
-                setPage(1);
-              }}
-              className={cn(
-                'rounded-full px-3 py-1 text-xs font-medium transition-colors',
-                status === tab.value
-                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                  : 'bg-[var(--muted)] text-[var(--muted-foreground)] hover:bg-[var(--accent)]',
-              )}
-            >
-              {tab.label}
-              {tab.value && statsMap[tab.value] ? ` (${statsMap[tab.value]})` : ''}
-            </button>
-          ))}
-        </div>
+        <ViewChips
+          label="Lọc theo trạng thái"
+          className="border-b border-[var(--border-light)] px-2 py-2 sm:px-3"
+          value={status}
+          onChange={(key) => { setStatus(key); setPage(1); }}
+          items={statusTabs.map((tab) => ({ key: tab.value, label: tab.label, count: tab.value ? statsMap[tab.value] : undefined }))}
+        />
 
-        <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
-          <form
-            className="relative"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setPage(1);
-              setSearch(keyword.trim());
-            }}
-          >
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--muted-foreground)]" />
-            <Input
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              placeholder="Tên người bệnh, mã KCB, mã thẻ BHYT, số phiếu…"
-              className="h-8.5 w-80 pl-8 pr-7 text-sm"
-            />
-            {keyword ? (
-              <button
-                type="button"
-                aria-label="Xoá từ khoá tìm kiếm"
-                title="Xoá từ khoá — hiện lại toàn bộ"
-                onClick={() => {
-                  setKeyword('');
-                  setSearch('');
-                  setPage(1);
-                }}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-[var(--muted-foreground)] hover:bg-[var(--muted)]"
-              >
-                <X className="size-3.5" />
-              </button>
-            ) : null}
-          </form>
-
-          <label className="flex items-center gap-1.5 text-xs">
-            <input type="checkbox" checked={myTurn} onChange={(e) => { setMyTurn(e.target.checked); setPage(1); }} />
-            Chờ tôi xử lý
-          </label>
-          <label className="flex items-center gap-1.5 text-xs">
-            <input type="checkbox" checked={mine} onChange={(e) => { setMine(e.target.checked); setPage(1); }} />
-            Phiếu của tôi
-          </label>
-
-          <div className="flex items-center gap-1 text-xs text-[var(--muted-foreground)]">
-            <Input type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} className="h-8.5 w-34 text-sm" />
-            <span>→</span>
-            <Input type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} className="h-8.5 w-34 text-sm" />
+        <FilterBar
+          end={
+            <>
+              <Button variant="outline" aria-expanded={showAdvanced} className={cn(showAdvanced && 'bg-[var(--muted)] text-[var(--foreground)]')} onClick={() => setShowAdvanced((v) => !v)}>
+                <Filter /> Bộ lọc nâng cao
+                {advancedCount > 0 ? (
+                  <span className="rounded-full bg-[var(--primary)] px-1.5 text-[11px] font-semibold leading-4 text-[var(--primary-foreground)]">
+                    {advancedCount}
+                  </span>
+                ) : null}
+              </Button>
+              <Button variant="outline" size="icon" onClick={() => refetch()} title="Tải lại" aria-label="Tải lại danh sách">
+                <RefreshCw className={cn(isFetching && 'animate-spin')} />
+              </Button>
+              {hasAnyFilter ? (
+                <Button variant="ghost" onClick={resetAllFilters} title="Đặt lại toàn bộ điều kiện lọc">
+                  <FilterX /> Xoá lọc
+                </Button>
+              ) : null}
+            </>
+          }
+        >
+          <SearchBox
+            value={keyword}
+            onChange={setKeyword}
+            onSubmit={() => { setPage(1); setSearch(keyword.trim()); }}
+            onClear={() => { setKeyword(''); setSearch(''); setPage(1); }}
+            placeholder="Tên người bệnh, mã KCB, thẻ BHYT, số phiếu…"
+            className="sm:w-80"
+          />
+          <FilterToggle checked={myTurn} onChange={(v) => { setMyTurn(v); setPage(1); }}>Chờ tôi xử lý</FilterToggle>
+          <FilterToggle checked={mine} onChange={(v) => { setMine(v); setPage(1); }}>Phiếu của tôi</FilterToggle>
+          <div className="col-span-2 flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
+            <Input type="date" aria-label="Từ ngày" title="Từ ngày" value={dateFrom} max={dateTo || undefined} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} className="min-w-0 flex-1 sm:w-36 sm:flex-none" />
+            <span aria-hidden>→</span>
+            <Input type="date" aria-label="Đến ngày" title="Đến ngày" value={dateTo} min={dateFrom || undefined} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} className="min-w-0 flex-1 sm:w-36 sm:flex-none" />
           </div>
-
-          <Select
-            value=""
-            onChange={(e) => {
-              const [field, value] = e.target.value.split('|');
-              if (!field) return;
-              setKeyword('');
-              setSearch('');
-              setStatus(field === 'status' ? value : '');
-            }}
-            className="hidden"
-            aria-hidden
-          >
-            <option value="">Bộ lọc nâng cao</option>
-          </Select>
-
-          <Button
-            variant={showAdvanced ? 'default' : 'outline'}
-            size="sm"
-            className="ml-auto"
-            onClick={() => setShowAdvanced((v) => !v)}
-          >
-            <Filter /> Bộ lọc nâng cao
-            {advancedCount > 0 ? (
-              <span className="rounded-full bg-white/25 px-1.5 text-[10px] font-semibold">
-                {advancedCount}
-              </span>
-            ) : null}
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => refetch()} title="Tải lại">
-            <RefreshCw className={cn(isFetching && 'animate-spin')} />
-          </Button>
-          {hasAnyFilter ? (
-            <Button variant="ghost" size="sm" onClick={resetAllFilters} title="Đặt lại toàn bộ điều kiện lọc">
-              <FilterX /> Xoá lọc
-            </Button>
-          ) : null}
-        </div>
+        </FilterBar>
 
         {/* Thanh ký nhanh — chỉ nổi khi đã chọn phiếu mà ngườI dùng có quyền ký */}
         {canSomeSign && selected.size > 0 ? (
@@ -496,24 +455,24 @@ function RequestsContent() {
               value={bulkNote}
               onChange={(e) => setBulkNote(e.target.value)}
               placeholder="Ghi chú ký chung (không bắt buộc)…"
-              className="h-8.5 w-72 text-sm"
+              aria-label="Ghi chú ký chung"
+              className="w-full sm:w-72"
               maxLength={500}
             />
             <Button
-              size="sm"
               disabled={bulkSign.isPending}
               onClick={() => bulkSign.mutate()}
             >
               {bulkSign.isPending ? 'Đang ký…' : `Ký nhanh ${selected.size} phiếu`}
             </Button>
-            <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())} disabled={bulkSign.isPending}>
+            <Button variant="ghost" onClick={() => setSelected(new Set())} disabled={bulkSign.isPending}>
               Bỏ chọn
             </Button>
             {bulkSign.isError ? (
-              <span className="text-xs text-[var(--destructive,#a82b2b)]">Có lỗi khi ký — thử lại</span>
+              <span className="text-xs text-[var(--danger)]">Có lỗi khi ký — thử lại</span>
             ) : null}
             {bulkSign.isSuccess && bulkSign.data && bulkSign.data.failed > 0 ? (
-              <span className="text-xs text-[var(--warning,#b45309)]">
+              <span className="text-xs text-amber-700">
                 {bulkSign.data.success}/{bulkSign.data.total} phiếu đã ký — {bulkSign.data.failed} phiếu giữ lại để xử lý
               </span>
             ) : null}
@@ -521,10 +480,9 @@ function RequestsContent() {
         ) : null}
 
         {showAdvanced ? (
-          <div className="grid gap-3 border-b bg-[var(--muted)]/40 px-4 py-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-medium text-[var(--muted-foreground)]">Khoa đề nghị</label>
-              <Select value={departmentId} onChange={(e) => { setDepartmentId(e.target.value); setPage(1); }} className="h-8.5 text-sm">
+          <div className="grid gap-3 border-b border-[var(--border-light)] bg-[var(--muted)] px-3 py-3 sm:grid-cols-2 sm:px-4 lg:grid-cols-4">
+            <FilterField label="Khoa đề nghị">
+              <Select value={departmentId} onChange={(e) => { setDepartmentId(e.target.value); setPage(1); }}>
                 <option value="">— Mọi khoa —</option>
                 {(departmentOptions ?? []).map((d) => (
                   <option key={d.id} value={d.id}>
@@ -533,29 +491,26 @@ function RequestsContent() {
                   </option>
                 ))}
               </Select>
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-medium text-[var(--muted-foreground)]">Mức ưu tiên</label>
-              <Select value={priority} onChange={(e) => { setPriority(e.target.value); setPage(1); }} className="h-8.5 text-sm">
+            </FilterField>
+            <FilterField label="Mức ưu tiên">
+              <Select value={priority} onChange={(e) => { setPriority(e.target.value); setPage(1); }}>
                 <option value="">— Tất cả —</option>
                 <option value="URGENT">Khẩn cấp</option>
                 <option value="HIGH">Ưu tiên</option>
                 <option value="NORMAL">Bình thường</option>
                 <option value="LOW">Thấp</option>
               </Select>
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-medium text-[var(--muted-foreground)]">Đối tượng</label>
-              <Select value={doiTuong} onChange={(e) => { setDoiTuong(e.target.value); setPage(1); }} className="h-8.5 text-sm">
+            </FilterField>
+            <FilterField label="Đối tượng">
+              <Select value={doiTuong} onChange={(e) => { setDoiTuong(e.target.value); setPage(1); }}>
                 <option value="">— Tất cả —</option>
                 <option value="BHYT">BHYT</option>
                 <option value="Thu phí">Thu phí</option>
                 <option value="Miễn">Miễn</option>
               </Select>
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-medium text-[var(--muted-foreground)]">Sắp xếp theo</label>
-              <Select value={sortBy} onChange={(e) => { setSortBy(e.target.value); clearColSort(); setPage(1); }} className="h-8.5 text-sm">
+            </FilterField>
+            <FilterField label="Sắp xếp theo">
+              <Select value={sortBy} onChange={(e) => { setSortBy(e.target.value); clearColSort(); setPage(1); }}>
                 <option value="createdAt">Ngày tạo (mới nhất)</option>
                 <option value="updatedAt">Cập nhật gần nhất</option>
                 <option value="patientName">Tên người bệnh</option>
@@ -565,15 +520,13 @@ function RequestsContent() {
                 <option value="amount">Số tiền</option>
                 <option value="returnCount">Số lần bị trả lại</option>
               </Select>
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-medium text-[var(--muted-foreground)]">Số tiền từ (đồng)</label>
-              <Input value={amountFrom} onChange={(e) => { setAmountFrom(e.target.value.replace(/[^\d]/g, '')); setPage(1); }} placeholder="0" className="h-8.5 text-sm" />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-medium text-[var(--muted-foreground)]">Số tiền đến (đồng)</label>
-              <Input value={amountTo} onChange={(e) => { setAmountTo(e.target.value.replace(/[^\d]/g, '')); setPage(1); }} placeholder="Không giới hạn" className="h-8.5 text-sm" />
-            </div>
+            </FilterField>
+            <FilterField label="Số tiền từ (đồng)">
+              <Input value={amountFrom} onChange={(e) => { setAmountFrom(e.target.value.replace(/[^\d]/g, '')); setPage(1); }} placeholder="0" />
+            </FilterField>
+            <FilterField label="Số tiền đến (đồng)">
+              <Input value={amountTo} onChange={(e) => { setAmountTo(e.target.value.replace(/[^\d]/g, '')); setPage(1); }} placeholder="Không giới hạn" />
+            </FilterField>
             <label className="flex items-center gap-2 self-end text-sm">
               <input type="checkbox" checked={returnedOnly} onChange={(e) => { setReturnedOnly(e.target.checked); setPage(1); }} />
               Chỉ phiếu đã bị trả lại
@@ -592,18 +545,54 @@ function RequestsContent() {
         ) : null}
 
         {isLoading ? (
-          <div className="space-y-2 p-4">
-            {Array.from({ length: 8 }).map((_, i) => (
-              <Skeleton key={i} className="h-10" />
-            ))}
-          </div>
+          <PageLoading label="Đang tải danh sách phiếu…" className="p-3" />
+        ) : isError && !data ? (
+          <QueryError error={error} onRetry={() => void refetch()} retrying={isFetching} what="danh sách phiếu" className="m-4" />
         ) : (data?.items.length ?? 0) === 0 ? (
-          <EmptyState
-            title="Chưa có phiếu nào"
-            description="Tạo phiếu đề nghị sửa hồ sơ bệnh án đầu tiên để bắt đầu quy trình ký."
-          />
+          hasAnyFilter ? (
+            <EmptyState
+              title="Không có phiếu phù hợp"
+              description="Thử từ khoá khác hoặc bỏ bớt điều kiện lọc."
+              action={<Button variant="outline" onClick={resetAllFilters}><FilterX /> Xoá lọc</Button>}
+            />
+          ) : (
+            <EmptyState
+              title="Chưa có phiếu nào"
+              description="Tạo phiếu đề nghị sửa hồ sơ bệnh án đầu tiên để bắt đầu quy trình ký."
+            />
+          )
         ) : (
-          <TableWrap>
+          <>
+          <ul className={cn('divide-y divide-[var(--border-light)] md:hidden', isPlaceholderData && 'opacity-60')}>
+            {data?.items.map((row) => (
+              <li key={row.id} className={cn('flex items-start gap-3 px-3 py-3', selected.has(row.id) && 'bg-[var(--accent)]')}>
+                {canSomeSign && row.canSign ? (
+                  <input type="checkbox" aria-label={'Chọn phiếu ' + row.code} checked={selected.has(row.id)} onChange={() => toggleOne(row.id)} className="mt-1 size-5 shrink-0" />
+                ) : null}
+                <Link href={`/ho-so-benh-an/${row.id}`} className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="min-w-0 font-medium text-[var(--foreground)]">{row.patientName}</span>
+                    <span className={cn('shrink-0 text-xs tabular-nums text-[var(--text-muted)]', row.overdue && 'font-semibold text-red-700')}>
+                      {row.overdue ? 'Quá hạn · ' : ''}{waitingText(row.waitingHours)}
+                    </span>
+                  </div>
+                  <div className="text-xs text-[var(--muted-foreground)]">
+                    <span className="font-mono font-semibold text-[var(--accent-foreground)]">{row.code}</span>
+                    {row.departmentName ? ` · ${row.departmentName}` : ''} · {row.requesterName}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <StatusBadge status={row.status} label={row.statusLabel} />
+                    <PriorityTag priority={row.priority} />
+                    {row.returnCount > 0 ? <span className="text-[11px] text-amber-700">Trả lại {row.returnCount} lần</span> : null}
+                  </div>
+                </Link>
+                {can('hsba.request.print') ? (
+                  <Button variant="ghost" size="icon" className="shrink-0" aria-label={`In phiếu ${row.code}`} title="In phiếu PDF" onClick={() => void openFileUrl(`/api/hsba/requests/${row.id}/pdf`)}><FileDown /></Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          <TableWrap stickyHeader className={cn('hidden md:block', isPlaceholderData && 'opacity-60')}>
             <thead>
               <tr>
                 {canSomeSign ? (
@@ -628,7 +617,7 @@ function RequestsContent() {
                   value={colFilters.amount} onChange={(next) => onColFilter('amount', next)} />
                 <ExcelFilterTh label="Tuổi phiếu" type="date" align="right" thClassName={EXCEL_TH_CLASS}
                   value={colFilters.updatedAt} onChange={(next) => onColFilter('updatedAt', next)} loadOptions={filterValuesLoader('/hsba/requests', query, 'updatedAt')} />
-                <Th className="sticky right-0 z-[1] bg-[var(--card)] text-right shadow-[-8px_0_12px_-12px_rgba(0,0,0,.35)]">Thao tác</Th>
+                <Th className="sticky right-0 z-20 text-right shadow-[-8px_0_12px_-12px_rgba(0,0,0,.35)]">Thao tác</Th>
               </tr>
             </thead>
             <tbody>
@@ -643,21 +632,19 @@ function RequestsContent() {
                     <Link href={`/ho-so-benh-an/${row.id}`} className="font-mono text-xs font-semibold text-[var(--accent-foreground)] hover:underline">
                       {row.code}
                     </Link>
-                    {row.priority && row.priority !== 'NORMAL' ? (
-                      <Badge tone={row.priority === 'URGENT' ? 'danger' : row.priority === 'HIGH' ? 'warning' : 'muted'}>
-                        {row.priority === 'URGENT' ? 'Khẩn' : row.priority === 'HIGH' ? 'Ưu tiên' : 'Thấp'}
-                      </Badge>
-                    ) : null}
-                    <div className="text-[10px] text-[var(--muted-foreground)]">{formatDate(row.updatedAt)}</div>
+                    <PriorityTag priority={row.priority} className="ml-1.5" />
+                    <div className="text-[11px] text-[var(--text-muted)]">{formatDate(row.updatedAt)}</div>
                   </Td>
                   <Td>
-                    <div className="font-medium">{row.patientName}</div>
+                    <div className="font-medium text-[var(--foreground)]">{row.patientName}</div>
                     <div className="text-[11px] text-[var(--muted-foreground)]">
                       {[row.patientBirthYear, row.patientGender].filter(Boolean).join(' · ') || '—'}
                     </div>
-                    <div className="font-mono text-[10px] text-[var(--muted-foreground)]">
-                      {row.maKcb ? `KCB: ${row.maKcb}` : ''} {row.maTheBhyt ? `· BHYT: ${row.maTheBhyt}` : ''}
-                    </div>
+                    {row.maKcb || row.maTheBhyt ? (
+                      <div className="text-[11px] tabular-nums text-[var(--text-muted)]">
+                        {[row.maKcb && `KCB ${row.maKcb}`, row.maTheBhyt && `BHYT ${row.maTheBhyt}`].filter(Boolean).join(' · ')}
+                      </div>
+                    ) : null}
                   </Td>
                   <Td>
                     <div className="text-sm">{row.departmentName || '—'}</div>
@@ -666,7 +653,7 @@ function RequestsContent() {
                   <Td>
                     <StatusBadge status={row.status} label={row.statusLabel} />
                     {row.returnCount > 0 ? (
-                      <div className="mt-0.5 text-[10px] text-[var(--warning, #b45309)]">Đã trả lại {row.returnCount} lần</div>
+                      <div className="mt-0.5 text-[11px] text-amber-700">Đã trả lại {row.returnCount} lần</div>
                     ) : null}
                   </Td>
                   <Td className="text-xs">{row.pendingStepName || row.pendingStepKey || '—'}</Td>
@@ -674,8 +661,8 @@ function RequestsContent() {
                     {row.amount ? Number(row.amount).toLocaleString('vi-VN') : '—'}
                   </Td>
                   <Td className="whitespace-nowrap text-right">
-                    <div className={cn('text-xs tabular-nums', row.overdue && 'font-semibold text-[var(--destructive,#a82b2b)]')}>
-                      {(row.waitingHours ?? 0) < 48 ? `${row.waitingHours ?? 0}h` : `${Math.floor((row.waitingHours ?? 0) / 24)} ngày`}
+                    <div className={cn('text-xs tabular-nums', row.overdue && 'font-semibold text-[var(--danger)]')}>
+                      {waitingText(row.waitingHours)}
                     </div>
                     {row.overdue ? (
                       <Badge tone="danger">Quá hạn</Badge>
@@ -685,7 +672,7 @@ function RequestsContent() {
                     <div className="flex items-center justify-end gap-1">
                       <Link
                         href={`/ho-so-benh-an/${row.id}`}
-                        className="rounded-lg p-2 text-xs hover:bg-[var(--muted)]"
+                        className="rounded px-2 py-1.5 text-[12.5px] font-medium text-[var(--accent-foreground)] hover:bg-[var(--muted)]"
                         title="Xem chi tiết và ký"
                       >
                         Chi tiết
@@ -699,7 +686,8 @@ function RequestsContent() {
                             e.preventDefault();
                             void openFileUrl(`/api/hsba/requests/${row.id}/pdf`);
                           }}
-                          className="rounded-lg p-2 hover:bg-[var(--muted)]"
+                          aria-label={`In phiếu ${row.code}`}
+                          className="rounded p-2 hover:bg-[var(--muted)]"
                           title="In phiếu PDF"
                         >
                           <FileDown className="size-4" />
@@ -711,22 +699,11 @@ function RequestsContent() {
               ))}
             </tbody>
           </TableWrap>
+          </>
         )}
 
-        {data && data.total > 0 ? (
-          <div className="flex items-center justify-between gap-2 border-t px-4 py-2 text-xs text-[var(--muted-foreground)]">
-            <div>
-              {data.total} phiếu · Trang {data.page}/{Math.max(1, data.totalPages)}
-            </div>
-            <div className="flex gap-1">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                <ChevronLeft /> Trước
-              </Button>
-              <Button variant="outline" size="sm" disabled={page >= data.totalPages} onClick={() => setPage((p) => p + 1)}>
-                Sau <ChevronRight />
-              </Button>
-            </div>
-          </div>
+        {data ? (
+          <Pagination page={page} totalPages={data.totalPages} total={data.total} pageSize={data.pageSize} unit="phiếu" onPage={setPage} busy={isPlaceholderData} />
         ) : null}
       </Card>
     </div>
@@ -735,7 +712,7 @@ function RequestsContent() {
 
 export default function HsbaListPage() {
   return (
-    <Suspense fallback={<Skeleton className="h-96" />}>
+    <Suspense fallback={<PageLoading label="Đang tải danh sách phiếu…" />}>
       <RequestsContent />
     </Suspense>
   );

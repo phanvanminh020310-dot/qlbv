@@ -11,10 +11,14 @@
 
 ## 0. TRẠNG THÁI MỚI NHẤT (cập nhật 25/12/2026 — đọc mục này trước)
 
-- **Nâng cấp tổng thể (25/12/2026, nhánh `nang-cap-giao-dien-toi-uu`, CHƯA merge `main`, chưa deploy; migration `0075`, `0076` chỉ thêm):**
+- **Nâng cấp tổng thể (25/12/2026, nhánh `nang-cap-giao-dien-toi-uu`, CHƯA merge `main`, chưa deploy; migration `0075`–`0077` chỉ thêm):**
   - *Hao mòn theo quy định có ngày hiệu lực:* `depreciation-policy.ts` (hàm thuần) + bảng `asset_depreciation_policies/rules`. Mỗi năm lấy quy định có `effective_year` gần nhất, quy định riêng của sổ ưu tiên hơn quy định chung. Nạp sẵn "Trước năm 2026" (theo hồ sơ) và "TT 141/2025/TT-BTC" (từ 2026, ngưỡng 10 triệu, Phụ lục I). Thông tư mới = "Tạo bản mới" ở trang Khấu hao; quy định đã dùng chốt sổ thì khoá. Loại tài sản → nhóm: gán tay > loại cha > từ khoá tên > mặc định. Chốt lần đầu truy tính các năm trước (`catch_up_amount`), huỷ kỳ trả đủ. Một kỳ chốt được nhiều lần cho tài sản chưa tính (vd sổ Dược nhập sau).
   - *Kiểm kê:* `asset-inventory-sync.ts` là nơi DUY NHẤT đồng bộ danh mục → đợt đang chạy, so lệch rồi vá (gọi trong giao dịch của sửa/xoá/thêm/chứng từ/nghiệm thu/bàn giao, khi mở đợt và trước khi khoá sổ). Đường ghi `assets` mới phải gọi `syncRunningInventories`. Dòng `DA_XOA`/`NGOAI_PHAM_VI` không tính vào số liệu: mọi truy vấn đếm phải kèm `activeItem()`. Mẫu in không đổi.
   - *Tài sản:* người lập không tự duyệt chứng từ; vai trò mới `KE_TOAN_TAI_SAN`. *Sao lưu:* giữ theo ngày/tuần/tháng, cảnh báo. *Trang chủ:* "Việc cần xử lý của tôi", số liệu theo quyền. *Giao diện:* màu đủ tương phản, `QueryError`, trang lỗi/404. *Hiệu năng:* chỉ mục `0075`. *Thư viện:* `npm audit` sạch.
+  - *Đợt 2 — sao lưu:* phục hồi bản cũ hơn phiên bản đang chạy từng thất bại vì khoá ngoại của bảng mới; nay `restorePgDumpBundle` đọc mục lục, gỡ tạm khoá ngoại, lỗi thì gắn lại. Phục hồi thử lại không còn làm mất bản an toàn kho tệp. **Chưa kiểm với `pg_restore`/zstd thật** (test mô phỏng trên PGlite).
+  - *Đợt 2 — tốc độ:* danh sách công việc chọn id của trang trước rồi mới lấy cột; nhật ký tìm trên biểu thức ghép khớp chỉ mục `0077` (sửa biểu thức phải sửa cả hai nơi); báo cáo gom trong SQL; báo cáo, sao chép lịch, ICD10 ghi theo lô (`hieu-nang-ghi-theo-lo.test.ts` đạt trên cả mã cũ và mới).
+  - *Đợt 2 — quyền:* không tự gán thêm vai trò/khoa cho chính mình; gán khoa và mở khoá có ghi nhật ký. *Đếm sai:* `${bang.id}` trong truy vấn con của select không ghép bảng in ra `"id"` trần (vai trò từng ghi "0 người") → viết `"bang"."cot"`.
+  - *Đợt 2 — giao diện:* `filter-bar.tsx`, `pagination.tsx`, `load-error-bar.tsx` dùng chung; bản in trên màn hình (`.print-sheet`) luôn nền sáng; chấm công dùng màu theo giao diện.
 
 - **Đồng bộ có kiểm soát danh sách tài sản ↔ đợt kiểm kê đang chạy (25/12/2026, migration `0074`):** chỉ đợt `DANG_KIEM_KE` (chờ duyệt/hoàn tất/huỷ không đồng bộ). Thêm mới tài sản thuộc phạm vi đợt → tự vào đợt chưa kiểm, dấu `BO_SUNG` "Bổ sung trong đợt", vào tiến độ + bản in; ngoài phạm vi không vào. Sửa hồ sơ → dòng kiểm kê cập nhật theo hồ sơ hiện tại (khoa/vị trí/tình trạng/nguyên giá, tính lại kết quả), ảnh chụp chốt sổ + lịch sử sửa giữ trong `snapshot` để đối chiếu; sửa đưa tài sản vào phạm vi cũng bổ sung vào đợt. Xoá tài sản đang trong đợt → máy chủ chặn cảnh báo nêu mã đợt, giao diện xác nhận lần hai (`?confirmInventory=1`) mới xoá; dòng đánh dấu `DA_XOA` "Hồ sơ đã xoá trong đợt", giữ mã gốc, không biến mất. Bản in tổng hợp thêm phụ lục từng chiếc Thừa/ngoài sổ + bổ sung + đã xoá trong đợt; in theo khoa và tiến độ khoa tính dòng Thừa theo khoa thực tế. Test mới `asset-inventory-sync.test.ts` + bulk/summary 12/12, typecheck/build hai phía đạt. Chỉ deploy dexx chờ duyệt, chưa đụng VPS qlbv.
 
@@ -214,6 +218,7 @@
 
 | 71 | **Sửa 5 điểm lệch quyền còn lại + tích ô/cột Quyền theo tài khoản (nguyên nhân gốc: bảng dựng từ `permissions` thay vì `allPermissions`) + ngoại lệ phạm vi theo tài khoản migration `0072` (lý do/thời hạn/audit, API ép phạm vi hiệu lực trung tâm) + accordion phân hệ tab Vai trò/thêm vai trò + responsive mobile Vai trò/Quyền theo tài khoản/người dùng** | (commit này) |
 | 72 | **Nâng cấp tổng thể + tài sản chuyên sâu**: hao mòn theo quy định đổi được, đồng bộ kiểm kê tự vá, chốt bổ sung theo sổ, sao lưu, trang chủ theo quyền, giao diện, chỉ mục (migration `0075`, `0076`) | nhánh `nang-cap-giao-dien-toi-uu` |
+| 73 | **Nâng cấp tổng thể đợt 2**: phục hồi được bản sao lưu cũ, danh sách lớn nhanh hơn, chặn tự nâng quyền, sửa số đếm, giao diện nền tối/điện thoại (migration `0077`) | nhánh `nang-cap-giao-dien-toi-uu` |
 
 ## 5. Kiến trúc tham chiếu nhanh (bản in · lịch trực)
 
@@ -264,6 +269,9 @@
 | 52 | **Bộ sao lưu gọn v3 `.qlbsbak.tar.zst`**: bỏ JSON.gz sinh song song của v2, chỉ pg_dump zstd-9 + tệp tar.zst-9 + manifest v3; bộ cũ v1/v2/`.bundle.tar.gz` vẫn phục hồi/tải lên; trang Sao lưu hiện dung lượng từng thành phần; test sao lưu 24/24, backend 340 đạt/9 bỏ qua, typecheck/build hai phía đạt; chỉ deploy dexx | (commit này) |
 
 ## 6. Việc đang mở / đề xuất
+
+- Nhánh `nang-cap-giao-dien-toi-uu`: trước khi gộp `main` cần thử sao lưu → phục hồi bằng `pg_restore` thật trên máy thử.
+- Quyền chưa vai trò nào ngoài SUPER_ADMIN có: `hsba.request.delete/cancel/assign-requester`, `report.entry.delete`, `setting.update`, `backup.restore`, `duty-attendance.catalog.manage` — chờ người dùng quyết.
 
 - **Trước khi chốt hao mòn 2026 trên máy thật:** kế toán đối chiếu TT 141/2025 bản gốc (năm đầu tính cả năm hay theo tháng, thiết bị mạng/y tế đang xếp nhóm 5 năm), luỹ kế các năm trước, tài sản chưa có nguyên giá; đơn vị quân đội xem thêm TT 72/2024/TT-BQP cho trang bị chuyên dùng (có thể tạo quy định riêng cho sổ Dược). Chọn khoa chủ quản và thành viên cho từng sổ.
 

@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, desc, eq, ilike, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import * as ExcelJS from 'exceljs';
 import * as JSZip from 'jszip';
 import { buildPage } from '../../common/dto/query.dto';
@@ -32,6 +32,7 @@ import {
   userRoles,
   users,
 } from '../../db/schema';
+import { demTong } from '../audit/dem-tong';
 import { NotificationCenterService } from '../notifications/notification-center.service';
 import {
   ACTION_LABELS,
@@ -128,9 +129,11 @@ export class BhytService {
 
   /** Lọc cột kiểu Excel trên dòng phiên (trong bộ nhớ); excludeKey bỏ lọc của chính cột. */
   private filterSessionRows(all: Awaited<ReturnType<BhytService['sessionRows']>>, q: any, excludeKey?: string) {
+    // Đọc bộ lọc một lần, không phân tích lại JSON cho từng phiên.
+    const parsed = (() => { try { return JSON.parse(q.colFilters ?? '{}') ?? {}; } catch { return {}; } })();
+    const filters = Object.entries<any>(parsed).filter(([key]) => key !== excludeKey);
     return all.filter((r) => {
-      const parsed = (() => { try { return JSON.parse(q.colFilters ?? '{}'); } catch { return {}; } })();
-      return Object.entries<any>(parsed).filter(([key]) => key !== excludeKey).every(([key, f]) => {
+      return filters.every(([key, f]) => {
         const raw = (r as any)[key];
         const text = raw === null || raw === undefined ? '' : String(raw);
         const v = f?.value === undefined || f?.value === null ? '' : String(f.value);
@@ -707,10 +710,6 @@ export class BhytService {
     const caseExprs = this.caseExprs();
     const where = this.caseWhere(user, q);
     const cond = where.length ? and(...where) : undefined;
-    const [{ total } = { total: 0 }] = await this.db.db
-      .select({ total: sql<number>`count(*)::int` })
-      .from(bhytCases)
-      .where(cond);
     const page = Math.max(1, Number(q.page ?? 1));
     const pageSize = Math.min(200, Math.max(1, Number(q.pageSize ?? 50)));
     const rows = await this.db.db
@@ -738,6 +737,13 @@ export class BhytService {
       .orderBy(columnSortOrder(q.sortBy, q.sortDir, caseExprs) ?? desc(bhytCases.createdAt), desc(bhytCases.id))
       .limit(pageSize)
       .offset((page - 1) * pageSize);
+    const total = await demTong(rows.length, { limit: pageSize, offset: (page - 1) * pageSize }, async () => {
+      const [row] = await this.db.db
+        .select({ total: sql<number>`count(*)::int` })
+        .from(bhytCases)
+        .where(cond);
+      return row?.total ?? 0;
+    });
     return buildPage(
       rows.map((r) => ({ ...r, statusLabel: BHYT_STATUS_LABELS[r.status as BhytStatus] ?? r.status })),
       total,
@@ -789,15 +795,19 @@ export class BhytService {
       .from(bhytSessions)
       .where(eq(bhytSessions.id, row.sessionId))
       .limit(1);
-    const nameOf = async (uid: number | null) => {
-      if (!uid) return null;
-      const [u] = await this.db.db
-        .select({ id: users.id, fullName: users.fullName, title: users.title })
-        .from(users)
-        .where(eq(users.id, uid))
-        .limit(1);
-      return u ?? null;
-    };
+    // Tên năm người liên quan lấy trong một truy vấn.
+    const peopleIds = [...new Set([row.assigneeId, row.assignedBy, row.confirmedErrorBy, row.fixedBy, row.reconciledBy]
+      .filter((v): v is number => !!v))];
+    const people = new Map(
+      (peopleIds.length
+        ? await this.db.db
+            .select({ id: users.id, fullName: users.fullName, title: users.title })
+            .from(users)
+            .where(inArray(users.id, peopleIds))
+        : []
+      ).map((u) => [u.id, u]),
+    );
+    const nameOf = (uid: number | null) => (uid ? (people.get(uid) ?? null) : null);
     const events = await this.db.db
       .select()
       .from(bhytCaseEvents)
@@ -810,11 +820,11 @@ export class BhytService {
       ...row,
       statusLabel: BHYT_STATUS_LABELS[row.status as BhytStatus] ?? row.status,
       session: session ?? null,
-      assignee: await nameOf(row.assigneeId),
-      assignedByUser: await nameOf(row.assignedBy),
-      confirmedErrorByUser: await nameOf(row.confirmedErrorBy),
-      fixedByUser: await nameOf(row.fixedBy),
-      reconciledByUser: await nameOf(row.reconciledBy),
+      assignee: nameOf(row.assigneeId),
+      assignedByUser: nameOf(row.assignedBy),
+      confirmedErrorByUser: nameOf(row.confirmedErrorBy),
+      fixedByUser: nameOf(row.fixedBy),
+      reconciledByUser: nameOf(row.reconciledBy),
       events: events.map((e) => ({
         ...e,
         fromStatusLabel: e.fromStatus ? (BHYT_STATUS_LABELS[e.fromStatus as BhytStatus] ?? e.fromStatus) : null,

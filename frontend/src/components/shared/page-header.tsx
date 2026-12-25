@@ -13,12 +13,12 @@ export function PageHeader({
   breadcrumb?: ReactNode;
 }) {
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-      <div className="min-w-0 space-y-0.5">
+    <div className="mb-4 flex flex-col gap-3 sm:mb-5 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+      <div className="min-w-0 max-w-3xl space-y-0.5">
         {breadcrumb ? (
           <div className="mb-0.5 text-[11px] font-semibold uppercase tracking-[0.4px] text-[var(--text-muted)]">{breadcrumb}</div>
         ) : null}
-        <h1 className="truncate text-[18px] font-semibold leading-[1.3]">{title}</h1>
+        <h1 className="text-[18px] font-semibold leading-[1.3] tracking-[-0.2px] [overflow-wrap:anywhere]">{title}</h1>
         {description ? (
           <p className="text-[13px] text-[var(--muted-foreground)]">{description}</p>
         ) : null}
@@ -50,17 +50,17 @@ export function StatCard({
     danger: 'bg-[rgb(214_57_57/0.06)] text-[#c02f2f] dark:bg-[rgb(214_57_57/0.16)] dark:text-[#ef8f8f]',
   };
   return (
-    <div className="rounded-[var(--radius-card)] border bg-[var(--card)] p-4 shadow-sm">
-      <div className="flex items-start justify-between gap-3">
-        <div className="space-y-1">
-          <div className="text-[11.5px] font-medium uppercase tracking-[0.3px] text-[var(--text-muted)]">
+    <div className="h-full rounded-[var(--radius-card)] border bg-[var(--card)] p-3 shadow-sm sm:p-4">
+      <div className="flex items-start justify-between gap-2 sm:gap-3">
+        <div className="min-w-0 space-y-1">
+          <div className="text-xs font-medium leading-snug text-[var(--muted-foreground)]">
             {label}
           </div>
           <div className="text-[22px] font-semibold leading-[1.2] tracking-[-0.5px] tabular-nums">{value}</div>
-          {hint ? <div className="text-[11px] font-semibold text-[var(--text-muted)]">{hint}</div> : null}
+          {hint ? <div className="text-[11.5px] leading-snug text-[var(--text-muted)]">{hint}</div> : null}
         </div>
         {icon ? (
-          <div className={`flex size-10 shrink-0 items-center justify-center rounded-md [&_svg]:size-5 ${tones[tone]}`}>{icon}</div>
+          <div className={`flex size-8 shrink-0 items-center justify-center rounded-md sm:size-10 [&_svg]:size-4 sm:[&_svg]:size-5 ${tones[tone]}`}>{icon}</div>
         ) : null}
       </div>
     </div>

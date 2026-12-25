@@ -17,8 +17,10 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { Fragment, useState } from 'react';
 import { toast } from 'sonner';
+import { PageLoading } from '@/components/ui/page-loading';
+import { QueryError } from '@/components/ui/query-error';
 import { AttachmentsPanel, CommentsPanel } from '@/components/hsba/side-panels';
-import { Badge, Card, EmptyState, Skeleton } from '@/components/ui/card';
+import { Badge, Card, CardHeader, EmptyState } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
 import { Label, Textarea } from '@/components/ui/input';
@@ -102,6 +104,11 @@ interface Detail {
   integrity: { stepKey: string; valid: boolean }[];
 }
 
+/** Ngày lưu dạng chữ: chỉ đổi cách hiển thị khi đúng dạng yyyy-MM-dd, còn lại giữ nguyên như đã nhập */
+const dateText = (value: string | null): string | null => (value && /^\d{4}-\d{2}-\d{2}/.test(value) ? formatDate(value) : value);
+
+const PRIORITY_TEXT: Record<string, string> = { URGENT: 'Khẩn cấp', HIGH: 'Ưu tiên', NORMAL: 'Bình thường', LOW: 'Thấp' };
+
 export default function HsbaDetailPage() {
   const params = useParams<{ id: string }>();
   const id = Number(params.id);
@@ -117,7 +124,7 @@ export default function HsbaDetailPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [editForm, setEditForm] = useState<RequestFormValue>({});
 
-  const { data, isLoading } = useQuery({
+  const { data, isError, error, isFetching, refetch } = useQuery({
     queryKey: ['hsba-detail', id],
     enabled: Number.isFinite(id),
     queryFn: () => apiFetch<Detail>(`/hsba/requests/${id}`),
@@ -190,17 +197,44 @@ export default function HsbaDetailPage() {
     onError: (err) => toast.error((err as Error).message),
   });
 
-  if (isLoading || !data) {
-    return (
+  if (!data) {
+    return isError ? (
       <div className="space-y-4">
-        <Skeleton className="h-10 w-64" />
-        <div className="grid gap-4 lg:grid-cols-3">
-          <Skeleton className="h-96 lg:col-span-2" />
-          <Skeleton className="h-96" />
-        </div>
+        <Link href="/ho-so-benh-an" className="inline-flex items-center gap-1 text-xs text-[var(--muted-foreground)] hover:underline">
+          <ArrowLeft className="size-3" /> Danh sách phiếu
+        </Link>
+        <QueryError error={error} onRetry={() => void refetch()} retrying={isFetching} what="phiếu đề nghị" />
       </div>
+    ) : (
+      <PageLoading label="Đang tải phiếu đề nghị…" variant="detail" />
     );
   }
+
+  /** Mở hộp thoại sửa với nội dung hiện tại của phiếu */
+  const openEdit = (): void => {
+    setEditForm({
+      requesterId: data.requesterId,
+      requesterName: data.requesterName,
+      requesterTitle: data.requesterTitle ?? '',
+      departmentId: data.departmentId,
+      departmentName: data.departmentName ?? '',
+      priority: data.priority,
+      workflowId: data.workflowId,
+      patientName: data.patientName,
+      patientBirthYear: data.patientBirthYear ?? '',
+      patientGender: data.patientGender ?? '',
+      maKcb: data.maKcb ?? '',
+      maTheBhyt: data.maTheBhyt ?? '',
+      ngayVaoVien: data.ngayVaoVien ?? '',
+      ngayRaVien: data.ngayRaVien ?? '',
+      doiTuong: data.doiTuong ?? '',
+      reason: data.reason,
+      content: data.content,
+      amount: data.amount ?? '',
+      attachmentsNote: data.attachmentsNote ?? '',
+    });
+    setEditOpen(true);
+  };
 
   const pending = data.timeline.find((s) => s.state === 'PENDING');
   const finished = ['HOAN_TAT', 'DA_HUY'].includes(data.status);
@@ -215,7 +249,7 @@ export default function HsbaDetailPage() {
           <Link href="/ho-so-benh-an" className="inline-flex items-center gap-1 text-xs text-[var(--muted-foreground)] hover:underline">
             <ArrowLeft className="size-3" /> Danh sách phiếu
           </Link>
-          <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
+          <h1 className="flex flex-wrap items-center gap-2 text-[18px] font-semibold leading-[1.3]">
             <span className="font-mono">{data.code}</span>
             <StatusBadge status={data.status} label={data.statusLabel} />
             {integrityOk ? (
@@ -251,84 +285,59 @@ export default function HsbaDetailPage() {
             </>
           ) : null}
           {data.status === 'TRA_LAI' && can('hsba.request.update') ? (
-            <Button
-              onClick={() => {
-                setEditForm({
-                  requesterId: data.requesterId,
-                  requesterName: data.requesterName,
-                  requesterTitle: data.requesterTitle ?? '',
-                  departmentId: data.departmentId,
-                  departmentName: data.departmentName ?? '',
-                  priority: data.priority,
-                  workflowId: data.workflowId,
-                  patientName: data.patientName,
-                  patientBirthYear: data.patientBirthYear ?? '',
-                  patientGender: data.patientGender ?? '',
-                  maKcb: data.maKcb ?? '',
-                  maTheBhyt: data.maTheBhyt ?? '',
-                  ngayVaoVien: data.ngayVaoVien ?? '',
-                  ngayRaVien: data.ngayRaVien ?? '',
-                  doiTuong: data.doiTuong ?? '',
-                  reason: data.reason,
-                  content: data.content,
-                  amount: data.amount ?? '',
-                  attachmentsNote: data.attachmentsNote ?? '',
-                });
-                setEditOpen(true);
-              }}
-            >
+            <Button variant={pending?.canSignCurrent ? 'outline' : 'default'} onClick={openEdit}>
               <PenLine /> Sửa & gửi lại
             </Button>
           ) : null}
           {editable && data.status !== 'TRA_LAI' && can('hsba.request.update') ? (
-            <Button
-              variant="outline"
-              onClick={() => {
-                setEditForm({
-                  requesterId: data.requesterId,
-                  requesterName: data.requesterName,
-                  requesterTitle: data.requesterTitle ?? '',
-                  departmentId: data.departmentId,
-                  departmentName: data.departmentName ?? '',
-                  priority: data.priority,
-                  workflowId: data.workflowId,
-                  patientName: data.patientName,
-                  patientBirthYear: data.patientBirthYear ?? '',
-                  patientGender: data.patientGender ?? '',
-                  maKcb: data.maKcb ?? '',
-                  maTheBhyt: data.maTheBhyt ?? '',
-                  ngayVaoVien: data.ngayVaoVien ?? '',
-                  ngayRaVien: data.ngayRaVien ?? '',
-                  doiTuong: data.doiTuong ?? '',
-                  reason: data.reason,
-                  content: data.content,
-                  amount: data.amount ?? '',
-                  attachmentsNote: data.attachmentsNote ?? '',
-                });
-                setEditOpen(true);
-              }}
-            >
+            <Button variant="outline" onClick={openEdit}>
               <PenLine /> Sửa nội dung
             </Button>
           ) : null}
           {!finished && can('hsba.request.cancel') ? (
-            <Button variant="danger" onClick={() => setConfirmCancel(true)}>
+            <Button variant="ghost" className="text-red-700" onClick={() => setConfirmCancel(true)}>
               <Ban /> Huỷ phiếu
             </Button>
           ) : null}
         </div>
       </div>
 
+      {/* Việc cần làm ngay: đặt trên cùng để không phải kéo tìm, nhất là trên điện thoại */}
+      {pending ? (
+        <div className={cn(
+          'flex flex-col gap-3 rounded-[var(--radius-card)] border p-3 sm:flex-row sm:items-center sm:justify-between sm:px-4',
+          pending.canSignCurrent ? 'border-[var(--primary)] bg-[var(--accent)]' : 'bg-[var(--card)]',
+        )}>
+          <div className="flex min-w-0 items-start gap-2.5">
+            <Clock className="mt-0.5 size-4 shrink-0 text-[var(--accent-foreground)]" aria-hidden />
+            <div className="min-w-0 text-sm">
+              <div className="font-semibold">{pending.canSignCurrent ? `Phiếu đang chờ bạn: ${pending.name}` : `Đang chờ: ${pending.name}`}</div>
+              <div className="text-xs text-[var(--muted-foreground)]">{pending.canSignCurrent ? pending.title : 'Người có thẩm quyền ở bước này sẽ xử lý tiếp.'}</div>
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-2 max-sm:[&>button]:h-10 max-sm:[&>button]:flex-1">
+            {pending.allowReturn && can('hsba.request.return') ? (
+              <Button variant="outline" onClick={() => setReturnTarget(pending)}><Undo2 /> Trả lại</Button>
+            ) : null}
+            {pending.canSignCurrent ? (
+              <Button onClick={() => setSignTarget(pending)}>
+                {data.returnCount > 0 ? <><Send /> Gửi lại phiếu</> : <><CheckCircle2 /> Ký bước này</>}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
       {/* Stepper tiến trình ngang: toàn cảnh vị trí của phiếu trong quy trình */}
       <Card>
-        <div className="flex items-stretch overflow-x-auto p-3">
+        <div className="thin-scroll flex items-stretch overflow-x-auto p-3">
           {data.timeline.map((step, idx) => (
             <Fragment key={step.key}>
               {idx > 0 ? (
                 <div
                   className={cn(
                     'mt-3 h-0.5 min-w-6 flex-1 self-start rounded-full',
-                    step.state === 'SIGNED' ? 'bg-emerald-500' : 'bg-[var(--border,var(--muted))]',
+                    step.state === 'SIGNED' ? 'bg-emerald-500' : 'bg-[var(--border)]',
                   )}
                 />
               ) : null}
@@ -348,7 +357,7 @@ export default function HsbaDetailPage() {
                   {step.name}
                 </span>
                 {step.signature ? (
-                  <span className="text-[9px] text-[var(--muted-foreground)]">{formatDateTime(step.signature.signedAt)}</span>
+                  <span className="text-[11px] text-[var(--text-muted)]">{formatDateTime(step.signature.signedAt)}</span>
                 ) : null}
               </div>
             </Fragment>
@@ -359,8 +368,8 @@ export default function HsbaDetailPage() {
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           <Card>
-            <div className="border-b px-4 py-3 text-sm font-semibold">Thông tin người bệnh</div>
-            <dl className="grid gap-x-6 gap-y-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
+            <CardHeader title="Thông tin người bệnh" />
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-3 p-4 lg:grid-cols-3">
               {[
                 ['Họ và tên', data.patientName],
                 ['Năm sinh', data.patientBirthYear],
@@ -368,39 +377,39 @@ export default function HsbaDetailPage() {
                 ['Mã KCB', data.maKcb],
                 ['Mã thẻ BHYT', data.maTheBhyt],
                 ['Đối tượng', data.doiTuong],
-                ['Ngày vào viện', data.ngayVaoVien],
-                ['Ngày ra viện', data.ngayRaVien],
+                ['Ngày vào viện', dateText(data.ngayVaoVien)],
+                ['Ngày ra viện', dateText(data.ngayRaVien)],
                 ['Số tiền liên quan', data.amount ? `${Number(data.amount).toLocaleString('vi-VN')} đ` : null],
               ].map(([label, value]) => (
                 <div key={String(label)}>
-                  <dt className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">{label}</dt>
-                  <dd className="text-sm">{value ? String(value) : '—'}</dd>
+                  <dt className="text-xs text-[var(--text-muted)]">{label}</dt>
+                  <dd className="text-sm font-medium [overflow-wrap:anywhere]">{value ? String(value) : '—'}</dd>
                 </div>
               ))}
             </dl>
           </Card>
 
           <Card>
-            <div className="border-b px-4 py-3 text-sm font-semibold">Nội dung đề nghị sửa</div>
+            <CardHeader title="Nội dung đề nghị sửa" />
             <div className="space-y-4 p-4">
               <div>
-                <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">Lý do sai sót</div>
-                <p className="whitespace-pre-wrap text-sm">{data.reason}</p>
+                <div className="text-xs text-[var(--text-muted)]">Lý do sai sót</div>
+                <p className="mt-0.5 whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]">{data.reason}</p>
               </div>
               <div>
-                <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">
+                <div className="text-xs text-[var(--text-muted)]">
                   Nội dung cần sửa trong HSBA điện tử
                 </div>
-                <p className="whitespace-pre-wrap text-sm">{data.content}</p>
+                <p className="mt-0.5 whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]">{data.content}</p>
               </div>
               {data.attachmentsNote ? (
                 <div>
-                  <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">Tài liệu kèm theo</div>
+                  <div className="text-xs text-[var(--text-muted)]">Tài liệu kèm theo</div>
                   <p className="text-sm">{data.attachmentsNote}</p>
                 </div>
               ) : null}
               {data.returnCount > 0 ? (
-                <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-900 dark:bg-amber-950">
+                <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
                   <div className="font-medium">Phiếu đã bị trả lại {data.returnCount} lần</div>
                   <div className="text-xs">Lý do gần nhất: {data.returnReason ?? '—'}</div>
                 </div>
@@ -409,9 +418,7 @@ export default function HsbaDetailPage() {
           </Card>
 
           <Card>
-            <div className="flex items-center gap-2 border-b px-4 py-3 text-sm font-semibold">
-              <History className="size-4" /> Nhật ký xử lý
-            </div>
+            <CardHeader title={<span className="inline-flex items-center gap-2"><History className="size-4 text-[var(--text-muted)]" /> Nhật ký xử lý</span>} />
             {data.logs.length === 0 ? (
               <EmptyState title="Chưa có ghi nhận nào" />
             ) : (
@@ -435,7 +442,7 @@ export default function HsbaDetailPage() {
 
         <div className="space-y-4">
           <Card>
-            <div className="border-b px-4 py-3 text-sm font-semibold">Tiến trình ký điện tử</div>
+            <CardHeader title="Tiến trình ký điện tử" />
             <div className="space-y-3 p-4">
               {data.timeline.map((step) => {
                 const sig = step.signature;
@@ -479,29 +486,8 @@ export default function HsbaDetailPage() {
                         ) : null}
                       </div>
                     ) : step.state === 'PENDING' ? (
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {step.canSignCurrent ? (
-                          <Button size="sm" onClick={() => setSignTarget(step)}>
-                            {data.returnCount > 0 && step.state === 'PENDING' ? (
-                              <>
-                                <Send /> Gửi lại phiếu
-                              </>
-                            ) : (
-                              <>
-                                <CheckCircle2 /> Ký bước này
-                              </>
-                            )}
-                          </Button>
-                        ) : (
-                          <span className="text-[11px] text-[var(--muted-foreground)]">
-                            Đang chờ người có thẩm quyền xử lý
-                          </span>
-                        )}
-                        {step.allowReturn && can('hsba.request.return') ? (
-                          <Button size="sm" variant="outline" onClick={() => setReturnTarget(step)}>
-                            <Undo2 /> Trả lại
-                          </Button>
-                        ) : null}
+                      <div className="mt-2 text-xs text-[var(--muted-foreground)]">
+                        {step.canSignCurrent ? 'Chờ bạn ký — dùng nút ở đầu trang' : 'Đang chờ người có thẩm quyền xử lý'}
                       </div>
                     ) : (
                       <div className="mt-2 text-[11px] text-[var(--muted-foreground)]">Chưa tới bước này</div>
@@ -515,18 +501,18 @@ export default function HsbaDetailPage() {
           </Card>
 
           <Card>
-            <div className="border-b px-4 py-3 text-sm font-semibold">Thông tin chung</div>
+            <CardHeader title="Thông tin chung" />
             <dl className="space-y-2 p-4 text-sm">
               {[
                 ['Quy trình', data.workflow?.name],
                 ['Người đề nghị', `${data.requesterName}${data.requesterTitle ? ` — ${data.requesterTitle}` : ''}`],
                 ['Khoa', data.departmentName],
-                ['Mức ưu tiên', data.priority],
+                ['Mức ưu tiên', PRIORITY_TEXT[data.priority] ?? data.priority],
                 ['Cập nhật gần nhất', formatDateTime(data.updatedAt)],
               ].map(([label, value]) => (
                 <div key={String(label)} className="flex items-start justify-between gap-3">
-                  <dt className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">{label}</dt>
-                  <dd className="text-right">{value ? String(value) : '—'}</dd>
+                  <dt className="text-xs text-[var(--text-muted)]">{label}</dt>
+                  <dd className="min-w-0 text-right font-medium [overflow-wrap:anywhere]">{value ? String(value) : '—'}</dd>
                 </div>
               ))}
             </dl>
@@ -555,6 +541,7 @@ export default function HsbaDetailPage() {
             </Button>
             <Button
               loading={sign.isPending}
+              disabled={!!signTarget?.requireNote && !note.trim()}
               onClick={() => signTarget && sign.mutate({ stepKey: signTarget.key, note: note.trim() || undefined })}
             >
               <CheckCircle2 /> Xác nhận ký
@@ -566,7 +553,7 @@ export default function HsbaDetailPage() {
           <div className="rounded-lg border bg-[var(--muted)]/50 p-3 text-xs">{signTarget?.title}</div>
           <div className="space-y-1.5">
             <Label htmlFor="sign-note">
-              Ý kiến {signTarget?.requireNote ? '(bắt buộc)' : '(không bắt buộc)'}
+              Ý kiến {signTarget?.requireNote ? <span className="text-red-700">* (bắt buộc)</span> : '(không bắt buộc)'}
             </Label>
             <Textarea id="sign-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
@@ -601,8 +588,8 @@ export default function HsbaDetailPage() {
         }
       >
         <div className="space-y-1.5">
-          <Label htmlFor="return-reason">Lý do trả lại *</Label>
-          <Textarea id="return-reason" rows={3} value={returnReason} onChange={(e) => setReturnReason(e.target.value)} />
+          <Label htmlFor="return-reason">Lý do trả lại <span className="text-red-700">*</span></Label>
+          <Textarea id="return-reason" rows={3} value={returnReason} onChange={(e) => setReturnReason(e.target.value)} placeholder="Nêu rõ chỗ cần sửa để người đề nghị làm lại" />
         </div>
       </Dialog>
 

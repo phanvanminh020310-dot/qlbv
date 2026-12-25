@@ -83,32 +83,41 @@ export function AdvancedFilter({ resource, value, onChange, className, defaultOp
     setPresets(loadPresets(presetsKey));
   }, [presetsKey]);
 
+  const needed = open || !!value;
   const spec = useQuery({
     queryKey: ['meta-filters', resource],
     queryFn: () => apiFetch<FilterSpec>(`/meta/filters/${resource}`),
     staleTime: 10 * 60 * 1000,
+    enabled: needed,
   });
+  // Chỉ tải danh mục mà tài nguyên này thật sự dùng để lọc, và chỉ khi mở bảng lọc hoặc đang có điều kiện
+  const uses = (source: FilterField['optionsSource']): boolean =>
+    needed && !!spec.data?.fields.some((f) => f.optionsSource === source);
 
   const departments = useQuery({
     queryKey: ['filter-options-departments'],
+    enabled: uses('departments'),
     staleTime: 5 * 60 * 1000,
     queryFn: () => apiFetch<{ id: number; name: string; level: number }[]>('/departments/options'),
   });
 
   const users = useQuery({
     queryKey: ['filter-options-users'],
+    enabled: uses('users'),
     staleTime: 5 * 60 * 1000,
     queryFn: () => apiFetch<{ items: { id: number; fullName: string; username: string }[] }>('/users?pageSize=200'),
   });
 
   const workflows = useQuery({
     queryKey: ['filter-options-workflows'],
+    enabled: uses('hsbaWorkflows'),
     staleTime: 5 * 60 * 1000,
     queryFn: () => apiFetch<{ items: { id: number; name: string }[] }>('/hsba/workflows'),
   });
 
   const roles = useQuery({
     queryKey: ['filter-options-roles'],
+    enabled: uses('roles'),
     staleTime: 5 * 60 * 1000,
     queryFn: () => apiFetch<{ items: { id: number; name: string }[] }>('/roles?pageSize=100'),
   });
@@ -168,12 +177,13 @@ export function AdvancedFilter({ resource, value, onChange, className, defaultOp
     }
     setConditions((prev) => [
       ...prev,
-      { id: (conditionSeq += 1), field: first.field, op: first.defaultOp ?? 'eq', value: '' },
+      { id: (conditionSeq += 1), field: first.field, op: first.defaultOp ?? 'eq', value: first.type === 'bool' ? 'true' : '' },
     ]);
   };
 
-  const removeCondition = (id: number): void => {
-    const next = conditions.filter((c) => c.id !== id);
+  /** Bỏ một điều kiện đang áp dụng theo vị trí trong chuỗi lọc hiện tại */
+  const removeActive = (index: number): void => {
+    const next = parseFilterString(value).filter((_, i) => i !== index);
     setConditions(next);
     onChange(toFilterString(next));
   };
@@ -188,17 +198,20 @@ export function AdvancedFilter({ resource, value, onChange, className, defaultOp
     window.localStorage.setItem(presetsKey, JSON.stringify(next));
   };
 
-  const activeChips = parseFilterString(value).map((c) => {
+  const activeChips = parseFilterString(value).map((c, index) => {
     const field = fields.find((f) => f.field === c.field);
     const label = field?.label ?? c.field;
     const opLabel = operators[c.op] ?? c.op;
-    const optionLabel = field ? optionsFor(field).find((o) => o.value === c.value)?.label : undefined;
+    const labels = field ? optionsFor(field) : [];
+    const optionLabel = field?.type === 'bool'
+      ? (c.value === 'false' ? 'Không' : 'Có')
+      : c.value.split('|').map((v) => labels.find((o) => o.value === v)?.label ?? v).join(', ');
     return {
-      id: c.id,
+      index,
       text:
         c.op === 'isnull' || c.op === 'notnull'
           ? `${label} ${opLabel}`
-          : `${label} ${opLabel} “${optionLabel ?? c.value}”`,
+          : `${label} ${opLabel} “${optionLabel}”`,
     };
   });
 
@@ -207,10 +220,10 @@ export function AdvancedFilter({ resource, value, onChange, className, defaultOp
   return (
     <div className={cn('space-y-2', className)}>
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant={open ? 'default' : 'outline'} size="sm" onClick={() => setOpen((v) => !v)}>
+        <Button variant="outline" size="sm" aria-expanded={open} className={cn(open && 'bg-[var(--muted)] text-[var(--foreground)]')} onClick={() => setOpen((v) => !v)}>
           <Filter /> Bộ lọc nâng cao
           {activeCount > 0 ? (
-            <span className="ml-1 rounded-full bg-[var(--primary-foreground)]/20 px-1.5 text-[11px] tabular-nums">
+            <span className="ml-1 rounded-full bg-[var(--primary)] px-1.5 text-[11px] tabular-nums text-[var(--primary-foreground)]">
               {activeCount}
             </span>
           ) : null}
@@ -218,7 +231,8 @@ export function AdvancedFilter({ resource, value, onChange, className, defaultOp
 
         {Object.keys(presets).length > 0 ? (
           <Select
-            className="h-8 w-full sm:w-52 text-xs"
+            aria-label="Bộ lọc đã lưu"
+            className="h-8 w-full text-xs sm:w-52"
             value=""
             onChange={(e) => {
               const saved = presets[e.target.value];
@@ -261,11 +275,11 @@ export function AdvancedFilter({ resource, value, onChange, className, defaultOp
         <div className="flex flex-wrap gap-1.5">
           {activeChips.map((chip) => (
             <span
-              key={chip.id}
+              key={`${chip.index}-${chip.text}`}
               className="inline-flex items-center gap-1 rounded-full border bg-[var(--accent)] px-2 py-0.5 text-[11px]"
             >
               {chip.text}
-              <button type="button" onClick={() => removeCondition(chip.id)} className="hover:text-[var(--danger)]">
+              <button type="button" aria-label={`Bỏ điều kiện ${chip.text}`} title="Bỏ điều kiện này" onClick={() => removeActive(chip.index)} className="-mr-1 rounded-full p-0.5 hover:text-[var(--danger)]">
                 <X className="size-3" />
               </button>
             </span>
@@ -275,7 +289,7 @@ export function AdvancedFilter({ resource, value, onChange, className, defaultOp
 
       {/* Bảng dựng điều kiện */}
       {open ? (
-        <div className="space-y-3 rounded-xl border bg-[var(--card)] p-3">
+        <div className="space-y-3 rounded-lg border bg-[var(--card)] p-3">
           {spec.isLoading ? (
             <div className="text-xs text-[var(--muted-foreground)]">Đang tải cấu hình bộ lọc…</div>
           ) : spec.isError ? (
@@ -308,7 +322,7 @@ export function AdvancedFilter({ resource, value, onChange, className, defaultOp
                           setConditions((prev) =>
                             prev.map((c) =>
                               c.id === condition.id
-                                ? { ...c, field: e.target.value, op: next?.defaultOp ?? 'eq', value: '' }
+                                ? { ...c, field: e.target.value, op: next?.defaultOp ?? 'eq', value: next?.type === 'bool' ? 'true' : '' }
                                 : c,
                             ),
                           );
@@ -460,11 +474,6 @@ export function AdvancedFilter({ resource, value, onChange, className, defaultOp
                 <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
                   Đóng
                 </Button>
-                {activeCount > 0 ? (
-                  <span className="hidden ml-auto text-[11px] text-[var(--muted-foreground)] sm:inline">
-                    Cú pháp gửi lên: <code className="font-mono">{toFilterString(conditions) || '—'}</code>
-                  </span>
-                ) : null}
               </div>
             </>
           )}
@@ -486,7 +495,7 @@ export function AdvancedFilter({ resource, value, onChange, className, defaultOp
               disabled={!presetName.trim()}
               onClick={() => {
                 const name = presetName.trim();
-                persistPresets({ ...presets, [name]: toFilterString(conditions) });
+                persistPresets({ ...presets, [name]: value });
                 setSavingPreset(false);
                 toast.success(`Đã lưu bộ lọc “${name}”`);
               }}
@@ -505,7 +514,7 @@ export function AdvancedFilter({ resource, value, onChange, className, defaultOp
             placeholder="Ví dụ: Phiếu bị trả lại tuần này"
           />
           <div className="pt-1 text-[11px] text-[var(--muted-foreground)]">
-            Điều kiện: <code className="font-mono">{toFilterString(conditions)}</code>
+            Điều kiện: {activeChips.map((chip) => chip.text).join(' · ') || '—'}
           </div>
         </div>
       </Dialog>

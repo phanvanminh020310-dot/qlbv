@@ -33,6 +33,8 @@ import {
 } from '../../db/schema';
 import { REQUEST_STATUS_LABELS } from '../../db/schema/types';
 import { signPermissionOf } from './sign-permissions';
+import { escapeLike } from '../../common/user-options';
+import { demTong } from '../audit/dem-tong';
 import { buildPage, type AdvancedQueryDto, type Paginated, parseFilters } from '../../common/dto/query.dto';
 import {
   assertFilterColumn,
@@ -304,7 +306,7 @@ export class HsbaService {
   async listWorkflows(query: AdvancedQueryDto): Promise<Paginated<Record<string, unknown>>> {
     const where: SQL[] = [];
     if (query.q?.trim()) {
-      const like = `%${query.q.trim()}%`;
+      const like = `%${escapeLike(query.q.trim())}%`;
       where.push(
         or(
           ilike(hsbaWorkflows.name, like),
@@ -481,8 +483,14 @@ export class HsbaService {
     }
 
     const conditions: SQL[] = [];
+    // Mỗi khoa một quy trình nhưng các bước thường giống hệt nhau: điều kiện chỉ phụ thuộc
+    // mã bước + cách xác định người ký, nên bỏ nhánh OR trùng để truy vấn không phình theo số khoa.
+    const seen = new Set<string>();
     for (const workflow of workflows) {
       for (const step of workflow.steps) {
+        const signature = JSON.stringify([step.key, step.kind, step.roleCodes ?? []]);
+        if (seen.has(signature)) continue;
+        seen.add(signature);
         const who = this.signCondition(step, user);
         if (!who) continue;
         // Phiếu mới ở trạng thái CHO_<bước>; phiếu bị trả lại mang trạng thái TRA_LAI
@@ -500,9 +508,9 @@ export class HsbaService {
 
     if (query.q?.trim()) {
       const kw = query.q.trim();
-      const like = `%${kw}%`;
+      const like = `%${escapeLike(kw)}%`;
       // Chuỗi tìm kiếm đã bỏ dấu → gõ có dấu hay không dấu đều khớp
-      const loose = `%${normalizeVN(kw)}%`;
+      const loose = `%${escapeLike(normalizeVN(kw))}%`;
       where.push(
         or(
           sql`${hsbaRequests.searchText} like ${loose}`,
@@ -606,11 +614,6 @@ export class HsbaService {
     if (!where) return buildPage<Record<string, unknown>>([], 0, query.page, query.pageSize);
     const condition = where.length ? and(...where) : undefined;
 
-    const [countRow] = await this.db.db
-      .select({ total: sql<number>`count(*)::int` })
-      .from(hsbaRequests)
-      .where(condition);
-
     /** Biểu thức số tiền (cột lưu dạng chuỗi nên phải đổi sang số khi sắp xếp) */
     const amountExpr = sql`coalesce(nullif(regexp_replace(${hsbaRequests.amount}, '[^0-9.-]', '', 'g'), ''), '0')::numeric`;
 
@@ -674,6 +677,14 @@ export class HsbaService {
       .limit(query.limit)
       .offset(query.offset);
 
+    const total = await demTong(rows.length, query, async () => {
+      const [countRow] = await this.db.db
+        .select({ total: sql<number>`count(*)::int` })
+        .from(hsbaRequests)
+        .where(condition);
+      return countRow?.total ?? 0;
+    });
+
     // Kèm thông tin chữ ký đã có
     const ids = rows.map((r) => r.id);
     const signatures = ids.length
@@ -722,7 +733,7 @@ export class HsbaService {
       };
     });
 
-    return buildPage(items, countRow?.total ?? 0, query.page, query.limit);
+    return buildPage(items, total, query.page, query.limit);
   }
 
   /** Phiếu đang chờ chính người dùng hiện tại xử lý */
@@ -1449,7 +1460,7 @@ export class HsbaService {
     if (!where) return buildPage<Record<string, unknown>>([], 0, query.page, query.pageSize);
     const condition = where.length ? and(...where) : undefined;
 
-    const rows = await this.db.db
+    const rowsQ = this.db.db
       .select({
         status: hsbaRequests.status,
         total: sql<number>`count(*)::int`,
@@ -1459,7 +1470,7 @@ export class HsbaService {
       .where(condition)
       .groupBy(hsbaRequests.status);
 
-    const byDept = await this.db.db
+    const byDeptQ = this.db.db
       .select({
         departmentId: hsbaRequests.departmentId,
         departmentName: hsbaRequests.departmentName,
@@ -1473,7 +1484,7 @@ export class HsbaService {
       .groupBy(hsbaRequests.departmentId, hsbaRequests.departmentName)
       .orderBy(desc(sql`count(*)`));
 
-    const [totals] = await this.db.db
+    const totalsQ = this.db.db
       .select({
         total: sql<number>`count(*)::int`,
         pending: sql<number>`count(*) filter (where ${hsbaRequests.status} like 'CHO_%' or ${hsbaRequests.status} = 'TRA_LAI')::int`,
@@ -1483,6 +1494,9 @@ export class HsbaService {
       })
       .from(hsbaRequests)
       .where(condition);
+
+    // Ba phép tổng hợp cùng bộ lọc, độc lập nhau → chạy song song.
+    const [rows, byDept, [totals]] = await Promise.all([rowsQ, byDeptQ, totalsQ]);
 
     const statuses = rows.map((r) => ({
       status: r.status,

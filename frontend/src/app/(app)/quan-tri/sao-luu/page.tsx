@@ -436,11 +436,10 @@ export default function BackupsPage() {
         <ShieldCheck className="mt-0.5 size-4 shrink-0" />
         <div className="space-y-1">
           <div>
-            Bản sao lưu được lưu trên chính máy chủ (thư mục <code className="font-mono text-xs">{data?.dir ?? '…'}</code>
-). Nếu máy chủ hỏng ổ đĩa, các bản này cũng mất — mở chi tiết một bộ đầy đủ, chọn <b>Tải bộ đầy đủ</b> và cất ở nơi khác. Tệp đó có thể tải lên lại để phục hồi cả CSDL lẫn tệp lưu trữ.
+            <b>Hãy cất thêm một bản ở nơi khác.</b> Các bản dưới đây nằm trên chính máy chủ (<code className="font-mono text-xs">{data?.dir ?? '…'}</code>): hỏng ổ đĩa là mất luôn. Mở một bản, chọn <b>Tải bộ đầy đủ</b> rồi chép ra ổ ngoài; khi cần thì tải lên lại để phục hồi.
           </div>
-          <div className="text-xs opacity-80">
-            Bộ mới là <b>bộ gọn .qlbsbak.tar.zst</b>: chỉ gồm CSDL pg_dump nén zstd + tệp lưu trữ nén zstd (HSBA, phông, ảnh khuôn mặt) + manifest — không còn sinh JSON trùng như bộ song song cũ, nên nhẹ hơn khoảng một phần ba. Bộ cũ .json.gz/.bundle.tar.gz vẫn phục hồi và tải lên được. Hệ thống chạy lúc 23:30 hằng ngày, đang giữ {retentionText(data?.retention)}; chỉnh tại <i>Cấu hình hệ thống → Sao lưu & lưu trữ</i>.
+          <div className="text-xs">
+            Tự sao lưu lúc 23:30 mỗi ngày, gồm toàn bộ dữ liệu và tệp đính kèm. Đang giữ {retentionText(data?.retention)}, đổi tại <i>Cấu hình hệ thống → Sao lưu & lưu trữ</i>. Bản của phiên bản cũ vẫn phục hồi được.
           </div>
         </div>
       </div>

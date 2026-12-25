@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
+import { escapeLike } from '../../common/user-options';
 import { DbService } from '../../db/db.service';
 import { buildPage, parseFilters } from '../../common/dto/query.dto';
 import {
@@ -47,7 +48,7 @@ export class DutyCatalogService {
   constructor(private readonly db: DbService) {}
 
   private like(q?: string) {
-    return q?.trim() ? `%${q.trim()}%` : null;
+    return q?.trim() ? `%${escapeLike(q.trim())}%` : null;
   }
 
   /** Cấu hình 4 danh mục lịch khám: bảng gốc, cột lọc Excel, cột tìm nhanh, nhãn mã. */
@@ -271,7 +272,7 @@ export class DutyCatalogService {
         sortOrder: dutyShiftTypes.sortOrder,
         active: dutyShiftTypes.active,
         note: dutyShiftTypes.note,
-        slotCount: sql<number>`(select count(*)::int from duty_slots s where s.shift_id = ${dutyShiftTypes.id})`,
+        slotCount: sql<number>`(select count(*)::int from duty_slots s where s.shift_id = "duty_shift_types"."id")`,
       })
       .from(dutyShiftTypes)
       .where(cond)
@@ -372,7 +373,7 @@ export class DutyCatalogService {
         sortOrder: dutyRoles.sortOrder,
         active: dutyRoles.active,
         note: dutyRoles.note,
-        slotCount: sql<number>`(select count(*)::int from duty_slots s where s.role_id = ${dutyRoles.id})`,
+        slotCount: sql<number>`(select count(*)::int from duty_slots s where s.role_id = "duty_roles"."id")`,
       })
       .from(dutyRoles)
       .where(cond)

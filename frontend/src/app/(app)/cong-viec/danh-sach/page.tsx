@@ -120,7 +120,7 @@ function ListInner() {
             type="button"
             aria-pressed={(filters.view ?? '') === v.key}
             onClick={() => set({ view: v.key })}
-            className={cn('rounded-full border px-3 py-1 text-sm', (filters.view ?? '') === v.key ? 'border-sky-700 bg-sky-700 text-white' : 'bg-[var(--card)] hover:bg-[var(--muted)]')}
+            className={cn('rounded-full border px-3 py-1 text-sm', (filters.view ?? '') === v.key ? 'border-[var(--primary)] bg-[var(--primary)] text-white' : 'bg-[var(--card)] hover:bg-[var(--muted)]')}
           >
             {v.label}
           </button>
@@ -128,8 +128,8 @@ function ListInner() {
       </div>
 
       <Card className="mb-3 p-3">
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
-          <form className="relative lg:col-span-2" onSubmit={(e) => { e.preventDefault(); set({ q: q.trim() }); }}>
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-6">
+          <form className="relative col-span-2" onSubmit={(e) => { e.preventDefault(); set({ q: q.trim() }); }}>
             <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-[var(--muted-foreground)]" />
             <Input value={q} onChange={(e) => setQ(e.target.value)} onBlur={() => q.trim() !== (filters.q ?? '') && set({ q: q.trim() })} placeholder="Tìm mã, tiêu đề, mô tả…" className="pl-8" />
           </form>
@@ -158,10 +158,10 @@ function ListInner() {
             {meta.data?.projects.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}
           </Select>
           {(people.data?.length ?? 0) > 1 ? (
-            <Select value={filters.assigneeId ?? ''} onChange={(e) => set({ assigneeId: e.target.value })}>
+            <SearchableSelect value={filters.assigneeId ?? ''} onChange={(e) => set({ assigneeId: e.target.value })}>
               <option value="">Mọi người thực hiện</option>
               {people.data?.map((u) => <option key={u.id} value={u.id}>{u.fullName}{u.departmentName ? ` · ${u.departmentName}` : ''}</option>)}
-            </Select>
+            </SearchableSelect>
           ) : null}
           {meta.data && meta.data.departments.length > 1 ? (
             <SearchableSelect value={filters.departmentId ?? ''} onChange={(e) => set({ departmentId: e.target.value })}>
@@ -175,7 +175,7 @@ function ListInner() {
               {meta.data.labels.map((l) => <option key={l} value={l}>#{l}</option>)}
             </Select>
           ) : null}
-          <label className="flex items-center gap-2 text-sm">
+          <label className="flex min-h-9 items-center gap-2 text-sm">
             <input type="checkbox" checked={filters.includeSubtasks !== '0'} onChange={(e) => set({ includeSubtasks: e.target.checked ? '' : '0' })} />
             Hiện cả việc con
           </label>

@@ -19,6 +19,7 @@ import {
   type DutyPeriodStatus,
   type DutyRules,
 } from '../../db/schema';
+import { escapeLike } from '../../common/user-options';
 import type { AccessContext } from '../../common/types/access-context';
 import { DutyCoreService, type PairCtx, type SlotRow } from './duty-core.service';
 import { DutyAbsenceService } from './duty-absence.service';
@@ -129,7 +130,7 @@ export class DutyService {
     }
 
     if (q.search && q.search.trim()) {
-      where.push(ilike(dutyPeriods.name, `%${q.search.trim()}%`));
+      where.push(ilike(dutyPeriods.name, `%${escapeLike(q.search.trim())}%`));
     }
 
     const periods = await this.db.db
@@ -315,6 +316,9 @@ export class DutyService {
 
     const slotIdMap = new Map<number, number>();
     let copiedSlots = 0;
+    const slotKey = (s: { dutyDate: string; roomId: number; shiftId: number; roleId: number }) =>
+      `${s.dutyDate}|${s.roomId}|${s.shiftId}|${s.roleId}`;
+    const planned: Array<{ sourceId: number; key: string; values: typeof dutySlots.$inferInsert }> = [];
 
     for (const s of oldSlots) {
       if (!activeRooms.has(s.roomId) || !activeShifts.has(s.shiftId) || !activeRoles.has(s.roleId)) {
@@ -332,9 +336,10 @@ export class DutyService {
       }
       if (newDate < targetStartDate || newDate > targetEndDate) continue;
 
-      const [inserted] = await tx
-        .insert(dutySlots)
-        .values({
+      planned.push({
+        sourceId: s.id,
+        key: slotKey({ ...s, dutyDate: newDate }),
+        values: {
           periodId: targetPeriodId,
           dutyDate: newDate,
           roomId: s.roomId,
@@ -342,28 +347,29 @@ export class DutyService {
           roleId: s.roleId,
           requiredCount: s.requiredCount,
           note: s.note ?? '',
-        })
+        },
+      });
+    }
+
+    // Ghi theo lô: giao dịch này giữ khoá lịch, mỗi ca một lượt ghi thì cả viện phải chờ.
+    // Hai ca nguồn rơi vào cùng một ô: ca đứng trước thắng, ca sau trỏ về ô đã có (như ghi lần lượt).
+    for (let i = 0; i < planned.length; i += 500) {
+      const inserted = await tx
+        .insert(dutySlots)
+        .values(planned.slice(i, i + 500).map((x) => x.values))
         .onConflictDoNothing()
         .returning({ id: dutySlots.id });
-
-      if (inserted) {
-        slotIdMap.set(s.id, inserted.id);
-        copiedSlots++;
-      } else {
-        const [existing] = await tx
-          .select({ id: dutySlots.id })
-          .from(dutySlots)
-          .where(
-            and(
-              eq(dutySlots.periodId, targetPeriodId),
-              eq(dutySlots.dutyDate, newDate),
-              eq(dutySlots.roomId, s.roomId),
-              eq(dutySlots.shiftId, s.shiftId),
-              eq(dutySlots.roleId, s.roleId),
-            ),
-          )
-          .limit(1);
-        if (existing) slotIdMap.set(s.id, existing.id);
+      copiedSlots += inserted.length;
+    }
+    if (planned.length) {
+      const targetSlots = await tx
+        .select({ id: dutySlots.id, dutyDate: dutySlots.dutyDate, roomId: dutySlots.roomId, shiftId: dutySlots.shiftId, roleId: dutySlots.roleId })
+        .from(dutySlots)
+        .where(eq(dutySlots.periodId, targetPeriodId));
+      const idByKey = new Map(targetSlots.map((s) => [slotKey(s), s.id]));
+      for (const x of planned) {
+        const id = idByKey.get(x.key);
+        if (id) slotIdMap.set(x.sourceId, id);
       }
     }
 
@@ -384,24 +390,26 @@ export class DutyService {
         ).map((u) => u.id),
       );
 
+      const values: Array<typeof dutyAssignments.$inferInsert> = [];
       for (const a of oldAssignments) {
         if (!activeUsers.has(a.userId)) continue;
         const targetSlotId = slotIdMap.get(a.slotId);
         if (!targetSlotId) continue;
-
+        values.push({
+          slotId: targetSlotId,
+          userId: a.userId,
+          source: 'PHAN_CONG',
+          createdBy: actorUserId,
+          note: a.note ? `Sao chép: ${a.note}` : 'Sao chép từ tuần trước',
+        });
+      }
+      for (let i = 0; i < values.length; i += 500) {
         const inserted = await tx
           .insert(dutyAssignments)
-          .values({
-            slotId: targetSlotId,
-            userId: a.userId,
-            source: 'PHAN_CONG',
-            createdBy: actorUserId,
-            note: a.note ? `Sao chép: ${a.note}` : 'Sao chép từ tuần trước',
-          })
+          .values(values.slice(i, i + 500))
           .onConflictDoNothing()
           .returning({ id: dutyAssignments.id });
-
-        if (inserted.length) copiedAssignments++;
+        copiedAssignments += inserted.length;
       }
     }
 
@@ -1325,8 +1333,15 @@ export class DutyService {
     const { locked } = this.core.phaseOf(p);
     const pairs: PairCtx[] = rows.flatMap((r) => this.core.pairsFor(r, [me], { registrationBlocked: blocked }).map((pc) => ({ ...pc, locked })));
     const results = await this.core.evaluatePairs(this.db.db, pairs);
+    // Chỉ các ca của kỳ đang mở, không nạp toàn bộ lịch sử trực nhiều năm của người dùng.
     const mineSet = new Set(
-      (await this.db.db.select({ slotId: dutyAssignments.slotId }).from(dutyAssignments).where(eq(dutyAssignments.userId, user.id))).map((r) => r.slotId),
+      (
+        await this.db.db
+          .select({ slotId: dutyAssignments.slotId })
+          .from(dutyAssignments)
+          .innerJoin(dutySlots, eq(dutySlots.id, dutyAssignments.slotId))
+          .where(and(eq(dutyAssignments.userId, user.id), eq(dutySlots.periodId, periodId)))
+      ).map((r) => r.slotId),
     );
     return {
       blocked,
@@ -1363,7 +1378,7 @@ export class DutyService {
       conds.push(inArray(users.departmentId, departmentIds));
     }
     if (q?.trim()) {
-      const like = `%${q.trim()}%`;
+      const like = `%${escapeLike(q.trim())}%`;
       conds.push(or(ilike(users.fullName, like), ilike(users.username, like)) as SQL);
     }
     const rows = await this.db.db
@@ -1771,7 +1786,7 @@ export class DutyService {
       conds.push(inArray(users.departmentId, departmentIds));
     }
     if (q?.trim()) {
-      const like = `%${q.trim()}%`;
+      const like = `%${escapeLike(q.trim())}%`;
       conds.push(or(ilike(users.fullName, like), ilike(users.username, like)) as SQL);
     }
     const rows = await this.db.db

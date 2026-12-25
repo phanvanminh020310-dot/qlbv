@@ -104,10 +104,13 @@ export class NotificationsController {
       })
       .from(notifications)
       .where(eq(notifications.userId, user.id));
-    const [filtered] = await this.db
-      .select({ total: sql<number>`count(*)::int` })
-      .from(notifications)
-      .where(condition);
+    // Không lọc gì thêm thì điều kiện chính là "của tôi" — dùng lại tổng vừa đếm.
+    const [filtered] = where.length === 1
+      ? [count]
+      : await this.db
+          .select({ total: sql<number>`count(*)::int` })
+          .from(notifications)
+          .where(condition);
     const rows = await this.db
       .select()
       .from(notifications)
