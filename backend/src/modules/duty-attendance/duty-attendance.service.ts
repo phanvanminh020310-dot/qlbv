@@ -674,17 +674,13 @@ export class DutyAttendanceService {
       // trạng thái sau khi áp dụng cả yêu cầu: thêm nghỉ bù vượt số ca, nghỉ bù vào T7/CN/lễ, hoặc bỏ ca Trực mà nghỉ
       // bù đang trừ vào, đều bị chặn, không lưu dở. Dữ liệu cũ đã sai vẫn cho sửa ô khác; chỉ chặn khi phần sai tăng.
       const pairingRole = (code: string) => { const role = byCode.get(code)?.calculationRole; return role === 'DUTY' || role === 'REST'; };
-      // Chỉ kiểm tra nghỉ bù khi tập ký hiệu Trực/nghỉ bù của ô thật sự thay đổi. Thêm ký hiệu
-      // không liên quan (vd HN2 cạnh T ngày 13/12/2026) không được kích hoạt kiểm tra NB/NB2;
-      // ràng buộc và cách tính hiện tại giữ nguyên.
       const touchesPairing = preparedEntries.some(({ entry, codeProvided, codes }) => {
         if (!codeProvided) return false;
         const cell = `${entry.userId}:${entry.workDate}`;
         const existingEntry = existingEntryByCell.get(cell);
         const existingIds = new Set([...(existingEntry ? [existingEntry.codeId] : []), ...(existingCodesByCell.get(cell) ?? []).map((row) => row.codeId)]);
-        const before = allStoredCodes.filter((code) => existingIds.has(code.id)).map((code) => code.code.toUpperCase()).filter(pairingRole).sort();
-        const after = (codes ?? []).filter(pairingRole).sort();
-        return before.length !== after.length || before.some((code, index) => code !== after[index]);
+        const before = allStoredCodes.filter((code) => existingIds.has(code.id)).map((code) => code.code.toUpperCase());
+        return [...before, ...(codes ?? [])].some(pairingRole);
       });
       if (touchesPairing) {
         const before = await this.attendanceCodeHistory(tx, personIds, new Map(allStoredCodes.map((code) => [code.id, code.code.toUpperCase()])));

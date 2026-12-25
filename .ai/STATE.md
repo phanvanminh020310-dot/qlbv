@@ -11,7 +11,7 @@
 
 ## 0. TRẠNG THÁI MỚI NHẤT (cập nhật 25/12/2026 — đọc mục này trước)
 
-- **Sửa lỗi thêm HN2 cạnh T bị báo nghỉ bù (25/12/2026):** nguyên nhân kiểm tra nghỉ bù khi lưu chạy chỉ vì ô đã có sẵn T, dù lần lưu chỉ thêm HN2 không liên quan NB. Nay kiểm tra nghỉ bù chỉ chạy khi tập ký hiệu Trực/nghỉ bù của ô thật sự thay đổi; thêm/bỏ ký hiệu khác cạnh T lưu bình thường. Mọi ràng buộc NB/NB2, ngày công, làm thêm và cách tính hiện tại giữ nguyên tuyệt đối (kể cả quy tắc T đơn độc). Chỉ deploy dexx chờ duyệt, chưa đụng VPS qlbv, không sửa dữ liệu thật.
+- **Hoàn nguyên bản sửa HN2 cạnh T (25/12/2026):** chủ dự án xác định tình huống Nguyễn Thị Thúy 13–14/12/2026 là người dùng nhập sai, không phải phần mềm sai — ngày 14 đã nhập NB thì ngày 13 nhập T là đúng, muốn thêm HN2/ký hiệu khác vào ngày 13 phải bỏ NB ngày 14 trước. Đã hoàn nguyên đúng thay đổi `1ba67ad` (kiểm tra nghỉ bù khi lưu trở lại hành vi cũ), giữ nguyên kiểm kê hàng loạt + bố cục kiểm kê/in theo khoa; test khóa quy tắc cũ: T hôm trước + NB2 hôm sau thì thêm HN2 cạnh T bị chặn, bỏ NB2 trước mới thêm được. Chỉ deploy dexx, VPS qlbv chưa từng nhận bản HN2.
 
 - **Bố cục trang kiểm kê + in theo khoa (25/12/2026):** bảng Tiến độ theo khoa/phòng có lọc/sắp xếp Excel chuẩn dùng chung mọi cột (kể cả Tiến độ %), phân trang + chọn số dòng/trang, nút Thu nhỏ/Hiện nhớ trạng thái để mở rộng khung danh sách phía dưới. Bảng dòng kiểm kê có lọc Excel mọi cột phía máy chủ (`colFilters` danh sách trắng + `GET :id/items/filter-values` giá trị thật kèm nhãn/số dòng, bỏ lọc chính cột, giữ phạm vi kiểm kê mù), kết hợp tìm kiếm/kết quả/trạng thái/khoa/sổ-quét thêm, chọn số dòng/trang 20–500 nhớ lựa chọn, phân trang rõ khoảng dòng; chọn hàng loạt theo bộ lọc dùng cùng điều kiện gồm lọc cột. In biên bản: trong bảng cấu hình in chọn một/nhiều khoa (kể cả Kho/chưa cấp phát), không chọn = toàn viện; `summary-print?departments=` lọc cả dòng kiểm kê lẫn giảm trong kỳ, tiêu đề/phạm vi/tên tệp ghi khoa đã chọn, xem trước đúng khoa. Chỉ deploy dexx chờ duyệt, chưa đụng VPS qlbv.
 
@@ -206,8 +206,6 @@
 | 70 | **Phân hệ BHYT**: phiên làm việc + nhập Excel cảnh báo (sheet/ánh xạ/xem trước/cấu hình mặc định, đọc file HIS tiền tố `x:`), ca lỗi gán bác sĩ BHYT-BS (chỉ thấy ca của mình), máy trạng thái Đang xử lý → Đã xác nhận lỗi → Chờ đối chiếu → Đã kết thúc ca + hoàn lùi, chip mã bệnh ICD10 tra lô, thông báo, migration `0069` chỉ thêm bảng/quyền/vai trò BHYT + BHYT_BS | (commit này) |
 
 | 71 | **Sửa 5 điểm lệch quyền còn lại + tích ô/cột Quyền theo tài khoản (nguyên nhân gốc: bảng dựng từ `permissions` thay vì `allPermissions`) + ngoại lệ phạm vi theo tài khoản migration `0072` (lý do/thời hạn/audit, API ép phạm vi hiệu lực trung tâm) + accordion phân hệ tab Vai trò/thêm vai trò + responsive mobile Vai trò/Quyền theo tài khoản/người dùng** | (commit này) |
-
-| 72 | **Sửa thêm HN2 cạnh T bị báo nghỉ bù vượt ca Trực**: kiểm tra nghỉ bù khi lưu chỉ chạy khi ký hiệu Trực/nghỉ bù thay đổi; ràng buộc NB/NB2, ngày công, làm thêm, cách tính giữ nguyên; test đúng tình huống 13/12/2026, NB vượt vẫn chặn | (commit này) |
 
 ## 5. Kiến trúc tham chiếu nhanh (bản in · lịch trực)
 
