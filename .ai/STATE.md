@@ -9,7 +9,9 @@
 
 ---
 
-## 0. TRẠNG THÁI MỚI NHẤT (cập nhật 25/12/2026 — đọc mục này trước)
+## 0. TRẠNG THÁI MỚI NHẤT (cập nhật 26/12/2026 — đọc mục này trước)
+
+- **Đồng bộ kiểm kê triệt để + dòng hiệu lực (26/12/2026, migration `0075`):** định nghĩa dòng hiệu lực = `sync_state` không thuộc `DA_XOA`/`NGOAI_PHAM_VI` (mới); hai trạng thái này là tombstone giữ danh sách + phụ lục in + nhãn, loại khỏi mẫu số tiến độ/theo sổ/tiến độ khoa/tổng in chính/Excel/khoá số liệu/xử lý chênh lệch/duyệt hoàn tất/hàng loạt/báo cáo, không biến thành Thiếu. Service dùng chung `asset-inventory-sync.service.ts`: mọi đường ghi tài sản đồng bộ trong cùng giao dịch (thêm/sửa/xoá hồ sơ + nhập Excel qua create/updateRecord, chứng từ duyệt + huỷ duyệt, bàn giao nhanh, nhận PO + nghiệm thu, chuẩn hoá mã, chốt/huỷ khấu hao). Đối soát idempotent đợt `DANG_KIEM_KE` (đã xoá→`DA_XOA`, ra khỏi phạm vi→`NGOAI_PHAM_VI`, thiếu dòng→bổ sung `BO_SUNG` chưa kiểm, Thừa thuộc phạm vi→nâng vào sổ, làm tươi `book*` giữ snapshot chốt sổ) chạy tự động khi API khởi động sau deploy (log + audit counts một dòng/đợt), tự chữa lành khi mở danh sách/chi tiết và trong giao dịch khoá số liệu; lần hai 0 thay đổi. Quét tài sản thuộc phạm vi chưa có dòng vào sổ đợt (không thành Thừa); quét mã hồ sơ đã xoá trả `DELETED` trỏ tombstone. Chuẩn bị deploy VPS qlbv theo lệnh chủ dự án (đợt KK-2026-001 phải phản ánh 953 tài sản chưa xoá thuộc phạm vi); chưa deploy máy chủ nào trong lượt này.
 
 - **Đồng bộ có kiểm soát danh sách tài sản ↔ đợt kiểm kê đang chạy (25/12/2026, migration `0074`):** chỉ đợt `DANG_KIEM_KE` (chờ duyệt/hoàn tất/huỷ không đồng bộ). Thêm mới tài sản thuộc phạm vi đợt → tự vào đợt chưa kiểm, dấu `BO_SUNG` "Bổ sung trong đợt", vào tiến độ + bản in; ngoài phạm vi không vào. Sửa hồ sơ → dòng kiểm kê cập nhật theo hồ sơ hiện tại (khoa/vị trí/tình trạng/nguyên giá, tính lại kết quả), ảnh chụp chốt sổ + lịch sử sửa giữ trong `snapshot` để đối chiếu; sửa đưa tài sản vào phạm vi cũng bổ sung vào đợt. Xoá tài sản đang trong đợt → máy chủ chặn cảnh báo nêu mã đợt, giao diện xác nhận lần hai (`?confirmInventory=1`) mới xoá; dòng đánh dấu `DA_XOA` "Hồ sơ đã xoá trong đợt", giữ mã gốc, không biến mất. Bản in tổng hợp thêm phụ lục từng chiếc Thừa/ngoài sổ + bổ sung + đã xoá trong đợt; in theo khoa và tiến độ khoa tính dòng Thừa theo khoa thực tế. Test mới `asset-inventory-sync.test.ts` + bulk/summary 12/12, typecheck/build hai phía đạt. Chỉ deploy dexx chờ duyệt, chưa đụng VPS qlbv.
 
@@ -257,7 +259,11 @@
 
 | 52 | **Bộ sao lưu gọn v3 `.qlbsbak.tar.zst`**: bỏ JSON.gz sinh song song của v2, chỉ pg_dump zstd-9 + tệp tar.zst-9 + manifest v3; bộ cũ v1/v2/`.bundle.tar.gz` vẫn phục hồi/tải lên; trang Sao lưu hiện dung lượng từng thành phần; test sao lưu 24/24, backend 340 đạt/9 bỏ qua, typecheck/build hai phía đạt; chỉ deploy dexx | (commit này) |
 
+| 54 | **Đồng bộ kiểm kê triệt để + dòng hiệu lực** (26/12/2026, migration `0075`): tombstone `DA_XOA`/`NGOAI_PHAM_VI` loại khỏi mọi mẫu số/tổng chính, giữ phụ lục/nhãn; service đồng bộ dùng chung cho mọi đường ghi tài sản; đối soát idempotent khi khởi động/mở trang/khoá số liệu. Test mới `asset-inventory-reconcile.test.ts` (cảnh lệch, mẫu số giảm, finish, idempotent, chứng từ điều chuyển duyệt/huỷ). | (commit này) |
+
 ## 6. Việc đang mở / đề xuất
+
+- **Deploy đồng bộ kiểm kê triệt để lên VPS qlbv:** code đã commit/push, chờ lệnh chủ dự án; deploy bằng đúng một lệnh cập nhật, API khởi động tự đối soát đợt đang chạy (xem log `Đối soát kiểm kê KK-…: hiệu lực …/…`), không cần bước tay.
 
 - **Phân quyền 23/12/2026 tối:** đã sửa lệch quyền + ngoại lệ phạm vi + accordion + mobile, chỉ deploy dexx chờ chủ dự án duyệt mới cập nhật VPS qlbv. Ngoại lệ phạm vi không thay quyền toàn viện riêng từng phân hệ (`asset.view-all`, `report.view.all-departments` vẫn cần riêng); cache ngữ cảnh quyền tối đa ~5 phút nên ngoại lệ hết hạn có thể còn hiệu lực trong cache chừng đó.
 

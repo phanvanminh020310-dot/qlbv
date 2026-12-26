@@ -35,10 +35,10 @@ export function extractCode(raw: string): string {
 }
 
 const RES_COLOR: Record<string, string> = {
-  FOUND: '#2fb344', DUPLICATE: '#626d7d', EXTRA: '#ae3ec9', UNKNOWN: '#d6336c', INVALID: '#d63939',
+  FOUND: '#2fb344', DUPLICATE: '#626d7d', EXTRA: '#ae3ec9', UNKNOWN: '#d6336c', INVALID: '#d63939', DELETED: '#d63939',
   KHOP: '#2fb344', SAI_VI_TRI: '#066fd1', SAI_TINH_TRANG: '#f59f00', THIEU: '#d63939', THUA: '#ae3ec9', KHONG_RO: '#d6336c',
 };
-const OUTCOME_LABEL: Record<string, string> = { FOUND: 'Tìm thấy', DUPLICATE: 'Đã quét', EXTRA: 'Ngoài phạm vi', UNKNOWN: 'Chưa có hồ sơ' };
+const OUTCOME_LABEL: Record<string, string> = { FOUND: 'Tìm thấy', DUPLICATE: 'Đã quét', EXTRA: 'Ngoài phạm vi', UNKNOWN: 'Chưa có hồ sơ', DELETED: 'Hồ sơ đã xoá trong đợt' };
 
 /** Phiếu quét lớn, tối ưu cho điện thoại: camera / máy quét / nhập tay · lấy mẫu offline · đồng bộ nền */
 export function InventoryScanPane({ id, detail: d }: { id: number; detail: InventoryDetail }) {

@@ -14,6 +14,7 @@ import { DbService, type Executor } from '../../db/db.service';
 import { assetBookMembers, assetBooks, assetCategories, assetEvents, assets, departments, users, type AssetBookField } from '../../db/schema';
 import { normalizeKey } from '../users/user-import.parser';
 import { BOOK_COLUMN_FIELDS, BOOK_HIDEABLE_FIELDS, BOOK_ROLE, TX_TYPES } from './asset-constants';
+import { AssetInventorySyncService } from './asset-inventory-sync.service';
 
 export type AssetBook = typeof assetBooks.$inferSelect;
 const FIELD_TYPES = ['text', 'number', 'date', 'select', 'bool', 'textarea'];
@@ -73,7 +74,10 @@ export function applyBookFieldValue(field: AssetBookField, raw: unknown): unknow
 
 @Injectable()
 export class AssetBooksService {
-  constructor(private readonly db: DbService) {}
+  private readonly invSync: AssetInventorySyncService;
+  constructor(private readonly db: DbService, invSync?: AssetInventorySyncService) {
+    this.invSync = invSync ?? new AssetInventorySyncService(db);
+  }
 
   meta() {
     return { roles: BOOK_ROLE, hideable: BOOK_HIDEABLE_FIELDS, columnFields: BOOK_COLUMN_FIELDS, fieldTypes: FIELD_TYPES, txTypes: Object.fromEntries(Object.entries(TX_TYPES).map(([k, v]) => [k, v.label])) };
@@ -273,6 +277,8 @@ export class AssetBooksService {
         await tx.insert(assetEvents).values({ assetId: r.id, eventType: 'UPDATED', title: `Chuẩn hoá mã: ${r.code} → ${code}`, detail: { changes: { code: { from: r.code, to: code } } }, userId: user.id, userName: user.fullName });
         done++;
       }
+      // Chuẩn hoá mã: dòng kiểm kê đang chạy cập nhật theo mã mới (snapshot giữ mã chốt sổ)
+      await this.invSync.syncAssets(tx, todo.map((r) => r.id), { byName: user.fullName, source: 'chuẩn hoá mã tài sản' });
     });
     return { dryRun: false, total: rows.length, recoded: done, skipped: rows.length - done };
   }

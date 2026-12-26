@@ -543,6 +543,10 @@ export class AssetTransactionsService {
         await tx.update(assets).set({ ...restore, searchText: this.assetsService.buildSearch(next), updatedBy: user.id, updatedAt: new Date() } as never).where(eq(assets.id, a.id));
         await this.assetsService.addEvent(tx, a.id, 'TRANSACTION_CANCEL', `Huỷ chứng từ đã duyệt ${t.code} — hoàn tác ${TX_TYPES[t.type]?.label ?? t.type}`, { reason: why, restored: restore }, user, t.id);
       }
+      await this.assetsService.invSync.syncAssets(tx, items.map((i) => i.assetId), {
+        byName: user.fullName,
+        source: `huỷ chứng từ đã duyệt ${t.code}`,
+      });
       await tx.update(assetTransactions).set({
         status: 'DA_HUY', updatedAt: new Date(),
         note: `${t.note}${t.note ? ' · ' : ''}Huỷ chứng từ đã duyệt bởi ${user.fullName}: ${why}`.slice(0, 2000),
@@ -591,6 +595,11 @@ export class AssetTransactionsService {
         const title = `${TX_TYPES[t.type].label} — ${t.code}${toDept?.name && ['CAP_PHAT', 'DIEU_CHUYEN', 'GHI_TANG'].includes(t.type) ? ` → ${toDept.name}` : ''}`;
         await this.assetsService.addEvent(tx, a.id, t.type, title, { before, after: patch, amount: item.amount, note: item.note, reason: t.reason }, user, t.id);
       }
+      // Điều chuyển/thu hồi/cấp phát/thanh lý/báo mất… phải phản ánh ngay vào đợt kiểm kê đang chạy
+      await this.assetsService.invSync.syncAssets(tx, items.map((i) => i.assetId), {
+        byName: user.fullName,
+        source: `chứng từ ${t.code} (${TX_TYPES[t.type]?.label ?? t.type}) đã duyệt`,
+      });
       await tx.update(assetTransactions).set({ status: 'DA_DUYET', approvedBy: user.id, approvedAt: new Date(), submittedAt: t.submittedAt ?? new Date(), updatedAt: new Date() }).where(eq(assetTransactions.id, id));
       return t;
     });

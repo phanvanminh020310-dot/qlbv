@@ -49,6 +49,8 @@ export interface SummaryItemInput {
   qualityGrade: number | null;
   bookStatus: string;
   resolution: string;
+  /** '' | BO_SUNG | DA_XOA | NGOAI_PHAM_VI — hai trạng thái cuối là tombstone, loại khỏi tổng chính */
+  syncState?: string;
 }
 
 /** Tài sản ghi giảm trong kỳ (thanh lý / mất) */
@@ -121,6 +123,8 @@ export function summarizeInventory(items: SummaryItemInput[], decreases: Summary
     return r;
   };
   for (const i of items) {
+    // Dòng tombstone (hồ sơ đã xoá / ra khỏi phạm vi trong đợt) chỉ ở phụ lục, không vào tổng chính
+    if (i.syncState === 'DA_XOA' || i.syncState === 'NGOAI_PHAM_VI') continue;
     const r = rowOf(i);
     const q = Math.max(1, Math.trunc(i.qty) || 1);
     if (i.expected) {
@@ -332,7 +336,7 @@ export function buildInventorySummaryDoc(input: InventorySummaryPrintInput) {
     ...(input.appendix?.length
       ? [{
           stack: [
-            { text: 'PHỤ LỤC: THIẾT BỊ THỪA / NGOÀI SỔ SÁCH, BỔ SUNG VÀ HỒ SƠ ĐÃ XOÁ TRONG ĐỢT', bold: true, fontSize: 11, alignment: 'center', margin: [0, 14, 0, 4] },
+            { text: 'PHỤ LỤC: THIẾT BỊ THỪA / NGOÀI SỔ SÁCH, BỔ SUNG, HỒ SƠ ĐÃ XOÁ VÀ NGOÀI PHẠM VI TRONG ĐỢT', bold: true, fontSize: 11, alignment: 'center', margin: [0, 14, 0, 4] },
             {
               fontSize: 8.5,
               table: {

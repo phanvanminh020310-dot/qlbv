@@ -225,7 +225,7 @@ export default function InventoryDetailPage() {
             {/* Thẻ số liệu */}
             <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
               {[
-                { label: 'Theo sổ sách', value: s!.expected, sub: s!.expectedCost ? `${money(s!.expectedCost)} đ` : '', color: '#2c3644' },
+                { label: 'Theo sổ sách', value: s!.expected, sub: [s!.expectedCost ? `${money(s!.expectedCost)} đ` : '', (s!.deletedCount || s!.outOfScopeCount) ? `không tính: đã xoá ${s!.deletedCount ?? 0} · ngoài phạm vi ${s!.outOfScopeCount ?? 0}` : ''].filter(Boolean).join(' · '), color: '#2c3644' },
                 { label: 'Đã kiểm', value: `${s!.checked}/${s!.expected}`, sub: s!.expected ? `${Math.round((s!.checked / Math.max(1, s!.expected)) * 100)}%` : '', color: '#066fd1' },
                 { label: 'Khớp', value: s!.KHOP, color: '#2fb344' },
                 { label: 'Sai vị trí', value: s!.SAI_VI_TRI + s!.SAI_TINH_TRANG, sub: s!.SAI_TINH_TRANG ? `${s!.SAI_VI_TRI} vị trí · ${s!.SAI_TINH_TRANG} tình trạng` : undefined, color: '#f59f00' },

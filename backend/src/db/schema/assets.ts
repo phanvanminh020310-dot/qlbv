@@ -608,7 +608,7 @@ export const assetInventoryItems = pgTable(
     /** Xử lý chênh lệch: DIEU_CHUYEN | BAO_MAT | BAO_HONG | GHI_NHAN (chấp nhận, không lập chứng từ) */
     resolution: text('resolution').default('').notNull(),
     resolutionTxId: integer('resolution_tx_id'),
-    /** Đồng bộ trong đợt: '' | BO_SUNG (thêm mới/sửa vào phạm vi khi đợt đang chạy) | DA_XOA (hồ sơ bị xoá trong đợt) */
+    /** Đồng bộ trong đợt: '' | BO_SUNG (bổ sung trong đợt) | DA_XOA (hồ sơ đã xoá — tombstone, loại khỏi mẫu số/tổng) | NGOAI_PHAM_VI (ra khỏi phạm vi — tombstone) */
     syncState: text('sync_state').default('').notNull(),
     syncAt: timestamp('sync_at', { withTimezone: true }),
     syncByName: text('sync_by_name').default('').notNull(),

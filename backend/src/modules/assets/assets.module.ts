@@ -6,6 +6,7 @@ import { AssetCatalogsService } from './asset-catalogs.service';
 import { AssetDepreciationService } from './asset-depreciation.service';
 import { AssetInventoryController, AssetReportsController } from './asset-inventory.controller';
 import { AssetInventoryService } from './asset-inventory.service';
+import { AssetInventorySyncService } from './asset-inventory-sync.service';
 import { AssetIoService } from './asset-io.service';
 import { AssetReportsService } from './asset-reports.service';
 import { AssetLabelsService } from './asset-labels.service';
@@ -20,7 +21,7 @@ import { AssetEnterpriseService } from './asset-enterprise.service';
 @Module({
   imports: [SettingsModule],
   controllers: [AssetBooksController, AssetCatalogsController, AssetsController, AssetTransactionsController, AssetDepreciationController, AssetInventoryController, AssetReportsController, AssetEnterpriseController],
-  providers: [AssetAuditService, AssetBooksService, AssetsService, AssetCatalogsService, AssetTransactionsService, AssetDepreciationService, AssetLabelsService, AssetIoService, AssetVoucherService, AssetInventoryService, AssetReportsService, AssetEnterpriseService],
+  providers: [AssetAuditService, AssetInventorySyncService, AssetBooksService, AssetsService, AssetCatalogsService, AssetTransactionsService, AssetDepreciationService, AssetLabelsService, AssetIoService, AssetVoucherService, AssetInventoryService, AssetReportsService, AssetEnterpriseService],
   exports: [AssetsService, AssetBooksService, AssetAuditService],
 })
 export class AssetsModule {}

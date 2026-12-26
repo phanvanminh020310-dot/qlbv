@@ -658,13 +658,13 @@ export class AssetReportsService {
       this.db.db.execute(sql`
         select ${assetInventories.id} as id, ${assetInventories.code} as code, ${assetInventories.name} as name, ${assetInventories.status} as status,
           ${assetInventories.snapshotAt} as snap,
-          count(i.id) filter (where i.expected)::int as expected,
-          count(i.id) filter (where i.check_state = 'CO' and i.expected)::int as found,
-          count(i.id) filter (where i.result = 'THIEU')::int as missing,
-          count(i.id) filter (where i.result in ('THUA', 'KHONG_RO'))::int as extra,
-          count(i.id) filter (where i.result = 'SAI_VI_TRI')::int as misplaced,
-          count(i.id) filter (where i.result = 'SAI_TINH_TRANG')::int as condition,
-          coalesce(sum(i.book_cost) filter (where i.result = 'THIEU'), 0)::float8 as missing_cost
+          count(i.id) filter (where i.expected and i.sync_state not in ('DA_XOA', 'NGOAI_PHAM_VI'))::int as expected,
+          count(i.id) filter (where i.check_state = 'CO' and i.expected and i.sync_state not in ('DA_XOA', 'NGOAI_PHAM_VI'))::int as found,
+          count(i.id) filter (where i.result = 'THIEU' and i.sync_state not in ('DA_XOA', 'NGOAI_PHAM_VI'))::int as missing,
+          count(i.id) filter (where i.result in ('THUA', 'KHONG_RO') and i.sync_state not in ('DA_XOA', 'NGOAI_PHAM_VI'))::int as extra,
+          count(i.id) filter (where i.result = 'SAI_VI_TRI' and i.sync_state not in ('DA_XOA', 'NGOAI_PHAM_VI'))::int as misplaced,
+          count(i.id) filter (where i.result = 'SAI_TINH_TRANG' and i.sync_state not in ('DA_XOA', 'NGOAI_PHAM_VI'))::int as condition,
+          coalesce(sum(i.book_cost) filter (where i.result = 'THIEU' and i.sync_state not in ('DA_XOA', 'NGOAI_PHAM_VI')), 0)::float8 as missing_cost
         from ${assetInventories}
         left join ${assetInventoryItems} i on i.inventory_id = ${assetInventories.id}
         where ${assetInventories.status} <> 'DA_HUY' and extract(year from coalesce(${assetInventories.snapshotAt}, ${assetInventories.createdAt})) = ${year} and ${vis}

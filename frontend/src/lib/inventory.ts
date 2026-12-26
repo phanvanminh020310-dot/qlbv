@@ -57,6 +57,8 @@ export interface InventoryStats {
   expected: number; checked: number; found: number; pending: number;
   KHOP: number; SAI_VI_TRI: number; SAI_TINH_TRANG: number; THIEU: number; THUA: number; KHONG_RO: number;
   expectedCost: number; foundCost: number; missingCost: number; missingValue: number; extraCost: number;
+  /** Tổng hiệu lực (theo sổ hiệu lực + Thừa còn tồn tại); tombstone không tính vào mẫu số/tổng */
+  effectiveTotal?: number; deletedCount?: number; outOfScopeCount?: number; supplementedCount?: number;
   unresolved: number; lastScanAt: string | null;
 }
 
@@ -84,7 +86,7 @@ export interface InventoryItemRow {
 }
 
 export interface ScanOutcome {
-  clientId: string; code: string; outcome: 'FOUND' | 'DUPLICATE' | 'EXTRA' | 'UNKNOWN' | 'INVALID';
+  clientId: string; code: string; outcome: 'FOUND' | 'DUPLICATE' | 'EXTRA' | 'UNKNOWN' | 'INVALID' | 'DELETED';
   itemId?: number; result?: string; assetId?: number; item?: InventoryItemRow | null; synced?: boolean;
 }
 

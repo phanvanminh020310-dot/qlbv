@@ -33,6 +33,8 @@ async function setup(t: { after(fn: () => unknown): void }, beforeBooks?: (pg: P
   await run('0054_bo_rang_buoc_xoa_mem_tai_san.sql');
   // Schema assets có cột enterprise kho/cơ sở; nạp các migration tương ứng cho SELECT * của Drizzle.
   for (const file of ['0055_asset_enterprise.sql','0056_asset_enterprise_complete.sql','0057_asset_partial_receipts.sql','0058_asset_receipt_serials.sql','0059_asset_receipt_warehouse.sql','0060_asset_purchase_order_lines.sql','0061_asset_purchase_technical_inspection.sql','0062_asset_receipt_classification.sql']) await run(file);
+  // Bảng kiểm kê: mọi đường ghi tài sản đồng bộ đợt đang chạy nên cần đủ bảng + cột đồng bộ
+  for (const file of ['0007_kiem_ke_tai_san.sql','0074_dong_bo_kiem_ke_tai_san.sql','0075_kiem_ke_dong_hieu_luc.sql']) await run(file);
   const db = drizzle(pg, { schema });
   const dbs = { db } as unknown as DbService;
   const realtime = { publish() {} } as never;

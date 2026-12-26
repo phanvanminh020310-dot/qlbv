@@ -160,6 +160,11 @@ export class AssetDepreciationService {
                jsonb_build_object('runId', l.run_id, 'amount', l.amount, 'accumulatedAfter', l.accumulated_after, 'bookValueAfter', l.book_value_after),
                ${user.id}, ${user.fullName}
         from ${assetDepreciationLines} l where l.run_id = ${run.id}`);
+      // Giá trị còn lại đổi → làm tươi dòng kiểm kê đang chạy (snapshot chốt sổ giữ nguyên)
+      await this.assetsService.invSync.syncAssets(tx, r.lines.map((l) => l.assetId), {
+        byName: user.fullName,
+        source: `chốt khấu hao/hao mòn kỳ ${period}`,
+      });
       return run.id;
     });
     return this.runDetail(runId);
@@ -191,6 +196,14 @@ export class AssetDepreciationService {
         insert into asset_events (asset_id, event_type, title, detail, user_id, user_name)
         select l.asset_id, 'DEPRECIATION_CANCEL', ${`Huỷ kỳ khấu hao ${run.period}`}, jsonb_build_object('runId', l.run_id, 'amount', l.amount), ${user.id}, ${user.fullName}
         from ${assetDepreciationLines} l where l.run_id = ${runId}`);
+      const lineAssets = await tx
+        .select({ assetId: assetDepreciationLines.assetId })
+        .from(assetDepreciationLines)
+        .where(eq(assetDepreciationLines.runId, runId));
+      await this.assetsService.invSync.syncAssets(tx, lineAssets.map((l) => l.assetId), {
+        byName: user.fullName,
+        source: `huỷ kỳ khấu hao ${run.period}`,
+      });
     });
     return this.runDetail(runId);
   }

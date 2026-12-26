@@ -245,6 +245,7 @@ export function InventoryResults({ id, detail: d }: { id: number; detail: Invent
                         {!it.expected && <span className="mt-0.5 inline-block rounded bg-purple-100 px-1 text-[10px] font-bold text-purple-700 dark:bg-purple-950">QUÉT THÊM</span>}
                         {it.syncState === 'BO_SUNG' && <span className="mt-0.5 ml-1 inline-block rounded bg-sky-100 px-1 text-[10px] font-bold text-sky-700 dark:bg-sky-950" title={it.syncNote}>BỔ SUNG TRONG ĐỢT</span>}
                         {it.syncState === 'DA_XOA' && <span className="mt-0.5 ml-1 inline-block rounded bg-red-100 px-1 text-[10px] font-bold text-red-700 dark:bg-red-950" title={it.syncNote}>HỒ SƠ ĐÃ XOÁ TRONG ĐỢT</span>}
+                        {it.syncState === 'NGOAI_PHAM_VI' && <span className="mt-0.5 ml-1 inline-block rounded bg-amber-100 px-1 text-[10px] font-bold text-amber-700 dark:bg-amber-950" title={it.syncNote}>NGOÀI PHẠM VI TRONG ĐỢT</span>}
                       </td>
                       <td className="px-3 py-2 text-xs">
                         {it.expected ? (
