@@ -353,6 +353,27 @@ export class AssetInventorySyncService implements OnModuleInit {
     }
 
     const wasTombstone = isTombstoneState(item.syncState);
+    // Dòng đã kiểm và đã lập chứng từ xử lý chênh lệch (vd báo hỏng tại khoa rồi thu hồi
+    // về kho): sổ sách/kết quả tại thời điểm kiểm là bằng chứng lịch sử, không làm tươi
+    // theo hồ sơ hiện tại nữa — nếu không, thu hồi xong đối soát sẽ biến "Khác tình trạng"
+    // thành "Sai vị trí/Khớp". Hồ sơ xoá/ra khỏi phạm vi vẫn thành tombstone ở trên.
+    if (item.resolutionTxId) {
+      const hasChanges = !!(opts.changes && Object.keys(opts.changes).length);
+      if (!wasTombstone && !hasChanges) return null;
+      await tx
+        .update(assetInventoryItems)
+        .set({
+          syncState: wasTombstone ? 'BO_SUNG' : item.syncState,
+          snapshot: withHistory(item, wasTombstone ? { returnedToScope: true } : {}),
+          syncAt: now,
+          syncByName: opts.byName,
+          syncNote: wasTombstone
+            ? `Bổ sung trong đợt: hồ sơ trở lại phạm vi kiểm kê${src} — giữ nguyên kết quả đã lập chứng từ xử lý`
+            : `Hồ sơ đã sửa trong đợt${src} — giữ nguyên sổ sách/kết quả kiểm kê đã lập chứng từ xử lý, lịch sử sửa ghi trong ảnh chụp`,
+        })
+        .where(eq(assetInventoryItems.id, item.id));
+      return wasTombstone ? 'promoted' : 'refreshed';
+    }
     const nextSyncState = wasTombstone ? 'BO_SUNG' : item.syncState;
     const merged = { ...item, ...book, syncState: nextSyncState };
     const result = inventoryResultOf(merged);

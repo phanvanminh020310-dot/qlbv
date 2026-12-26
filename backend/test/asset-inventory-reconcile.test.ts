@@ -131,6 +131,20 @@ test('đối soát kiểm kê: mẫu số hiệu lực khớp phạm vi, idempot
   assert.equal((await itemOf(1)).sync_state, 'BO_SUNG', 'huỷ chứng từ đưa hồ sơ trở lại phạm vi');
   assert.equal((await svc.detail(1, admin)).stats.expected, 5);
 
+  // Dòng đã kiểm và đã lập chứng từ báo hỏng: thu hồi/đổi hồ sơ sau đó không ghi đè
+  // sổ sách + kết quả tại thời điểm kiểm (vẫn Có + Khác tình trạng, không thành Khớp/Sai vị trí)
+  await pg.exec(`
+    UPDATE assets SET status='HONG', condition='HONG' WHERE id=1;
+    UPDATE asset_inventory_items
+       SET check_state='CO', actual_department_id=901, actual_condition='HONG',
+           result='SAI_TINH_TRANG', resolution='BAO_HONG', resolution_tx_id=999
+     WHERE inventory_id=1 AND asset_id=1;
+  `);
+  const cResolved = await sync.reconcileInventory(1, 'Hệ thống (đối soát khi khởi động)');
+  assert.equal(cResolved!.changed, 0, 'đối soát không ghi đè dòng đã lập chứng từ xử lý');
+  assert.equal((await itemOf(1)).book_condition, 'TOT');
+  assert.equal((await itemOf(1)).result, 'SAI_TINH_TRANG');
+
   // Quét mã hồ sơ đã xoá: trỏ tombstone, không tạo dòng Chưa có hồ sơ
   const scanDeleted = await svc.scan(1, { scans: [{ code: 'CNTT-MT-3', method: 'MANUAL' }] }, admin);
   assert.equal(scanDeleted.results[0]!.outcome, 'DELETED');
