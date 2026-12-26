@@ -261,11 +261,11 @@
 
 | 54 | **Đồng bộ kiểm kê triệt để + dòng hiệu lực** (26/12/2026, migration `0075`): tombstone `DA_XOA`/`NGOAI_PHAM_VI` loại khỏi mọi mẫu số/tổng chính, giữ phụ lục/nhãn; service đồng bộ dùng chung cho mọi đường ghi tài sản; đối soát idempotent khi khởi động/mở trang/khoá số liệu. Test mới `asset-inventory-reconcile.test.ts` (cảnh lệch, mẫu số giảm, finish, idempotent, chứng từ điều chuyển duyệt/huỷ). | (commit này) |
 
-| 55 | **Kiểm kê báo hỏng DS giảm giữ kết quả sau thu hồi kho** (26/12/2026): dòng kiểm kê đã lập chứng từ xử lý không bị đối soát làm tươi sổ sách/kết quả theo hồ sơ hiện tại; test hồi quy trong `asset-inventory-reconcile.test.ts`. Dữ liệu 27 thiết bị DS giảm trên VPS qlbv được điều chỉnh đúng trình tự khoa theo file → kiểm kê Có/Hỏng → báo hỏng → thu hồi kho. | (commit này) |
+| 55 | **Kiểm kê báo hỏng DS giảm giữ kết quả sau thu hồi kho** (26/12/2026): dòng kiểm kê đã lập chứng từ xử lý không bị đối soát làm tươi sổ sách/kết quả theo hồ sơ hiện tại; test hồi quy trong `asset-inventory-reconcile.test.ts`. Dữ liệu 27 thiết bị DS giảm trên VPS qlbv được điều chỉnh đúng trình tự khoa theo file → kiểm kê Có/Hỏng → báo hỏng `BH-202612-001..027` → thu hồi kho `TH-202612-004..030`; 26 Khác tình trạng, 1 Khớp do sổ sách đã Hỏng (`CNTT-MT-000048`), hiệu lực kiểm kê 974/974. | `3415545` |
 
 ## 6. Việc đang mở / đề xuất
 
-- **DS giảm 27 thiết bị (26/12/2026):** đã xử lý trên VPS qlbv theo lệnh chủ dự án — ở khoa theo file, có trong đợt KK-2026-001, kiểm kê báo hỏng rồi thu hồi về kho; không tạo trùng 6 hồ sơ cũ.
+- **DS giảm 27 thiết bị (26/12/2026):** đã xử lý trên VPS qlbv theo lệnh chủ dự án — ở khoa theo file, có trong đợt KK-2026-001, kiểm kê Có/Hỏng, báo hỏng `BH-202612-001..027` rồi thu hồi về kho `TH-202612-004..030`; không tạo trùng 6 hồ sơ cũ. Chờ chủ dự án kiểm tra trên giao diện; dexx chưa nhận `9b58a71`/`3415545`.
 
 - **Phân quyền 23/12/2026 tối:** đã sửa lệch quyền + ngoại lệ phạm vi + accordion + mobile, chỉ deploy dexx chờ chủ dự án duyệt mới cập nhật VPS qlbv. Ngoại lệ phạm vi không thay quyền toàn viện riêng từng phân hệ (`asset.view-all`, `report.view.all-departments` vẫn cần riêng); cache ngữ cảnh quyền tối đa ~5 phút nên ngoại lệ hết hạn có thể còn hiệu lực trong cache chừng đó.
 
